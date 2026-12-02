@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS projects (
   owner_id TEXT NOT NULL,
   name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
   description TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
   icon TEXT NOT NULL DEFAULT '◇',
   color TEXT NOT NULL DEFAULT '#8b7cf6',
   sort_order INTEGER NOT NULL DEFAULT 0,
