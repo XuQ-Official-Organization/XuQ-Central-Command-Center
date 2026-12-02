@@ -1,4 +1,8 @@
-const state = { projects: [], view: "all", query: "", recent: JSON.parse(localStorage.getItem("xuq-nexus-recent") || "[]") };
+const safeRecent = () => {
+  try { const value = JSON.parse(localStorage.getItem("xuq-nexus-recent") || "[]"); return Array.isArray(value) ? value.filter((item) => typeof item === "string") : []; }
+  catch { return []; }
+};
+const state = { projects: [], view: "all", query: "", recent: safeRecent() };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -34,7 +38,7 @@ const render = () => {
   $("#section-subtitle").textContent = state.view === "all" ? "Your connected workspace at a glance." : "Shortcuts from across your projects.";
   $("#quick-links").innerHTML = state.projects.flatMap((p) => (p.shortcuts || []).slice(0,1).map((s) => '<a class="quick-link" href="'+escapeHtml(s.url)+'" target="_blank" rel="noopener noreferrer">'+escapeHtml(s.title)+'</a>')).slice(0,6).join("");
   if (!projects.length) { grid.innerHTML = '<div class="empty">No matching projects or shortcuts. Add a project or change your search.</div>'; return; }
-  grid.innerHTML = projects.map((project) => '<article class="project-card" data-project="'+escapeHtml(project.id)+'"><div class="project-head"><div class="project-icon">'+escapeHtml(project.icon || "◇")+'</div><div class="project-info"><h3>'+escapeHtml(project.name)+'</h3><p>'+escapeHtml(project.description)+'</p></div><div class="card-actions"><button class="mini-button edit-project" title="Edit project" aria-label="Edit '+escapeHtml(project.name)+'">✎</button><button class="mini-button delete-project" title="Delete project" aria-label="Delete '+escapeHtml(project.name)+'">×</button></div></div><div class="shortcut-list">'+project.shortcuts.map((s) => '<div class="shortcut" data-shortcut="'+escapeHtml(s.id)+'"><a class="shortcut-main" href="'+escapeHtml(s.url)+'" target="_blank" rel="noopener noreferrer"><span class="shortcut-title">'+escapeHtml(s.title)+'</span><span class="shortcut-meta">'+escapeHtml(s.category)+' · '+escapeHtml(s.description || new URL(s.url).hostname)+'</span></a><button class="mini-button shortcut-star '+(s.favorite?"on":"")+'" aria-label="Toggle favorite" title="Favorite">'+(s.favorite?"★":"☆")+'</button><button class="shortcut-delete" aria-label="Delete shortcut" title="Delete">×</button></div>').join("")+'</div><button class="add-shortcut">＋ Add shortcut</button></article>').join("");
+  grid.innerHTML = projects.map((project) => '<article class="project-card" data-project="'+escapeHtml(project.id)+'"><div class="project-head"><div class="project-icon">'+escapeHtml(project.icon || "◇")+'</div><div class="project-info"><h3>'+escapeHtml(project.name)+'</h3><p>'+escapeHtml(project.description)+'</p></div><div class="card-actions"><button class="mini-button edit-project" title="Edit project" aria-label="Edit '+escapeHtml(project.name)+'">✎</button><button class="mini-button delete-project" title="Delete project" aria-label="Delete project">×</button></div></div><div class="shortcut-list">'+project.shortcuts.map((s) => '<div class="shortcut" data-shortcut="'+escapeHtml(s.id)+'"><a class="shortcut-main" href="'+escapeHtml(s.url)+'" target="_blank" rel="noopener noreferrer"><span class="shortcut-title">'+escapeHtml(s.title)+'</span><span class="shortcut-meta">'+escapeHtml(s.category)+' · '+escapeHtml(s.description || new URL(s.url).hostname)+'</span></a><button class="mini-button shortcut-star '+(s.favorite?"on":"")+'" aria-label="Toggle favorite" title="Favorite">'+(s.favorite?"★":"☆")+'</button><button class="mini-button edit-shortcut" aria-label="Edit shortcut" title="Edit">✎</button><button class="shortcut-delete" aria-label="Delete shortcut" title="Delete">×</button></div>').join("")+'</div><button class="add-shortcut">＋ Add shortcut</button></article>').join("");
 };
 $("#search").addEventListener("input", (event) => { state.query = event.target.value; render(); });
 document.querySelectorAll("[data-view]").forEach((button) => button.addEventListener("click", () => {
@@ -57,9 +61,13 @@ $("#project-form").addEventListener("submit", async (event) => {
   } catch(error) { showNotice(error.message); }
 });
 $("#shortcut-form").addEventListener("submit", async (event) => {
-  event.preventDefault(); const payload=Object.fromEntries(new FormData(event.currentTarget).entries());
-  try { await api("/api/shortcuts",{method:"POST",body:JSON.stringify(payload)}); shortcutDialog.close(); showNotice("Shortcut saved."); await load(); }
-  catch(error) { showNotice(error.message); }
+  event.preventDefault(); const form = event.currentTarget;
+  const payload=Object.fromEntries(new FormData(form).entries());
+  try {
+    if (form.dataset.mode === "edit") await api("/api/shortcuts/"+form.dataset.id,{method:"PATCH",body:JSON.stringify(payload)});
+    else await api("/api/shortcuts",{method:"POST",body:JSON.stringify(payload)});
+    shortcutDialog.close(); showNotice("Shortcut saved."); await load();
+  } catch(error) { showNotice(error.message); }
 });
 grid.addEventListener("click", async (event) => {
   const button=event.target.closest("button"); if (!button) return;
@@ -67,16 +75,27 @@ grid.addEventListener("click", async (event) => {
   const project=state.projects.find((item)=>item.id===card.dataset.project);
   try {
     if (button.classList.contains("add-shortcut")) {
-      const select=$("#shortcut-form select[name=project_id]"); select.innerHTML=state.projects.map((p)=>'<option value="'+escapeHtml(p.id)+'">'+escapeHtml(p.name)+'</option>').join(""); select.value=project.id; $("#shortcut-form").reset(); select.value=project.id; shortcutDialog.showModal();
+      const form=$("#shortcut-form"), select=form.elements.project_id;
+      form.reset(); select.innerHTML=state.projects.map((p)=>'<option value="'+escapeHtml(p.id)+'">'+escapeHtml(p.name)+'</option>').join("");
+      select.value=project.id; form.dataset.mode="create"; delete form.dataset.id;
+      $("#shortcut-dialog-title").textContent="Add shortcut"; shortcutDialog.showModal();
     } else if (button.classList.contains("edit-project")) {
       const form=$("#project-form"); form.reset(); form.elements.name.value=project.name; form.elements.description.value=project.description; form.elements.icon.value=project.icon; form.dataset.mode="edit"; form.dataset.id=project.id; $("#project-dialog-title").textContent="Edit project"; projectDialog.showModal();
     } else if (button.classList.contains("delete-project")) {
       if (confirm("Delete this project and all its shortcuts?")) { await api("/api/projects/"+project.id,{method:"DELETE"}); await load(); }
     } else {
       const row=button.closest("[data-shortcut]"); const shortcut=project.shortcuts.find((item)=>item.id===row.dataset.shortcut);
-      if (button.classList.contains("shortcut-star")) await api("/api/shortcuts/"+shortcut.id,{method:"PATCH",body:JSON.stringify({favorite:!shortcut.favorite})});
-      if (button.classList.contains("shortcut-delete") && confirm("Delete this shortcut?")) await api("/api/shortcuts/"+shortcut.id,{method:"DELETE"});
-      await load();
+      if (button.classList.contains("edit-shortcut")) {
+        const form=$("#shortcut-form"), select=form.elements.project_id; form.reset();
+        select.innerHTML=state.projects.map((p)=>'<option value="'+escapeHtml(p.id)+'">'+escapeHtml(p.name)+'</option>').join("");
+        select.value=project.id; form.elements.title.value=shortcut.title; form.elements.url.value=shortcut.url;
+        form.elements.category.value=shortcut.category; form.elements.description.value=shortcut.description || "";
+        form.dataset.mode="edit"; form.dataset.id=shortcut.id; $("#shortcut-dialog-title").textContent="Edit shortcut"; shortcutDialog.showModal();
+      } else if (button.classList.contains("shortcut-star")) {
+        await api("/api/shortcuts/"+shortcut.id,{method:"PATCH",body:JSON.stringify({favorite:!shortcut.favorite})}); await load();
+      } else if (button.classList.contains("shortcut-delete") && confirm("Delete this shortcut?")) {
+        await api("/api/shortcuts/"+shortcut.id,{method:"DELETE"}); await load();
+      }
     }
   } catch(error) { showNotice(error.message); }
 });
