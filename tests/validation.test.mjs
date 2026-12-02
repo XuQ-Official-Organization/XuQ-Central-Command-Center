@@ -2,11 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-test("database migration scopes projects to an owner and cascades shortcuts", async () => {
+test("database migration scopes projects, stores personal notes, and cascades shortcuts", async () => {
   const sql = await readFile(new URL("../migrations/0001_init.sql", import.meta.url), "utf8");
   assert.match(sql, /owner_id TEXT NOT NULL/);
+  assert.match(sql, /notes TEXT NOT NULL DEFAULT ''/);
   assert.match(sql, /REFERENCES projects\(id\) ON DELETE CASCADE/);
   assert.match(sql, /favorite IN \(0, 1\)/);
+  assert.match(sql, /sort_order INTEGER NOT NULL DEFAULT 0/);
 });
 
 test("worker verifies Cloudflare Access JWT before API routing", async () => {
@@ -18,7 +20,11 @@ test("worker verifies Cloudflare Access JWT before API routing", async () => {
 test("public UI uses safe external link attributes and restrictive CSP", async () => {
   const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
   const worker = await readFile(new URL("../src/index.ts", import.meta.url), "utf8");
+  const browser = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
   assert.match(html, /name="viewport"/);
   assert.match(worker, /frame-ancestors 'none'/);
   assert.match(worker, /X-Content-Type-Options/);
+  assert.match(browser, /noopener noreferrer/);
+  assert.match(browser, /move-project-up/);
+  assert.match(browser, /move-shortcut-up/);
 });
