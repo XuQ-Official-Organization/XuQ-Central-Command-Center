@@ -1,0 +1,130 @@
+import { ensureOwnerData, listProjects, ownsProject } from "./db";
+import type { Env, Project } from "./types";
+
+const json = (data: unknown, status = 200): Response =>
+  Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
+
+const cleanText = (value: unknown, max: number): string =>
+  typeof value === "string" ? value.trim().slice(0, max) : "";
+
+const validUrl = (value: string): boolean => {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch { return false; }
+};
+
+export async function handleApi(request: Request, env: Env, ownerId: string): Promise<Response> {
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+  if (request.method === "GET" && path === "/api/health") {
+    return json({ ok: true, app: env.APP_NAME ?? "XûQ Nexus" });
+  }
+  await ensureOwnerData(env, ownerId);
+
+  if (request.method === "GET" && path === "/api/projects") {
+    return json({ projects: await listProjects(env, ownerId) });
+  }
+
+  if (request.method === "POST" && path === "/api/projects") {
+    const body = await request.json() as Record<string, unknown>;
+    const name = cleanText(body.name, 80);
+    if (!name) return json({ error: "Project name is required." }, 400);
+    const id = crypto.randomUUID();
+    await env.DB.prepare(
+      "INSERT INTO projects (id, owner_id, name, description, icon, color, sort_order) VALUES (?, ?, ?, ?, ?, ?, COALESCE((SELECT MAX(sort_order) + 1 FROM projects WHERE owner_id = ?), 0))"
+    ).bind(id, ownerId, name, cleanText(body.description, 240), cleanText(body.icon, 8) || "◇", /^#[0-9a-fA-F]{6}$/.test(String(body.color ?? "")) ? body.color : "#8b7cf6", ownerId).run();
+    return json({ id }, 201);
+  }
+
+  const projectMatch = path.match(/^\/api\/projects\/([\w-]+)$/);
+  if ((projectMatch) && request.method === "PATCH") {
+    const id = projectMatch[1]!;
+    if (!(await ownsProject(env, ownerId, id))) return json({ error: "Project not found." }, 404);
+    const body = await request.json() as Record<string, unknown>;
+    const current = (await listProjects(env, ownerId)).find((item: Project) => item.id === id);
+    await env.DB.prepare(
+      "UPDATE projects SET name = ?, description = ?, icon = ?, color = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
+    ).bind(cleanText(body.name ?? current?.name, 80) || current?.name, cleanText(body.description ?? current?.description, 240), cleanText(body.icon ?? current?.icon, 8) || "◇", /^#[0-9a-fA-F]{6}$/.test(String(body.color ?? current?.color ?? "")) ? (body.color ?? current?.color) : "#8b7cf6", id, ownerId).run();
+    return json({ ok: true });
+  }
+  if (projectMatch && request.method === "DELETE") {
+    const id = projectMatch[1]!;
+    if (!(await ownsProject(env, ownerId, id))) return json({ error: "Project not found." }, 404);
+    await env.DB.prepare("DELETE FROM projects WHERE id = ? AND owner_id = ?").bind(id, ownerId).run();
+    return json({ ok: true });
+  }
+
+  if (request.method === "POST" && path === "/api/shortcuts") {
+    const body = await request.json() as Record<string, unknown>;
+    const projectId = cleanText(body.project_id, 80);
+    if (!(await ownsProject(env, ownerId, projectId))) return json({ error: "Choose a valid project." }, 400);
+    const title = cleanText(body.title, 80);
+    const target = cleanText(body.url, 2048);
+    if (!title || !validUrl(target)) return json({ error: "A title and valid HTTP(S) URL are required." }, 400);
+    const id = crypto.randomUUID();
+    await env.DB.prepare(
+      "INSERT INTO shortcuts (id, project_id, title, url, category, description) VALUES (?, ?, ?, ?, ?, ?)"
+    ).bind(id, projectId, title, target, cleanText(body.category, 40) || "Other", cleanText(body.description, 160)).run();
+    return json({ id }, 201);
+  }
+
+  const shortcutMatch = path.match(/^\/api\/shortcuts\/([\w-]+)$/);
+  if (shortcutMatch && request.method === "PATCH") {
+    const id = shortcutMatch[1]!;
+    const body = await request.json() as Record<string, unknown>;
+    const existing = await env.DB.prepare(
+      "SELECT s.id FROM shortcuts s JOIN projects p ON p.id = s.project_id WHERE s.id = ? AND p.owner_id = ?"
+    ).bind(id, ownerId).first();
+    if (!existing) return json({ error: "Shortcut not found." }, 404);
+    if (body.url !== undefined && !validUrl(cleanText(body.url, 2048))) return json({ error: "A valid HTTP(S) URL is required." }, 400);
+    const allowed = ["title", "url", "category", "description", "favorite", "sort_order"] as const;
+    const updates = allowed.filter((key) => body[key] !== undefined);
+    if (!updates.length) return json({ ok: true });
+    const assignments = updates.map((key) => `${key} = ?`).join(", ");
+    const values = updates.map((key) => key === "favorite" ? (body[key] ? 1 : 0) : key === "sort_order" ? Number(body[key]) : cleanText(body[key], key === "url" ? 2048 : 160));
+    await env.DB.prepare(`UPDATE shortcuts SET ${assignments}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
+      .bind(...values, id).run();
+    return json({ ok: true });
+  }
+  if (shortcutMatch && request.method === "DELETE") {
+    const id = shortcutMatch[1]!;
+    const result = await env.DB.prepare(
+      "DELETE FROM shortcuts WHERE id = ? AND project_id IN (SELECT id FROM projects WHERE owner_id = ?)"
+    ).bind(id, ownerId).run();
+    if (!result.meta.changes) return json({ error: "Shortcut not found." }, 404);
+    return json({ ok: true });
+  }
+
+  if (request.method === "GET" && path === "/api/export") {
+    return json({ version: 1, exported_at: new Date().toISOString(), projects: await listProjects(env, ownerId) });
+  }
+
+  if (request.method === "POST" && path === "/api/import") {
+    const body = await request.json() as { projects?: unknown };
+    if (!Array.isArray(body.projects) || body.projects.length > 100) return json({ error: "Invalid backup file." }, 400);
+    const statements = [];
+    for (const raw of body.projects) {
+      if (!raw || typeof raw !== "object") continue;
+      const project = raw as Record<string, unknown>;
+      const name = cleanText(project.name, 80);
+      if (!name) continue;
+      const id = crypto.randomUUID();
+      statements.push(env.DB.prepare(
+        "INSERT INTO projects (id, owner_id, name, description, icon, color, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)"
+      ).bind(id, ownerId, name, cleanText(project.description, 240), cleanText(project.icon, 8) || "◇", "#8b7cf6", 999));
+      if (Array.isArray(project.shortcuts)) for (const item of project.shortcuts.slice(0, 100)) {
+        if (!item || typeof item !== "object") continue;
+        const shortcut = item as Record<string, unknown>;
+        const title = cleanText(shortcut.title, 80), target = cleanText(shortcut.url, 2048);
+        if (title && validUrl(target)) statements.push(env.DB.prepare(
+          "INSERT INTO shortcuts (id, project_id, title, url, category, description) VALUES (?, ?, ?, ?, ?, ?)"
+        ).bind(crypto.randomUUID(), id, title, target, cleanText(shortcut.category, 40) || "Other", cleanText(shortcut.description, 160)));
+      }
+    }
+    for (let i = 0; i < statements.length; i += 90) await env.DB.batch(statements.slice(i, i + 90));
+    return json({ imported: body.projects.length }, 201);
+  }
+
+  return json({ error: "Not found." }, 404);
+}
