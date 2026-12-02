@@ -119,7 +119,7 @@ async function handleApi(request, env, ownerId) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
   if (request.method === "GET" && path === "/api/health") {
-    return json({ ok: true, app: env.APP_NAME ?? "X\xFBQ Nexus" });
+    return json({ ok: true, app: env.APP_NAME ?? "X\xFBQ Official Command Center" });
   }
   await ensureOwnerData(env, ownerId);
   if (request.method === "GET" && path === "/api/projects") {
@@ -276,9 +276,9 @@ async function handleApi(request, env, ownerId) {
 __name(handleApi, "handleApi");
 
 // src/index.ts
-import indexHtml from "./64342e03fb0f3bf877187fcfea959cdf8f3203ac-index.html";
-import appJs from "./3d94dc7427f7173b2914225e2ce1c1ac41821fb6-app.js.txt";
-import stylesCss from "./a6cca1a0fd7f2d230488abbe480b87fb07fcb5ab-styles.css.txt";
+import indexHtml from "./65bac536f28cab018c341a1031cfa4e500a8b413-index.html";
+import appJs from "./0a3d365d2daef6f17d2f14d2dfe39edf848fc51b-app.js.txt";
+import stylesCss from "./35c356c4d9a5a8abb482941f6541429211dbcd93-styles.css.txt";
 var securityHeaders = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
