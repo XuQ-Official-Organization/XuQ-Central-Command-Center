@@ -21,7 +21,7 @@ jobs:
         with:
           node-version: 22
       - name: Install dependencies and generate lockfile
-        run: npm install --no-audit --no-fund
+        run: npm ci
       - name: Typecheck and test
         run: npm run check
       - name: Audit resolved dependencies
@@ -37,13 +37,15 @@ jobs:
             package-lock.json
           if-no-files-found: error
           retention-days: 7
-      - name: Commit reproducible lockfile and deployable bundle
+      - name: Commit reproducible lockfile, Worker bundle, and text modules
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           mkdir -p .generated
           cp dist/index.js .generated/worker.js
+          cp dist/*.html .generated/
+          cp dist/*.txt .generated/
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package-lock.json .generated/worker.js
-          git commit -m "build: refresh locked dependencies and Worker bundle [skip ci]" || exit 0
+          git add package-lock.json .generated/
+          git commit -m "build: refresh locked dependencies and Worker modules [skip ci]" || exit 0
           git push
