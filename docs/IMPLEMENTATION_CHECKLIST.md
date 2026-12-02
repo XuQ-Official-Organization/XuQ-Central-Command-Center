@@ -1,9 +1,9 @@
 # Implementation checklist
 
-Status key: [x] implemented and verified in source or Cloudflare configuration; [~] deployed/configured but owner-session runtime verification remains; [ ] not yet verified.
+Status key: [x] implemented and verified in source, automated checks, or Cloudflare configuration; [~] deployed/configured but owner-session runtime verification remains; [ ] not yet verified.
 
 ## Product identity and experience
-- [x] Official product name standardized as **XûQ Official Command Center** in browser title, visible interface, backup filename, health metadata, and README.
+- [x] Official product name standardized as **XûQ Official Command Center** in browser title, visible interface, backup filename, Worker metadata, and README.
 - [x] Existing Worker name and production hostname retained to avoid an unnecessary infrastructure migration.
 - [x] Premium dark visual system with accessible contrast, responsive layouts, and a light theme.
 - [x] Desktop navigation and Android-friendly mobile navigation.
@@ -24,31 +24,32 @@ Status key: [x] implemented and verified in source or Cloudflare configuration; 
 - [x] Security headers, input validation, and safe link rendering.
 - [x] Backup restoration integrity fix and regression tests.
 - [x] Reproducible `package-lock.json` committed.
-- [x] Compiled Worker bundle and text modules committed under `.generated/` on the last verified main build.
-- [x] CI, dependency audit, and Gitleaks secret scan passed on the previous reviewed release.
-- [ ] Redesign branch CI, browser syntax, asset synchronization, and dependency audit pass.
-- [ ] Redesign pull request reviewed and merged by owner approval.
+- [x] Compiled Worker bundle and text modules committed under `.generated/`.
+- [x] PR #8 redesign merged to `main`.
+- [x] CI, browser syntax, tests, asset synchronization, dependency audit, and Gitleaks secret scan passed for the merged release.
+- [x] Production Worker dry-run build and artifact upload passed.
 
 ## Cloudflare production
 - [x] Production D1 database `xuq-nexus-db` created in APAC.
 - [x] Production D1 migration applied; `projects` and `shortcuts` tables verified.
-- [x] Production Worker `xuq-nexus` uploaded; version 1 confirmed.
-- [x] D1 binding `DB` attached to the Worker.
-- [x] Access issuer domain and application audience configured on the Worker.
-- [x] Cloudflare Access self-hosted application created for the production hostname.
-- [x] Owner-only allow policy configured.
+- [x] Production Worker `xuq-nexus` updated with the redesigned application bundle.
+- [x] Production version `ac63021c-2b45-4e79-8f1d-9ca62b0d9779` deployed at 100% traffic.
+- [x] D1 binding `DB` retained.
+- [x] Access issuer domain and application audience retained on the Worker.
+- [x] Cloudflare Access self-hosted application and owner-only allow policy retained.
 - [x] Workers.dev subdomain enabled; preview URLs disabled.
-- [x] Worker logs enabled.
-- [ ] Deploy approved redesign bundle and verify version/bindings.
-- [ ] Confirm production UI title, styling, static assets, and authenticated API behavior.
+- [x] Worker observability and invocation logs enabled.
+- [x] Worker `APP_NAME` binding now reads **XûQ Official Command Center**.
+- [x] Production settings and bindings verified after deployment.
 
 ## Post-release verification
-- [~] Production URL and Access configuration verified through Cloudflare API.
+- [~] Production deployment and Access configuration verified through Cloudflare API.
 - [ ] Owner completes Access login from their browser.
+- [ ] Confirm production title, styling, and dashboard load in the owner browser.
 - [ ] Verify authenticated project and shortcut create/update/delete.
 - [ ] Verify owner isolation and that unauthenticated API requests are rejected.
-- [ ] Verify export/import round trip in the live app.
+- [ ] Verify export/import round trip in the live app using a disposable backup.
 - [ ] Verify mobile layout and static asset delivery in the owner browser.
 - [ ] Review live Worker logs after the owner smoke test.
 
-No staging environment was created. No paid AI or external MCP execution was enabled. No production deployment is performed by the redesign pull request.
+No staging environment was created. No paid AI or external MCP execution was enabled. The redesign is deployed to production; owner-session smoke testing remains the final verification gate.
