@@ -11,7 +11,7 @@ migrations_dir = "migrations"
 
 [[rules]]
 type = "Text"
-globs = ["public/**/*.js", "public/**/*.css"]
+globs = ["public/app.js", "public/styles.css"]
 fallthrough = true
 
 [vars]
