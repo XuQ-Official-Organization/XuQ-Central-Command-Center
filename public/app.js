@@ -44,11 +44,11 @@ const reorder = async (items, currentId, direction, endpoint) => {
   const ordered = [...items].sort((a,b)=>a.sort_order-b.sort_order);
   const index = ordered.findIndex((item)=>item.id===currentId), targetIndex=index+direction;
   if (index<0 || targetIndex<0 || targetIndex>=ordered.length) return;
-  const current=ordered[index], target=ordered[targetIndex];
-  await Promise.all([
-    api(endpoint(current.id),{method:"PATCH",body:JSON.stringify({sort_order:target.sort_order})}),
-    api(endpoint(target.id),{method:"PATCH",body:JSON.stringify({sort_order:current.sort_order})})
-  ]);
+  const [moving] = ordered.splice(index,1);
+  ordered.splice(targetIndex,0,moving);
+  await Promise.all(ordered.map((item,order)=>api(endpoint(item.id),{
+    method:"PATCH",body:JSON.stringify({sort_order:order})
+  })));
   await load();
 };
 $("#search").addEventListener("input", (event) => { state.query = event.target.value; render(); });
