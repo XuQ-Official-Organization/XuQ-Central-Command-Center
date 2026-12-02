@@ -18,8 +18,8 @@ Status key: [x] committed to GitHub; [ ] requires execution or verification outs
 - [x] Deployment, security, and setup documentation.
 
 ## GitHub verification
-- [ ] CI workflow run passes on GitHub Actions.
-- [ ] Secret scanning workflow passes.
+- [x] CI workflow run passes on GitHub Actions (verified 2026-12-02).
+- [x] Repository security workflow passes (verified 2026-12-02).
 - [ ] Review Actions warnings and dependency advisories.
 - [ ] Confirm no credentials or personal data are present in commit history.
 
