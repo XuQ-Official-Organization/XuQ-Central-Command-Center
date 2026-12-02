@@ -14,6 +14,9 @@ const validUrl = (value: string): boolean => {
   } catch { return false; }
 };
 
+const cleanColor = (value: unknown): string =>
+  /^#[0-9a-fA-F]{6}$/.test(String(value ?? "")) ? String(value) : "#8b7cf6";
+
 export async function handleApi(request: Request, env: Env, ownerId: string): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
@@ -33,19 +36,24 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     const id = crypto.randomUUID();
     await env.DB.prepare(
       "INSERT INTO projects (id, owner_id, name, description, icon, color, sort_order) VALUES (?, ?, ?, ?, ?, ?, COALESCE((SELECT MAX(sort_order) + 1 FROM projects WHERE owner_id = ?), 0))"
-    ).bind(id, ownerId, name, cleanText(body.description, 240), cleanText(body.icon, 8) || "◇", /^#[0-9a-fA-F]{6}$/.test(String(body.color ?? "")) ? body.color : "#8b7cf6", ownerId).run();
+    ).bind(id, ownerId, name, cleanText(body.description, 240), cleanText(body.icon, 8) || "◇", cleanColor(body.color), ownerId).run();
     return json({ id }, 201);
   }
 
   const projectMatch = path.match(/^\/api\/projects\/([\w-]+)$/);
-  if ((projectMatch) && request.method === "PATCH") {
+  if (projectMatch && request.method === "PATCH") {
     const id = projectMatch[1]!;
     if (!(await ownsProject(env, ownerId, id))) return json({ error: "Project not found." }, 404);
     const body = await request.json() as Record<string, unknown>;
     const current = (await listProjects(env, ownerId)).find((item: Project) => item.id === id);
+    if (!current) return json({ error: "Project not found." }, 404);
+    const name = cleanText(body.name ?? current.name, 80) || current.name;
+    const description = cleanText(body.description ?? current.description, 240);
+    const icon = cleanText(body.icon ?? current.icon, 8) || "◇";
+    const color = body.color === undefined ? current.color : cleanColor(body.color);
     await env.DB.prepare(
       "UPDATE projects SET name = ?, description = ?, icon = ?, color = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
-    ).bind(cleanText(body.name ?? current?.name, 80) || current?.name, cleanText(body.description ?? current?.description, 240), cleanText(body.icon ?? current?.icon, 8) || "◇", /^#[0-9a-fA-F]{6}$/.test(String(body.color ?? current?.color ?? "")) ? (body.color ?? current?.color) : "#8b7cf6", id, ownerId).run();
+    ).bind(name, description, icon, color, id, ownerId).run();
     return json({ ok: true });
   }
   if (projectMatch && request.method === "DELETE") {
@@ -78,11 +86,19 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     ).bind(id, ownerId).first();
     if (!existing) return json({ error: "Shortcut not found." }, 404);
     if (body.url !== undefined && !validUrl(cleanText(body.url, 2048))) return json({ error: "A valid HTTP(S) URL is required." }, 400);
+    if (body.title !== undefined && !cleanText(body.title, 80)) return json({ error: "Shortcut title is required." }, 400);
     const allowed = ["title", "url", "category", "description", "favorite", "sort_order"] as const;
     const updates = allowed.filter((key) => body[key] !== undefined);
     if (!updates.length) return json({ ok: true });
     const assignments = updates.map((key) => `${key} = ?`).join(", ");
-    const values = updates.map((key) => key === "favorite" ? (body[key] ? 1 : 0) : key === "sort_order" ? Number(body[key]) : cleanText(body[key], key === "url" ? 2048 : 160));
+    const values: Array<string | number> = updates.map((key): string | number => {
+      if (key === "favorite") return body[key] ? 1 : 0;
+      if (key === "sort_order") {
+        const order = Number(body[key]);
+        return Number.isFinite(order) ? Math.trunc(order) : 0;
+      }
+      return cleanText(body[key], key === "url" ? 2048 : key === "title" ? 80 : 160);
+    });
     await env.DB.prepare(`UPDATE shortcuts SET ${assignments}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
       .bind(...values, id).run();
     return json({ ok: true });
@@ -103,7 +119,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   if (request.method === "POST" && path === "/api/import") {
     const body = await request.json() as { projects?: unknown };
     if (!Array.isArray(body.projects) || body.projects.length > 100) return json({ error: "Invalid backup file." }, 400);
-    const statements = [];
+    const statements: D1PreparedStatement[] = [];
     for (const raw of body.projects) {
       if (!raw || typeof raw !== "object") continue;
       const project = raw as Record<string, unknown>;
