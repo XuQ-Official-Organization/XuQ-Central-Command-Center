@@ -1,0 +1,37 @@
+name: Production build artifact
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Worker and static assets (no deployment)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Install dependencies and generate lockfile
+        run: npm install --no-audit --no-fund
+      - name: Typecheck and test
+        run: npm run check
+      - name: Build Cloudflare Worker bundle without deployment
+        run: npx wrangler deploy --dry-run --outdir dist
+      - name: Upload production build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: xuq-nexus-production-build
+          path: |
+            dist/
+            package-lock.json
+          if-no-files-found: error
+          retention-days: 7
