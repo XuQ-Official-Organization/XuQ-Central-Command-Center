@@ -1,25 +1,31 @@
-# Deployment runbook
+# Production deployment runbook
 
-Deployment is intentionally not automatic.
+XûQ Nexus uses one target environment: production. No staging environment is created.
 
-## Prerequisites
+## Production architecture
 
-- Approved Cloudflare account and Worker name.
-- D1 database created and its actual database ID copied into `wrangler.toml`.
-- D1 migration applied.
-- Cloudflare Access application and policy created for the app hostname.
-- Worker variables `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` configured through approved Cloudflare settings.
-- Static Assets and Worker routing verified in a non-production environment first.
+- Cloudflare Worker: `xuq-nexus`
+- Cloudflare Static Assets: `./public`
+- Cloudflare D1: `xuq-nexus-db`
+- Cloudflare Access: self-hosted application protecting the entire Worker hostname
+- GitHub Actions: validation and security checks only; no automatic production deployment
 
-## Controlled steps
+## Controlled release sequence
 
-1. Create the D1 database only after explicit approval.
-2. Replace the D1 placeholder with the actual database ID.
-3. Apply `migrations/0001_init.sql` to the approved database.
-4. Create a Cloudflare Access self-hosted application and restrict it to the owner's identity.
-5. Configure the Access team domain and application audience on the Worker.
-6. Deploy to staging and verify authentication, CRUD, export/import, and mobile layout.
-7. Review security and logs.
-8. Obtain explicit production deployment approval before production release.
+1. Complete source review and pass GitHub typecheck, tests, and dependency/secret scans.
+2. Create or verify the production D1 database and set its actual ID in `wrangler.toml`.
+3. Apply `migrations/0001_init.sql` to the production D1 database.
+4. Create a Cloudflare Access self-hosted application for the exact production Worker hostname.
+5. Add an allow policy limited to the owner's verified identity. Confirm the policy is active before exposing the app.
+6. Configure `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` as Worker runtime variables.
+7. Upload the Worker and Static Assets with the production D1 binding.
+8. Verify the Access login, authenticated API, project/shortcut CRUD, owner isolation, backup/restore, mobile layout, and security headers.
+9. Review Worker logs and D1 health. Do not claim release complete until all checks pass.
 
-Do not add a push-to-deploy workflow. Production deployment must remain a deliberate, manually approved action.
+## Safety
+
+- Do not create a staging environment.
+- Do not commit credentials or tokens.
+- Do not configure paid AI or external MCP execution.
+- Do not enable automatic production deployment.
+- Keep production access restricted to the owner.
