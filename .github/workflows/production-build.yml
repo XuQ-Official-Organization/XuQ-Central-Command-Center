@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -24,6 +24,8 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Typecheck and test
         run: npm run check
+      - name: Audit resolved dependencies
+        run: npm audit --audit-level=high
       - name: Build Cloudflare Worker bundle without deployment
         run: npx wrangler deploy --dry-run --outdir dist
       - name: Upload production build artifact
@@ -35,3 +37,13 @@ jobs:
             package-lock.json
           if-no-files-found: error
           retention-days: 7
+      - name: Commit reproducible lockfile and deployable bundle
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p .generated
+          cp dist/index.js .generated/worker.js
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json .generated/worker.js
+          git commit -m "build: refresh locked dependencies and Worker bundle [skip ci]" || exit 0
+          git push
