@@ -4,23 +4,32 @@ XûQ Nexus uses one target environment: production. No staging environment is cr
 
 ## Production architecture
 
+- Application: https://xuq-nexus.xuq-official.workers.dev
 - Cloudflare Worker: `xuq-nexus`
-- Cloudflare Static Assets: `./public`
-- Cloudflare D1: `xuq-nexus-db`
+- Bundled UI: HTML, CSS, and browser JavaScript are uploaded as Worker text modules.
+- Cloudflare D1: `xuq-nexus-db` (APAC)
 - Cloudflare Access: self-hosted application protecting the entire Worker hostname
-- GitHub Actions: validation and security checks only; no automatic production deployment
+- GitHub Actions: typecheck, tests, dependency audit, secret scanning, and Wrangler dry-run build. It does not deploy to Cloudflare.
 
-## Controlled release sequence
+## Deployed production resources
 
-1. Complete source review and pass GitHub typecheck, tests, and dependency/secret scans.
-2. Create or verify the production D1 database and set its actual ID in `wrangler.toml`.
-3. Apply `migrations/0001_init.sql` to the production D1 database.
-4. Create a Cloudflare Access self-hosted application for the exact production Worker hostname.
-5. Add an allow policy limited to the owner's verified identity. Confirm the policy is active before exposing the app.
-6. Configure `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` as Worker runtime variables.
-7. Upload the Worker and Static Assets with the production D1 binding.
-8. Verify the Access login, authenticated API, project/shortcut CRUD, owner isolation, backup/restore, mobile layout, and security headers.
-9. Review Worker logs and D1 health. Do not claim release complete until all checks pass.
+- D1 database created and migration applied; `projects` and `shortcuts` tables verified.
+- Worker version 1 uploaded with the D1 binding and Access JWT configuration.
+- Workers.dev subdomain enabled; preview URLs disabled.
+- Access application and owner-only allow policy are active.
+- Worker observability and invocation logs are enabled.
+
+## Final owner smoke test
+
+1. Open the production URL in the owner's browser.
+2. Complete the Cloudflare Access email verification using the configured owner identity.
+3. Confirm the dashboard loads and the project list appears.
+4. Create, edit, and delete a temporary project and shortcut, then confirm the changes persist after refresh.
+5. Export a backup, import it again, and confirm project names, colors, ordering, shortcut favorites, and shortcut ordering are preserved.
+6. Confirm the app works at mobile width.
+7. Review Worker logs for runtime errors after these checks.
+
+The owner-session checks above cannot be completed from an unauthenticated deployment tool session. Do not mark production release fully verified until they pass.
 
 ## Safety
 
