@@ -32,5 +32,7 @@ jobs:
         run: npm run typecheck
       - name: Tests
         run: npm test
+      - name: Validate browser JavaScript syntax
+        run: node --check public/app.js
       - name: Validate formatting and whitespace
         run: git diff --check
