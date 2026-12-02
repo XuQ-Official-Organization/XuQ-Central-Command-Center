@@ -2,15 +2,15 @@
 
 ## Principle
 
-XûQ Nexus is a launchpad, not a replacement admin console. It stores links and personal organization metadata; project-specific administration remains in each original system.
+XûQ Nexus is a private launchpad, not a replacement admin console. It stores links and personal organization metadata; project-specific administration remains in each original system.
 
 ## Runtime
 
-1. Cloudflare Access authenticates the owner before requests reach the Worker.
-2. The Worker independently validates the Access JWT signature, issuer, expiry, and audience for every API request.
+1. Cloudflare Access protects the entire production Worker hostname and admits only the owner's identity.
+2. The Worker independently validates the Access JWT signature, issuer, expiry, and configured audience for every API request.
 3. The Worker API uses the JWT subject as the data owner key.
 4. D1 stores projects and shortcuts. Foreign-key cascade removes shortcuts when a project is deleted.
-5. Static Assets serve the responsive browser interface.
+5. The HTML, CSS, and browser JavaScript are imported as text modules and bundled into the Worker. The Worker serves them with explicit content types and security headers.
 
 ## API
 
