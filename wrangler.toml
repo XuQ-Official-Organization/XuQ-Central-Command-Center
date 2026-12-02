@@ -12,6 +12,7 @@ migrations_dir = "migrations"
 [[rules]]
 type = "Text"
 globs = ["public/**/*.js", "public/**/*.css"]
+fallthrough = true
 
 [vars]
 APP_NAME = "XûQ Nexus"
