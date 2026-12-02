@@ -2,6 +2,16 @@
 
 Status key: [x] implemented and verified in source or Cloudflare configuration; [~] deployed/configured but owner-session runtime verification remains; [ ] not yet verified.
 
+## Product identity and experience
+- [x] Official product name standardized as **XûQ Official Command Center** in browser title, visible interface, backup filename, health metadata, and README.
+- [x] Existing Worker name and production hostname retained to avoid an unnecessary infrastructure migration.
+- [x] Premium dark visual system with accessible contrast, responsive layouts, and a light theme.
+- [x] Desktop navigation and Android-friendly mobile navigation.
+- [x] Workspace overview metrics for projects, shortcuts, favorites, and recent activity.
+- [x] Pinned shortcuts populated from favorites.
+- [x] Keyboard search shortcuts and clear workspace hierarchy.
+- [x] UI source modules synchronized and protected by regression tests.
+
 ## GitHub source
 - [x] Repository metadata and product scope verified.
 - [x] Responsive application shell and project directory.
@@ -14,9 +24,10 @@ Status key: [x] implemented and verified in source or Cloudflare configuration; 
 - [x] Security headers, input validation, and safe link rendering.
 - [x] Backup restoration integrity fix and regression tests.
 - [x] Reproducible `package-lock.json` committed.
-- [x] Compiled Worker bundle and text modules committed under `.generated/`.
-- [x] CI, dependency audit, and Gitleaks secret scan passed on the reviewed PRs.
-- [x] Approved implementation PRs merged into `main`.
+- [x] Compiled Worker bundle and text modules committed under `.generated/` on the last verified main build.
+- [x] CI, dependency audit, and Gitleaks secret scan passed on the previous reviewed release.
+- [ ] Redesign branch CI, browser syntax, asset synchronization, and dependency audit pass.
+- [ ] Redesign pull request reviewed and merged by owner approval.
 
 ## Cloudflare production
 - [x] Production D1 database `xuq-nexus-db` created in APAC.
@@ -28,6 +39,8 @@ Status key: [x] implemented and verified in source or Cloudflare configuration; 
 - [x] Owner-only allow policy configured.
 - [x] Workers.dev subdomain enabled; preview URLs disabled.
 - [x] Worker logs enabled.
+- [ ] Deploy approved redesign bundle and verify version/bindings.
+- [ ] Confirm production UI title, styling, static assets, and authenticated API behavior.
 
 ## Post-release verification
 - [~] Production URL and Access configuration verified through Cloudflare API.
@@ -38,4 +51,4 @@ Status key: [x] implemented and verified in source or Cloudflare configuration; 
 - [ ] Verify mobile layout and static asset delivery in the owner browser.
 - [ ] Review live Worker logs after the owner smoke test.
 
-No staging environment was created. No paid AI or external MCP execution was enabled.
+No staging environment was created. No paid AI or external MCP execution was enabled. No production deployment is performed by the redesign pull request.

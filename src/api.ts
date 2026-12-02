@@ -21,7 +21,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
   if (request.method === "GET" && path === "/api/health") {
-    return json({ ok: true, app: env.APP_NAME ?? "XûQ Nexus" });
+    return json({ ok: true, app: env.APP_NAME ?? "XûQ Official Command Center" });
   }
   await ensureOwnerData(env, ownerId);
 

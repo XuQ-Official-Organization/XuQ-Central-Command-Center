@@ -1,8 +1,10 @@
 # Architecture
 
-## Principle
+## Product principle
 
-XûQ Nexus is a private launchpad, not a replacement admin console. It stores links and personal organization metadata; project-specific administration remains in each original system.
+**XûQ Official Command Center** is the private command space for the XûQ ecosystem. It organizes destinations, links, and personal project metadata; it does not replace the administration consoles of connected projects.
+
+The official product identity is independent of the retained internal Cloudflare Worker slug, `xuq-nexus`.
 
 ## Runtime
 
@@ -11,6 +13,7 @@ XûQ Nexus is a private launchpad, not a replacement admin console. It stores li
 3. The Worker API uses the JWT subject as the data owner key.
 4. D1 stores projects and shortcuts. Foreign-key cascade removes shortcuts when a project is deleted.
 5. The HTML, CSS, and browser JavaScript are imported as text modules and bundled into the Worker. The Worker serves them with explicit content types and security headers.
+6. The browser interface is self-contained and uses the existing Cloudflare Access session; it does not load third-party runtime scripts or external stylesheets.
 
 ## API
 

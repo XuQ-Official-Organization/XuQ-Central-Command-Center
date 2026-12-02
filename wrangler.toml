@@ -10,4 +10,4 @@ database_id = "54f6869e-79aa-4ff1-804f-5381102a3070"
 migrations_dir = "migrations"
 
 [vars]
-APP_NAME = "XûQ Nexus"
+APP_NAME = "XûQ Official Command Center"
