@@ -7,9 +7,9 @@ XûQ Nexus is a personal-use project and shortcut launchpad for the XûQ ecosyst
 ## Product scope
 
 - Project directory for XûQ, aûXQént, CheckmaîtréX (App, Academy, Club, Media, Official Store), StickX, and future projects.
-- Multiple categorized links per project (website, admin, GitHub, Cloudflare, Vercel, Supabase, and custom links).
+- Multiple categorized links per project (website, admin, GitHub, Cloudflare, Vercel, Supabase, and custom links), with editing and reordering.
 - Search, favorites, recently opened links, project ordering, and shortcut management.
-- Personal notes and labels that belong only to this launchpad.
+- Personal project notes that belong only to this launchpad.
 - Backup and restore of the launchpad configuration.
 - Responsive desktop and Android-friendly interface.
 - Private access through Cloudflare Access when deployed.
