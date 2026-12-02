@@ -4,6 +4,14 @@
 
 XûQ Nexus is a personal-use project and shortcut launchpad for the XûQ ecosystem. It provides one responsive place to open existing project websites, admin dashboards, repositories, and infrastructure consoles without duplicating their administration features.
 
+## Production
+
+- **Application:** https://xuq-nexus.xuq-official.workers.dev
+- **Access:** Cloudflare Access, restricted to the owner's verified email identity.
+- **Runtime:** Cloudflare Worker `xuq-nexus` with bundled HTML, CSS, and browser JavaScript.
+- **Database:** Cloudflare D1 `xuq-nexus-db` in APAC.
+- **Release state:** Deployed. Owner login and authenticated end-to-end CRUD/backup verification remain the final post-release checks.
+
 ## Product scope
 
 - Project directory for XûQ, aûXQént, CheckmaîtréX (App, Academy, Club, Media, Official Store), StickX, and future projects.
@@ -12,21 +20,18 @@ XûQ Nexus is a personal-use project and shortcut launchpad for the XûQ ecosyst
 - Personal project notes that belong only to this launchpad.
 - Backup and restore of the launchpad configuration.
 - Responsive desktop and Android-friendly interface.
-- Private access through Cloudflare Access when deployed.
+- Private access through Cloudflare Access.
 
 The repository may temporarily be public. **Never commit credentials, API tokens, access tokens, private keys, database exports, or personal secrets.**
 
 ## Architecture
 
-- Cloudflare Worker + Static Assets for the application and API.
-- Cloudflare D1 for persistent projects, shortcuts, favorites, notes, and settings.
-- Cloudflare Access in front of the deployed application.
-- GitHub Actions for type checks, tests, and repository validation.
+- Cloudflare Worker serves the API and bundled text modules for HTML, CSS, and browser JavaScript.
+- Cloudflare D1 stores projects, shortcuts, favorites, and notes.
+- Cloudflare Access protects the complete production hostname; the Worker independently validates Access JWTs on API requests.
+- GitHub Actions runs type checks, tests, dependency audit, secret scanning, and a Wrangler dry-run build.
+- The production build workflow commits the reproducible npm lockfile and compiled Worker modules. It does not deploy to Cloudflare.
 - No AI provider, paid AI feature, or external MCP execution is required.
-
-## Development status
-
-The GitHub implementation includes application source, database schema, automated checks, and deployment configuration. Cloudflare resource creation, secrets, Access policy setup, and production deployment are separate operational steps and are **not performed by GitHub Actions**.
 
 See:
 - [Architecture](docs/ARCHITECTURE.md)
@@ -40,7 +45,7 @@ See:
 Requires Node.js 22 or later.
 
 ```sh
-npm install
+npm ci
 npm run typecheck
 npm test
 npm run check

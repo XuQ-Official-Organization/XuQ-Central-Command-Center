@@ -1,6 +1,6 @@
 # Implementation checklist
 
-Status key: [x] source or configuration is committed; [~] resource created but runtime verification remains; [ ] not yet verified.
+Status key: [x] implemented and verified in source or Cloudflare configuration; [~] deployed/configured but owner-session runtime verification remains; [ ] not yet verified.
 
 ## GitHub source
 - [x] Repository metadata and product scope verified.
@@ -10,27 +10,32 @@ Status key: [x] source or configuration is committed; [~] resource created but r
 - [x] Search, recent links, theme preference.
 - [x] JSON backup export/import.
 - [x] Worker API, D1 schema, and owner-scoped queries.
-- [x] Cloudflare Access JWT verification.
+- [x] Cloudflare Access JWT signature, issuer, expiry, and audience validation.
 - [x] Security headers, input validation, and safe link rendering.
-- [x] GitHub CI and secret scanning workflows.
-- [x] Backup restoration integrity fix and regression tests in PR #1.
-
-## GitHub verification
-- [x] Typecheck and test workflow passed for PR #1.
-- [x] Secret scanning passed for PR #1.
-- [ ] Dependency audit passes.
-- [ ] Confirm no credentials or personal data in commit history.
-- [ ] Merge approved code into main.
+- [x] Backup restoration integrity fix and regression tests.
+- [x] Reproducible `package-lock.json` committed.
+- [x] Compiled Worker bundle and text modules committed under `.generated/`.
+- [x] CI, dependency audit, and Gitleaks secret scan passed on the reviewed PRs.
+- [x] Approved implementation PRs merged into `main`.
 
 ## Cloudflare production
-- [x] Production D1 database created in APAC.
-- [x] Production D1 ID recorded in wrangler configuration branch.
-- [ ] Apply production D1 migration.
-- [ ] Create production Worker and bind Static Assets + D1.
-- [ ] Create owner-only Cloudflare Access application and policy.
-- [ ] Configure Access issuer and audience on Worker.
-- [ ] Deploy production Worker.
-- [ ] Verify authenticated CRUD, ownership isolation, backup/restore, mobile UI, and security headers.
-- [ ] Review production logs and complete post-release verification.
+- [x] Production D1 database `xuq-nexus-db` created in APAC.
+- [x] Production D1 migration applied; `projects` and `shortcuts` tables verified.
+- [x] Production Worker `xuq-nexus` uploaded; version 1 confirmed.
+- [x] D1 binding `DB` attached to the Worker.
+- [x] Access issuer domain and application audience configured on the Worker.
+- [x] Cloudflare Access self-hosted application created for the production hostname.
+- [x] Owner-only allow policy configured.
+- [x] Workers.dev subdomain enabled; preview URLs disabled.
+- [x] Worker logs enabled.
 
-No staging environment is planned or created.
+## Post-release verification
+- [~] Production URL and Access configuration verified through Cloudflare API.
+- [ ] Owner completes Access login from their browser.
+- [ ] Verify authenticated project and shortcut create/update/delete.
+- [ ] Verify owner isolation and that unauthenticated API requests are rejected.
+- [ ] Verify export/import round trip in the live app.
+- [ ] Verify mobile layout and static asset delivery in the owner browser.
+- [ ] Review live Worker logs after the owner smoke test.
+
+No staging environment was created. No paid AI or external MCP execution was enabled.
