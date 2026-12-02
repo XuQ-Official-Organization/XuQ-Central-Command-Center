@@ -9,7 +9,7 @@ const notice = $("#notice");
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" })[char]);
 const api = async (path, options = {}) => {
   const response = await fetch(path, { ...options, headers: { "Content-Type": "application/json", ...(options.headers || {}) } });
-  if (response.status === 401) throw new Error("Access is not configured or your session has expired. Sign in through the private Cloudflare Access page.");
+  if (response.status === 401) throw new Error("Your private Cloudflare Access session is missing or has expired. Sign in, then reload this page.");
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || "The request could not be completed.");
   return data;
@@ -19,11 +19,26 @@ const remember = (id) => {
   state.recent = [id, ...state.recent.filter((item) => item !== id)].slice(0, 30);
   localStorage.setItem("xuq-nexus-recent", JSON.stringify(state.recent));
 };
+const allShortcuts = () => state.projects.flatMap((project) => project.shortcuts || []);
+const updateOverview = () => {
+  const shortcuts = allShortcuts();
+  $("#count-projects").textContent = state.projects.length;
+  $("#count-shortcuts").textContent = shortcuts.length;
+  $("#count-favorites").textContent = shortcuts.filter((item) => item.favorite).length;
+  $("#count-recent").textContent = state.recent.filter((id) => shortcuts.some((item) => item.id === id)).length;
+  $("#nav-project-count").textContent = state.projects.length;
+};
 const load = async () => {
   try { const data = await api("/api/projects"); state.projects = data.projects || []; render(); }
-  catch (error) { grid.innerHTML = '<div class="empty">Your workspace needs its private Cloudflare Access and D1 setup before it can load.</div>'; showNotice(error.message); }
+  catch (error) { grid.innerHTML = '<div class="empty">Your private workspace could not be loaded. Confirm Cloudflare Access is active, then reload.</div>'; showNotice(error.message); }
+};
+const setView = (view) => {
+  state.view = view;
+  document.querySelectorAll("[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === view));
+  render();
 };
 const render = () => {
+  updateOverview();
   const q = state.query.toLowerCase();
   const projects = state.projects.map((project) => ({ ...project, shortcuts: (project.shortcuts || []).filter((item) => {
     if (state.view === "favorites" && !item.favorite) return false;
@@ -35,10 +50,11 @@ const render = () => {
     return projectMatch || project.shortcuts.length > 0;
   });
   $("#section-title").textContent = ({all:"All projects",favorites:"Favorites",recent:"Recently opened"})[state.view];
-  $("#section-subtitle").textContent = state.view === "all" ? "Your connected workspace at a glance." : "Shortcuts from across your projects.";
-  $("#quick-links").innerHTML = state.projects.flatMap((p) => (p.shortcuts || []).slice(0,1).map((s) => '<a class="quick-link" href="'+escapeHtml(s.url)+'" target="_blank" rel="noopener noreferrer">'+escapeHtml(s.title)+'</a>')).slice(0,6).join("");
-  if (!projects.length) { grid.innerHTML = '<div class="empty">No matching projects or shortcuts. Add a project or change your search.</div>'; return; }
-  grid.innerHTML = projects.map((project) => '<article class="project-card" data-project="'+escapeHtml(project.id)+'"><div class="project-head"><div class="project-icon">'+escapeHtml(project.icon || "◇")+'</div><div class="project-info"><h3>'+escapeHtml(project.name)+'</h3><p>'+escapeHtml(project.description)+'</p></div><div class="card-actions"><button class="mini-button move-project-up" title="Move project up" aria-label="Move project up">↑</button><button class="mini-button move-project-down" title="Move project down" aria-label="Move project down">↓</button><button class="mini-button edit-project" title="Edit project" aria-label="Edit '+escapeHtml(project.name)+'">✎</button><button class="mini-button delete-project" title="Delete project" aria-label="Delete project">×</button></div></div>'+(project.notes?'<p class="project-note">'+escapeHtml(project.notes)+'</p>':'')+'<div class="shortcut-list">'+project.shortcuts.map((s) => '<div class="shortcut" data-shortcut="'+escapeHtml(s.id)+'"><a class="shortcut-main" href="'+escapeHtml(s.url)+'" target="_blank" rel="noopener noreferrer"><span class="shortcut-title">'+escapeHtml(s.title)+'</span><span class="shortcut-meta">'+escapeHtml(s.category)+' · '+escapeHtml(s.description || new URL(s.url).hostname)+'</span></a><button class="mini-button shortcut-star '+(s.favorite?"on":"")+'" aria-label="Toggle favorite" title="Favorite">'+(s.favorite?"★":"☆")+'</button><button class="mini-button move-shortcut-up" aria-label="Move shortcut up" title="Move up">↑</button><button class="mini-button move-shortcut-down" aria-label="Move shortcut down" title="Move down">↓</button><button class="mini-button edit-shortcut" aria-label="Edit shortcut" title="Edit">✎</button><button class="shortcut-delete" aria-label="Delete shortcut" title="Delete">×</button></div>').join("")+'</div><button class="add-shortcut">＋ Add shortcut</button></article>').join("");
+  $("#section-subtitle").textContent = ({all:"A structured view of everything you are building.",favorites:"The destinations you have marked as important.",recent:"Pick up where you left off."})[state.view];
+  const pinned = state.projects.flatMap((project) => (project.shortcuts || []).filter((shortcut) => shortcut.favorite).map((shortcut) => ({...shortcut, projectName:project.name}))).slice(0,6);
+  $("#quick-links").innerHTML = pinned.length ? pinned.map((shortcut) => '<a class="quick-link" href="'+escapeHtml(shortcut.url)+'" target="_blank" rel="noopener noreferrer" title="'+escapeHtml(shortcut.projectName)+'">'+escapeHtml(shortcut.title)+'</a>').join("") : '<span class="quick-empty">Mark a shortcut as a favorite to pin it here.</span>';
+  if (!projects.length) { grid.innerHTML = '<div class="empty">No matching projects or shortcuts yet.<br>Add a project, save a favorite, or adjust your search.</div>'; return; }
+  grid.innerHTML = projects.map((project) => '<article class="project-card" data-project="'+escapeHtml(project.id)+'"><div class="project-head"><div class="project-icon">'+escapeHtml(project.icon || "◇")+'</div><div class="project-info"><h3>'+escapeHtml(project.name)+'</h3><p>'+escapeHtml(project.description)+'</p></div><div class="card-actions"><button class="mini-button move-project-up" title="Move project up" aria-label="Move project up">↑</button><button class="mini-button move-project-down" title="Move project down" aria-label="Move project down">↓</button><button class="mini-button edit-project" title="Edit project" aria-label="Edit '+escapeHtml(project.name)+'">✎</button><button class="mini-button delete-project" title="Delete project" aria-label="Delete project">×</button></div></div>'+(project.notes?'<p class="project-note">'+escapeHtml(project.notes)+'</p>':'')+'<div class="shortcut-list">'+project.shortcuts.map((s) => '<div class="shortcut" data-shortcut="'+escapeHtml(s.id)+'"><a class="shortcut-main" href="'+escapeHtml(s.url)+'" target="_blank" rel="noopener noreferrer"><span class="shortcut-title">'+escapeHtml(s.title)+'</span><span class="shortcut-meta">'+escapeHtml(s.category)+' · '+escapeHtml(s.description || new URL(s.url).hostname)+'</span></a><button class="mini-button shortcut-star '+(s.favorite?"on":"")+'" aria-label="'+(s.favorite?"Remove from favorites":"Add to favorites")+'" title="Favorite">'+(s.favorite?"★":"☆")+'</button><button class="mini-button move-shortcut-up" aria-label="Move shortcut up" title="Move up">↑</button><button class="mini-button move-shortcut-down" aria-label="Move shortcut down" title="Move down">↓</button><button class="mini-button edit-shortcut" aria-label="Edit shortcut" title="Edit">✎</button><button class="shortcut-delete" aria-label="Delete shortcut" title="Delete">×</button></div>').join("")+'</div><button class="add-shortcut">＋ Add shortcut</button></article>').join("");
 };
 const reorder = async (items, currentId, direction, endpoint) => {
   const ordered = [...items].sort((a,b)=>a.sort_order-b.sort_order);
@@ -46,22 +62,23 @@ const reorder = async (items, currentId, direction, endpoint) => {
   if (index<0 || targetIndex<0 || targetIndex>=ordered.length) return;
   const [moving] = ordered.splice(index,1);
   ordered.splice(targetIndex,0,moving);
-  await Promise.all(ordered.map((item,order)=>api(endpoint(item.id),{
-    method:"PATCH",body:JSON.stringify({sort_order:order})
-  })));
+  await Promise.all(ordered.map((item,order)=>api(endpoint(item.id),{method:"PATCH",body:JSON.stringify({sort_order:order})})));
   await load();
 };
 $("#search").addEventListener("input", (event) => { state.query = event.target.value; render(); });
-document.querySelectorAll("[data-view]").forEach((button) => button.addEventListener("click", () => {
-  document.querySelectorAll("[data-view]").forEach((item) => item.classList.toggle("active", item === button));
-  state.view = button.dataset.view; render();
-}));
-$("#theme-toggle").addEventListener("click", () => { document.body.classList.toggle("light"); localStorage.setItem("xuq-nexus-theme", document.body.classList.contains("light")?"light":"dark"); });
+document.querySelectorAll("[data-view]").forEach((button) => button.addEventListener("click", () => setView(button.dataset.view)));
+$("#theme-toggle").addEventListener("click", () => {
+  document.body.classList.toggle("light");
+  localStorage.setItem("xuq-nexus-theme", document.body.classList.contains("light")?"light":"dark");
+});
 if (localStorage.getItem("xuq-nexus-theme") === "light") document.body.classList.add("light");
-$("#year").textContent = new Date().getFullYear();
+const now = new Date();
+$("#year").textContent = now.getFullYear();
+$("#today-label").textContent = new Intl.DateTimeFormat(undefined,{weekday:"short",month:"short",day:"numeric"}).format(now).toUpperCase();
+$("#hero-date").textContent = new Intl.DateTimeFormat(undefined,{month:"long",year:"numeric"}).format(now).toUpperCase();
 const projectDialog = $("#project-dialog"), shortcutDialog = $("#shortcut-dialog");
 document.querySelectorAll(".close-dialog").forEach((button) => button.addEventListener("click", () => { projectDialog.close(); shortcutDialog.close(); }));
-$("#add-project").addEventListener("click", () => { $("#project-form").reset(); $("#project-dialog-title").textContent="Add project"; $("#project-form").dataset.mode="create"; projectDialog.showModal(); });
+$("#add-project").addEventListener("click", () => { $("#project-form").reset(); $("#project-dialog-title").textContent="Add project"; $("#project-form").dataset.mode="create"; delete $("#project-form").dataset.id; projectDialog.showModal(); });
 $("#project-form").addEventListener("submit", async (event) => {
   event.preventDefault(); const form = new FormData(event.currentTarget);
   try {
@@ -116,16 +133,26 @@ grid.addEventListener("click", async (event) => {
 });
 grid.addEventListener("click", (event) => {
   const link=event.target.closest(".shortcut-main"); if (!link) return;
-  const row=link.closest("[data-shortcut]"); remember(row.dataset.shortcut);
+  const row=link.closest("[data-shortcut]"); remember(row.dataset.shortcut); updateOverview();
 });
 $("#export-data").addEventListener("click", async () => {
-  try { const data=await api("/api/export"); const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"}); const link=document.createElement("a"); link.href=URL.createObjectURL(blob); link.download="xuq-nexus-backup.json"; link.click(); URL.revokeObjectURL(link.href); }
-  catch(error) { showNotice(error.message); }
+  try {
+    const data=await api("/api/export"); const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+    const link=document.createElement("a"); link.href=URL.createObjectURL(blob); link.download="xuq-official-command-center-backup.json"; link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  } catch(error) { showNotice(error.message); }
 });
 $("#import-file").addEventListener("change", async (event) => {
   const file=event.target.files[0]; if (!file) return;
-  try { const data=JSON.parse(await file.text()); if (!Array.isArray(data.projects)) throw new Error("This backup file is not valid."); if (!confirm("Import these projects and shortcuts? Existing projects will be kept.")) return; await api("/api/import",{method:"POST",body:JSON.stringify(data)}); await load(); showNotice("Backup imported."); }
-  catch(error) { showNotice(error.message); } finally { event.target.value=""; }
+  try {
+    const data=JSON.parse(await file.text());
+    if (!Array.isArray(data.projects)) throw new Error("This backup file is not valid.");
+    if (!confirm("Import these projects and shortcuts? Existing projects will be kept.")) return;
+    await api("/api/import",{method:"POST",body:JSON.stringify(data)}); await load(); showNotice("Backup imported.");
+  } catch(error) { showNotice(error.message); } finally { event.target.value=""; }
 });
-document.addEventListener("keydown",(event)=>{if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==="k"){event.preventDefault();$("#search").focus();}});
+document.addEventListener("keydown",(event)=>{
+  if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==="k"){event.preventDefault();$("#search").focus();}
+  if(event.key==="/"&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){event.preventDefault();$("#search").focus();}
+});
 load();
