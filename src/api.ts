@@ -35,8 +35,8 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     if (!name) return json({ error: "Project name is required." }, 400);
     const id = crypto.randomUUID();
     await env.DB.prepare(
-      "INSERT INTO projects (id, owner_id, name, description, icon, color, sort_order) VALUES (?, ?, ?, ?, ?, ?, COALESCE((SELECT MAX(sort_order) + 1 FROM projects WHERE owner_id = ?), 0))"
-    ).bind(id, ownerId, name, cleanText(body.description, 240), cleanText(body.icon, 8) || "◇", cleanColor(body.color), ownerId).run();
+      "INSERT INTO projects (id, owner_id, name, description, notes, icon, color, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE((SELECT MAX(sort_order) + 1 FROM projects WHERE owner_id = ?), 0))"
+    ).bind(id, ownerId, name, cleanText(body.description, 240), cleanText(body.notes, 2000), cleanText(body.icon, 8) || "◇", cleanColor(body.color), ownerId).run();
     return json({ id }, 201);
   }
 
@@ -49,11 +49,13 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     if (!current) return json({ error: "Project not found." }, 404);
     const name = cleanText(body.name ?? current.name, 80) || current.name;
     const description = cleanText(body.description ?? current.description, 240);
+    const notes = cleanText(body.notes ?? current.notes, 2000);
     const icon = cleanText(body.icon ?? current.icon, 8) || "◇";
     const color = body.color === undefined ? current.color : cleanColor(body.color);
+    const sortOrder = body.sort_order === undefined ? current.sort_order : Number.isFinite(Number(body.sort_order)) ? Math.trunc(Number(body.sort_order)) : current.sort_order;
     await env.DB.prepare(
-      "UPDATE projects SET name = ?, description = ?, icon = ?, color = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
-    ).bind(name, description, icon, color, id, ownerId).run();
+      "UPDATE projects SET name = ?, description = ?, notes = ?, icon = ?, color = ?, sort_order = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
+    ).bind(name, description, notes, icon, color, sortOrder, id, ownerId).run();
     return json({ ok: true });
   }
   if (projectMatch && request.method === "DELETE") {
@@ -127,8 +129,8 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       if (!name) continue;
       const id = crypto.randomUUID();
       statements.push(env.DB.prepare(
-        "INSERT INTO projects (id, owner_id, name, description, icon, color, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)"
-      ).bind(id, ownerId, name, cleanText(project.description, 240), cleanText(project.icon, 8) || "◇", "#8b7cf6", 999));
+        "INSERT INTO projects (id, owner_id, name, description, notes, icon, color, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+      ).bind(id, ownerId, name, cleanText(project.description, 240), cleanText(project.notes, 2000), cleanText(project.icon, 8) || "◇", "#8b7cf6", 999));
       if (Array.isArray(project.shortcuts)) for (const item of project.shortcuts.slice(0, 100)) {
         if (!item || typeof item !== "object") continue;
         const shortcut = item as Record<string, unknown>;
