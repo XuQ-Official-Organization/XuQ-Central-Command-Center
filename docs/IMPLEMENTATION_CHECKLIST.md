@@ -7,8 +7,8 @@ Status key: [x] committed to GitHub; [ ] requires execution or verification outs
 - [x] Product scope and architecture documented.
 - [x] Responsive static application shell.
 - [x] Project directory and starter project seeding.
-- [x] Shortcut create, update favorite, delete.
-- [x] Project create, edit, delete.
+- [x] Shortcut create, edit, delete, favorite, and ordering.
+- [x] Project create, edit, delete, personal notes, and ordering.
 - [x] Search, favorites, recent links, theme preference.
 - [x] JSON backup export and import.
 - [x] Worker API and D1 schema.
