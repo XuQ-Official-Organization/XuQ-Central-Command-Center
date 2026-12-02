@@ -3,11 +3,6 @@ main = "src/index.ts"
 compatibility_date = "2026-12-02"
 compatibility_flags = ["nodejs_compat"]
 
-[assets]
-directory = "./public"
-binding = "ASSETS"
-not_found_handling = "single-page-application"
-
 [[d1_databases]]
 binding = "DB"
 database_name = "xuq-nexus-db"
@@ -16,4 +11,3 @@ migrations_dir = "migrations"
 
 [vars]
 APP_NAME = "XûQ Nexus"
-# ACCESS_TEAM_DOMAIN and ACCESS_AUD will be configured after the production Access app is created.
