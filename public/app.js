@@ -1,0 +1,97 @@
+const state = { projects: [], view: "all", query: "", recent: JSON.parse(localStorage.getItem("xuq-nexus-recent") || "[]") };
+const $ = (selector) => document.querySelector(selector);
+const grid = $("#project-grid");
+const notice = $("#notice");
+const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" })[char]);
+const api = async (path, options = {}) => {
+  const response = await fetch(path, { ...options, headers: { "Content-Type": "application/json", ...(options.headers || {}) } });
+  if (response.status === 401) throw new Error("Access is not configured or your session has expired. Sign in through the private Cloudflare Access page.");
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || "The request could not be completed.");
+  return data;
+};
+const showNotice = (message = "") => { notice.textContent = message; };
+const remember = (id) => {
+  state.recent = [id, ...state.recent.filter((item) => item !== id)].slice(0, 30);
+  localStorage.setItem("xuq-nexus-recent", JSON.stringify(state.recent));
+};
+const load = async () => {
+  try { const data = await api("/api/projects"); state.projects = data.projects || []; render(); }
+  catch (error) { grid.innerHTML = '<div class="empty">Your workspace needs its private Cloudflare Access and D1 setup before it can load.</div>'; showNotice(error.message); }
+};
+const render = () => {
+  const q = state.query.toLowerCase();
+  const projects = state.projects.map((project) => ({ ...project, shortcuts: (project.shortcuts || []).filter((item) => {
+    if (state.view === "favorites" && !item.favorite) return false;
+    if (state.view === "recent" && !state.recent.includes(item.id)) return false;
+    return !q || [item.title,item.url,item.category,item.description].join(" ").toLowerCase().includes(q);
+  }) })).filter((project) => {
+    const projectMatch = !q || [project.name,project.description].join(" ").toLowerCase().includes(q);
+    if (state.view === "favorites" || state.view === "recent") return project.shortcuts.length > 0;
+    return projectMatch || project.shortcuts.length > 0;
+  });
+  $("#section-title").textContent = ({all:"All projects",favorites:"Favorites",recent:"Recently opened"})[state.view];
+  $("#section-subtitle").textContent = state.view === "all" ? "Your connected workspace at a glance." : "Shortcuts from across your projects.";
+  $("#quick-links").innerHTML = state.projects.flatMap((p) => (p.shortcuts || []).slice(0,1).map((s) => '<a class="quick-link" href="'+escapeHtml(s.url)+'" target="_blank" rel="noopener noreferrer">'+escapeHtml(s.title)+'</a>')).slice(0,6).join("");
+  if (!projects.length) { grid.innerHTML = '<div class="empty">No matching projects or shortcuts. Add a project or change your search.</div>'; return; }
+  grid.innerHTML = projects.map((project) => '<article class="project-card" data-project="'+escapeHtml(project.id)+'"><div class="project-head"><div class="project-icon">'+escapeHtml(project.icon || "◇")+'</div><div class="project-info"><h3>'+escapeHtml(project.name)+'</h3><p>'+escapeHtml(project.description)+'</p></div><div class="card-actions"><button class="mini-button edit-project" title="Edit project" aria-label="Edit '+escapeHtml(project.name)+'">✎</button><button class="mini-button delete-project" title="Delete project" aria-label="Delete '+escapeHtml(project.name)+'">×</button></div></div><div class="shortcut-list">'+project.shortcuts.map((s) => '<div class="shortcut" data-shortcut="'+escapeHtml(s.id)+'"><a class="shortcut-main" href="'+escapeHtml(s.url)+'" target="_blank" rel="noopener noreferrer"><span class="shortcut-title">'+escapeHtml(s.title)+'</span><span class="shortcut-meta">'+escapeHtml(s.category)+' · '+escapeHtml(s.description || new URL(s.url).hostname)+'</span></a><button class="mini-button shortcut-star '+(s.favorite?"on":"")+'" aria-label="Toggle favorite" title="Favorite">'+(s.favorite?"★":"☆")+'</button><button class="shortcut-delete" aria-label="Delete shortcut" title="Delete">×</button></div>').join("")+'</div><button class="add-shortcut">＋ Add shortcut</button></article>').join("");
+};
+$("#search").addEventListener("input", (event) => { state.query = event.target.value; render(); });
+document.querySelectorAll("[data-view]").forEach((button) => button.addEventListener("click", () => {
+  document.querySelectorAll("[data-view]").forEach((item) => item.classList.toggle("active", item === button));
+  state.view = button.dataset.view; render();
+}));
+$("#theme-toggle").addEventListener("click", () => { document.body.classList.toggle("light"); localStorage.setItem("xuq-nexus-theme", document.body.classList.contains("light")?"light":"dark"); });
+if (localStorage.getItem("xuq-nexus-theme") === "light") document.body.classList.add("light");
+$("#year").textContent = new Date().getFullYear();
+const projectDialog = $("#project-dialog"), shortcutDialog = $("#shortcut-dialog");
+document.querySelectorAll(".close-dialog").forEach((button) => button.addEventListener("click", () => { projectDialog.close(); shortcutDialog.close(); }));
+$("#add-project").addEventListener("click", () => { $("#project-form").reset(); $("#project-dialog-title").textContent="Add project"; $("#project-form").dataset.mode="create"; projectDialog.showModal(); });
+$("#project-form").addEventListener("submit", async (event) => {
+  event.preventDefault(); const form = new FormData(event.currentTarget);
+  try {
+    const payload = Object.fromEntries(form.entries());
+    if (event.currentTarget.dataset.mode === "edit") await api("/api/projects/"+event.currentTarget.dataset.id,{method:"PATCH",body:JSON.stringify(payload)});
+    else await api("/api/projects",{method:"POST",body:JSON.stringify(payload)});
+    projectDialog.close(); showNotice("Project saved."); await load();
+  } catch(error) { showNotice(error.message); }
+});
+$("#shortcut-form").addEventListener("submit", async (event) => {
+  event.preventDefault(); const payload=Object.fromEntries(new FormData(event.currentTarget).entries());
+  try { await api("/api/shortcuts",{method:"POST",body:JSON.stringify(payload)}); shortcutDialog.close(); showNotice("Shortcut saved."); await load(); }
+  catch(error) { showNotice(error.message); }
+});
+grid.addEventListener("click", async (event) => {
+  const button=event.target.closest("button"); if (!button) return;
+  const card=button.closest("[data-project]"); if (!card) return;
+  const project=state.projects.find((item)=>item.id===card.dataset.project);
+  try {
+    if (button.classList.contains("add-shortcut")) {
+      const select=$("#shortcut-form select[name=project_id]"); select.innerHTML=state.projects.map((p)=>'<option value="'+escapeHtml(p.id)+'">'+escapeHtml(p.name)+'</option>').join(""); select.value=project.id; $("#shortcut-form").reset(); select.value=project.id; shortcutDialog.showModal();
+    } else if (button.classList.contains("edit-project")) {
+      const form=$("#project-form"); form.reset(); form.elements.name.value=project.name; form.elements.description.value=project.description; form.elements.icon.value=project.icon; form.dataset.mode="edit"; form.dataset.id=project.id; $("#project-dialog-title").textContent="Edit project"; projectDialog.showModal();
+    } else if (button.classList.contains("delete-project")) {
+      if (confirm("Delete this project and all its shortcuts?")) { await api("/api/projects/"+project.id,{method:"DELETE"}); await load(); }
+    } else {
+      const row=button.closest("[data-shortcut]"); const shortcut=project.shortcuts.find((item)=>item.id===row.dataset.shortcut);
+      if (button.classList.contains("shortcut-star")) await api("/api/shortcuts/"+shortcut.id,{method:"PATCH",body:JSON.stringify({favorite:!shortcut.favorite})});
+      if (button.classList.contains("shortcut-delete") && confirm("Delete this shortcut?")) await api("/api/shortcuts/"+shortcut.id,{method:"DELETE"});
+      await load();
+    }
+  } catch(error) { showNotice(error.message); }
+});
+grid.addEventListener("click", (event) => {
+  const link=event.target.closest(".shortcut-main"); if (!link) return;
+  const row=link.closest("[data-shortcut]"); remember(row.dataset.shortcut);
+});
+$("#export-data").addEventListener("click", async () => {
+  try { const data=await api("/api/export"); const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"}); const link=document.createElement("a"); link.href=URL.createObjectURL(blob); link.download="xuq-nexus-backup.json"; link.click(); URL.revokeObjectURL(link.href); }
+  catch(error) { showNotice(error.message); }
+});
+$("#import-file").addEventListener("change", async (event) => {
+  const file=event.target.files[0]; if (!file) return;
+  try { const data=JSON.parse(await file.text()); if (!Array.isArray(data.projects)) throw new Error("This backup file is not valid."); if (!confirm("Import these projects and shortcuts? Existing projects will be kept.")) return; await api("/api/import",{method:"POST",body:JSON.stringify(data)}); await load(); showNotice("Backup imported."); }
+  catch(error) { showNotice(error.message); } finally { event.target.value=""; }
+});
+document.addEventListener("keydown",(event)=>{if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==="k"){event.preventDefault();$("#search").focus();}});
+load();
