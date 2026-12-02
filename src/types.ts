@@ -10,6 +10,7 @@ export interface Project {
   id: string;
   name: string;
   description: string;
+  notes: string;
   icon: string;
   color: string;
   sort_order: number;
