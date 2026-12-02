@@ -119,29 +119,62 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   }
 
   if (request.method === "POST" && path === "/api/import") {
-    const body = await request.json() as { projects?: unknown };
-    if (!Array.isArray(body.projects) || body.projects.length > 100) return json({ error: "Invalid backup file." }, 400);
+    let body: { version?: unknown; projects?: unknown };
+    try {
+      body = await request.json() as { version?: unknown; projects?: unknown };
+    } catch {
+      return json({ error: "Backup must contain valid JSON." }, 400);
+    }
+    if (!body || !Array.isArray(body.projects) || body.projects.length > 100) {
+      return json({ error: "Invalid backup file. A backup may contain up to 100 projects." }, 400);
+    }
+    if (body.version !== undefined && body.version !== 1) {
+      return json({ error: "This backup version is not supported." }, 400);
+    }
+
     const statements: D1PreparedStatement[] = [];
-    for (const raw of body.projects) {
-      if (!raw || typeof raw !== "object") continue;
+    let importedProjects = 0;
+    for (const [projectIndex, raw] of body.projects.entries()) {
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
       const project = raw as Record<string, unknown>;
       const name = cleanText(project.name, 80);
       if (!name) continue;
+
       const id = crypto.randomUUID();
+      const projectOrder = Number(project.sort_order);
       statements.push(env.DB.prepare(
         "INSERT INTO projects (id, owner_id, name, description, notes, icon, color, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
-      ).bind(id, ownerId, name, cleanText(project.description, 240), cleanText(project.notes, 2000), cleanText(project.icon, 8) || "◇", "#8b7cf6", 999));
-      if (Array.isArray(project.shortcuts)) for (const item of project.shortcuts.slice(0, 100)) {
-        if (!item || typeof item !== "object") continue;
-        const shortcut = item as Record<string, unknown>;
-        const title = cleanText(shortcut.title, 80), target = cleanText(shortcut.url, 2048);
-        if (title && validUrl(target)) statements.push(env.DB.prepare(
-          "INSERT INTO shortcuts (id, project_id, title, url, category, description) VALUES (?, ?, ?, ?, ?, ?)"
-        ).bind(crypto.randomUUID(), id, title, target, cleanText(shortcut.category, 40) || "Other", cleanText(shortcut.description, 160)));
+      ).bind(
+        id, ownerId, name, cleanText(project.description, 240), cleanText(project.notes, 2000),
+        cleanText(project.icon, 8) || "◇", cleanColor(project.color),
+        Number.isSafeInteger(projectOrder) ? projectOrder : projectIndex
+      ));
+      importedProjects += 1;
+
+      if (Array.isArray(project.shortcuts)) {
+        for (const [shortcutIndex, item] of project.shortcuts.slice(0, 100).entries()) {
+          if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+          const shortcut = item as Record<string, unknown>;
+          const title = cleanText(shortcut.title, 80);
+          const target = cleanText(shortcut.url, 2048);
+          if (!title || !validUrl(target)) continue;
+
+          const shortcutOrder = Number(shortcut.sort_order);
+          statements.push(env.DB.prepare(
+            "INSERT INTO shortcuts (id, project_id, title, url, category, description, favorite, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+          ).bind(
+            crypto.randomUUID(), id, title, target, cleanText(shortcut.category, 40) || "Other",
+            cleanText(shortcut.description, 160), shortcut.favorite ? 1 : 0,
+            Number.isSafeInteger(shortcutOrder) ? shortcutOrder : shortcutIndex
+          ));
+        }
       }
     }
-    for (let i = 0; i < statements.length; i += 90) await env.DB.batch(statements.slice(i, i + 90));
-    return json({ imported: body.projects.length }, 201);
+
+    for (let i = 0; i < statements.length; i += 90) {
+      await env.DB.batch(statements.slice(i, i + 90));
+    }
+    return json({ imported: importedProjects }, 201);
   }
 
   return json({ error: "Not found." }, 404);

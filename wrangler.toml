@@ -11,10 +11,9 @@ not_found_handling = "single-page-application"
 [[d1_databases]]
 binding = "DB"
 database_name = "xuq-nexus-db"
-database_id = "REPLACE_AFTER_APPROVED_D1_CREATION"
+database_id = "54f6869e-79aa-4ff1-804f-5381102a3070"
 migrations_dir = "migrations"
 
 [vars]
 APP_NAME = "XûQ Nexus"
-# Configure ACCESS_TEAM_DOMAIN and ACCESS_AUD as Worker secrets/vars only
-# after Cloudflare Access has been created and approved.
+# ACCESS_TEAM_DOMAIN and ACCESS_AUD will be configured after the production Access app is created.
