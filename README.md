@@ -11,7 +11,9 @@ XûQ Official Command Center is the private command space for the XûQ ecosystem
 - **Access:** Cloudflare Access, restricted to the owner's verified email identity.
 - **Runtime:** Cloudflare Worker `xuq-nexus` with bundled HTML, CSS, and browser JavaScript.
 - **Database:** Cloudflare D1 `xuq-nexus-db` in APAC.
-- **Release state:** Deployed. Owner login and authenticated end-to-end CRUD/backup verification remain the final post-release checks.
+- **Release:** Premium responsive redesign deployed on 2026-12-02.
+- **Worker version:** `ac63021c-2b45-4e79-8f1d-9ca62b0d9779`.
+- **Verification:** GitHub CI, production build, dependency audit, and secret scanning passed. Owner browser login and authenticated end-to-end smoke tests remain outstanding.
 
 The hostname and internal Worker identifier retain the existing `xuq-nexus` slug for deployment continuity. The official product and user-facing brand is **XûQ Official Command Center**.
 
