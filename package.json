@@ -16,5 +16,8 @@
     "typescript": "^5.9.3",
     "wrangler": "^4.170.0"
   },
+  "overrides": {
+    "ws": "^8.23.0"
+  },
   "engines": { "node": ">=22.12.0" }
 }
