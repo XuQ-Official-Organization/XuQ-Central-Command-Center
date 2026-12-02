@@ -1,16 +1,19 @@
-# XûQ Nexus
+# XûQ Official Command Center
 
-**One Gateway. Every Project. Connected.**
+**Clarity. Connection. Control.**
 
-XûQ Nexus is a personal-use project and shortcut launchpad for the XûQ ecosystem. It provides one responsive place to open existing project websites, admin dashboards, repositories, and infrastructure consoles without duplicating their administration features.
+XûQ Official Command Center is the private command space for the XûQ ecosystem. It brings project destinations, operational consoles, repositories, and frequently used links into one considered workspace — without duplicating the administration features of those connected products.
 
 ## Production
 
+- **Product:** XûQ Official Command Center
 - **Application:** https://xuq-nexus.xuq-official.workers.dev
 - **Access:** Cloudflare Access, restricted to the owner's verified email identity.
 - **Runtime:** Cloudflare Worker `xuq-nexus` with bundled HTML, CSS, and browser JavaScript.
 - **Database:** Cloudflare D1 `xuq-nexus-db` in APAC.
 - **Release state:** Deployed. Owner login and authenticated end-to-end CRUD/backup verification remain the final post-release checks.
+
+The hostname and internal Worker identifier retain the existing `xuq-nexus` slug for deployment continuity. The official product and user-facing brand is **XûQ Official Command Center**.
 
 ## Product scope
 
