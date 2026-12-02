@@ -9,10 +9,5 @@ database_name = "xuq-nexus-db"
 database_id = "54f6869e-79aa-4ff1-804f-5381102a3070"
 migrations_dir = "migrations"
 
-[[rules]]
-type = "Text"
-globs = ["public/app.js", "public/styles.css"]
-fallthrough = true
-
 [vars]
 APP_NAME = "XûQ Nexus"
