@@ -335,11 +335,25 @@ const openKnowledgeEditor = async (documentId = null) => {
   }
   knowledgeDialog.showModal();
 };
+const renderMonitoringIncidents = (incidents) => {
+  $("#monitoring-incidents").innerHTML = incidents.length ? incidents.map((incident) => {
+    const actions = incident.status === "open"
+      ? '<button class="secondary-button" type="button" data-incident-status="acknowledged" data-incident-id="'+escapeHtml(incident.id)+'">Acknowledge</button><button class="secondary-button" type="button" data-incident-status="resolved" data-incident-id="'+escapeHtml(incident.id)+'">Resolve</button>'
+      : incident.status === "acknowledged"
+        ? '<button class="secondary-button" type="button" data-incident-status="resolved" data-incident-id="'+escapeHtml(incident.id)+'">Resolve</button>'
+        : "";
+    return '<article class="monitoring-incident"><div class="monitoring-incident-top"><span class="monitoring-severity severity-'+escapeHtml(incident.severity)+'">'+escapeHtml(incident.severity.toUpperCase())+'</span><span class="integration-state state-'+escapeHtml(incident.status)+'">'+escapeHtml(incident.status.toUpperCase())+'</span></div><h4>'+escapeHtml(incident.issue_code.replaceAll("_"," "))+'</h4><p>'+escapeHtml(incident.summary)+'</p><small>First seen '+escapeHtml(new Date(incident.first_seen_at+"Z").toLocaleString())+' · Last seen '+escapeHtml(new Date(incident.last_seen_at+"Z").toLocaleString())+' · Count '+escapeHtml(incident.occurrence_count)+'</small><div class="monitoring-incident-actions">'+actions+'<button class="secondary-button" type="button" data-incident-events="'+escapeHtml(incident.id)+'">Event history</button></div><div id="incident-events-'+escapeHtml(incident.id)+'" class="monitoring-incident-events" hidden></div></article>';
+  }).join("") : '<div class="integration-empty">No incidents recorded yet. Use “Evaluate & record incidents” to persist the current health signals.</div>';
+};
 const loadMonitoring = async () => {
   const notice = $("#monitoring-notice");
   try {
-    const result = await api("/api/monitoring/overview");
+    const [result, incidentResult] = await Promise.all([
+      api("/api/monitoring/overview"),
+      api("/api/monitoring/incidents")
+    ]);
     state.monitoring = result.monitoring;
+    renderMonitoringIncidents(incidentResult.incidents || []);
     const data = state.monitoring;
     const labels = { healthy: "All monitored checks are clear", attention: "Some operational checks need attention", degraded: "One or more provider sync checks are failing" };
     $("#monitoring-status").className = "monitoring-status state-"+escapeHtml(data.status);
@@ -813,6 +827,45 @@ $("#knowledge-list").addEventListener("change", async (event) => {
 });
 $("#refresh-orchestrator").addEventListener("click", loadOrchestrator);
 $("#refresh-analytics").addEventListener("click", loadAnalytics);
+$("#evaluate-monitoring").addEventListener("click", async () => {
+  const button = $("#evaluate-monitoring");
+  button.disabled = true;
+  try {
+    const result = await api("/api/monitoring/evaluate", { method: "POST", body: "{}" });
+    state.monitoring = result.monitoring;
+    renderMonitoringIncidents(result.incidents || []);
+    await loadMonitoring();
+    $("#monitoring-notice").textContent = "Health evaluation recorded. Active incidents were updated and resolved signals were closed.";
+  } catch (error) { $("#monitoring-notice").textContent = error.message; }
+  finally { button.disabled = false; }
+});
+$("#monitoring-incidents").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-incident-status]");
+  const historyButton = event.target.closest("[data-incident-events]");
+  if (statusButton) {
+    statusButton.disabled = true;
+    try {
+      await api("/api/monitoring/incidents/" + encodeURIComponent(statusButton.dataset.incidentId), {
+        method: "PATCH", body: JSON.stringify({ status: statusButton.dataset.incidentStatus })
+      });
+      await loadMonitoring();
+    } catch (error) { $("#monitoring-notice").textContent = error.message; await loadMonitoring(); }
+    return;
+  }
+  if (historyButton) {
+    const target = $("#incident-events-" + CSS.escape(historyButton.dataset.incidentEvents));
+    if (!target.hidden) { target.hidden = true; return; }
+    historyButton.disabled = true;
+    try {
+      const result = await api("/api/monitoring/incidents/" + encodeURIComponent(historyButton.dataset.incidentEvents) + "/events");
+      target.innerHTML = (result.events || []).map((item) =>
+        '<div><strong>'+escapeHtml(item.event_type.replaceAll("."," "))+'</strong><small>'+escapeHtml(new Date(item.created_at+"Z").toLocaleString())+'</small><p>'+escapeHtml(JSON.stringify(item.details || {}))+'</p></div>'
+      ).join("") || '<p class="field-help">No incident events.</p>';
+      target.hidden = false;
+    } catch (error) { $("#monitoring-notice").textContent = error.message; }
+    finally { historyButton.disabled = false; }
+  }
+});
 $("#refresh-monitoring").addEventListener("click", loadMonitoring);
 $("#add-orchestration-plan").addEventListener("click", async () => {
   await loadOrchestrator();
