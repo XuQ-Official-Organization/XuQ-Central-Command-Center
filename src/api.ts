@@ -129,6 +129,38 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     return json({ connection: { id: connectionId, provider_key: "cloudflare", display_name: account.name, external_account_id: account.id, status: "connected" } }, 201);
   }
 
+  const checkConnectionMatch = path.match(/^\/api\/provider-connections\/([\w-]+)\/check$/);
+  if (checkConnectionMatch && request.method === "POST") {
+    if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const connection = await env.DB.prepare(
+      "SELECT id, provider_key, external_account_id, credential_ref FROM provider_connections WHERE id = ? AND owner_id = ?"
+    ).bind(checkConnectionMatch[1], ownerId).first<{ id: string; provider_key: string; external_account_id: string; credential_ref: string | null }>();
+    if (!connection || connection.provider_key !== "cloudflare") return json({ error: "Cloudflare connection not found." }, 404);
+    const adapter = createCloudflareAdapter(async (context) => {
+      const payload = await loadProviderCredential(env, ownerId, context.connectionId);
+      if (!payload) return null;
+      try { return String((JSON.parse(payload) as { apiToken?: unknown }).apiToken ?? "") || null; }
+      catch { return null; }
+    });
+    const health = await adapter.checkHealth({
+      ownerId,
+      connectionId: connection.id,
+      providerKey: connection.provider_key,
+      externalAccountId: connection.external_account_id,
+      grantedScopes: [],
+      credentialRef: connection.credential_ref
+    });
+    await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE provider_connections SET status = ?, last_checked_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
+      ).bind(health.status, health.checkedAt, connection.id, ownerId),
+      env.DB.prepare(
+        "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.connection.health_check", "provider_connection", connection.id, "cloudflare", health.status === "connected" ? "succeeded" : "failed", JSON.stringify({ status: health.status, message_code: health.messageCode ?? null }))
+    ]);
+    return json({ status: health.status, checked_at: health.checkedAt });
+  }
+
   const discoverMatch = path.match(/^\/api\/provider-connections\/([\w-]+)\/discover$/);
   if (discoverMatch && request.method === "POST") {
     if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
