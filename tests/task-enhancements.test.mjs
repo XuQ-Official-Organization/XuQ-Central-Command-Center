@@ -21,7 +21,7 @@ test("Task template and comment services are owner-scoped and bounded", async ()
   assert.match(service, /WHERE owner_id = \?/);
   assert.match(service, /WHERE id = \? AND owner_id = \?/);
   assert.match(service, /task_template_due_offset_invalid/);
-  assert.match(service, /due_offset_days < 0 \|\| due_offset_days > 365/);
+  assert.match(service, /dueOffsetDays < 0 \\|\\| dueOffsetDays > 365/);
   assert.match(service, /task_comment_body_invalid/);
   assert.match(service, /body\.length < 1 \|\| body\.length > 2000/);
   assert.match(service, /task\.comment\.added/);
