@@ -65,11 +65,12 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Authenticated read APIs expose provider catalog, owner-scoped connection metadata, resource inventory, sync state, and audit event summaries.
 - [x] Resource inventory API supports owner-scoped filters and bounded pagination.
 - [x] Connection and audit read APIs omit credential references and sensitive audit detail payloads.
+- [x] Resource inventory responses omit raw provider metadata JSON and reject non-HTTPS or credential-bearing provider URLs.
 - [x] Desktop and Android navigation expose the Integrations view.
 - [x] Integrations view displays provider catalog, account connection state, resource inventory, sync state, and recent audit summaries.
 - [x] Global search filters provider, connection, resource, sync, and audit inventory entries.
 - [x] Browser JavaScript and CSS source modules remain synchronized with served public assets.
-- [x] CI typecheck, all 40 automated tests, browser syntax, whitespace validation, Worker build, dependency audit, and secret scanning passed for the current PR head.
+- [x] CI typecheck, all 41 automated tests, browser syntax, whitespace validation, Worker build, dependency audit, and secret scanning passed for the current PR head.
 - [ ] Owner-session browser verification of the Integrations view and mobile inventory layout.
 - [ ] Secure provider authorization and encrypted credential storage.
 - [ ] Live read-only discovery adapters and paginated synchronization jobs for GitHub, Cloudflare, Supabase, and Vercel.
