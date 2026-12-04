@@ -315,7 +315,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     const connection = await env.DB.prepare(
       "SELECT id, provider_key FROM provider_connections WHERE id = ? AND owner_id = ?"
     ).bind(disconnectMatch[1], ownerId).first<{ id: string; provider_key: string }>();
-    if (!connection || !["cloudflare", "github"].includes(connection.provider_key)) return json({ error: "Provider connection not found." }, 404);
+    if (!connection || !["cloudflare", "github", "supabase"].includes(connection.provider_key)) return json({ error: "Provider connection not found." }, 404);
     await deleteProviderCredential(env, ownerId, connection.id);
     await env.DB.batch([
       env.DB.prepare(
