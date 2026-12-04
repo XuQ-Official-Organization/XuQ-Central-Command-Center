@@ -8,31 +8,31 @@ const PROVIDERS: readonly ProviderDefinition[] = [
   {
     key: "github",
     name: "GitHub",
-    description: "Source control, organizations, repositories, issues and pull requests.",
-    resourceTypes: ["organization", "repository", "branch", "issue", "pull_request", "workflow"],
+    description: "Source control organization and repository inventory.",
+    resourceTypes: ["organization", "repository"],
     connectionMode: "installation",
     implementationStatus: "read_only"
   },
   {
     key: "cloudflare",
     name: "Cloudflare",
-    description: "Workers, D1, R2, DNS, domains and deployments.",
-    resourceTypes: ["account", "worker", "d1_database"],
+    description: "Cloudflare Workers and D1 database inventory.",
+    resourceTypes: ["worker", "d1_database"],
     connectionMode: "api_token",
     implementationStatus: "read_only"
   },
   {
     key: "supabase",
     name: "Supabase",
-    description: "Projects, databases, authentication, storage and edge functions.",
-    resourceTypes: ["organization", "project", "database", "storage", "edge_function"],
+    description: "Supabase organization and project inventory.",
+    resourceTypes: ["organization", "project"],
     connectionMode: "api_token",
     implementationStatus: "read_only"
   },
   {
     key: "vercel",
     name: "Vercel",
-    description: "Projects, deployments, domains and environments.",
+    description: "Vercel team, personal account, and project inventory.",
     resourceTypes: ["team", "user", "project"],
     connectionMode: "api_token",
     implementationStatus: "read_only"
