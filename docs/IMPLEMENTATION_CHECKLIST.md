@@ -2,6 +2,14 @@
 
 Status key: [x] implemented and verified in source, automated checks, or Cloudflare configuration; [~] deployed/configured but owner-session runtime verification remains; [ ] not yet verified.
 
+## Scope boundary — release blocker
+
+- [x] Command Center ownership is defined as the ecosystem portfolio directory, resource navigation, provider connection metadata, read-only provider inventory, connection health, and diagnostics for the Command Center itself.
+- [x] The separate `XuQ-Official-Organization/auXQent-AI-Office` repository is the owner of AI Workforce, Central Agent, Orchestrator, Task Engine, AI Offices, Messenger, Knowledge, Automation, AI Providers, MCP, AI Operations Analytics, Monitoring, Administration, and AI Operations Security.
+- [x] Provider catalog entries now list only resource types implemented by their read-only adapters: GitHub organization/repository; Cloudflare Worker/D1; Supabase organization/project; Vercel team/user/project.
+- [ ] Remove or cleanly separate the overlapping AI Operations modules and migrations 0008–0023 from the Command Center pull request. Do not merge PR #17 until this scope cleanup is complete.
+- [ ] Keep only an ecosystem-level project entry and verified navigation/integration link for aûXQént-AI-Office; do not duplicate its internal workspaces, records, or workflows.
+
 ## Product identity and experience
 - [x] Official product name standardized as **XûQ Central Command Center** in browser title, visible interface, backup filename, Worker metadata, and README.
 - [x] Official product, Worker, D1, package, and production URL naming aligned with XûQ Central Command Center.
@@ -61,6 +69,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Provider-neutral D1 tables for provider connections, resource inventory, synchronization state, and append-only audit events are defined in migration 0004.
 - [x] Database triggers reject resource/workspace/connection and synchronization/connection owner mismatches.
 - [x] Provider adapter and normalized resource discovery contracts are defined without exposing credentials to browser code.
+- [x] Provider catalog advertises only implemented resource types; unsupported branches, resources, and product capabilities are not presented as live integrations.
 - [x] Cloudflare and Supabase are marked `read_only` with server-side encrypted API-token adapters; GitHub is marked `read_only` with its server-side App installation adapter; live App setup and owner-session verification remain pending; Vercel is now `read_only` for team/personal-account/project inventory through API-token authorization.
 - [x] Authenticated read APIs expose provider catalog, owner-scoped connection metadata, resource inventory, sync state, and audit event summaries.
 - [x] Resource inventory API supports owner-scoped filters and bounded pagination.
