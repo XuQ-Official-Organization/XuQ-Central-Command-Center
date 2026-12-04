@@ -21,7 +21,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], tasks: [], agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare" };
+const state = { projects: [], tasks: [], taskTemplates: [], agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare" };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -201,16 +201,25 @@ const renderTasks = () => {
     const openAssignment = state.agentAssignments.find((item) => item.task_id === task.id && ["proposed","accepted"].includes(item.status));
     const assignedAgent = openAssignment ? state.agents.find((item) => item.id === openAssignment.agent_id) : null;
     const assignmentLabel = openAssignment ? (assignedAgent?.display_name || openAssignment.agent_name || "Agent") + " · " + openAssignment.status : "Unassigned";
-    return '<article class="task-card" data-task-id="'+escapeHtml(task.id)+'"><div class="task-card-main"><div class="task-card-top"><span class="task-priority priority-'+escapeHtml(task.priority)+'">'+escapeHtml(task.priority.toUpperCase())+'</span><span class="task-created">'+escapeHtml(new Date(task.created_at).toLocaleDateString())+'</span></div><h3>'+escapeHtml(task.title)+'</h3>'+(task.description?'<p>'+escapeHtml(task.description)+'</p>':'')+'<div class="task-meta"><span>'+escapeHtml(workspace?.name || "Unassigned workspace")+'</span><span>'+escapeHtml(due)+'</span><span>Assigned: '+escapeHtml(assignmentLabel)+'</span></div></div><div class="task-card-actions"><label><span>STATUS</span><select data-task-status="'+escapeHtml(task.id)+'">'+options+'</select></label><button class="mini-button" type="button" data-task-assignment="'+escapeHtml(task.id)+'">Assignment</button><button class="mini-button" type="button" data-task-runs="'+escapeHtml(task.id)+'">Runs</button><button class="mini-button" type="button" data-task-events="'+escapeHtml(task.id)+'">Activity</button><button class="mini-button" type="button" data-task-dependencies="'+escapeHtml(task.id)+'">Dependencies</button></div><div class="task-event-panel" data-task-event-panel="'+escapeHtml(task.id)+'" hidden></div></article>';
+    return '<article class="task-card" data-task-id="'+escapeHtml(task.id)+'"><div class="task-card-main"><div class="task-card-top"><span class="task-priority priority-'+escapeHtml(task.priority)+'">'+escapeHtml(task.priority.toUpperCase())+'</span><span class="task-created">'+escapeHtml(new Date(task.created_at).toLocaleDateString())+'</span></div><h3>'+escapeHtml(task.title)+'</h3>'+(task.description?'<p>'+escapeHtml(task.description)+'</p>':'')+'<div class="task-meta"><span>'+escapeHtml(workspace?.name || "Unassigned workspace")+'</span><span>'+escapeHtml(due)+'</span><span>Assigned: '+escapeHtml(assignmentLabel)+'</span></div></div><div class="task-card-actions"><label><span>STATUS</span><select data-task-status="'+escapeHtml(task.id)+'">'+options+'</select></label><button class="mini-button" type="button" data-task-assignment="'+escapeHtml(task.id)+'">Assignment</button><button class="mini-button" type="button" data-task-runs="'+escapeHtml(task.id)+'">Runs</button><button class="mini-button" type="button" data-task-events="'+escapeHtml(task.id)+'">Activity</button><button class="mini-button" type="button" data-task-dependencies="'+escapeHtml(task.id)+'">Dependencies</button><button class="mini-button" type="button" data-task-comments="'+escapeHtml(task.id)+'">Comments</button><button class="mini-button" type="button" data-save-task-template="'+escapeHtml(task.id)+'">Save template</button></div><div class="task-event-panel" data-task-event-panel="'+escapeHtml(task.id)+'" hidden></div></article>';
   }).join("") : '<div class="integration-empty">No tasks match this view. Create a task to start the central work register.</div>';
+};
+const renderTaskTemplates = () => {
+  const target = $("#task-template-list");
+  if (!target) return;
+  target.innerHTML = state.taskTemplates.length ? state.taskTemplates.map((item) =>
+    '<article class="task-template-card"><div><strong>'+escapeHtml(item.title)+'</strong><p>'+escapeHtml(item.description || "No description")+'</p><small>'+escapeHtml(item.priority)+' priority · '+(item.due_offset_days === null ? "No due-date offset" : escapeHtml(String(item.due_offset_days))+" days after creation")+'</small></div><div class="task-template-actions"><button class="mini-button" type="button" data-use-task-template="'+escapeHtml(item.id)+'">Create task</button><button class="mini-button" type="button" data-delete-task-template="'+escapeHtml(item.id)+'">Delete</button></div></article>'
+  ).join("") : '<div class="integration-empty">No saved templates yet. Save a task as a template to reuse its title, description, and priority.</div>';
 };
 const loadTasks = async () => {
   const notice = $("#tasks-notice");
   try {
-    const [result, agents, assignments] = await Promise.all([
-      api("/api/tasks?limit=100"), api("/api/agents"), api("/api/agent-assignments")
+    const [result, agents, assignments, templates] = await Promise.all([
+      api("/api/tasks?limit=100"), api("/api/agents"), api("/api/agent-assignments"), api("/api/task-templates")
     ]);
     state.tasks = result.tasks || [];
+    state.taskTemplates = templates.templates || [];
+    renderTaskTemplates();
     state.agents = agents.agents || [];
     state.agentAssignments = assignments.assignments || [];
     renderTasks();
@@ -1026,6 +1035,18 @@ $("#task-list").addEventListener("change", async (event) => {
   } finally { select.disabled = false; }
 });
 
+const showTaskComments = async (taskId, panel) => {
+  panel.dataset.panelType = "comments";
+  panel.hidden = false;
+  panel.innerHTML = '<div class="loading">Loading task comments…</div>';
+  try {
+    const result = await api("/api/tasks/" + encodeURIComponent(taskId) + "/comments");
+    const comments = result.comments || [];
+    panel.innerHTML = '<div class="task-comments">'+(comments.length ? comments.map((item) =>
+      '<article class="task-comment"><p>'+escapeHtml(item.body)+'</p><small>'+escapeHtml(new Date(item.created_at).toLocaleString())+'</small></article>'
+    ).join("") : '<div class="integration-empty">No comments yet.</div>')+'</div><form class="task-comment-form" data-task-comment-form="'+escapeHtml(taskId)+'"><label class="sr-only" for="task-comment-'+escapeHtml(taskId)+'">Add a comment</label><textarea id="task-comment-'+escapeHtml(taskId)+'" name="body" maxlength="2000" rows="2" required placeholder="Add an update or context…"></textarea><button class="mini-button" type="submit">Add comment</button></form>';
+  } catch (error) { panel.textContent = error.message; }
+};
 const TASK_RUN_NEXT_STATUSES = {
   queued: ["queued", "running", "cancelled"],
   running: ["running", "succeeded", "failed", "cancelled"],
@@ -1185,6 +1206,30 @@ $("#task-list").addEventListener("click", async (event) => {
     await showTaskDependencies(taskId, panel);
     return;
   }
+  const commentButton = event.target.closest("[data-task-comments]");
+  if (commentButton) {
+    const panel = taskPanelFor(commentButton.dataset.taskComments);
+    if (!panel) return;
+    if (!panel.hidden && panel.dataset.panelType === "comments") { panel.hidden = true; return; }
+    await showTaskComments(commentButton.dataset.taskComments, panel);
+    return;
+  }
+  const saveTemplate = event.target.closest("[data-save-task-template]");
+  if (saveTemplate) {
+    const task = state.tasks.find((item) => item.id === saveTemplate.dataset.saveTaskTemplate);
+    if (!task) return;
+    saveTemplate.disabled = true;
+    try {
+      const dueOffset = window.prompt("Due-date offset in days (0–365). Leave blank for no due date:", "");
+      if (dueOffset === null) return;
+      const offset = dueOffset.trim() === "" ? null : Number(dueOffset);
+      await api("/api/task-templates", { method: "POST", body: JSON.stringify({ task_id: task.id, due_offset_days: offset }) });
+      $("#tasks-notice").textContent = "Task template saved.";
+      await loadTasks();
+    } catch (error) { $("#tasks-notice").textContent = error.message; }
+    finally { saveTemplate.disabled = false; }
+    return;
+  }
   const activityButton = event.target.closest("[data-task-events]");
   if (!activityButton) return;
   const taskId = activityButton.dataset.taskEvents;
@@ -1202,6 +1247,40 @@ $("#task-list").addEventListener("click", async (event) => {
   } catch (error) { panel.textContent = error.message; }
 });
 
+$("#task-list").addEventListener("submit", async (event) => {
+  const form = event.target.closest("[data-task-comment-form]");
+  if (!form) return;
+  event.preventDefault();
+  const taskId = form.dataset.taskCommentForm;
+  const body = new FormData(form).get("body");
+  const button = form.querySelector("button[type=submit]");
+  button.disabled = true;
+  try {
+    await api("/api/tasks/" + encodeURIComponent(taskId) + "/comments", { method: "POST", body: JSON.stringify({ body }) });
+    const panel = taskPanelFor(taskId);
+    if (panel) await showTaskComments(taskId, panel);
+    $("#tasks-notice").textContent = "Comment added to task activity.";
+  } catch (error) { $("#tasks-notice").textContent = error.message; }
+  finally { button.disabled = false; }
+});
+$("#task-template-list").addEventListener("click", async (event) => {
+  const useButton = event.target.closest("[data-use-task-template]");
+  const deleteButton = event.target.closest("[data-delete-task-template]");
+  const button = useButton || deleteButton;
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (useButton) {
+      await api("/api/task-templates/" + encodeURIComponent(useButton.dataset.useTaskTemplate) + "/tasks", { method: "POST", body: JSON.stringify({ workspace_id: null }) });
+      $("#tasks-notice").textContent = "A new task was created from the template.";
+      await loadTasks();
+    } else if (deleteButton && window.confirm("Delete this task template? Existing tasks will not be affected.")) {
+      await api("/api/task-templates/" + encodeURIComponent(deleteButton.dataset.deleteTaskTemplate), { method: "DELETE" });
+      await loadTasks();
+    }
+  } catch (error) { $("#tasks-notice").textContent = error.message; }
+  finally { button.disabled = false; }
+});
 $("#project-form").addEventListener("submit", async (event) => {
   event.preventDefault(); const form = new FormData(event.currentTarget);
   try {
