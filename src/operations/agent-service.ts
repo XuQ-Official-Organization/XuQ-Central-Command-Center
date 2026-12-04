@@ -32,11 +32,11 @@ export interface CreateAgentInput {
   operatingMode?: AgentOperatingMode;
 }
 
-const AGENT_STATUSES = new Set<AgentStatus>(["draft", "available", "paused", "archived"]);
-const AGENT_TYPES = new Set<AgentType>(["ai", "human", "system"]);
-const OPERATING_MODES = new Set<AgentOperatingMode>(["manual_only", "approval_required"]);
-const ASSIGNMENT_STATUSES = new Set<AssignmentStatus>(["proposed", "accepted", "declined", "cancelled", "completed"]);
-const ASSIGNMENT_TRANSITIONS: Record<AssignmentStatus, readonly AssignmentStatus[]> = {
+export const AGENT_STATUSES = new Set<AgentStatus>(["draft", "available", "paused", "archived"]);
+export const AGENT_TYPES = new Set<AgentType>(["ai", "human", "system"]);
+export const AGENT_OPERATING_MODES = new Set<AgentOperatingMode>(["manual_only", "approval_required"]);
+export const ASSIGNMENT_STATUSES = new Set<AssignmentStatus>(["proposed", "accepted", "declined", "cancelled", "completed"]);
+export const ASSIGNMENT_TRANSITIONS: Record<AssignmentStatus, readonly AssignmentStatus[]> = {
   proposed: ["accepted", "declined", "cancelled"],
   accepted: ["completed", "cancelled"],
   declined: [],
@@ -44,7 +44,7 @@ const ASSIGNMENT_TRANSITIONS: Record<AssignmentStatus, readonly AssignmentStatus
   completed: []
 };
 
-const appendAgentEvent = async (
+export const AGENT_STATUS_TRANSITIONS: Record<AgentStatus, readonly AgentStatus[]> = {\n  draft: ["available", "paused", "archived"],\n  available: ["paused", "archived"],\n  paused: ["available", "archived"],\n  archived: []\n};\nexport const canTransitionAgentStatus = (from: AgentStatus, to: AgentStatus): boolean => from === to || AGENT_STATUS_TRANSITIONS[from].includes(to);\nexport const canTransitionAssignmentStatus = (from: AssignmentStatus, to: AssignmentStatus): boolean => from === to || ASSIGNMENT_TRANSITIONS[from].includes(to);\n\nconst appendAgentEvent = async (
   env: Env, ownerId: string, actorId: string, agentId: string,
   eventType: string, details: Record<string, unknown>, taskId: string | null = null, assignmentId: string | null = null
 ): Promise<void> => {
@@ -100,13 +100,7 @@ export async function updateAgentStatus(
   const current = await env.DB.prepare("SELECT * FROM agent_profiles WHERE id = ? AND owner_id = ?")
     .bind(agentId, ownerId).first<AgentRecord>();
   if (!current) return null;
-  const allowed: Record<AgentStatus, readonly AgentStatus[]> = {
-    draft: ["available", "paused", "archived"],
-    available: ["paused", "archived"],
-    paused: ["available", "archived"],
-    archived: []
-  };
-  if (status !== current.status && !allowed[current.status].includes(status)) throw new Error("agent_status_transition_invalid");
+  if (!canTransitionAgentStatus(current.status, status)) throw new Error("agent_status_transition_invalid");
   if (status !== current.status) {
     await env.DB.prepare(
       "UPDATE agent_profiles SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
@@ -163,7 +157,7 @@ export async function updateAgentAssignment(
     "SELECT id, task_id, agent_id, status FROM agent_assignments WHERE id = ? AND owner_id = ?"
   ).bind(assignmentId, ownerId).first<{ id: string; task_id: string; agent_id: string; status: AssignmentStatus }>();
   if (!current) return null;
-  if (status !== current.status && !ASSIGNMENT_TRANSITIONS[current.status].includes(status)) {
+  if (status !== current.status && !canTransitionAssignmentStatus(current.status, status)) {
     throw new Error("agent_assignment_transition_invalid");
   }
   if (status !== current.status) {
