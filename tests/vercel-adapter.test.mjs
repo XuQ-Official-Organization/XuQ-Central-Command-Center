@@ -120,3 +120,22 @@ test("Vercel adapter health checks validate the selected team or personal accoun
   assert.equal((await instance.checkHealth(context)).status, "connected");
   assert.equal((await instance.checkHealth({ ...context, externalAccountId: "team_invalid" })).status, "degraded");
 });
+
+
+test("Vercel integration is wired as encrypted read-only provider access", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const app = await readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8");
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  const registry = await readFile(new URL("../src/integrations/registry.ts", import.meta.url), "utf8");
+  assert.match(api, /verifyVercelToken\(body\.token\)/);
+  assert.match(api, /createVercelAdapter/);
+  assert.match(api, /storeProviderCredential\(env, ownerId, connectionId/);
+  assert.match(api, /loadProviderCredential\(env, ownerId, ctx\.connectionId\)/);
+  assert.match(api, /connection\.provider_key === "vercel"/);
+  assert.match(api, /\["team", "user", "project"\]/);
+  assert.match(registry, /key: "vercel",[\s\S]*?connectionMode: "api_token",[\s\S]*?implementationStatus: "read_only"/);
+  assert.match(app, /data-connect-provider="vercel"/);
+  assert.match(app, /data-discover="project"/);
+  assert.match(html, /provider-connect-dialog/);
+  assert.doesNotMatch(app, /localStorage\.setItem\([^\n]*token/i);
+});
