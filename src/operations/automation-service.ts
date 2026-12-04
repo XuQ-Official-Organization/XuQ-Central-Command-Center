@@ -224,6 +224,15 @@ export async function planAutomationRun(
     .bind(runId, ownerId).first<Record<string, unknown>>() ?? {};
 }
 
+export async function listAutomationVersions(
+  env: Env, ownerId: string, workflowId: string
+): Promise<Array<Record<string, unknown>>> {
+  const result = await env.DB.prepare(
+    "SELECT id, workflow_id, version_number, definition_json, definition_hash, created_by, created_at FROM automation_versions WHERE owner_id = ? AND workflow_id = ? ORDER BY version_number DESC LIMIT 50"
+  ).bind(ownerId, workflowId).all<Record<string, unknown>>();
+  return result.results;
+}
+
 export async function listAutomationRuns(
   env: Env, ownerId: string, workflowId: string
 ): Promise<Array<Record<string, unknown>>> {
