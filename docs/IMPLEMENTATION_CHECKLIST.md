@@ -196,9 +196,12 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [ ] Persisted incident lifecycle, alert routing, notification channels, and scheduled health probes remain incomplete.
 
 ## Central Agent and AI Offices
-- [ ] Define the Central Agent's owner-scoped identity, operating boundaries, task intake, context assembly, and delegation contracts.
+- [x] Define the Central Agent's owner-scoped identity and immutable manual-only operating boundaries.
+- [x] Implement bounded, idempotent task intake that atomically creates canonical Task Engine tasks and append-only intake events.
+- [x] Assemble owner-scoped read-only context from Task Engine, AI Workforce, published Knowledge, and Orchestrator records.
+- [ ] Define delegation contracts, office-level responsibility boundaries, and policy-aware handoff records.
 - [ ] Implement AI Office workspaces with explicit responsibilities, membership, shared resources, and cross-office coordination.
-- [ ] Connect Central Agent and AI Offices to canonical Task Engine, Knowledge, Workforce, and Orchestrator APIs without duplicating records.
+- [x] Connect Central Agent context and task intake to canonical Task Engine, Knowledge, Workforce, and Orchestrator records without duplication.
 - [ ] Add policy-aware delegation, audit events, failure recovery, budgets, and human approval checkpoints.
 - [ ] Keep autonomous execution disabled until provider authorization, central policy enforcement, and one-time approval consumption are verified.
 
