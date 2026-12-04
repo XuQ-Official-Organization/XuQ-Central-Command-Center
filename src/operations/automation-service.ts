@@ -15,6 +15,7 @@ const ACTION_RISKS: Record<string, AutomationRisk> = {
   "task.update": "internal_write",
   "agent.assign": "internal_write",
   "approval.request": "internal_write",
+  "orchestrator.plan": "internal_write",
   "knowledge.read": "read",
   "provider.read": "read",
   "provider.write": "provider_write",
@@ -59,6 +60,51 @@ const normalizeSteps = (input: AutomationStepInput[]): NormalizedStep[] => {
     };
   });
 };
+const validateAutomationReferences = async (env: Env, ownerId: string, steps: NormalizedStep[]): Promise<void> => {
+  for (const step of steps) {
+    const payload = step.payload;
+    if (step.action_type === "task.create") {
+      const title = payload.title;
+      if (typeof title !== "string" || title.trim().length < 1 || title.trim().length > 120) {
+        throw new Error("automation_task_title_invalid");
+      }
+    }
+    if (step.action_type === "task.update") {
+      const taskId = payload.task_id;
+      if (typeof taskId !== "string" || !taskId.trim()) throw new Error("automation_task_reference_invalid");
+      const task = await env.DB.prepare("SELECT id FROM tasks WHERE id = ? AND owner_id = ?")
+        .bind(taskId, ownerId).first<{ id: string }>();
+      if (!task) throw new Error("automation_task_not_found");
+    }
+    if (step.action_type === "agent.assign") {
+      const taskId = payload.task_id;
+      const agentId = payload.agent_id;
+      if (typeof taskId !== "string" || !taskId.trim() || typeof agentId !== "string" || !agentId.trim()) {
+        throw new Error("automation_assignment_reference_invalid");
+      }
+      const [task, agent] = await Promise.all([
+        env.DB.prepare("SELECT id FROM tasks WHERE id = ? AND owner_id = ?").bind(taskId, ownerId).first<{ id: string }>(),
+        env.DB.prepare("SELECT id FROM agent_profiles WHERE id = ? AND owner_id = ? AND status = 'available'").bind(agentId, ownerId).first<{ id: string }>()
+      ]);
+      if (!task) throw new Error("automation_task_not_found");
+      if (!agent) throw new Error("automation_agent_not_available");
+    }
+    if (step.action_type === "orchestrator.plan") {
+      const planId = payload.plan_id;
+      if (typeof planId !== "string" || !planId.trim()) throw new Error("automation_plan_reference_invalid");
+      const plan = await env.DB.prepare("SELECT id FROM orchestration_plans WHERE id = ? AND owner_id = ? AND status IN ('draft','ready')")
+        .bind(planId, ownerId).first<{ id: string }>();
+      if (!plan) throw new Error("automation_plan_not_found");
+    }
+    if (step.action_type === "approval.request" && payload.task_id !== undefined) {
+      if (typeof payload.task_id !== "string" || !payload.task_id.trim()) throw new Error("automation_task_reference_invalid");
+      const task = await env.DB.prepare("SELECT id FROM tasks WHERE id = ? AND owner_id = ?")
+        .bind(payload.task_id, ownerId).first<{ id: string }>();
+      if (!task) throw new Error("automation_task_not_found");
+    }
+  }
+};
+
 const appendAutomationEvent = async (
   env: Env, ownerId: string, workflowId: string, actorId: string,
   eventType: string, details: Record<string, unknown>, runId: string | null = null
@@ -77,6 +123,7 @@ export async function createAutomationWorkflow(
   if (name.length < 1 || name.length > 120) throw new Error("automation_name_invalid");
   if (description.length > 2000) throw new Error("automation_description_invalid");
   const steps = normalizeSteps(input.steps);
+  await validateAutomationReferences(env, ownerId, steps);
   const definition = { schema_version: 1, steps };
   const definitionJson = JSON.stringify(definition);
   const definitionHash = await hashDefinition(definitionJson);
@@ -114,6 +161,7 @@ export async function createAutomationVersion(
   if (!workflow) throw new Error("automation_workflow_not_found");
   if (!["draft", "paused"].includes(workflow.status)) throw new Error("automation_version_requires_paused_workflow");
   const steps = normalizeSteps(stepInputs);
+  await validateAutomationReferences(env, ownerId, steps);
   const definitionJson = JSON.stringify({ schema_version: 1, steps });
   const definitionHash = await hashDefinition(definitionJson);
   const nextVersion = workflow.current_version + 1;
@@ -198,6 +246,7 @@ export async function planAutomationRun(
   let parsed: { steps?: AutomationStepInput[] };
   try { parsed = JSON.parse(workflow.definition_json); } catch { throw new Error("automation_definition_invalid"); }
   const steps = normalizeSteps(parsed.steps ?? []);
+  await validateAutomationReferences(env, ownerId, steps);
   const requiresApproval = steps.some((step) => step.risk_level !== "read");
   const runId = crypto.randomUUID();
   const statements = [
