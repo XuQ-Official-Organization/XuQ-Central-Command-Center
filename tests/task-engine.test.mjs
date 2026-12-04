@@ -11,6 +11,8 @@ test("Task Engine schema provides owner-scoped tasks, dependencies, runs, and ap
   assert.match(sql, /tasks_workspace_owner_insert/);
   assert.match(sql, /task_dependencies_owner_insert/);
   assert.match(sql, /task_events_owner_insert/);
+  assert.match(sql, /task_runs_owner_insert/);
+  assert.match(sql, /task_runs_owner_update/);
   assert.match(sql, /task_events_no_update/);
   assert.match(sql, /task_events_no_delete/);
   assert.match(sql, /UNIQUE\(owner_id, idempotency_key\)/);
