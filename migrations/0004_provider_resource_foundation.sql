@@ -110,3 +110,53 @@ BEFORE DELETE ON audit_events
 BEGIN
   SELECT RAISE(ABORT, 'audit events are append-only');
 END;
+
+
+-- Enforce tenant ownership across workspace/resource/connection relationships.
+-- A valid foreign key alone is insufficient because each provider connection
+-- and workspace is also partitioned by owner_id.
+CREATE TRIGGER IF NOT EXISTS resource_inventory_owner_insert
+BEFORE INSERT ON resource_inventory
+WHEN
+  (NEW.workspace_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM projects WHERE id = NEW.workspace_id AND owner_id = NEW.owner_id
+  ))
+  OR
+  (NEW.connection_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM provider_connections WHERE id = NEW.connection_id AND owner_id = NEW.owner_id
+  ))
+BEGIN
+  SELECT RAISE(ABORT, 'resource inventory owner mismatch');
+END;
+
+CREATE TRIGGER IF NOT EXISTS resource_inventory_owner_update
+BEFORE UPDATE OF owner_id, workspace_id, connection_id ON resource_inventory
+WHEN
+  (NEW.workspace_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM projects WHERE id = NEW.workspace_id AND owner_id = NEW.owner_id
+  ))
+  OR
+  (NEW.connection_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM provider_connections WHERE id = NEW.connection_id AND owner_id = NEW.owner_id
+  ))
+BEGIN
+  SELECT RAISE(ABORT, 'resource inventory owner mismatch');
+END;
+
+CREATE TRIGGER IF NOT EXISTS provider_sync_owner_insert
+BEFORE INSERT ON provider_sync_state
+WHEN NOT EXISTS (
+  SELECT 1 FROM provider_connections WHERE id = NEW.connection_id AND owner_id = NEW.owner_id
+)
+BEGIN
+  SELECT RAISE(ABORT, 'provider sync owner mismatch');
+END;
+
+CREATE TRIGGER IF NOT EXISTS provider_sync_owner_update
+BEFORE UPDATE OF owner_id, connection_id ON provider_sync_state
+WHEN NOT EXISTS (
+  SELECT 1 FROM provider_connections WHERE id = NEW.connection_id AND owner_id = NEW.owner_id
+)
+BEGIN
+  SELECT RAISE(ABORT, 'provider sync owner mismatch');
+END;
