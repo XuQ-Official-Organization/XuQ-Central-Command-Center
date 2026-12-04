@@ -1,5 +1,18 @@
+const readMigratedPreference = (name) => {
+  const currentKey = "xuq-central-command-center-" + name;
+  const legacyKey = ["xuq", "nexus", name].join("-");
+  let value = localStorage.getItem(currentKey);
+  if (value === null) {
+    value = localStorage.getItem(legacyKey);
+    if (value !== null) {
+      localStorage.setItem(currentKey, value);
+      localStorage.removeItem(legacyKey);
+    }
+  }
+  return value;
+};
 const safeRecent = () => {
-  try { const value = JSON.parse(localStorage.getItem("xuq-nexus-recent") || "[]"); return Array.isArray(value) ? value.filter((item) => typeof item === "string") : []; }
+  try { const value = JSON.parse(readMigratedPreference("recent") || "[]"); return Array.isArray(value) ? value.filter((item) => typeof item === "string") : []; }
   catch { return []; }
 };
 const state = { projects: [], view: "all", query: "", recent: safeRecent() };
@@ -17,7 +30,7 @@ const api = async (path, options = {}) => {
 const showNotice = (message = "") => { notice.textContent = message; };
 const remember = (id) => {
   state.recent = [id, ...state.recent.filter((item) => item !== id)].slice(0, 30);
-  localStorage.setItem("xuq-nexus-recent", JSON.stringify(state.recent));
+  localStorage.setItem("xuq-central-command-center-recent", JSON.stringify(state.recent));
 };
 const allShortcuts = () => state.projects.flatMap((project) => project.shortcuts || []);
 const updateOverview = () => {
@@ -69,9 +82,9 @@ $("#search").addEventListener("input", (event) => { state.query = event.target.v
 document.querySelectorAll("[data-view]").forEach((button) => button.addEventListener("click", () => setView(button.dataset.view)));
 $("#theme-toggle").addEventListener("click", () => {
   document.body.classList.toggle("light");
-  localStorage.setItem("xuq-nexus-theme", document.body.classList.contains("light")?"light":"dark");
+  localStorage.setItem("xuq-central-command-center-theme", document.body.classList.contains("light")?"light":"dark");
 });
-if (localStorage.getItem("xuq-nexus-theme") === "light") document.body.classList.add("light");
+if (localStorage.getItem("xuq-central-command-center-theme") === "light") document.body.classList.add("light");
 const now = new Date();
 $("#year").textContent = now.getFullYear();
 $("#today-label").textContent = new Intl.DateTimeFormat(undefined,{weekday:"short",month:"short",day:"numeric"}).format(now).toUpperCase();
