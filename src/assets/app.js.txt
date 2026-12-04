@@ -231,6 +231,11 @@ $("#provider-catalog").addEventListener("click", (event) => {
   state.pendingCloudflareToken="";
   providerDialog.showModal();
 });
+$("#cloudflare-api-token").addEventListener("input", () => {
+  state.pendingCloudflareToken="";
+  $("#cloudflare-connect-submit").disabled=true;
+  $("#cloudflare-account-field").hidden=true;
+});
 $("#cloudflare-verify-token").addEventListener("click", async () => {
   const token=$("#cloudflare-api-token").value.trim();
   const status=$("#cloudflare-connect-status");
