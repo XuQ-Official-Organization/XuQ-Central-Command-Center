@@ -73,13 +73,17 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] CI typecheck, the automated test suite, browser syntax, whitespace validation, Worker build, dependency audit, and secret scanning passed for the verified PR head.
 - [x] GitHub read-only adapter implements organization health checks and normalized organization/repository discovery with bounded pagination, safe error mapping, and read-only capabilities.
 - [x] GitHub adapter tests cover health, organization metadata, repository pagination, unsupported resource types, invalid cursors, authorization failures, and secret non-disclosure.
-- [ ] Complete GitHub App installation authorization, installation-token minting/refresh, connection lifecycle, and server-side adapter wiring before changing the provider catalog status from `catalog_only`.
+- [x] GitHub App JWT signing supports RS256 and both PKCS#8 and GitHub's PKCS#1 private-key PEM formats; JWT lifetime and clock skew are bounded.
+- [x] GitHub App installation-token minting uses the short-lived App JWT, validates installation IDs and token responses, and returns token material only to trusted Worker callers.
+- [x] GitHub App authentication tests verify JWT signatures, private-key formats, token endpoint requests, and safe failure handling.
+- [ ] Complete GitHub App installation callback/state validation, encrypted installation-ID connection lifecycle, token refresh/renewal integration, and server-side adapter wiring before changing the provider catalog status from `catalog_only`.
 - [x] Cloudflare adapter implements the provider-neutral contract for health checks and read-only resource discovery.
 - [x] Cloudflare API token verification checks active token status and returns only bounded account metadata.
 - [x] Cloudflare connection UI masks token input, verifies accessible accounts, and keeps the token only in transient page memory until connection or dialog close.
 - [x] Same-origin JSON routes enforce request-origin and bounded-body checks before provider connection or discovery actions.
 - [x] Cloudflare credentials are encrypted by the Worker vault; connection responses and inventory APIs do not return token material.
 - [x] Cloudflare read-only discovery normalizes Workers and D1 metadata, uses bounded pagination, resumes partial sync cursors, and upserts inventory idempotently.
+- [x] Cloudflare discovery rejects malformed, zero, and out-of-range cursors before making provider requests.
 - [x] Cloudflare connection health checks and discovery operations append redacted audit summaries.
 - [x] Cloudflare disconnect removes the locally encrypted credential, preserves the connection record as disconnected, and records that upstream token revocation was not performed.
 - [ ] Activate Cloudflare connection storage only after migration 0005 and the Worker encryption secret are approved and configured.
