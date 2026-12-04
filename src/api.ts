@@ -163,7 +163,8 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   }
   if (taskRunsMatch && request.method === "POST") {
     const body = await readSmallJson(request);
-    if (body && body.execution_mode && body.execution_mode !== "manual") {
+    if (!body) return json({ error: "A valid manual run request is required." }, 400);
+    if (body.execution_mode && body.execution_mode !== "manual") {
       return json({ error: "Agent and automation execution are disabled. Only manual run records are available." }, 403);
     }
     try {
