@@ -161,6 +161,31 @@ BEGIN
   SELECT RAISE(ABORT, 'AI routing profile owner mismatch or execution enabled');
 END;
 
+CREATE TRIGGER IF NOT EXISTS ai_provider_connections_base_url_insert
+BEFORE INSERT ON ai_provider_connections
+WHEN NEW.base_url IS NOT NULL AND (substr(NEW.base_url, 1, 8) <> 'https://' OR instr(NEW.base_url, '@') > 0)
+BEGIN
+  SELECT RAISE(ABORT, 'AI provider base URL must use HTTPS without credentials');
+END;
+
+CREATE TRIGGER IF NOT EXISTS ai_provider_connections_base_url_update
+BEFORE UPDATE OF base_url ON ai_provider_connections
+WHEN NEW.base_url IS NOT NULL AND (substr(NEW.base_url, 1, 8) <> 'https://' OR instr(NEW.base_url, '@') > 0)
+BEGIN
+  SELECT RAISE(ABORT, 'AI provider base URL must use HTTPS without credentials');
+END;
+
+CREATE TRIGGER IF NOT EXISTS ai_routing_profiles_fallback_owner_insert
+BEFORE INSERT ON ai_routing_profiles
+WHEN EXISTS (
+  SELECT 1 FROM json_each(NEW.fallback_profile_ids_json) f
+  LEFT JOIN ai_model_profiles m ON m.id = f.value AND m.owner_id = NEW.owner_id
+  WHERE m.id IS NULL
+)
+BEGIN
+  SELECT RAISE(ABORT, 'AI routing fallback owner mismatch');
+END;
+
 CREATE TRIGGER IF NOT EXISTS ai_provider_events_owner_insert
 BEFORE INSERT ON ai_provider_events
 WHEN NEW.connection_id IS NOT NULL AND NOT EXISTS (
@@ -178,7 +203,7 @@ END;
 
 CREATE TRIGGER IF NOT EXISTS ai_provider_events_no_delete
 BEFORE DELETE ON ai_provider_events
-WHEN EXISTS (SELECT 1 FROM ai_provider_connections c WHERE c.id = OLD.connection_id)
+WHEN OLD.connection_id IS NULL OR EXISTS (SELECT 1 FROM ai_provider_connections c WHERE c.id = OLD.connection_id)
 BEGIN
   SELECT RAISE(ABORT, 'AI provider events are append-only');
 END;
