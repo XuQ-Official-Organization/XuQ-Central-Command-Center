@@ -84,7 +84,7 @@ $("#theme-toggle").addEventListener("click", () => {
   document.body.classList.toggle("light");
   localStorage.setItem("xuq-central-command-center-theme", document.body.classList.contains("light")?"light":"dark");
 });
-if (localStorage.getItem("xuq-central-command-center-theme") === "light") document.body.classList.add("light");
+if (readMigratedPreference("theme") === "light") document.body.classList.add("light");
 const now = new Date();
 $("#year").textContent = now.getFullYear();
 $("#today-label").textContent = new Intl.DateTimeFormat(undefined,{weekday:"short",month:"short",day:"numeric"}).format(now).toUpperCase();
