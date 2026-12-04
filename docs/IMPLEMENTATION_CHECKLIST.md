@@ -61,7 +61,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Provider-neutral D1 tables for provider connections, resource inventory, synchronization state, and append-only audit events are defined in migration 0004.
 - [x] Database triggers reject resource/workspace/connection and synchronization/connection owner mismatches.
 - [x] Provider adapter and normalized resource discovery contracts are defined without exposing credentials to browser code.
-- [x] GitHub, Cloudflare, Supabase, and Vercel provider catalog entries are explicitly marked `catalog_only` until real authorization and discovery adapters are implemented.
+- [x] Cloudflare is marked `read_only` with its verified API-token adapter; GitHub, Supabase, and Vercel remain honestly marked `catalog_only` until their full authorization and runtime wiring are complete.
 - [x] Authenticated read APIs expose provider catalog, owner-scoped connection metadata, resource inventory, sync state, and audit event summaries.
 - [x] Resource inventory API supports owner-scoped filters and bounded pagination.
 - [x] Connection and audit read APIs omit credential references and sensitive audit detail payloads.
@@ -71,6 +71,9 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Global search filters provider, connection, resource, sync, and audit inventory entries.
 - [x] Browser JavaScript and CSS source modules remain synchronized with served public assets.
 - [x] CI typecheck, all 66 automated tests, browser syntax, whitespace validation, Worker build, dependency audit, and secret scanning passed for the current PR head.
+- [x] GitHub read-only adapter implements organization health checks and normalized organization/repository discovery with bounded pagination, safe error mapping, and read-only capabilities.
+- [x] GitHub adapter tests cover health, organization metadata, repository pagination, unsupported resource types, invalid cursors, authorization failures, and secret non-disclosure.
+- [ ] Complete GitHub App installation authorization, installation-token minting/refresh, connection lifecycle, and server-side adapter wiring before changing the provider catalog status from `catalog_only`.
 - [x] Cloudflare adapter implements the provider-neutral contract for health checks and read-only resource discovery.
 - [x] Cloudflare API token verification checks active token status and returns only bounded account metadata.
 - [x] Cloudflare connection UI masks token input, verifies accessible accounts, and keeps the token only in transient page memory until connection or dialog close.
