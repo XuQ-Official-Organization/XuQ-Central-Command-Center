@@ -245,7 +245,8 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Keep paid AI disabled and enforce zero budget until explicit owner approval and verified budget controls.
 
 ## MCP
-- [ ] Define an MCP server/connection registry with transport, capability, scope, trust, and health metadata.
+- [x] Define owner-scoped MCP server, credential, tool metadata, trust, health, transport, and disabled execution policy tables with database integrity guards.
+- [ ] Implement authenticated server registration, endpoint validation against private/reserved address ranges, capability/scope review, and health checks.
 - [ ] Implement secure connection setup, credential storage, tool discovery, schema validation, and revocation.
 - [ ] Enforce tool allowlists, argument validation, data-boundary checks, audit logging, and risk classification.
 - [ ] Route every tool invocation through central policy and exact-target one-time approval consumption.
