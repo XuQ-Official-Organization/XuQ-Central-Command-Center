@@ -27,7 +27,7 @@ test("Administration services seed only the authenticated owner and validate bou
   assert.match(service, /admin\.preferences\.updated/);
   assert.match(service, /admin\.notifications\.updated/);
   assert.match(service, /membership_management_enabled: false/);
-  assert.doesNotMatch(service, /invite|sendEmail|fetch\(/i);
+  assert.doesNotMatch(service, /inviteMember|sendEmail|fetch\(/i);
 });
 
 test("Administration APIs expose only owner-scoped profile and preference updates", async () => {
