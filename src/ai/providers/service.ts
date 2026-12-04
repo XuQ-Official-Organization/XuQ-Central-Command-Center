@@ -188,12 +188,17 @@ export async function createAIRoutingProfile(
     "SELECT id FROM ai_model_profiles WHERE owner_id = ? AND id IN (" + placeholders + ") AND status <> 'disabled'"
   ).bind(ownerId, ...ids).all<{ id: string }>();
   if (models.results.length !== ids.length) throw new Error("ai_route_model_not_found");
+  const latest = await env.DB.prepare(
+    "SELECT MAX(version_number) AS version_number FROM ai_routing_profiles WHERE owner_id = ? AND name = ?"
+  ).bind(ownerId, name).first<{ version_number: number | null }>();
+  const versionNumber = (latest?.version_number ?? 0) + 1;
   const id = crypto.randomUUID();
   await env.DB.prepare(
-    "INSERT INTO ai_routing_profiles (id, owner_id, name, purpose, primary_model_profile_id, fallback_profile_ids_json, version_number, status, execution_enabled, created_by) VALUES (?, ?, ?, ?, ?, ?, 1, 'draft', 0, ?)"
-  ).bind(id, ownerId, name, purpose, input.primaryModelProfileId, JSON.stringify(fallbackIds), actorId).run();
-  await appendAIProviderEvent(env, ownerId, actorId, "ai_provider.routing.profile.created", null, {
-    routing_profile_id: id, purpose, primary_model_profile_id: input.primaryModelProfileId, fallback_count: fallbackIds.length
+    "INSERT INTO ai_routing_profiles (id, owner_id, name, purpose, primary_model_profile_id, fallback_profile_ids_json, version_number, status, execution_enabled, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', 0, ?)"
+  ).bind(id, ownerId, name, purpose, input.primaryModelProfileId, JSON.stringify(fallbackIds), versionNumber, actorId).run();
+  await appendAIProviderEvent(env, ownerId, actorId, "ai_provider.routing.profile.version.created", null, {
+    routing_profile_id: id, purpose, version_number: versionNumber,
+    primary_model_profile_id: input.primaryModelProfileId, fallback_count: fallbackIds.length
   });
   return await env.DB.prepare("SELECT * FROM ai_routing_profiles WHERE id = ? AND owner_id = ?")
     .bind(id, ownerId).first<Record<string, unknown>>() ?? {};
