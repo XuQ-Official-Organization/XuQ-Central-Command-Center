@@ -29,6 +29,8 @@ import type { AIOfficeHandoffStatus, AIOfficeMembershipStatus, AIOfficeResourceT
 import { createConversation, listConversations, listConversationEvents, listConversationMessages, markConversationRead, sendConversationMessage, updateConversationStatus } from "./operations/messenger-service";
 import { cancelAutomationRun, createAutomationTrigger, createAutomationVersion, createAutomationWorkflow, listAutomationVersions, listAutomationRunSteps, listAutomationRuns, listAutomationWorkflows, planAutomationRun, updateAutomationWorkflowStatus } from "./operations/automation-service";
 import type { AutomationStepInput, AutomationTriggerType, AutomationWorkflowStatus } from "./operations/automation-service";
+import { createAIModelProfile, createAIProviderConnection, createAIRoutingProfile, listAIProviderControlPlane, previewAIRoutingProfile, revokeAIProviderCredential, storeAIProviderCredential } from "./ai/providers/service";
+import type { AIProviderKey } from "./ai/providers/registry";
 import type { ConversationContextType, ConversationStatus } from "./operations/messenger-service";
 
 const json = (data: unknown, status = 200): Response =>
@@ -441,6 +443,117 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     } catch {
       return json({ error: "Analytics data is not available until the required module migrations are applied." }, 503);
     }
+  }
+
+  if (request.method === "GET" && path === "/api/ai-providers") {
+    try { return json(await listAIProviderControlPlane(env, ownerId)); }
+    catch { return json({ error: "AI Provider configuration is unavailable until migration 0020 is applied." }, 503); }
+  }
+
+  if (request.method === "POST" && path === "/api/ai-provider-connections") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid AI provider connection is required." }, 400);
+    try {
+      const connection = await createAIProviderConnection(env, ownerId, ownerId, {
+        providerKey: cleanText(body.provider_key, 40) as AIProviderKey,
+        displayName: cleanText(body.display_name, 121),
+        accountLabel: cleanText(body.account_label, 161),
+        baseUrl: body.base_url === null || body.base_url === "" ? null : cleanText(body.base_url, 2049)
+      });
+      return json({ connection }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        ai_provider_unsupported: "Choose a supported AI provider.",
+        ai_provider_name_invalid: "Connection name must contain 1–120 characters.",
+        ai_provider_account_invalid: "Account label must be 160 characters or fewer.",
+        ai_provider_url_invalid: "Custom provider URLs must be valid HTTPS URLs without embedded credentials."
+      };
+      return json({ error: messages[code] ?? "The AI provider connection could not be created." }, 400);
+    }
+  }
+
+  const aiProviderCredentialMatch = path.match(/^\/api\/ai-provider-connections\/([\w-]+)\/credential$/);
+  if (aiProviderCredentialMatch && request.method === "PUT") {
+    const body = await readSmallJson(request, 24_000);
+    if (!body || typeof body.credential !== "string") return json({ error: "A valid provider credential is required." }, 400);
+    try {
+      await storeAIProviderCredential(env, ownerId, ownerId, aiProviderCredentialMatch[1], body.credential);
+      return json({ credential_stored: true, execution_enabled: false });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        ai_provider_connection_not_found: "AI provider connection not found.",
+        ai_provider_credential_invalid: "Credential must contain 1–16,384 bytes."
+      };
+      return json({ error: messages[code] ?? "The encrypted AI provider credential could not be stored." }, 400);
+    }
+  }
+  if (aiProviderCredentialMatch && request.method === "DELETE") {
+    try {
+      await revokeAIProviderCredential(env, ownerId, ownerId, aiProviderCredentialMatch[1]);
+      return json({ credential_revoked: true, execution_enabled: false });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      return json({ error: code === "ai_provider_connection_not_found" ? "AI provider connection not found." : "The AI provider credential could not be revoked." }, 404);
+    }
+  }
+
+  if (request.method === "POST" && path === "/api/ai-model-profiles") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid AI model profile is required." }, 400);
+    const capabilities = Array.isArray(body.capabilities) ? body.capabilities.filter((value): value is string => typeof value === "string") : [];
+    try {
+      const model = await createAIModelProfile(env, ownerId, ownerId, {
+        connectionId: cleanText(body.connection_id, 128),
+        modelKey: cleanText(body.model_key, 121),
+        displayName: cleanText(body.display_name, 121),
+        capabilities,
+        contextWindow: body.context_window === null || body.context_window === "" ? null : Number(body.context_window)
+      });
+      return json({ model }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        ai_provider_connection_not_found: "AI provider connection not found.",
+        ai_model_key_invalid: "Model key format is invalid.",
+        ai_model_name_invalid: "Model name must contain 1–120 characters.",
+        ai_model_capabilities_invalid: "Choose supported model capabilities.",
+        ai_model_context_window_invalid: "Context window must be between 1 and 2,000,000 tokens."
+      };
+      return json({ error: messages[code] ?? "The AI model profile could not be created." }, 400);
+    }
+  }
+
+  if (request.method === "POST" && path === "/api/ai-routing-profiles") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid AI routing profile is required." }, 400);
+    const fallbackIds = Array.isArray(body.fallback_profile_ids)
+      ? body.fallback_profile_ids.filter((value): value is string => typeof value === "string")
+      : [];
+    try {
+      const profile = await createAIRoutingProfile(env, ownerId, ownerId, {
+        name: cleanText(body.name, 121),
+        purpose: cleanText(body.purpose, 81),
+        primaryModelProfileId: cleanText(body.primary_model_profile_id, 128),
+        fallbackProfileIds: fallbackIds
+      });
+      return json({ profile }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        ai_route_name_invalid: "Routing profile name and purpose are required and bounded.",
+        ai_route_fallback_invalid: "Choose up to five unique fallback profiles other than the primary.",
+        ai_route_model_not_found: "All selected model profiles must belong to this account and be available."
+      };
+      return json({ error: messages[code] ?? "The AI routing profile could not be created." }, 400);
+    }
+  }
+
+  const aiRoutingPreviewMatch = path.match(/^\/api\/ai-routing-profiles\/([\w-]+)\/preview$/);
+  if (aiRoutingPreviewMatch && request.method === "GET") {
+    const preview = await previewAIRoutingProfile(env, ownerId, aiRoutingPreviewMatch[1]);
+    return preview ? json({ preview }) : json({ error: "AI routing profile not found." }, 404);
   }
 
   if (request.method === "GET" && path === "/api/automations") {
