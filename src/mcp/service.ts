@@ -9,13 +9,15 @@ const ALLOWED_SCOPES = new Set(["tools:list", "tools:read", "resources:read", "p
 
 const isPrivateOrLocalHost = (hostname: string): boolean => {
   const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) return true;
-  if (host === "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:")) return true;
+  if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".test") || host.endsWith(".example") || host.endsWith(".invalid")) return true;
+  if (host.includes(":")) return true;
   const parts = host.split(".");
   if (parts.length === 4 && parts.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255)) {
     const [a, b] = parts.map(Number);
     return a === 0 || a === 10 || a === 127 || a === 169 && b === 254
-      || a === 172 && b >= 16 && b <= 31 || a === 192 && b === 168;
+      || a === 172 && b >= 16 && b <= 31 || a === 192 && (b === 0 || b === 168)
+      || a === 100 && b >= 64 && b <= 127 || a === 198 && (b === 18 || b === 19 || b === 51)
+      || a === 203 && b === 0 || a >= 224;
   }
   return false;
 };
@@ -68,7 +70,7 @@ export async function createMCPServer(
   if (!["streamable_http", "sse"].includes(input.transport)) throw new Error("mcp_transport_invalid");
   let endpoint: URL;
   try { endpoint = new URL(input.endpointUrl.trim()); } catch { throw new Error("mcp_endpoint_invalid"); }
-  if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password || isPrivateOrLocalHost(endpoint.hostname)) {
+  if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password || endpoint.search || endpoint.hash || isPrivateOrLocalHost(endpoint.hostname)) {
     throw new Error("mcp_endpoint_invalid");
   }
   const scopes = [...new Set((input.scopes ?? []).filter((scope) => ALLOWED_SCOPES.has(scope)))];
