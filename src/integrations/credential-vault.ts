@@ -118,8 +118,8 @@ export async function storeProviderCredential(
   credentialPayload: string
 ): Promise<string> {
   const connection = await env.DB.prepare(
-    "SELECT id FROM provider_connections WHERE id = ? AND owner_id = ?"
-  ).bind(connectionId, ownerId).first<{ id: string }>();
+    "SELECT id, provider_key FROM provider_connections WHERE id = ? AND owner_id = ?"
+  ).bind(connectionId, ownerId).first<{ id: string; provider_key: string }>();
   if (!connection) throw new Error("Provider connection not found.");
 
   const encrypted = await encryptProviderCredential(env, ownerId, connectionId, credentialPayload);
@@ -130,7 +130,10 @@ export async function storeProviderCredential(
     ).bind(id, ownerId, connectionId, encrypted.ciphertext_b64, encrypted.iv_b64, encrypted.algorithm, encrypted.key_version),
     env.DB.prepare(
       "UPDATE provider_connections SET credential_ref = (SELECT id FROM provider_credentials WHERE owner_id = ? AND connection_id = ?), updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
-    ).bind(ownerId, connectionId, connectionId, ownerId)
+    ).bind(ownerId, connectionId, connectionId, ownerId),
+    env.DB.prepare(
+      "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.credential.store", "provider_connection", connectionId, connection.provider_key, "succeeded", JSON.stringify({ algorithm: ALGORITHM, key_version: KEY_VERSION }))
   ]);
   const stored = await env.DB.prepare(
     "SELECT id FROM provider_credentials WHERE owner_id = ? AND connection_id = ?"
@@ -156,7 +159,16 @@ export async function deleteProviderCredential(
   ownerId: string,
   connectionId: string
 ): Promise<void> {
-  await env.DB.prepare(
-    "DELETE FROM provider_credentials WHERE owner_id = ? AND connection_id = ?"
-  ).bind(ownerId, connectionId).run();
+  const connection = await env.DB.prepare(
+    "SELECT provider_key FROM provider_connections WHERE id = ? AND owner_id = ?"
+  ).bind(connectionId, ownerId).first<{ provider_key: string }>();
+  if (!connection) return;
+  await env.DB.batch([
+    env.DB.prepare(
+      "DELETE FROM provider_credentials WHERE owner_id = ? AND connection_id = ?"
+    ).bind(ownerId, connectionId),
+    env.DB.prepare(
+      "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.credential.delete", "provider_connection", connectionId, connection.provider_key, "succeeded", JSON.stringify({ storage: "encrypted_credential_removed" }))
+  ]);
 }
