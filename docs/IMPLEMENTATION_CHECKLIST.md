@@ -218,12 +218,13 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [ ] Add real-time delivery only after authorization, reconnect behavior, and delivery guarantees are tested.
 
 ## Automation
-- [ ] Define reusable workflow templates, versions, triggers, schedules, conditions, and owner-scoped run history.
-- [ ] Implement a deterministic workflow planner with bounded steps, retries, timeouts, idempotency, and cancellation.
-- [ ] Connect workflow steps to Task Engine and Orchestrator without creating duplicate task records.
+- [x] Define owner-scoped workflow templates, immutable versions, disabled trigger metadata, and dry-run run history.
+- [x] Implement bounded workflow-step planning with 1–25 steps, 100–120,000 ms timeouts, 0–3 retries, idempotency, and cancellation.
+- [x] Store step conditions and typed risk classifications in immutable run-plan snapshots; only read steps are marked planned.
+- [ ] Evaluate deterministic conditions and connect task/orchestration steps to canonical records without duplicate work.
 - [ ] Require central risk-policy evaluation and exact-target one-time approval before any provider mutation or external execution.
-- [ ] Add schedule reliability, missed-run recovery, observability, and safe pause/disable controls.
-- [ ] Keep all automation execution disabled until end-to-end security and approval-gate tests pass.
+- [ ] Add schedule reliability, missed-run recovery, notifications, and operational observability.
+- [x] Enforce disabled triggers and dry-run-only execution mode at the database layer; no workflow action is executed.
 
 ## AI Providers
 - [ ] Implement provider/model catalog discovery, capability metadata, availability, and versioned configuration.
