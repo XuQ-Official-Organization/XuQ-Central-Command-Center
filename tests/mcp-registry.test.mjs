@@ -55,7 +55,7 @@ test("MCP registry service encrypts credentials and records metadata without con
   assert.match(service, /isPrivateOrLocalHost/);
   assert.match(service, /url\.protocol !== "https:"/);
   assert.match(service, /host === "localhost"/);
-  assert.match(service, /privateIPv6/);
+  assert.match(service, /fe\[89ab\]/);
   assert.match(service, /encryptMCPServerCredential/);
   assert.match(service, /encryptMCPServerCredential\(env, ownerId, serverId, value\)/);
   assert.match(service, /mcp\.server\.credential_stored/);
