@@ -91,3 +91,13 @@ test("workspace reorder operations are scoped to siblings", async () => {
   const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
   assert.match(app, /state\.projects\.filter\(\(item\)=>item\.parent_id===project\.parent_id\)/);
 });
+
+test("portfolio supports workspace kind and lifecycle filters", async () => {
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(html, /id="kind-filter"/);
+  assert.match(html, /id="status-filter"/);
+  assert.match(app, /state\.kind/);
+  assert.match(app, /state\.status/);
+  assert.match(app, /workspaceAllowed/);
+});
