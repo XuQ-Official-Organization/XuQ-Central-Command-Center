@@ -21,7 +21,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare" };
+const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare" };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -673,6 +673,44 @@ const filterMessenger = () => {
   const query = state.query.trim().toLowerCase();
   for (const item of $("#conversation-list").children) item.hidden = Boolean(query) && !item.textContent.toLowerCase().includes(query);
 };
+const loadAutomation = async () => {
+  const notice = $("#automation-notice");
+  try {
+    const result = await api("/api/automations");
+    state.automationWorkflows = result.workflows || [];
+    const runEntries = await Promise.all(state.automationWorkflows.map(async (workflow) => {
+      const runs = await api("/api/automations/" + encodeURIComponent(workflow.id) + "/runs");
+      return [workflow.id, runs.runs || []];
+    }));
+    state.automationRuns = Object.fromEntries(runEntries);
+    const runs = Object.values(state.automationRuns).flat();
+    $("#automation-summary").innerHTML = [
+      ["WORKFLOWS", state.automationWorkflows.length],
+      ["READY", state.automationWorkflows.filter((item)=>item.status==="ready").length],
+      ["DRY-RUN PLANS", runs.length],
+      ["APPROVAL-BLOCKED", runs.filter((item)=>Number(item.requires_approval)===1).length]
+    ].map(([label,value])=>'<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
+    $("#automation-workflows").innerHTML = state.automationWorkflows.length ? state.automationWorkflows.map((workflow) => {
+      let definition = { steps: [] };
+      try { definition = JSON.parse(workflow.definition_json || "{}"); } catch { definition = { steps: [] }; }
+      const steps = Array.isArray(definition.steps) ? definition.steps : [];
+      const statusOptions = ["draft","ready","paused","archived"].map((value)=>'<option value="'+value+'" '+(workflow.status===value?"selected":"")+'>'+value.toUpperCase()+'</option>').join("");
+      const workflowRuns = state.automationRuns[workflow.id] || [];
+      const runRows = workflowRuns.length ? workflowRuns.map((run)=>
+        '<article class="automation-run"><div><strong>Dry-run plan · '+escapeHtml(run.status.toUpperCase())+'</strong><small>Version '+escapeHtml(run.version_number)+' · '+escapeHtml(run.step_count)+' steps · '+escapeHtml(run.created_at)+'</small><small>'+(Number(run.requires_approval)===1?"Approval required before any future execution.":"Read-only plan; no action executed.")+'</small></div><div class="automation-run-actions"><button class="mini-button" type="button" data-inspect-automation-run="'+escapeHtml(run.id)+'">Inspect</button>'+(run.status==="planned"?'<button class="mini-button" type="button" data-cancel-automation-run="'+escapeHtml(run.id)+'">Cancel</button>':'')+'</div><div class="automation-run-steps" data-automation-run-steps="'+escapeHtml(run.id)+'" hidden></div></article>'
+      ).join("") : '<div class="integration-empty">No dry-run plans recorded.</div>';
+      return '<article class="automation-workflow-card" data-automation-card="'+escapeHtml(workflow.id)+'"><div class="automation-workflow-heading"><div><span class="agent-type">VERSION '+escapeHtml(workflow.current_version)+'</span><h3>'+escapeHtml(workflow.name)+'</h3><p>'+escapeHtml(workflow.description || "No description provided.")+'</p></div><span class="integration-state state-'+escapeHtml(workflow.status)+'">'+escapeHtml(workflow.status.toUpperCase())+'</span></div><div class="automation-step-list">'+steps.map((step,index)=>'<div class="automation-step"><span>'+(index+1)+'</span><div><strong>'+escapeHtml(step.action_type)+'</strong><small>'+escapeHtml(step.risk_level)+' · '+escapeHtml(step.timeout_ms)+' ms · '+escapeHtml(step.retry_limit)+' retries</small></div><span class="integration-state '+(step.risk_level==="read"?"state-connected":"state-blocked")+'">'+(step.risk_level==="read"?"PLAN":"BLOCKED")+'</span></div>').join("")+'</div><div class="automation-workflow-controls"><label><span>WORKFLOW STATUS</span><select data-automation-status="'+escapeHtml(workflow.id)+'">'+statusOptions+'</select></label><button class="mini-button" type="button" data-plan-automation="'+escapeHtml(workflow.id)+'" '+(workflow.status!=="ready"?"disabled":"") +'>Create dry-run plan</button></div><form class="automation-trigger-form" data-automation-trigger-form="'+escapeHtml(workflow.id)+'"><select name="trigger_type"><option value="manual">Manual trigger</option><option value="schedule">Schedule trigger</option><option value="event">Event trigger</option></select><input name="config_json" maxlength="2000" value="{}" aria-label="Trigger configuration JSON"><button class="mini-button" type="submit">Add disabled trigger</button></form><div class="automation-runs"><strong>Run history</strong>'+runRows+'</div></article>';
+    }).join("") : '<div class="integration-empty">No automation workflows defined. Save a workflow to begin versioned planning.</div>';
+    filterAutomation();
+    notice.textContent = "";
+  } catch (error) {
+    notice.textContent = error.message + " Confirm migration 0019 is available before using Automation.";
+  }
+};
+const filterAutomation = () => {
+  const query = state.query.trim().toLowerCase();
+  for (const item of $("#automation-workflows").children) item.hidden = Boolean(query) && !item.textContent.toLowerCase().includes(query);
+};
 const setView = (view) => {
   state.view = view;
   document.querySelectorAll("[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === view));
@@ -687,7 +725,8 @@ const setView = (view) => {
   const centralAgent = view === "central-agent";
   const aiOffices = view === "ai-offices";
   const messenger = view === "messenger";
-  $(".projects-section").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger;
+  const automation = view === "automation";
+  $(".projects-section").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger || automation;
   $("#integrations-section").hidden = !integrations;
   $("#approvals-section").hidden = !approvals;
   $("#task-section").hidden = !tasks;
@@ -699,7 +738,8 @@ const setView = (view) => {
   $("#central-agent-section").hidden = !centralAgent;
   $("#ai-offices-section").hidden = !aiOffices;
   $("#messenger-section").hidden = !messenger;
-  $("#add-project").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger;
+  $("#automation-section").hidden = !automation;
+  $("#add-project").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger || automation;
   $("#add-task").hidden = !tasks;
   $("#add-agent").hidden = !workforce;
   $("#add-orchestration-plan").hidden = !orchestrator;
@@ -707,6 +747,7 @@ const setView = (view) => {
   $("#add-central-agent-intake").hidden = !centralAgent;
   $("#add-ai-office").hidden = !aiOffices;
   $("#add-conversation").hidden = !messenger;
+  $("#add-automation").hidden = !automation;
   if (integrations) { loadIntegrations(); return; }
   if (approvals) { loadApprovals(); return; }
   if (tasks) { loadTasks(); return; }
@@ -718,6 +759,7 @@ const setView = (view) => {
   if (centralAgent) { loadCentralAgent(); return; }
   if (aiOffices) { loadAIOffices(); return; }
   if (messenger) { loadMessenger(); return; }
+  if (automation) { loadAutomation(); return; }
   render();
 };
 const render = () => {
@@ -792,7 +834,7 @@ const reorder = async (items, currentId, direction, endpoint) => {
   await Promise.all(ordered.map((item,order)=>api(endpoint(item.id),{method:"PATCH",body:JSON.stringify({sort_order:order})})));
   await load();
 };
-$("#search").addEventListener("input", (event) => { state.query = event.target.value; if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else if (state.view === "orchestrator") filterOrchestrator(); else if (state.view === "analytics") filterAnalytics(); else if (state.view === "monitoring") filterMonitoring(); else if (state.view === "knowledge") renderKnowledge(); else if (state.view === "central-agent") loadCentralAgent(); else if (state.view === "ai-offices") filterAIOffices(); else if (state.view === "messenger") filterMessenger(); else render(); });
+$("#search").addEventListener("input", (event) => { state.query = event.target.value; if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else if (state.view === "orchestrator") filterOrchestrator(); else if (state.view === "analytics") filterAnalytics(); else if (state.view === "monitoring") filterMonitoring(); else if (state.view === "knowledge") renderKnowledge(); else if (state.view === "central-agent") loadCentralAgent(); else if (state.view === "ai-offices") filterAIOffices(); else if (state.view === "messenger") filterMessenger(); else if (state.view === "automation") filterAutomation(); else render(); });
 $("#category-filter").addEventListener("change", (event) => { state.category = event.target.value; render(); });
 $("#environment-filter").addEventListener("change", (event) => { state.environment = event.target.value; render(); });
 $("#refresh-operations").addEventListener("click", loadOperations);
@@ -803,6 +845,7 @@ $("#refresh-workforce").addEventListener("click", loadWorkforce);
 $("#refresh-central-agent").addEventListener("click", loadCentralAgent);
 $("#refresh-ai-offices").addEventListener("click", loadAIOffices);
 $("#refresh-messenger").addEventListener("click", loadMessenger);
+$("#refresh-automation").addEventListener("click", loadAutomation);
 $("#refresh-knowledge").addEventListener("click", loadKnowledge);
 $("#knowledge-status-filter").addEventListener("change", loadKnowledge);
 $("#task-status-filter").addEventListener("change", renderTasks);
@@ -988,6 +1031,87 @@ const refreshParentOptions = (selected = "", exclude = "") => {
   select.value=selected || "";
 };
 $("#add-project").addEventListener("click", () => { $("#project-form").reset(); refreshParentOptions(); $("#project-dialog-title").textContent="Add project"; $("#project-form").dataset.mode="create"; delete $("#project-form").dataset.id; projectDialog.showModal(); });
+$("#add-automation").addEventListener("click", () => {
+  $("#automation-form").elements.name.focus();
+  $("#automation-form").scrollIntoView({ behavior: "smooth", block: "center" });
+});
+$("#automation-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  let steps;
+  try { steps = JSON.parse(data.steps_json); }
+  catch { $("#automation-notice").textContent = "Workflow steps must be valid JSON."; return; }
+  if (!Array.isArray(steps)) { $("#automation-notice").textContent = "Workflow steps must be a JSON array."; return; }
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    await api("/api/automations", { method: "POST", body: JSON.stringify({ name: data.name, description: data.description, steps }) });
+    form.reset();
+    $("#automation-notice").textContent = "Workflow version 1 saved. No step or trigger was executed.";
+    await loadAutomation();
+  } catch (error) { $("#automation-notice").textContent = error.message; }
+  finally { button.disabled = false; }
+});
+$("#automation-workflows").addEventListener("change", async (event) => {
+  const select = event.target.closest("[data-automation-status]");
+  if (!select) return;
+  select.disabled = true;
+  try {
+    await api("/api/automations/"+encodeURIComponent(select.dataset.automationStatus), {
+      method: "PATCH", body: JSON.stringify({ status: select.value })
+    });
+    await loadAutomation();
+  } catch (error) { $("#automation-notice").textContent = error.message; await loadAutomation(); }
+  finally { select.disabled = false; }
+});
+$("#automation-workflows").addEventListener("submit", async (event) => {
+  const form = event.target.closest("[data-automation-trigger-form]");
+  if (!form) return;
+  event.preventDefault();
+  const data = Object.fromEntries(new FormData(form).entries());
+  let config;
+  try { config = JSON.parse(data.config_json); }
+  catch { $("#automation-notice").textContent = "Trigger configuration must be valid JSON."; return; }
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    await api("/api/automations/"+encodeURIComponent(form.dataset.automationTriggerForm)+"/triggers", {
+      method: "POST", body: JSON.stringify({ trigger_type: data.trigger_type, config })
+    });
+    $("#automation-notice").textContent = "Disabled trigger metadata saved. Scheduling and event execution remain off.";
+    await loadAutomation();
+  } catch (error) { $("#automation-notice").textContent = error.message; }
+  finally { button.disabled = false; }
+});
+$("#automation-workflows").addEventListener("click", async (event) => {
+  const plan = event.target.closest("[data-plan-automation]");
+  const inspect = event.target.closest("[data-inspect-automation-run]");
+  const cancel = event.target.closest("[data-cancel-automation-run]");
+  const button = plan || inspect || cancel;
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (plan) {
+      await api("/api/automations/"+encodeURIComponent(plan.dataset.planAutomation)+"/runs", {
+        method: "POST", body: JSON.stringify({ idempotency_key: crypto.randomUUID() })
+      });
+      $("#automation-notice").textContent = "Dry-run plan recorded. No workflow step was executed.";
+      await loadAutomation();
+    } else if (inspect) {
+      const panel = inspect.closest(".automation-run")?.querySelector("[data-automation-run-steps]");
+      if (!panel) return;
+      if (!panel.hidden) { panel.hidden = true; return; }
+      const result = await api("/api/automation-runs/"+encodeURIComponent(inspect.dataset.inspectAutomationRun)+"/steps");
+      panel.innerHTML = (result.steps || []).map((step)=>'<div class="automation-step"><span>'+escapeHtml(step.step_number)+'</span><div><strong>'+escapeHtml(step.action_type)+'</strong><small>'+escapeHtml(step.risk_level)+' · '+escapeHtml(step.timeout_ms)+' ms · '+escapeHtml(step.retry_limit)+' retries</small></div><span class="integration-state '+(step.status==="planned"?"state-connected":"state-blocked")+'">'+escapeHtml(step.status.toUpperCase())+'</span></div>').join("");
+      panel.hidden = false;
+    } else if (cancel) {
+      await api("/api/automation-runs/"+encodeURIComponent(cancel.dataset.cancelAutomationRun)+"/cancel", { method: "POST", body: "{}" });
+      await loadAutomation();
+    }
+  } catch (error) { $("#automation-notice").textContent = error.message; }
+  finally { button.disabled = false; }
+});
 $("#add-conversation").addEventListener("click", () => {
   $("#messenger-create-form").elements.title.focus();
   $("#messenger-create-form").scrollIntoView({ behavior: "smooth", block: "center" });
