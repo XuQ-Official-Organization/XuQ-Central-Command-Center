@@ -159,7 +159,7 @@ grid.addEventListener("click", async (event) => {
   try {
     if (button.classList.contains("collapse-project")) { state.collapsed[project.id]=!state.collapsed[project.id]; localStorage.setItem("xuq-central-command-center-collapsed",JSON.stringify(state.collapsed)); render(); }
     else if (button.classList.contains("move-project-up") || button.classList.contains("move-project-down")) {
-      await reorder(state.projects,project.id,button.classList.contains("move-project-up")?-1:1,(id)=>"/api/projects/"+id);
+      await reorder(state.projects.filter((item)=>item.parent_id===project.parent_id),project.id,button.classList.contains("move-project-up")?-1:1,(id)=>"/api/projects/"+id);
     } else if (button.classList.contains("add-shortcut")) {
       const form=$("#shortcut-form"), select=form.elements.project_id;
       form.reset(); select.innerHTML=state.projects.map((p)=>'<option value="'+escapeHtml(p.id)+'">'+escapeHtml(p.name)+'</option>').join("");
