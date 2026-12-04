@@ -361,6 +361,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       credentialRef: connection.credential_ref
     };
     let page;
+    try {
     if (connection.provider_key === "cloudflare" && ["worker", "d1_database"].includes(requestedType)) {
       const previous = cursor === null ? await env.DB.prepare(
         "SELECT cursor, status FROM provider_sync_state WHERE owner_id = ? AND connection_id = ? AND resource_type = ?"
@@ -388,7 +389,6 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       page = await adapter.discoverResources(context, requestedType, effectiveCursor);
     } else return json({ error: "This provider resource type is not supported yet." }, 400);
 
-    try {
       const statements: D1PreparedStatement[] = page.resources.map((resource) => env.DB.prepare(
         "INSERT INTO resource_inventory (id, owner_id, connection_id, provider_key, resource_type, external_resource_id, display_name, description, canonical_url, environment, lifecycle, status, capabilities_json, metadata_json, last_synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, CURRENT_TIMESTAMP) ON CONFLICT(owner_id, connection_id, provider_key, resource_type, external_resource_id) WHERE connection_id IS NOT NULL DO UPDATE SET display_name = excluded.display_name, description = excluded.description, canonical_url = excluded.canonical_url, environment = excluded.environment, status = excluded.status, capabilities_json = excluded.capabilities_json, metadata_json = excluded.metadata_json, last_synced_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP"
       ).bind(crypto.randomUUID(), ownerId, connection.id, resource.providerKey, resource.resourceType, resource.externalResourceId, resource.displayName, resource.description, resource.canonicalUrl, resource.environment, resource.status, JSON.stringify(resource.capabilities), JSON.stringify(resource.metadata)));
