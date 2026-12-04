@@ -261,13 +261,13 @@ The platform is not complete until:
 - [ ] Live owner-session verification for every provider and real-account pagination/rate-limit testing.
 
 ### Operations and workforce
-- [x] Task Engine foundation provides the sole owner-scoped task register, status/priority transitions, workspace association, dependencies, and append-only activity history.\n- [x] Task dependency UI lists blockers and adds dependencies with cycle prevention.\n- [ ] Task templates/comments, agent assignment, and execution-run lifecycle; no agent or automation execution is enabled.
+- [x] Task Engine foundation provides the sole owner-scoped task register, status/priority transitions, workspace association, dependencies, and append-only activity history.\n- [x] Task dependency UI lists blockers and adds dependencies with cycle prevention.\n- [ ] Task templates/comments and execution-run lifecycle; no agent or automation execution is enabled.
 - [x] AI Workforce profile registry and task assignment workflows consume the Task Engine APIs; agent profiles, status transitions, assignments, and activity are owner-scoped and auditable.\n- [ ] Implement provider/model routing, execution runtime, budgets, evaluation, and monitoring; no model calls or agent execution are enabled.
 - [ ] Orchestrator coordinates work without duplicating task records.
 - [ ] Automation owns workflow definitions and execution schedules.
 - [ ] Monitoring owns health checks, alerts, incidents, and diagnostics.
 - [ ] Analytics consumes domain read models without duplicating operational data.
-- [ ] Knowledge and Messenger integrations follow the same permission and audit model.
+- [x] Knowledge document library foundation provides owner-scoped documents, immutable versions, HTTPS references, publication lifecycle, and append-only events.\n- [ ] Knowledge semantic retrieval/ingestion and Messenger integration follow the same permission and audit model.
 - [ ] AI Offices, Central Agent, AI Providers, MCP, Administration, and Security modules are implemented and integrated.
 
 ### Quality and release
@@ -283,6 +283,6 @@ The platform is not complete until:
 
 The existing production release still contains the original workspace and shortcut experience. The unified provider and approval foundation exists only on draft PR #17 and has not been merged or deployed. The draft currently includes owner-scoped connection/resource/audit schemas, encrypted credential primitives, GitHub App installation primitives, read-only adapters for GitHub, Cloudflare, Supabase, and Vercel API tokens, Integrations UI, an Approval Center, central action-policy primitives, a global same-origin JSON/body-size boundary, and a native Task Engine foundation with owner-scoped task records, dependencies, status transitions, and audit history.
 
-The provider integrations are not yet live: no provider credential or encryption secret is configured, no real account has been connected, and migrations 0004–0009 have not been applied to production. Vercel OAuth is not implemented. Provider writes and operational execution are intentionally unavailable until approval consumption and policy enforcement are wired end to end.
+The provider integrations are not yet live: no provider credential or encryption secret is configured, no real account has been connected, and migrations 0004–0010 have not been applied to production. Vercel OAuth is not implemented. Provider writes and operational execution are intentionally unavailable until approval consumption and policy enforcement are wired end to end.
 
-The Task Engine core and AI Workforce registry/assignment foundation are implemented in the draft. Agent execution, provider/model routing, budgets, and evaluation remain disabled. Central Agent, Orchestrator, AI Offices, Messenger, Knowledge, Automation, AI Providers, MCP, Analytics, Monitoring, Administration, and full Security operations remain incomplete. The current draft is a verified architecture/integration foundation, not the completed XûQ Central Command Center.
+The Task Engine core and AI Workforce registry/assignment foundation are implemented in the draft. Agent execution, provider/model routing, budgets, and evaluation remain disabled. Central Agent, Orchestrator, AI Offices, Messenger, Automation, AI Providers, MCP, Analytics, Monitoring, Administration, and full Security operations remain incomplete. Knowledge semantic retrieval/ingestion remains incomplete. The current draft is a verified architecture/integration foundation, not the completed XûQ Central Command Center.
