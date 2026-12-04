@@ -261,11 +261,12 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [ ] Keep external MCP execution disabled until explicit owner approval and independent security review.
 
 ## Administration
-- [ ] Implement owner/account profile, workspace preferences, notification preferences, and configuration management.
-- [ ] Define role and permission models before introducing additional users or organization membership.
+- [x] Implement owner-scoped organization profile, timezone, workspace theme/density/date/landing preferences, and in-app notification preferences.
+- [x] Define immutable owner/administrator/operator/viewer role permission metadata and protect the owner membership from demotion or deletion.
+- [x] Add owner-scoped administrative APIs, responsive Android-friendly settings UI, append-only audit history, and owner-isolation regression tests.
+- [ ] Implement an explicit identity invitation and approval workflow before activating additional memberships or delegated administration.
 - [ ] Add session/device visibility, access review, export/retention controls, and safe account recovery.
-- [ ] Add administrative APIs and responsive UI with audit coverage and owner-isolation tests.
-- [ ] Keep access-policy changes and privileged administration actions approval-gated.
+- [ ] Route access-policy changes and privileged administration actions through exact-target approval enforcement.
 
 ## Security and governance
 - [ ] Complete a threat model covering authentication, authorization, tenant isolation, providers, AI execution, MCP, and data retention.
