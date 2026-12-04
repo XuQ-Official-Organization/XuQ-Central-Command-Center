@@ -105,6 +105,36 @@ async function hashDefinition(value: string): Promise<string> {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+export async function createAutomationVersion(
+  env: Env, ownerId: string, actorId: string, workflowId: string, stepInputs: AutomationStepInput[]
+): Promise<Record<string, unknown>> {
+  const workflow = await env.DB.prepare(
+    "SELECT current_version, status FROM automation_workflows WHERE id = ? AND owner_id = ?"
+  ).bind(workflowId, ownerId).first<{ current_version: number; status: AutomationWorkflowStatus }>();
+  if (!workflow) throw new Error("automation_workflow_not_found");
+  if (!["draft", "paused"].includes(workflow.status)) throw new Error("automation_version_requires_paused_workflow");
+  const steps = normalizeSteps(stepInputs);
+  const definitionJson = JSON.stringify({ schema_version: 1, steps });
+  const definitionHash = await hashDefinition(definitionJson);
+  const nextVersion = workflow.current_version + 1;
+  const versionId = crypto.randomUUID();
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE automation_workflows SET current_version = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND current_version = ? AND status IN ('draft','paused')"
+    ).bind(nextVersion, workflowId, ownerId, workflow.current_version),
+    env.DB.prepare(
+      "INSERT INTO automation_versions (id, owner_id, workflow_id, version_number, definition_json, definition_hash, created_by) SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+    ).bind(versionId, ownerId, workflowId, nextVersion, definitionJson, definitionHash, actorId),
+    env.DB.prepare(
+      "INSERT INTO automation_events (id, owner_id, workflow_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'automation.workflow.version.created', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, workflowId, actorId, JSON.stringify({ version: nextVersion, step_count: steps.length }))
+  ]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("automation_version_conflict");
+  return await env.DB.prepare(
+    "SELECT * FROM automation_versions WHERE id = ? AND owner_id = ? AND workflow_id = ?"
+  ).bind(versionId, ownerId, workflowId).first<Record<string, unknown>>() ?? {};
+}
+
 export async function listAutomationWorkflows(env: Env, ownerId: string): Promise<Array<Record<string, unknown>>> {
   const result = await env.DB.prepare(
     "SELECT w.*, v.definition_json, v.definition_hash, (SELECT COUNT(*) FROM automation_runs r WHERE r.owner_id = w.owner_id AND r.workflow_id = w.id) AS run_count, (SELECT COUNT(*) FROM automation_triggers t WHERE t.owner_id = w.owner_id AND t.workflow_id = w.id AND t.enabled = 1) AS enabled_trigger_count FROM automation_workflows w JOIN automation_versions v ON v.owner_id = w.owner_id AND v.workflow_id = w.id AND v.version_number = w.current_version WHERE w.owner_id = ? ORDER BY w.updated_at DESC LIMIT 100"
