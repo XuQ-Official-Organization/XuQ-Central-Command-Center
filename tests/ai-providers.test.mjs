@@ -21,10 +21,14 @@ test("AI Provider schema keeps paid AI, model execution, and budgets disabled at
   assert.match(sql, /ai_routing_profiles_definition_immutable/);
   assert.match(sql, /ai_routing_profiles_owner_update/);
   assert.match(sql, /ai_model_profiles_owner_insert/);
+  assert.match(sql, /ai_model_profiles_identity_immutable/);
   assert.match(sql, /ai_routing_profiles_owner_insert/);
+  assert.match(sql, /ai_routing_profiles_identity_immutable/);
   assert.match(sql, /ai_routing_profiles_fallback_owner_insert/);
   assert.match(sql, /ai_provider_events_no_update/);
   assert.match(sql, /ai_provider_events_no_delete/);
+  assert.match(sql, /json_array_length\(fallback_profile_ids_json\) <= 5/);
+  assert.match(sql, /json_array_length\(capabilities_json\) <= 7/);
   assert.doesNotMatch(sql, /api_key TEXT|access_token TEXT|private_key TEXT/i);
 });
 
