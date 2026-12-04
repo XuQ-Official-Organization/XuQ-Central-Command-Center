@@ -39,7 +39,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     const id = crypto.randomUUID();
     await env.DB.prepare(
       "INSERT INTO projects (id, owner_id, name, description, notes, icon, color, kind, parent_id, status, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', COALESCE((SELECT MAX(sort_order) + 1 FROM projects WHERE owner_id = ?), 0))"
-    ).bind(id, ownerId, name, cleanText(body.description, 240), cleanText(body.notes, 2000), cleanText(body.icon, 8) || "◇", cleanColor(body.color), kind, parentId, ownerId).run();
+    ).bind(id, ownerId, name, cleanText(body.description, 240), cleanText(body.notes, 2000), cleanText(body.icon, 8) || "◇", cleanColor(body.color), kind, parentId, ["active", "paused", "archived"].includes(String(body.status)) ? String(body.status) : "active", ownerId).run();
     return json({ id }, 201);
   }
 
@@ -145,6 +145,8 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     }
 
     const statements: D1PreparedStatement[] = [];
+    const importedIds = new Map<string, string>();
+    const parentLinks: Array<{ id: string; parentId: string }> = [];
     let importedProjects = 0;
     for (const [projectIndex, raw] of body.projects.entries()) {
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
@@ -153,6 +155,8 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       if (!name) continue;
 
       const id = crypto.randomUUID();
+      if (typeof project.id === "string") importedIds.set(project.id, id);
+      if (typeof project.parent_id === "string") parentLinks.push({ id, parentId: project.parent_id });
       const projectOrder = Number(project.sort_order);
       statements.push(env.DB.prepare(
         "INSERT INTO projects (id, owner_id, name, description, notes, icon, color, kind, parent_id, status, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)"
@@ -187,6 +191,16 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
 
     for (let i = 0; i < statements.length; i += 90) {
       await env.DB.batch(statements.slice(i, i + 90));
+    }
+    const parentUpdates: D1PreparedStatement[] = [];
+    for (const link of parentLinks) {
+      const parentId = importedIds.get(link.parentId);
+      if (parentId && parentId !== link.id) {
+        parentUpdates.push(env.DB.prepare("UPDATE projects SET parent_id = ? WHERE id = ? AND owner_id = ?").bind(parentId, link.id, ownerId));
+      }
+    }
+    for (let i = 0; i < parentUpdates.length; i += 90) {
+      await env.DB.batch(parentUpdates.slice(i, i + 90));
     }
     return json({ imported: importedProjects }, 201);
   }
