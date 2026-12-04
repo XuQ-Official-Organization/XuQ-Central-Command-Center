@@ -23,7 +23,7 @@ export interface MonitoringOverview {
 
 export async function getMonitoringOverview(env: Env, ownerId: string): Promise<MonitoringOverview> {
   const [connections, failedSyncs, staleSyncs, failedRuns, overdueTasks, failedAudit] = await Promise.all([
-    env.DB.prepare("SELECT COUNT(*) AS count FROM provider_connections WHERE owner_id = ? AND status IN ('needs_reauthorization','degraded','disconnected')").bind(ownerId).first<{ count: number }>(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM provider_connections WHERE owner_id = ? AND status IN ('needs_reauthorization','degraded')").bind(ownerId).first<{ count: number }>(),
     env.DB.prepare("SELECT COUNT(*) AS count FROM provider_sync_state WHERE owner_id = ? AND status = 'failed'").bind(ownerId).first<{ count: number }>(),
     env.DB.prepare("SELECT COUNT(*) AS count FROM provider_sync_state WHERE owner_id = ? AND status IN ('running','partial') AND COALESCE(last_attempt_at, updated_at) < datetime('now','-24 hours')").bind(ownerId).first<{ count: number }>(),
     env.DB.prepare("SELECT COUNT(*) AS count FROM task_runs WHERE owner_id = ? AND status = 'failed' AND updated_at >= datetime('now','-24 hours')").bind(ownerId).first<{ count: number }>(),
