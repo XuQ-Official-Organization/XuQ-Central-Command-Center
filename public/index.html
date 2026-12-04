@@ -254,8 +254,7 @@
         <form id="orchestration-form">
           <label>Plan name<input name="title" required maxlength="120" placeholder="e.g. Website release sequence"></label>
           <label>Description<textarea name="description" rows="3" maxlength="2000" placeholder="Purpose and completion criteria"></textarea></label>
-          <label>Tasks in order<select name="task_ids" id="orchestration-task-select" multiple required size="7" aria-describedby="orchestration-task-help"></select></label>
-          <p id="orchestration-task-help" class="field-help">Select 1–50 tasks. On Android, use the native multi-select control to choose tasks in the intended order.</p>
+          <fieldset class="orchestration-task-field"><legend>Tasks in execution order</legend><div id="orchestration-task-picker" class="orchestration-task-picker"></div><p id="orchestration-task-help" class="field-help">Select tasks, then use the up/down controls to set their exact execution order.</p><ol id="orchestration-selected-tasks" class="orchestration-selected-tasks" aria-live="polite"></ol></fieldset>
           <div class="dialog-actions"><button class="secondary-button close-dialog" type="button">Cancel</button><button class="primary-button" type="submit">Save draft plan</button></div>
         </form>
       </dialog>
