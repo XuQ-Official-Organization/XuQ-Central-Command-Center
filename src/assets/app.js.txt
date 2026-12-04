@@ -1223,6 +1223,10 @@ $("#task-list").addEventListener("click", async (event) => {
       const dueOffset = window.prompt("Due-date offset in days (0–365). Leave blank for no due date:", "");
       if (dueOffset === null) return;
       const offset = dueOffset.trim() === "" ? null : Number(dueOffset);
+      if (offset !== null && (!Number.isInteger(offset) || offset < 0 || offset > 365)) {
+        $("#tasks-notice").textContent = "Enter a whole number from 0 to 365, or leave the field blank.";
+        return;
+      }
       await api("/api/task-templates", { method: "POST", body: JSON.stringify({ task_id: task.id, due_offset_days: offset }) });
       $("#tasks-notice").textContent = "Task template saved.";
       await loadTasks();
