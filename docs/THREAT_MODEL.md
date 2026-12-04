@@ -53,6 +53,9 @@
 | SSRF | HTTPS-only endpoints; local/private/reserved host rejection; query/fragment credentials rejected | Revalidate DNS results at connection time and pin/allowlist resolved addresses before any live connection |
 | Audit tampering | Append-only triggers for approvals, task comments, Messenger, Automation, MCP, and Administration events | Define retention, export, and legal deletion controls without weakening audit integrity |
 | Supply-chain compromise | Dependency audit and secret scanning in CI | Add signed artifact provenance, dependency update policy, and independent release review |
+| Mutation abuse / brute-force writes | Owner-scoped atomic D1 fixed-window rate limits; credential, approval, Administration, MCP, Task, and general mutation classes; 429 with Retry-After; fail-closed behavior | Verify limits under concurrent load and complement with Cloudflare WAF / edge controls |
+| Privilege escalation through delegated membership | Static role catalog, single immutable owner membership, no member invitation or role assignment API | Implement verified identity invitation, membership lifecycle, and approval-gated role assignment before adding any non-owner identity |
+| Administrative audit spoofing | Owner-scoped audit rows require an active same-owner membership actor; audit history is append-only | Define retention/export and incident-response procedures |
 
 ## 5. High-risk execution policy
 
@@ -76,6 +79,9 @@ Before any of these capabilities is enabled, the release must demonstrate:
 
 - Provider and MCP credentials are encrypted at rest and excluded from list responses.
 - Message and operational event records are append-only where configured.
+- Administration profile, preferences, and in-app notification settings are owner-scoped. The role catalog is not an authorization grant, and additional members remain disabled.
+- MCP credentials use an authenticated-encryption context distinct from provider credentials and are removed locally when a server is revoked.
+- State-changing API routes are rate-limited by authenticated owner and route class; the D1 limiter fails closed if migration 0023 is unavailable.
 - Workspace exports and backup imports require owner authentication.
 - Session/device inventory, data retention windows, export history, and safe account recovery are not yet implemented.
 - No claim of compliance certification or independent penetration testing is made.
