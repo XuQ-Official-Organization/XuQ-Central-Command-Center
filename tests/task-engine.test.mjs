@@ -62,10 +62,13 @@ test("Task Engine API and UI are owner-scoped, auditable, and do not execute tas
   assert.match(api, /createTask\(env, ownerId, ownerId/);
   assert.match(api, /updateTask\(env, ownerId, ownerId/);
   assert.match(api, /addTaskDependency\(env, ownerId, ownerId/);
+  assert.match(api, /listTaskDependencies\(env, ownerId/);
   assert.match(api, /WHERE id = \? AND owner_id = \?/);
   assert.match(html, /data-view="tasks"/);
   assert.match(app, /api\("\/api\/tasks/);
   assert.match(app, /Task Engine/);
+  assert.match(app, /data-task-dependencies/);
+  assert.match(app, /data-add-dependency/);
   assert.match(html, /id="task-section"/);
   assert.match(html, /id="task-dialog"/);
   assert.doesNotMatch(api, /executeTask|dispatchAgent|runAutomation/);
