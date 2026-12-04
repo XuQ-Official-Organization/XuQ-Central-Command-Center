@@ -104,3 +104,21 @@ test("Supabase adapter remains read-only and excludes secret project metadata", 
   assert.match(adapter, /capabilities: \["read", "inspect"\]/);
   assert.doesNotMatch(adapter, /method:\s*"(?:POST|PATCH|DELETE)"|service_role|api_key|password/i);
 });
+
+
+test("all state-changing API routes share a same-origin JSON CSRF boundary", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const guard = api.indexOf('if (!["GET", "HEAD", "OPTIONS"].includes(request.method) && !isSameOriginJson(request, url))');
+  const ownerInitialization = api.indexOf("await ensureOwnerData(env, ownerId)");
+  assert.ok(guard >= 0, "global write guard must exist");
+  assert.ok(ownerInitialization > guard, "guard must run before route handling and owner initialization");
+  assert.match(api, /request\.headers\.get\("Origin"\) === url\.origin/);
+  assert.match(api, /startsWith\("application\/json"\)/);
+  for (const route of [
+    'path === "/api/projects"',
+    'path === "/api/shortcuts"',
+    'path === "/api/import"',
+    'path === "/api/provider-connections"',
+    'path === "/api/approvals"'
+  ]) assert.ok(api.includes(route), "expected write route " + route);
+});
