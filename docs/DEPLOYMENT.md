@@ -83,7 +83,9 @@ The merged release passed:
 - Gitleaks secret scanning with pinned `ghcr.io/gitleaks/gitleaks:v8.30.1` container (both Dependency audit and Secret scanning jobs passed on the current main workflow).
 - Wrangler production dry-run build and artifact upload.
 
-The production Worker was uploaded from the successful GitHub Actions build artifact. Upload metadata explicitly retained the existing Access and D1 bindings.\n\nLatest verification commit: `f5f0982f35056a62193d664bec93c78a49128bad`; CI, security workflow, and production build artifact all passed.
+The production Worker was uploaded from the successful GitHub Actions build artifact. Upload metadata explicitly retained the existing Access and D1 bindings.
+
+Latest verification commit: `f5f0982f35056a62193d664bec93c78a49128bad`; CI, security workflow, and production build artifact all passed.
 
 ## Final owner smoke test
 
