@@ -21,7 +21,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare" };
+const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare" };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -535,6 +535,74 @@ const loadCentralAgent = async () => {
     notice.textContent = error.message + " Confirm migration 0016 is available before using Central Agent.";
   }
 };
+const loadAIOffices = async () => {
+  const notice = $("#ai-offices-notice");
+  try {
+    const [officeResult, agentResult, taskResult, knowledgeResult, planResult] = await Promise.all([
+      api("/api/ai-offices"), api("/api/agents"), api("/api/tasks?limit=100"),
+      api("/api/knowledge?limit=100"), api("/api/orchestration-plans")
+    ]);
+    state.aiOffices = officeResult.offices || [];
+    state.aiOfficeHandoffs = officeResult.handoffs || [];
+    state.aiOfficeAgents = agentResult.agents || [];
+    state.aiOfficeTasks = taskResult.tasks || [];
+    state.aiOfficeKnowledge = knowledgeResult.documents || [];
+    state.aiOfficePlans = planResult.plans || [];
+    const officeData = await Promise.all(state.aiOffices.map(async (office) => {
+      const [members, resources, events] = await Promise.all([
+        api("/api/ai-offices/" + encodeURIComponent(office.id) + "/members"),
+        api("/api/ai-offices/" + encodeURIComponent(office.id) + "/resources"),
+        api("/api/ai-offices/" + encodeURIComponent(office.id) + "/events")
+      ]);
+      return [office.id, { members: members.members || [], resources: resources.resources || [], events: events.events || [] }];
+    }));
+    state.aiOfficeData = Object.fromEntries(officeData);
+    const activeMembers = Object.values(state.aiOfficeData).reduce((sum, item) => sum + item.members.filter((member) => member.status === "active").length, 0);
+    const resourceCount = Object.values(state.aiOfficeData).reduce((sum, item) => sum + item.resources.length, 0);
+    const openHandoffs = state.aiOfficeHandoffs.filter((item) => ["proposed", "accepted"].includes(item.status)).length;
+    $("#ai-offices-summary").innerHTML = [
+      ["OFFICES", state.aiOffices.length], ["ACTIVE MEMBERS", activeMembers],
+      ["LINKED RESOURCES", resourceCount], ["OPEN HANDOFFS", openHandoffs]
+    ].map(([label, value]) => '<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
+    const taskOptions = state.aiOfficeTasks.filter((item) => !["completed", "cancelled"].includes(item.status))
+      .map((item) => '<option value="'+escapeHtml(item.id)+'">'+escapeHtml(item.title)+' · '+escapeHtml(item.status)+'</option>').join("");
+    const officeOptions = state.aiOffices.filter((item) => item.status === "active")
+      .map((item) => '<option value="'+escapeHtml(item.id)+'">'+escapeHtml(item.name)+'</option>').join("");
+    $("#ai-office-handoff-form").elements.source_office_id.innerHTML = '<option value="">Choose source</option>'+officeOptions;
+    $("#ai-office-handoff-form").elements.target_office_id.innerHTML = '<option value="">Choose target</option>'+officeOptions;
+    $("#ai-office-handoff-form").elements.task_id.innerHTML = '<option value="">Choose task</option>'+taskOptions;
+    $("#ai-offices-list").innerHTML = state.aiOffices.length ? state.aiOffices.map((office) => {
+      const data = state.aiOfficeData[office.id] || { members: [], resources: [], events: [] };
+      const memberOptions = state.aiOfficeAgents.filter((agent) => agent.status !== "archived" && !data.members.some((member) => member.agent_id === agent.id && member.status !== "removed"))
+        .map((agent) => '<option value="'+escapeHtml(agent.id)+'">'+escapeHtml(agent.display_name)+' · '+escapeHtml(agent.role)+'</option>').join("");
+      const resourceOptions = [
+        ...state.aiOfficeTasks.map((item) => ({ id:item.id, label:"Task · "+item.title })),
+        ...state.aiOfficeKnowledge.map((item) => ({ id:item.id, label:"Knowledge · "+item.title })),
+        ...state.aiOfficePlans.map((item) => ({ id:item.id, label:"Plan · "+item.title }))
+      ].map((item) => '<option value="'+escapeHtml(item.id)+'">'+escapeHtml(item.label)+'</option>').join("");
+      const members = data.members.length ? data.members.map((member) =>
+        '<div class="ai-office-member"><div><strong>'+escapeHtml(member.agent_name)+'</strong><small>'+escapeHtml(member.agent_role)+' · '+escapeHtml(member.membership_role)+'</small></div><span class="integration-state state-'+escapeHtml(member.status)+'">'+escapeHtml(member.status.toUpperCase())+'</span>'+(member.status === "invited" ? '<button class="mini-button" type="button" data-office-member-status="active" data-membership-id="'+escapeHtml(member.id)+'">Activate</button>' : member.status === "active" ? '<button class="mini-button" type="button" data-office-member-status="removed" data-membership-id="'+escapeHtml(member.id)+'">Remove</button>' : '<button class="mini-button" type="button" data-office-member-status="invited" data-membership-id="'+escapeHtml(member.id)+'">Re-invite</button>')+'</div>'
+      ).join("") : '<div class="integration-empty">No office members yet.</div>';
+      const resources = data.resources.length ? data.resources.map((item) => '<div class="ai-office-resource"><strong>'+escapeHtml(item.resource_type.replaceAll("_"," "))+'</strong><small>'+escapeHtml(item.resource_id)+'</small></div>').join("") : '<div class="integration-empty">No shared resources linked.</div>';
+      const eventRows = data.events.slice(0,6).map((item) => '<div class="ai-office-event"><strong>'+escapeHtml(item.event_type)+'</strong><small>'+escapeHtml(item.created_at)+'</small></div>').join("");
+      const statusOptions = ["active","paused","archived"].map((value)=>'<option value="'+value+'" '+(office.status===value?"selected":"")+'>'+value.toUpperCase()+'</option>').join("");
+      return '<article class="ai-office-card" data-ai-office-card="'+escapeHtml(office.id)+'"><div class="ai-office-card-heading"><div><span class="agent-type">'+escapeHtml(office.slug)+'</span><h3>'+escapeHtml(office.name)+'</h3><p>'+escapeHtml(office.description || "No description provided.")+'</p></div><span class="integration-state state-'+escapeHtml(office.status)+'">'+escapeHtml(office.status.toUpperCase())+'</span></div><p class="ai-office-responsibilities">'+escapeHtml(office.responsibilities || "Responsibilities not defined.")+'</p><div class="ai-office-metrics"><span>'+escapeHtml(office.active_member_count)+' active members</span><span>'+escapeHtml(office.resource_count)+' linked resources</span><span>'+escapeHtml(office.open_handoff_count)+' open handoffs</span></div><label class="ai-office-status"><span>OFFICE STATUS</span><select data-ai-office-status="'+escapeHtml(office.id)+'">'+statusOptions+'</select></label><details class="ai-office-details"><summary>Members ('+data.members.length+')</summary><div class="ai-office-detail-content">'+members+'<form class="ai-office-inline-form" data-office-member-form="'+escapeHtml(office.id)+'"><select name="agent_id" required><option value="">Invite an agent</option>'+memberOptions+'</select><select name="membership_role"><option value="member">Member</option><option value="lead">Lead</option><option value="specialist">Specialist</option></select><button class="mini-button" type="submit" '+(!memberOptions?"disabled":"")+'>Invite</button></form></div></details><details class="ai-office-details"><summary>Shared resources ('+data.resources.length+')</summary><div class="ai-office-detail-content">'+resources+'<form class="ai-office-inline-form" data-office-resource-form="'+escapeHtml(office.id)+'"><select name="resource_type"><option value="task">Task</option><option value="knowledge">Knowledge</option><option value="orchestration_plan">Orchestration plan</option></select><select name="resource_id" required><option value="">Choose canonical record</option>'+resourceOptions+'</select><button class="mini-button" type="submit">Link</button></form></div></details><details class="ai-office-details"><summary>Recent office activity</summary><div class="ai-office-detail-content">'+(eventRows || '<div class="integration-empty">No office events yet.</div>')+'</div></details></article>';
+    }).join("") : '<div class="integration-empty">No AI Offices created yet. Define an office to establish a responsibility boundary.</div>';
+    $("#ai-office-handoffs").innerHTML = state.aiOfficeHandoffs.length ? state.aiOfficeHandoffs.map((item) => {
+      const options = ["proposed","accepted","declined","cancelled","completed"].map((value)=>'<option value="'+value+'" '+(item.status===value?"selected":"")+'>'+value.toUpperCase()+'</option>').join("");
+      return '<article class="integration-row"><div><strong>'+escapeHtml(item.source_office_name)+' → '+escapeHtml(item.target_office_name)+'</strong><small>'+escapeHtml(item.task_title)+' · '+escapeHtml(item.notes || "No handoff notes")+'</small></div><label class="assignment-status-label"><span>HANDOFF</span><select data-office-handoff-status="'+escapeHtml(item.id)+'">'+options+'</select></label><button class="mini-button" type="button" data-save-office-handoff="'+escapeHtml(item.id)+'">Update</button></article>';
+    }).join("") : '<div class="integration-empty">No cross-office handoffs have been proposed.</div>';
+    filterAIOffices();
+    notice.textContent = "";
+  } catch (error) {
+    notice.textContent = error.message + " Confirm migration 0017 is available before using AI Offices.";
+  }
+};
+const filterAIOffices = () => {
+  const query = state.query.trim().toLowerCase();
+  for (const item of $("#ai-offices-list").children) item.hidden = Boolean(query) && !item.textContent.toLowerCase().includes(query);
+  for (const item of $("#ai-office-handoffs").children) item.hidden = Boolean(query) && !item.textContent.toLowerCase().includes(query);
+};
 const setView = (view) => {
   state.view = view;
   document.querySelectorAll("[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === view));
@@ -547,7 +615,8 @@ const setView = (view) => {
   const monitoring = view === "monitoring";
   const knowledge = view === "knowledge";
   const centralAgent = view === "central-agent";
-  $(".projects-section").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent;
+  const aiOffices = view === "ai-offices";
+  $(".projects-section").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices;
   $("#integrations-section").hidden = !integrations;
   $("#approvals-section").hidden = !approvals;
   $("#task-section").hidden = !tasks;
@@ -557,12 +626,14 @@ const setView = (view) => {
   $("#monitoring-section").hidden = !monitoring;
   $("#knowledge-section").hidden = !knowledge;
   $("#central-agent-section").hidden = !centralAgent;
-  $("#add-project").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent;
+  $("#ai-offices-section").hidden = !aiOffices;
+  $("#add-project").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices;
   $("#add-task").hidden = !tasks;
   $("#add-agent").hidden = !workforce;
   $("#add-orchestration-plan").hidden = !orchestrator;
   $("#add-knowledge").hidden = !knowledge;
   $("#add-central-agent-intake").hidden = !centralAgent;
+  $("#add-ai-office").hidden = !aiOffices;
   if (integrations) { loadIntegrations(); return; }
   if (approvals) { loadApprovals(); return; }
   if (tasks) { loadTasks(); return; }
@@ -572,6 +643,7 @@ const setView = (view) => {
   if (monitoring) { loadMonitoring(); return; }
   if (knowledge) { loadKnowledge(); return; }
   if (centralAgent) { loadCentralAgent(); return; }
+  if (aiOffices) { loadAIOffices(); return; }
   render();
 };
 const render = () => {
@@ -646,7 +718,7 @@ const reorder = async (items, currentId, direction, endpoint) => {
   await Promise.all(ordered.map((item,order)=>api(endpoint(item.id),{method:"PATCH",body:JSON.stringify({sort_order:order})})));
   await load();
 };
-$("#search").addEventListener("input", (event) => { state.query = event.target.value; if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else if (state.view === "orchestrator") filterOrchestrator(); else if (state.view === "analytics") filterAnalytics(); else if (state.view === "monitoring") filterMonitoring(); else if (state.view === "knowledge") renderKnowledge(); else if (state.view === "central-agent") loadCentralAgent(); else render(); });
+$("#search").addEventListener("input", (event) => { state.query = event.target.value; if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else if (state.view === "orchestrator") filterOrchestrator(); else if (state.view === "analytics") filterAnalytics(); else if (state.view === "monitoring") filterMonitoring(); else if (state.view === "knowledge") renderKnowledge(); else if (state.view === "central-agent") loadCentralAgent(); else if (state.view === "ai-offices") filterAIOffices(); else render(); });
 $("#category-filter").addEventListener("change", (event) => { state.category = event.target.value; render(); });
 $("#environment-filter").addEventListener("change", (event) => { state.environment = event.target.value; render(); });
 $("#refresh-operations").addEventListener("click", loadOperations);
@@ -655,6 +727,7 @@ $("#refresh-approvals").addEventListener("click", loadApprovals);
 $("#refresh-tasks").addEventListener("click", loadTasks);
 $("#refresh-workforce").addEventListener("click", loadWorkforce);
 $("#refresh-central-agent").addEventListener("click", loadCentralAgent);
+$("#refresh-ai-offices").addEventListener("click", loadAIOffices);
 $("#refresh-knowledge").addEventListener("click", loadKnowledge);
 $("#knowledge-status-filter").addEventListener("change", loadKnowledge);
 $("#task-status-filter").addEventListener("change", renderTasks);
@@ -840,6 +913,102 @@ const refreshParentOptions = (selected = "", exclude = "") => {
   select.value=selected || "";
 };
 $("#add-project").addEventListener("click", () => { $("#project-form").reset(); refreshParentOptions(); $("#project-dialog-title").textContent="Add project"; $("#project-form").dataset.mode="create"; delete $("#project-form").dataset.id; projectDialog.showModal(); });
+$("#add-ai-office").addEventListener("click", () => {
+  $("#ai-office-form").elements.name.focus();
+  $("#ai-office-form").scrollIntoView({ behavior: "smooth", block: "center" });
+});
+$("#ai-office-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    await api("/api/ai-offices", { method: "POST", body: JSON.stringify(data) });
+    form.reset();
+    $("#ai-offices-notice").textContent = "AI Office created in manual coordination mode.";
+    await loadAIOffices();
+  } catch (error) { $("#ai-offices-notice").textContent = error.message; }
+  finally { button.disabled = false; }
+});
+$("#ai-office-handoff-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    await api("/api/ai-office-handoffs", { method: "POST", body: JSON.stringify(data) });
+    form.elements.notes.value = "";
+    $("#ai-offices-notice").textContent = "Handoff proposed. The task remains in the Task Engine; no agent was dispatched.";
+    await loadAIOffices();
+  } catch (error) { $("#ai-offices-notice").textContent = error.message; }
+  finally { button.disabled = false; }
+});
+$("#ai-offices-list").addEventListener("submit", async (event) => {
+  const memberForm = event.target.closest("[data-office-member-form]");
+  const resourceForm = event.target.closest("[data-office-resource-form]");
+  const form = memberForm || resourceForm;
+  if (!form) return;
+  event.preventDefault();
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    if (memberForm) {
+      await api("/api/ai-offices/" + encodeURIComponent(memberForm.dataset.officeMemberForm) + "/members", {
+        method: "POST", body: JSON.stringify({ agent_id: data.agent_id, membership_role: data.membership_role })
+      });
+      $("#ai-offices-notice").textContent = "Office membership invitation recorded. It does not activate or execute the agent.";
+    } else {
+      await api("/api/ai-offices/" + encodeURIComponent(resourceForm.dataset.officeResourceForm) + "/resources", {
+        method: "POST", body: JSON.stringify({ resource_type: data.resource_type, resource_id: data.resource_id })
+      });
+      $("#ai-offices-notice").textContent = "Canonical resource linked to the office.";
+    }
+    await loadAIOffices();
+  } catch (error) { $("#ai-offices-notice").textContent = error.message; }
+  finally { button.disabled = false; }
+});
+$("#ai-offices-list").addEventListener("change", async (event) => {
+  const status = event.target.closest("[data-ai-office-status]");
+  if (!status) return;
+  status.disabled = true;
+  try {
+    await api("/api/ai-offices/" + encodeURIComponent(status.dataset.aiOfficeStatus), {
+      method: "PATCH", body: JSON.stringify({ status: status.value })
+    });
+    await loadAIOffices();
+  } catch (error) { $("#ai-offices-notice").textContent = error.message; await loadAIOffices(); }
+  finally { status.disabled = false; }
+});
+$("#ai-offices-list").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-office-member-status]");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    await api("/api/ai-office-memberships/" + encodeURIComponent(button.dataset.membershipId), {
+      method: "PATCH", body: JSON.stringify({ status: button.dataset.officeMemberStatus })
+    });
+    await loadAIOffices();
+  } catch (error) { $("#ai-offices-notice").textContent = error.message; }
+  finally { button.disabled = false; }
+});
+$("#ai-office-handoffs").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-save-office-handoff]");
+  if (!button) return;
+  const row = button.closest(".integration-row");
+  const select = row?.querySelector('[data-office-handoff-status="'+CSS.escape(button.dataset.saveOfficeHandoff)+'"]');
+  if (!select) return;
+  button.disabled = true;
+  try {
+    await api("/api/ai-office-handoffs/" + encodeURIComponent(button.dataset.saveOfficeHandoff), {
+      method: "PATCH", body: JSON.stringify({ status: select.value })
+    });
+    await loadAIOffices();
+  } catch (error) { $("#ai-offices-notice").textContent = error.message; }
+  finally { button.disabled = false; }
+});
 $("#add-central-agent-intake").addEventListener("click", () => {
   $("#central-agent-intake-form").elements.title.focus();
   $("#central-agent-intake-form").scrollIntoView({ behavior: "smooth", block: "center" });
