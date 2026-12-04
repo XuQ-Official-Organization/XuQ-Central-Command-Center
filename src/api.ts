@@ -289,7 +289,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     const connection = await env.DB.prepare(
       "SELECT id, provider_key FROM provider_connections WHERE id = ? AND owner_id = ?"
     ).bind(disconnectMatch[1], ownerId).first<{ id: string; provider_key: string }>();
-    if (!connection || connection.provider_key !== "cloudflare") return json({ error: "Cloudflare connection not found." }, 404);
+    if (!connection || !["cloudflare", "github"].includes(connection.provider_key)) return json({ error: "Provider connection not found." }, 404);
     await deleteProviderCredential(env, ownerId, connection.id);
     await env.DB.batch([
       env.DB.prepare(
@@ -297,7 +297,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       ).bind(connection.id, ownerId),
       env.DB.prepare(
         "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-      ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.connection.disconnect", "provider_connection", connection.id, "cloudflare", "succeeded", JSON.stringify({ local_credential_removed: true, upstream_token_revoked: false }))
+      ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.connection.disconnect", "provider_connection", connection.id, "cloudflare", "succeeded", JSON.stringify({ local_credential_removed: true, upstream_revocation_performed: false }))
     ]);
     return json({ status: "disconnected", upstream_token_revoked: false });
   }
