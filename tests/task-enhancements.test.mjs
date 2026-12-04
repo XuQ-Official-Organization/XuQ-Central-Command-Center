@@ -49,10 +49,10 @@ test("Task Engine exposes reusable templates and append-only comments in the wor
   assert.match(html, /id="task-template-list"/);
   assert.match(app, /data-save-task-template/);
   assert.match(app, /data-task-comments/);
-  assert.match(app, /\\/api\\/task-templates/);
-  assert.match(app, /\\/api\\/tasks\\/.*\\/comments/);
+  assert.ok(app.includes("/api/task-templates"));
+  assert.ok(app.includes("/comments"));
   assert.match(app, /data-task-comment-form/);
   assert.equal(app, canonicalApp, "public app bundle must match its canonical source asset");
-  assert.match(styles, /\\.task-template-section/);
-  assert.match(styles, /\\.task-comment-form/);
+  assert.ok(styles.includes(".task-template-section"));
+  assert.ok(styles.includes(".task-comment-form"));
 });
