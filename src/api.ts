@@ -134,12 +134,18 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
     const body = await readSmallJson(request);
     const resourceType = body?.resource_type === "worker" || body?.resource_type === "d1_database" ? body.resource_type : "";
-    const cursor = body?.cursor === null || body?.cursor === undefined ? null : cleanText(body.cursor, 20);
+    let cursor = body?.cursor === null || body?.cursor === undefined ? null : cleanText(body.cursor, 20);
     if (!resourceType) return json({ error: "Choose Workers or D1 databases." }, 400);
     const connection = await env.DB.prepare(
       "SELECT id, provider_key, external_account_id FROM provider_connections WHERE id = ? AND owner_id = ? AND status = 'connected'"
     ).bind(discoverMatch[1], ownerId).first<{ id: string; provider_key: string; external_account_id: string }>();
     if (!connection || connection.provider_key !== "cloudflare") return json({ error: "Cloudflare connection not found." }, 404);
+    if (cursor === null) {
+      const previous = await env.DB.prepare(
+        "SELECT cursor, status FROM provider_sync_state WHERE owner_id = ? AND connection_id = ? AND resource_type = ?"
+      ).bind(ownerId, connection.id, resourceType).first<{ cursor: string | null; status: string }>();
+      if (previous?.status === "partial" && previous.cursor) cursor = previous.cursor;
+    }
     const credentialPayload = await loadProviderCredential(env, ownerId, connection.id);
     if (!credentialPayload) return json({ error: "Encrypted provider credential is unavailable." }, 409);
     let token = "";
