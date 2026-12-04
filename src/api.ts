@@ -27,7 +27,7 @@ import { getCentralAgentContext, getCentralAgentProfile, listCentralAgentIntakes
 import { addAIOfficeMember, createAIOffice, createAIOfficeHandoff, listAIOfficeEvents, listAIOfficeMembers, listAIOfficeResources, listAIOffices, listAIOfficeHandoffs, linkAIOfficeResource, updateAIOfficeHandoffStatus, updateAIOfficeMemberStatus, updateAIOfficeStatus } from "./operations/ai-office-service";
 import type { AIOfficeHandoffStatus, AIOfficeMembershipStatus, AIOfficeResourceType, AIOfficeRole, AIOfficeStatus } from "./operations/ai-office-service";
 import { createConversation, listConversations, listConversationEvents, listConversationMessages, markConversationRead, sendConversationMessage, updateConversationStatus } from "./operations/messenger-service";
-import { cancelAutomationRun, createAutomationTrigger, createAutomationWorkflow, listAutomationRunSteps, listAutomationRuns, listAutomationWorkflows, planAutomationRun, updateAutomationWorkflowStatus } from "./operations/automation-service";
+import { cancelAutomationRun, createAutomationTrigger, createAutomationVersion, createAutomationWorkflow, listAutomationRunSteps, listAutomationRuns, listAutomationWorkflows, planAutomationRun, updateAutomationWorkflowStatus } from "./operations/automation-service";
 import type { AutomationStepInput, AutomationTriggerType, AutomationWorkflowStatus } from "./operations/automation-service";
 import type { ConversationContextType, ConversationStatus } from "./operations/messenger-service";
 
@@ -502,6 +502,31 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         automation_retry_invalid: "Step retry limit must be 0–3."
       };
       return json({ error: messages[code] ?? "The dry-run plan could not be created." }, 400);
+    }
+  }
+
+  const automationVersionsMatch = path.match(/^\/api\/automations\/([\w-]+)\/versions$/);
+  if (automationVersionsMatch && request.method === "POST") {
+    const body = await readSmallJson(request, 60_000);
+    if (!body) return json({ error: "A valid workflow version is required." }, 400);
+    const steps = Array.isArray(body.steps) ? body.steps.filter((step): step is AutomationStepInput =>
+      Boolean(step) && typeof step === "object" && !Array.isArray(step)) : [];
+    try {
+      const version = await createAutomationVersion(env, ownerId, ownerId, automationVersionsMatch[1], steps);
+      return json({ version }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        automation_workflow_not_found: "Automation workflow not found.",
+        automation_version_requires_paused_workflow: "Pause or keep the workflow in draft before creating a new version.",
+        automation_version_conflict: "The workflow changed in another request. Refresh and try again.",
+        automation_steps_invalid: "A workflow version must contain 1–25 steps.",
+        automation_action_invalid: "One or more steps use an unsupported action type.",
+        automation_step_payload_invalid: "A step payload or condition exceeds its size limit.",
+        automation_timeout_invalid: "Step timeout must be 100–120,000 milliseconds.",
+        automation_retry_invalid: "Step retry limit must be 0–3."
+      };
+      return json({ error: messages[code] ?? "The workflow version could not be created." }, 400);
     }
   }
 
