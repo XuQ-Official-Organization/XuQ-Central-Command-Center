@@ -231,6 +231,9 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Enforce disabled triggers and dry-run-only execution mode at the database layer; no workflow action is executed.
 
 ## AI Providers
+- [x] Define a provider-neutral configuration-only catalog for OpenAI, Anthropic, Google AI, and Cloudflare Workers AI; provider execution remains disabled.
+- [x] Enforce zero paid-AI budget and disabled model execution at the database layer.
+- [x] Enforce owner-bound immutable model identities and immutable versioned routing definitions at the database layer.
 - [ ] Implement provider/model catalog discovery, capability metadata, availability, and versioned configuration.
 - [ ] Add server-side credential lifecycle, encryption, rotation, revocation, and least-privilege validation.
 - [ ] Implement provider-independent model routing, fallback policy, timeout handling, and structured error mapping.
