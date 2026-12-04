@@ -98,7 +98,7 @@ test("GitHub adapter maps authorization and provider failures to safe health sta
 
 test("GitHub provider catalog reports read-only adapter while live owner authorization remains pending", async () => {
   const registry = await readFile(new URL("../src/integrations/registry.ts", import.meta.url), "utf8");
-  assert.match(registry, /key: "github"[\s\S]*?implementationStatus: "catalog_only"/);
+  assert.match(registry, /key: "github"[\s\S]*?implementationStatus: "read_only"/);
   const adapter = await readFile(new URL("../src/integrations/github-adapter.ts", import.meta.url), "utf8");
   assert.match(adapter, /createGitHubAdapter/);
   assert.match(adapter, /resolveInstallationToken/);
