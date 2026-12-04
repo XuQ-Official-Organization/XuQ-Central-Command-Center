@@ -22,6 +22,7 @@
         <button class="nav-item active" data-view="all"><span class="nav-icon">▦</span><span>All projects</span><span class="nav-count" id="nav-project-count">—</span></button>
         <button class="nav-item" data-view="favorites"><span class="nav-icon">☆</span><span>Favorites</span></button>
         <button class="nav-item" data-view="recent"><span class="nav-icon">↺</span><span>Recently opened</span></button>
+        <button class="nav-item" data-view="integrations"><span class="nav-icon">⌘</span><span>Integrations</span><span class="nav-count">NEW</span></button>
       </nav>
       <div class="side-divider"></div>
       <div class="side-caption quick-caption">PINNED SHORTCUTS</div>
@@ -88,6 +89,38 @@
         <p id="operations-checked" class="operations-checked">Diagnostics have not run yet.</p>
       </section>
 
+      <section id="integrations-section" class="integrations-section" hidden aria-labelledby="integrations-title">
+        <div class="integrations-heading">
+          <div><span class="section-kicker">CONNECTED OPERATIONS</span><h2 id="integrations-title">Integrations &amp; resources</h2><p>One inventory for provider accounts, managed resources, synchronization and operational history.</p></div>
+          <button id="refresh-integrations" class="secondary-button" type="button">↻ Refresh inventory</button>
+        </div>
+        <div id="integrations-notice" class="notice" role="status" aria-live="polite"></div>
+        <div class="integration-summary" id="integration-summary">
+          <div class="integration-summary-card"><span>PROVIDERS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>CONNECTED ACCOUNTS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>INVENTORY RESOURCES</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>SYNC JOBS</span><strong>—</strong></div>
+        </div>
+        <section class="integration-block" aria-labelledby="provider-catalog-title">
+          <div class="integration-block-heading"><div><h3 id="provider-catalog-title">Provider catalog</h3><p>Integration targets and their current implementation state.</p></div></div>
+          <div id="provider-catalog" class="provider-grid"><div class="loading">Loading provider catalog…</div></div>
+        </section>
+        <section class="integration-block" aria-labelledby="connections-title">
+          <div class="integration-block-heading"><div><h3 id="connections-title">Provider accounts</h3><p>Account connections registered to this private workspace.</p></div></div>
+          <div id="provider-connections" class="integration-list"><div class="loading">Loading provider accounts…</div></div>
+        </section>
+        <section class="integration-block" aria-labelledby="resource-inventory-title">
+          <div class="integration-block-heading"><div><h3 id="resource-inventory-title">Unified resource inventory</h3><p>Provider-owned resources normalized into one searchable inventory.</p></div><span id="resource-total" class="integration-count">0 resources</span></div>
+          <div id="resource-inventory" class="integration-table-wrap"><div class="loading">Loading resource inventory…</div></div>
+          <button id="load-more-resources" class="secondary-button" type="button" hidden>Load more resources</button>
+        </section>
+        <section class="integration-columns">
+          <div class="integration-block"><div class="integration-block-heading"><div><h3>Synchronization</h3><p>Latest provider discovery and refresh status.</p></div></div><div id="provider-sync" class="integration-list"><div class="loading">Loading sync state…</div></div></div>
+          <div class="integration-block"><div class="integration-block-heading"><div><h3>Audit history</h3><p>Recent actions and outcomes. Sensitive detail payloads are not displayed.</p></div></div><div id="integration-audit" class="integration-list"><div class="loading">Loading audit history…</div></div></div>
+        </section>
+        <p id="integrations-checked" class="operations-checked">Inventory has not been checked yet.</p>
+      </section>
+
       <section class="projects-section">
         <div class="section-toolbar">
           <div><span class="section-kicker">YOUR ECOSYSTEM</span><h2 id="section-title">All projects</h2><p id="section-subtitle">A structured view of everything you are building.</p></div>
@@ -112,6 +145,7 @@
     <button class="mobile-nav-item active" data-view="all"><span>▦</span><small>Projects</small></button>
     <button class="mobile-nav-item" data-view="favorites"><span>☆</span><small>Favorites</small></button>
     <button class="mobile-nav-item" data-view="recent"><span>↺</span><small>Recent</small></button>
+    <button class="mobile-nav-item" data-view="integrations"><span>⌘</span><small>Integrations</small></button>
   </nav>
 
   <dialog id="project-dialog"><form method="dialog" id="project-form">
