@@ -94,6 +94,10 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [ ] Implement Supabase authorization and read-only discovery.
 - [ ] Implement Vercel authorization and read-only discovery.
 - [ ] Live read-only discovery adapters and paginated synchronization jobs for GitHub, Supabase, and Vercel.
+- [x] Pure central action-policy engine validates owner isolation, active connection, granted capability, action/target-bound approval, approval expiry, and one-time approval consumption state.
+- [x] Independent hard gates exist for staging writes, production writes, external execution, and paid AI; each non-read action still requires explicit approval.
+- [ ] Persist approval requests and one-time approval consumption with owner-scoped database constraints and append-only audit events.
+- [ ] Route every future provider/internal mutation through the central action-policy gate; no provider mutation endpoint is enabled yet.
 - [ ] Provider-specific resource detail and central operations actions, guarded by capability and risk policy.
 - [ ] Apply migration 0004 to production only after explicit owner approval and release review.
 
