@@ -44,10 +44,10 @@ const loadVaultKey = async (env: Env, usage: KeyUsage[]): Promise<CryptoKey> => 
   return crypto.subtle.importKey("raw", toArrayBuffer(raw), { name: "AES-GCM" }, false, usage);
 };
 
-const associatedData = (ownerId: string, connectionId: string): ArrayBuffer =>
+const associatedData = (ownerId: string, connectionId: string, scope = "provider-credential"): ArrayBuffer =>
   toArrayBuffer(new TextEncoder().encode(JSON.stringify([
     "xuq-central-command-center",
-    "provider-credential",
+    scope,
     KEY_VERSION,
     ownerId,
     connectionId
@@ -57,7 +57,8 @@ export async function encryptProviderCredential(
   env: Env,
   ownerId: string,
   connectionId: string,
-  credentialPayload: string
+  credentialPayload: string,
+  scope = "provider-credential"
 ): Promise<Omit<EncryptedCredentialRecord, "id" | "owner_id" | "connection_id">> {
   if (!ownerId || !connectionId) throw new Error("Credential owner and connection are required.");
   if (!credentialPayload || new TextEncoder().encode(credentialPayload).byteLength > MAX_CREDENTIAL_BYTES) {
@@ -68,7 +69,7 @@ export async function encryptProviderCredential(
   const ciphertext = await crypto.subtle.encrypt({
     name: "AES-GCM",
     iv: toArrayBuffer(iv),
-    additionalData: associatedData(ownerId, connectionId),
+    additionalData: associatedData(ownerId, connectionId, scope),
     tagLength: 128
   }, key, toArrayBuffer(new TextEncoder().encode(credentialPayload)));
   return {
@@ -81,7 +82,8 @@ export async function encryptProviderCredential(
 
 export async function decryptProviderCredential(
   env: Env,
-  record: EncryptedCredentialRecord
+  record: EncryptedCredentialRecord,
+  scope = "provider-credential"
 ): Promise<string> {
   if (record.algorithm !== ALGORITHM || record.key_version !== KEY_VERSION) {
     throw new Error("Provider credential uses an unsupported encryption version.");
@@ -97,7 +99,7 @@ export async function decryptProviderCredential(
     const plaintext = await crypto.subtle.decrypt({
       name: "AES-GCM",
       iv: toArrayBuffer(iv),
-      additionalData: associatedData(record.owner_id, record.connection_id),
+      additionalData: associatedData(record.owner_id, record.connection_id, scope),
       tagLength: 128
     }, key, toArrayBuffer(ciphertext));
     return new TextDecoder().decode(plaintext);
@@ -171,4 +173,22 @@ export async function deleteProviderCredential(
       "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
     ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.credential.delete", "provider_connection", connectionId, connection.provider_key, "succeeded", JSON.stringify({ storage: "encrypted_credential_removed" }))
   ]);
+}
+
+
+/** MCP credentials use a distinct authenticated-encryption context from provider credentials. */
+export async function encryptMCPServerCredential(
+  env: Env, ownerId: string, serverId: string, credentialPayload: string
+): Promise<Omit<EncryptedCredentialRecord, "id" | "owner_id" | "connection_id">> {
+  return encryptProviderCredential(env, ownerId, serverId, credentialPayload, "mcp-server-credential");
+}
+
+export async function decryptMCPServerCredential(
+  env: Env, record: Omit<EncryptedCredentialRecord, "connection_id"> & { server_id: string }
+): Promise<string> {
+  return decryptProviderCredential(env, {
+    id: record.id, owner_id: record.owner_id, connection_id: record.server_id,
+    ciphertext_b64: record.ciphertext_b64, iv_b64: record.iv_b64,
+    algorithm: record.algorithm, key_version: record.key_version
+  }, "mcp-server-credential");
 }
