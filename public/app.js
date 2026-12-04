@@ -16,7 +16,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed() };
+const state = { projects: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, resourceOffset: 0 };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -70,9 +70,65 @@ const load = async () => {
   try { const data = await api("/api/projects"); state.projects = data.projects || []; render(); }
   catch (error) { grid.innerHTML = '<div class="empty">Your private workspace could not be loaded. Confirm Cloudflare Access is active, then reload.</div>'; showNotice(error.message); }
 };
+const renderIntegrationRows = (container, rows, emptyMessage, renderRow) => {
+  container.innerHTML = rows.length ? rows.map(renderRow).join("") : '<div class="integration-empty">'+escapeHtml(emptyMessage)+'</div>';
+};
+const loadIntegrations = async (append = false) => {
+  const notice = $("#integrations-notice");
+  try {
+    const offset = append ? state.resourceOffset : 0;
+    const [providers, connections, resources, sync, audit] = await Promise.all([
+      api("/api/providers"),
+      api("/api/provider-connections"),
+      api("/api/resources?limit=50&offset="+offset),
+      api("/api/provider-sync-state"),
+      api("/api/audit-events")
+    ]);
+    state.integrationData = { providers: providers.providers || [], connections: connections.connections || [], resources: resources.resources || [], total: resources.total || 0, nextOffset: resources.next_offset, sync: sync.sync || [], events: audit.events || [] };
+    if (append && state._resourceRows) state.integrationData.resources = [...state._resourceRows, ...state.integrationData.resources];
+    state._resourceRows = state.integrationData.resources;
+    state.resourceOffset = state.integrationData.resources.length;
+    $("#integration-summary").innerHTML = [
+      ["PROVIDERS",state.integrationData.providers.length],
+      ["CONNECTED ACCOUNTS",state.integrationData.connections.filter((item)=>item.status==="connected").length],
+      ["INVENTORY RESOURCES",state.integrationData.total],
+      ["SYNC JOBS",state.integrationData.sync.length]
+    ].map(([label,value])=>'<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
+    renderIntegrationRows($("#provider-catalog"),state.integrationData.providers,"No providers are registered.",(provider)=>{
+      const count=state.integrationData.connections.filter((item)=>item.provider_key===provider.key).length;
+      return '<article class="provider-card"><div class="provider-card-top"><span class="provider-mark">'+escapeHtml(provider.name.slice(0,1))+'</span><span class="integration-state state-catalog">CATALOG ONLY</span></div><h4>'+escapeHtml(provider.name)+'</h4><p>'+escapeHtml(provider.description)+'</p><div class="provider-card-meta"><span>'+escapeHtml(provider.resourceTypes.length)+' resource types</span><span>'+escapeHtml(count)+' accounts</span></div></article>';
+    });
+    renderIntegrationRows($("#provider-connections"),state.integrationData.connections,"No provider accounts are connected yet. Provider authorization is not enabled in this release.",(item)=>
+      '<article class="integration-row"><div><strong>'+escapeHtml(item.display_name)+'</strong><small>'+escapeHtml(item.provider_key)+' · '+escapeHtml(item.external_account_id)+'</small></div><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(item.status.replaceAll("_"," ").toUpperCase())+'</span></article>'
+    );
+    $("#resource-total").textContent=state.integrationData.total+" resources";
+    const resourceRows=state.integrationData.resources.map((item)=>{
+      const link = typeof item.canonical_url==="string" && /^https:\/\//i.test(item.canonical_url) ? '<a href="'+escapeHtml(item.canonical_url)+'" target="_blank" rel="noopener noreferrer">Open provider resource ↗</a>' : "";
+      return '<tr><td><strong>'+escapeHtml(item.display_name)+'</strong><small>'+escapeHtml(item.workspace_name || "Unassigned")+'</small></td><td>'+escapeHtml(item.provider_key)+'<small>'+escapeHtml(item.resource_type)+'</small></td><td><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(item.status.toUpperCase())+'</span></td><td>'+escapeHtml(item.environment)+'</td><td>'+escapeHtml(item.last_synced_at || "Not synced")+'</td><td>'+link+'</td></tr>';
+    }).join("");
+    $("#resource-inventory").innerHTML=resourceRows ? '<table class="integration-table"><thead><tr><th>RESOURCE</th><th>PROVIDER</th><th>STATUS</th><th>ENVIRONMENT</th><th>LAST SYNC</th><th>LINK</th></tr></thead><tbody>'+resourceRows+'</tbody></table>' : '<div class="integration-empty">No discovered resources yet. Provider discovery will populate this inventory after secure account authorization is implemented.</div>';
+    $("#load-more-resources").hidden=state.integrationData.nextOffset===null;
+    $("#load-more-resources").disabled=state.integrationData.nextOffset===null;
+    renderIntegrationRows($("#provider-sync"),state.integrationData.sync,"No synchronization runs recorded yet.",(item)=>
+      '<article class="integration-row"><div><strong>'+escapeHtml(item.connection_name)+' · '+escapeHtml(item.resource_type)+'</strong><small>Last success: '+escapeHtml(item.last_success_at || "Never")+'</small></div><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(item.status.toUpperCase())+'</span></article>'
+    );
+    renderIntegrationRows($("#integration-audit"),state.integrationData.events,"No audit events recorded yet.",(item)=>
+      '<article class="integration-row"><div><strong>'+escapeHtml(item.action)+'</strong><small>'+escapeHtml(item.target_type)+' · '+escapeHtml(item.provider_key || "Internal")+' · '+escapeHtml(item.created_at)+'</small></div><span class="integration-state state-'+escapeHtml(item.result)+'">'+escapeHtml(item.result.toUpperCase())+'</span></article>'
+    );
+    $("#integrations-checked").textContent="Last checked: "+new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"short"}).format(new Date());
+    notice.textContent="";
+  } catch(error) {
+    notice.textContent=error.message+" If the provider inventory migration has not been approved and applied, these tables are not available yet.";
+  }
+};
 const setView = (view) => {
   state.view = view;
   document.querySelectorAll("[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === view));
+  const integrations = view === "integrations";
+  $(".projects-section").hidden = integrations;
+  $("#integrations-section").hidden = !integrations;
+  $("#add-project").hidden = integrations;
+  if (integrations) { loadIntegrations(); return; }
   render();
 };
 const render = () => {
@@ -151,6 +207,8 @@ $("#search").addEventListener("input", (event) => { state.query = event.target.v
 $("#category-filter").addEventListener("change", (event) => { state.category = event.target.value; render(); });
 $("#environment-filter").addEventListener("change", (event) => { state.environment = event.target.value; render(); });
 $("#refresh-operations").addEventListener("click", loadOperations);
+$("#refresh-integrations").addEventListener("click", () => { state._resourceRows = null; state.resourceOffset = 0; loadIntegrations(); });
+$("#load-more-resources").addEventListener("click", () => loadIntegrations(true));
 $("#kind-filter").addEventListener("change", (event) => { state.kind = event.target.value; render(); });
 $("#status-filter").addEventListener("change", (event) => { state.status = event.target.value; render(); });
 document.querySelectorAll("[data-view]").forEach((button) => button.addEventListener("click", () => setView(button.dataset.view)));
