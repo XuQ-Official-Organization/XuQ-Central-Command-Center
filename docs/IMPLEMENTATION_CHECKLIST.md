@@ -133,7 +133,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Authenticated Task Engine APIs expose task list/create/update, dependency creation, and task activity history.
 - [x] Task Engine UI provides a dedicated navigation view, task creation, workspace association, priority, due date, status transitions, search, and activity history.
 - [x] Task Engine automated tests cover schema constraints, owner integrity, status transitions, API wiring, and no implicit execution.
-- [ ] Dependency management UI, richer filters, task templates, comments, and cross-module linking.
+- [x] Dependency management UI supports listing blockers and adding dependencies from task cards.\n- [ ] Richer filters, task templates, comments, and cross-module linking.
 - [ ] Agent assignment and execution-run lifecycle; the current task module does not execute agents or automations.
 - [ ] Apply migration 0008 to production only after explicit owner approval and release review.
 
