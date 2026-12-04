@@ -13,6 +13,11 @@ test("AI Workforce schema enforces owner-scoped profiles, assignments, and appen
   assert.match(sql, /agent_events_owner_insert/);
   assert.match(sql, /agent_events_no_update/);
   assert.match(sql, /agent_events_no_delete/);
+  assert.match(sql, /agent_assignment_event_on_insert/);
+  assert.match(sql, /agent_assignment_event_on_update/);
+  assert.match(sql, /task_terminal_status_cancel_assignments/);
+  assert.match(sql, /agent_profiles_prevent_archive_with_open_assignments/);
+  assert.match(sql, /updated_by TEXT NOT NULL/);
   assert.match(sql, /tasks_assigned_agent_owner_update/);
   assert.match(sql, /agent_assignments_status_transition/);
   assert.match(sql, /idx_agent_assignments_one_open_per_task/);
@@ -42,8 +47,7 @@ test("AI Workforce service stores descriptive agent metadata only and never exec
   assert.match(service, /WHERE owner_id = \?/);
   assert.match(service, /operatingMode \?\? "manual_only"/);
   assert.match(service, /agent\.created/);
-  assert.match(service, /agent\.assignment\.proposed/);
-  assert.match(service, /agent\.assignment\.status\.changed/);
+  assert.match(service, /updated_by = \?/);
   assert.match(service, /assignAgentToTask/);
   assert.match(service, /updateAgentAssignment/);
   assert.doesNotMatch(service, /fetch\(|dispatchAgent|executeAgent|invokeModel|runInference/);
