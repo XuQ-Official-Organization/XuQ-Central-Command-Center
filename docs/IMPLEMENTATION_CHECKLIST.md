@@ -124,7 +124,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [ ] Wire approval retrieval, policy evaluation, and atomic consumption into every sensitive provider mutation and external/internal execution path. Routine owner-scoped workspace metadata CRUD remains separately protected by Access, CSRF, ownership, validation, and audit controls.
 - [ ] Route every future provider/internal mutation through the central action-policy gate; no provider mutation endpoint is enabled yet.
 - [ ] Provider-specific resource detail and central operations actions, guarded by capability and risk policy.
-- [ ] Apply migrations 0004 through 0009 to production only after explicit owner approval, Worker secret readiness review, and release review.
+- [ ] Apply migrations 0004 through 0010 to production only after explicit owner approval, Worker secret readiness review, and release review.
 
 ## Task Engine foundation
 - [x] D1 migration 0008 defines owner-scoped tasks, dependencies, task-run records, and append-only task events.
@@ -134,7 +134,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Task Engine UI provides a dedicated navigation view, task creation, workspace association, priority, due date, status transitions, search, and activity history.
 - [x] Task Engine automated tests cover schema constraints, owner integrity, status transitions, API wiring, and no implicit execution.
 - [x] Dependency management UI supports listing blockers and adding dependencies from task cards.\n- [ ] Richer filters, task templates, comments, and cross-module linking.
-- [ ] Agent assignment and execution-run lifecycle; the current task module does not execute agents or automations.
+- [x] Agent assignment is integrated with the AI Workforce registry; Task Engine cards can propose and update owner-scoped assignments.\n- [ ] Execution-run lifecycle; the current task module does not execute agents or automations.
 - [ ] Apply migration 0008 to production only after explicit owner approval and release review.
 
 ## AI Workforce foundation
@@ -148,6 +148,16 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [ ] Provider authorization, model routing, agent execution runtime, budgets, evaluation, and observability.
 - [ ] Wire any future agent execution to the central action policy and exact-target one-time approval gate; no model calls or agent execution are enabled.
 - [ ] Apply migration 0009 to production only after explicit owner approval and release review.
+
+## Knowledge foundation
+- [x] D1 migration 0010 defines owner-scoped knowledge documents, immutable version history, and append-only activity events.
+- [x] Database triggers enforce document/version/event ownership and immutable version/event history.
+- [x] Knowledge service supports bounded document create/list/read/update, version history, activity history, tags, and safe HTTPS references.
+- [x] Knowledge publication lifecycle validates draft, published, and archived transitions.
+- [x] Authenticated Knowledge APIs and responsive UI support document management and version review.
+- [x] Automated tests cover schema constraints, status transitions, HTTPS validation, owner-scoped APIs, and no automatic source fetching.
+- [ ] Full-text indexing, collections, semantic retrieval, and approved provider-backed knowledge ingestion.
+- [ ] Apply migration 0010 to production only after explicit owner approval and release review.
 
 ## Cloudflare production
 - [x] Production D1 database `xuq-central-command-center-db` created in APAC.
