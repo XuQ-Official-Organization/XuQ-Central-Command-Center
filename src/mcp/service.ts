@@ -1,5 +1,5 @@
-import type { Env } from "../../types";
-import { decryptProviderCredential, encryptProviderCredential } from "../../integrations/credential-vault";
+import type { Env } from "../types";
+import { decryptMCPServerCredential, encryptMCPServerCredential } from "../integrations/credential-vault";
 
 export type MCPTransport = "streamable_http" | "sse";
 export type MCPTrustLevel = "unreviewed" | "reviewed" | "trusted";
@@ -95,7 +95,7 @@ export async function storeMCPServerCredential(
   if (!server) throw new Error("mcp_server_not_found");
   const bytes = new TextEncoder().encode(credentialPayload).byteLength;
   if (bytes < 1 || bytes > 16_384) throw new Error("mcp_credential_invalid");
-  const encrypted = await encryptProviderCredential(env, ownerId, `mcp:${serverId}`, credentialPayload);
+  const encrypted = await encryptMCPServerCredential(env, ownerId, serverId, credentialPayload);
   const existing = await env.DB.prepare("SELECT id FROM mcp_server_credentials WHERE owner_id = ? AND server_id = ?")
     .bind(ownerId, serverId).first<{ id: string }>();
   const id = existing?.id ?? crypto.randomUUID();
@@ -109,12 +109,12 @@ export async function storeMCPServerCredential(
 
 export async function loadMCPServerCredential(env: Env, ownerId: string, serverId: string): Promise<string | null> {
   const record = await env.DB.prepare(
-    "SELECT id, owner_id, ('mcp:' || server_id) AS connection_id, ciphertext_b64, iv_b64, algorithm, key_version FROM mcp_server_credentials WHERE owner_id = ? AND server_id = ?"
+    "SELECT id, owner_id, server_id, ciphertext_b64, iv_b64, algorithm, key_version FROM mcp_server_credentials WHERE owner_id = ? AND server_id = ?"
   ).bind(ownerId, serverId).first<{
-    id: string; owner_id: string; connection_id: string; ciphertext_b64: string;
+    id: string; owner_id: string; server_id: string; ciphertext_b64: string;
     iv_b64: string; algorithm: string; key_version: number;
   }>();
-  return record ? decryptProviderCredential(env, record) : null;
+  return record ? decryptMCPServerCredential(env, record) : null;
 }
 
 export async function revokeMCPServerCredential(
@@ -167,12 +167,17 @@ export async function updateMCPServerTrust(
   if (!current) return null;
   if (current.status === "revoked" && status && status !== "revoked") throw new Error("mcp_server_revoked_terminal");
   const nextStatus = status ?? current.status;
-  const result = await env.DB.prepare(
+  const statements = [env.DB.prepare(
     "UPDATE mcp_servers SET trust_level = ?, status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND trust_level = ? AND status = ?"
-  ).bind(trustLevel, nextStatus, serverId, ownerId, current.trust_level, current.status).run();
-  if ((result.meta?.changes ?? 0) !== 1) throw new Error("mcp_server_update_conflict");
-  await appendMCPEvent(env, ownerId, actorId, "mcp.server.trust_or_status.changed", serverId, null, {
-    previous_trust: current.trust_level, trust_level: trustLevel, previous_status: current.status, status: nextStatus
+  ).bind(trustLevel, nextStatus, serverId, ownerId, current.trust_level, current.status)];
+  if (nextStatus === "revoked") {
+    statements.push(env.DB.prepare("DELETE FROM mcp_server_credentials WHERE owner_id = ? AND server_id = ?").bind(ownerId, serverId));
+  }
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("mcp_server_update_conflict");
+  await appendMCPEvent(env, ownerId, actorId, nextStatus === "revoked" ? "mcp.server.revoked" : "mcp.server.trust_or_status.changed", serverId, null, {
+    previous_trust: current.trust_level, trust_level: trustLevel, previous_status: current.status, status: nextStatus,
+    credential_removed: nextStatus === "revoked"
   });
   return await env.DB.prepare(
     "SELECT id, name, trust_level, health_status, status, execution_enabled FROM mcp_servers WHERE id = ? AND owner_id = ?"
