@@ -42,7 +42,7 @@ test("provider catalog is extensible and does not claim unimplemented integratio
   const registry = await readFile(new URL("../src/integrations/registry.ts", import.meta.url), "utf8");
   for (const provider of ["github", "cloudflare", "supabase", "vercel"]) assert.match(registry, new RegExp('key: "' + provider + '"'));
   assert.match(registry, /key: "github",[\s\S]*?implementationStatus: "adapter_contract"/);
-  assert.match(registry, /key: "supabase",[\s\S]*?implementationStatus: "catalog_only"/);
+  assert.match(registry, /key: "supabase",[\s\S]*?implementationStatus: "read_only"/);
   assert.match(registry, /listProviderDefinitions/);
   assert.match(registry, /getProviderDefinition/);
 });
