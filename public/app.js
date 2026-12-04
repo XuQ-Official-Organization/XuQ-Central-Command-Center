@@ -115,11 +115,22 @@ const loadIntegrations = async (append = false) => {
     renderIntegrationRows($("#integration-audit"),state.integrationData.events,"No audit events recorded yet.",(item)=>
       '<article class="integration-row"><div><strong>'+escapeHtml(item.action)+'</strong><small>'+escapeHtml(item.target_type)+' · '+escapeHtml(item.provider_key || "Internal")+' · '+escapeHtml(item.created_at)+'</small></div><span class="integration-state state-'+escapeHtml(item.result)+'">'+escapeHtml(item.result.toUpperCase())+'</span></article>'
     );
+    filterIntegrations();
     $("#integrations-checked").textContent="Last checked: "+new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"short"}).format(new Date());
     notice.textContent="";
   } catch(error) {
     notice.textContent=error.message+" If the provider inventory migration has not been approved and applied, these tables are not available yet.";
   }
+};
+const filterIntegrations = () => {
+  const query = state.query.trim().toLowerCase();
+  const selectors = ["#provider-catalog", "#provider-connections", "#provider-sync", "#integration-audit"];
+  for (const selector of selectors) {
+    const container = $(selector);
+    for (const item of container.children) item.hidden = Boolean(query) && !item.textContent.toLowerCase().includes(query);
+  }
+  const tableRows = $("#resource-inventory").querySelectorAll("tbody tr");
+  for (const row of tableRows) row.hidden = Boolean(query) && !row.textContent.toLowerCase().includes(query);
 };
 const setView = (view) => {
   state.view = view;
@@ -203,7 +214,7 @@ const reorder = async (items, currentId, direction, endpoint) => {
   await Promise.all(ordered.map((item,order)=>api(endpoint(item.id),{method:"PATCH",body:JSON.stringify({sort_order:order})})));
   await load();
 };
-$("#search").addEventListener("input", (event) => { state.query = event.target.value; render(); });
+$("#search").addEventListener("input", (event) => { state.query = event.target.value; if (state.view === "integrations") filterIntegrations(); else render(); });
 $("#category-filter").addEventListener("change", (event) => { state.category = event.target.value; render(); });
 $("#environment-filter").addEventListener("change", (event) => { state.environment = event.target.value; render(); });
 $("#refresh-operations").addEventListener("click", loadOperations);
