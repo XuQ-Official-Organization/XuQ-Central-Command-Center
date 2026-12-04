@@ -198,7 +198,7 @@ const renderTasks = () => {
       '<option value="'+value+'" '+(value===task.status?"selected":"")+'>'+escapeHtml(TASK_STATUS_LABELS[value] || value)+'</option>'
     ).join("");
     const due = task.due_at ? new Date(task.due_at).toLocaleDateString() : "No due date";
-    return '<article class="task-card" data-task-id="'+escapeHtml(task.id)+'"><div class="task-card-main"><div class="task-card-top"><span class="task-priority priority-'+escapeHtml(task.priority)+'">'+escapeHtml(task.priority.toUpperCase())+'</span><span class="task-created">'+escapeHtml(new Date(task.created_at).toLocaleDateString())+'</span></div><h3>'+escapeHtml(task.title)+'</h3>'+(task.description?'<p>'+escapeHtml(task.description)+'</p>':'')+'<div class="task-meta"><span>'+escapeHtml(workspace?.name || "Unassigned workspace")+'</span><span>'+escapeHtml(due)+'</span></div></div><div class="task-card-actions"><label><span>STATUS</span><select data-task-status="'+escapeHtml(task.id)+'">'+options+'</select></label><button class="mini-button" type="button" data-task-events="'+escapeHtml(task.id)+'">Activity</button></div><div class="task-event-panel" data-task-event-panel="'+escapeHtml(task.id)+'" hidden></div></article>';
+    return '<article class="task-card" data-task-id="'+escapeHtml(task.id)+'"><div class="task-card-main"><div class="task-card-top"><span class="task-priority priority-'+escapeHtml(task.priority)+'">'+escapeHtml(task.priority.toUpperCase())+'</span><span class="task-created">'+escapeHtml(new Date(task.created_at).toLocaleDateString())+'</span></div><h3>'+escapeHtml(task.title)+'</h3>'+(task.description?'<p>'+escapeHtml(task.description)+'</p>':'')+'<div class="task-meta"><span>'+escapeHtml(workspace?.name || "Unassigned workspace")+'</span><span>'+escapeHtml(due)+'</span></div></div><div class="task-card-actions"><label><span>STATUS</span><select data-task-status="'+escapeHtml(task.id)+'">'+options+'</select></label><button class="mini-button" type="button" data-task-events="'+escapeHtml(task.id)+'">Activity</button><button class="mini-button" type="button" data-task-dependencies="'+escapeHtml(task.id)+'">Dependencies</button></div><div class="task-event-panel" data-task-event-panel="'+escapeHtml(task.id)+'" hidden></div></article>';
   }).join("") : '<div class="integration-empty">No tasks match this view. Create a task to start the central work register.</div>';
 };
 const loadTasks = async () => {
@@ -526,13 +526,53 @@ $("#task-list").addEventListener("change", async (event) => {
     if (previous) select.value = previous;
   } finally { select.disabled = false; }
 });
+const taskPanelFor = (taskId) => $("#task-list").querySelector('[data-task-event-panel="'+CSS.escape(taskId)+'"]');
+const showTaskDependencies = async (taskId, panel) => {
+  panel.hidden = false;
+  panel.innerHTML = '<div class="loading">Loading task dependencies…</div>';
+  try {
+    const result = await api("/api/tasks/" + encodeURIComponent(taskId) + "/dependencies");
+    const dependencies = result.dependencies || [];
+    const existing = new Set(dependencies.map((item) => item.id));
+    const candidates = state.tasks.filter((item) => item.id !== taskId && !existing.has(item.id));
+    panel.innerHTML = '<div class="task-dependency-list">'+(dependencies.length?dependencies.map((item)=>'<div class="task-event"><strong>'+escapeHtml(item.title)+'</strong><small>'+escapeHtml(TASK_STATUS_LABELS[item.status]||item.status)+'</small></div>').join(""):'<div class="integration-empty">No blocking dependencies yet.</div>')+'</div>'+(candidates.length?'<div class="task-dependency-add"><select data-task-dependency-select><option value="">Choose a task that must finish first</option>'+candidates.map((item)=>'<option value="'+escapeHtml(item.id)+'">'+escapeHtml(item.title)+'</option>').join("")+'</select><button class="mini-button" type="button" data-add-dependency="'+escapeHtml(taskId)+'">Add dependency</button></div>':'');
+  } catch (error) { panel.textContent = error.message; }
+};
 $("#task-list").addEventListener("click", async (event) => {
-  const button = event.target.closest("[data-task-events]");
-  if (!button) return;
-  const taskId = button.dataset.taskEvents;
-  const panel = $("#task-list").querySelector('[data-task-event-panel="'+CSS.escape(taskId)+'"]');
+  const dependencyAdd = event.target.closest("[data-add-dependency]");
+  if (dependencyAdd) {
+    const taskId = dependencyAdd.dataset.addDependency;
+    const panel = taskPanelFor(taskId);
+    const select = panel?.querySelector("[data-task-dependency-select]");
+    if (!select?.value) { $("#tasks-notice").textContent = "Choose a task dependency first."; return; }
+    dependencyAdd.disabled = true;
+    try {
+      await api("/api/tasks/" + encodeURIComponent(taskId) + "/dependencies", {
+        method: "POST", body: JSON.stringify({ depends_on_task_id: select.value })
+      });
+      $("#tasks-notice").textContent = "Task dependency added.";
+      await showTaskDependencies(taskId, panel);
+    } catch (error) { $("#tasks-notice").textContent = error.message; }
+    finally { dependencyAdd.disabled = false; }
+    return;
+  }
+  const dependencyButton = event.target.closest("[data-task-dependencies]");
+  if (dependencyButton) {
+    const taskId = dependencyButton.dataset.taskDependencies;
+    const panel = taskPanelFor(taskId);
+    if (!panel) return;
+    if (!panel.hidden && panel.dataset.panelType === "dependencies") { panel.hidden = true; return; }
+    panel.dataset.panelType = "dependencies";
+    await showTaskDependencies(taskId, panel);
+    return;
+  }
+  const activityButton = event.target.closest("[data-task-events]");
+  if (!activityButton) return;
+  const taskId = activityButton.dataset.taskEvents;
+  const panel = taskPanelFor(taskId);
   if (!panel) return;
-  if (!panel.hidden) { panel.hidden = true; return; }
+  if (!panel.hidden && panel.dataset.panelType === "activity") { panel.hidden = true; return; }
+  panel.dataset.panelType = "activity";
   panel.hidden = false;
   panel.innerHTML = '<div class="loading">Loading task activity…</div>';
   try {
