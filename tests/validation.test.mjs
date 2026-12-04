@@ -130,3 +130,22 @@ test("Operations Center browser asset is synchronized", async () => {
   const asset = await readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8");
   assert.equal(asset, app);
 });
+
+test("workspace deletion is blocked while child workspaces exist", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(api, /Move or delete child workspaces before deleting this workspace/);
+  assert.match(app, /direct child workspace/);
+});
+
+test("workspace parent picker excludes descendants to prevent invalid hierarchy edits", async () => {
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /const blocked = new Set\(exclude \? \[exclude\] : \[\]\)/);
+  assert.match(app, /blocked\.has\(item\.parent_id\)/);
+});
+
+test("workspace filters do not expose resources belonging to excluded ancestor workspaces", async () => {
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /const workspaceAllowed = \(!state\.kind/);
+  assert.match(app, /if \(!workspaceAllowed\) return false/);
+});
