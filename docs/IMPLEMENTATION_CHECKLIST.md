@@ -111,7 +111,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Supabase credentials use the existing server-side AES-256-GCM vault; connect, health check, discovery, and local disconnect are wired through owner-scoped routes.
 - [x] Integrations view exposes Supabase connection and organization/project discovery controls.
 - [ ] Verify a real Supabase PAT with only Organizations Read and Organization Projects Read permissions after explicit owner approval of the vault secret and D1 migrations.
-- [ ] Implement Vercel authorization and read-only discovery.
+- [x] Implement Vercel API-token verification, encrypted owner-scoped connection storage, health checks, and read-only team/personal-account/project discovery with bounded pagination.\n- [ ] Implement Vercel OAuth authorization-code flow and refresh-token lifecycle; current connection uses manually supplied Vercel access tokens.
 - [ ] Complete live GitHub and Supabase owner-session verification; implement Vercel OAuth and read-only discovery; then verify scheduled synchronization and pagination against real connected accounts.
 - [x] Pure central action-policy engine validates owner isolation, active connection, granted capability, action/target-bound approval, approval expiry, and one-time approval consumption state.
 - [x] Independent hard gates exist for staging writes, production writes, external execution, and paid AI; each non-read action still requires explicit approval.
