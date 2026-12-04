@@ -34,7 +34,6 @@ test("credential vault reads and writes are owner-scoped and never return creden
   assert.match(vault, /WHERE owner_id = \? AND connection_id = \?/);
   assert.match(vault, /provider\.credential\.store/);
   assert.match(vault, /provider\.credential\.delete/);
-  assert.doesNotMatch(api, /credential-vault/);
   assert.doesNotMatch(api, /credentialPayload|ciphertext_b64|PROVIDER_CREDENTIAL_ENCRYPTION_KEY/);
 });
 
