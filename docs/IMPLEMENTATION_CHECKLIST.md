@@ -180,6 +180,14 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Automated tests verify owner-scoped source queries, read-only behavior, API wiring, and UI controls.
 - [ ] Historical trend snapshots, custom reporting, exports, and scheduled analytics remain incomplete.
 
+## Monitoring foundation
+- [x] Owner-scoped health read model checks provider reauthorization/degraded states, failed/stale syncs, failed task runs, overdue tasks, and failed audit actions.
+- [x] Intentional provider disconnections are excluded from warning counts.
+- [x] Monitoring API returns bounded status and redacted issue summaries without exposing provider error payloads.
+- [x] Responsive Monitoring dashboard supports health status, issue counts, and manual refresh.
+- [x] Automated tests verify owner-scoped read-only queries, API wiring, and safe UI summaries.
+- [ ] Persisted incident lifecycle, alert routing, notification channels, and scheduled health probes remain incomplete.
+
 ## Cloudflare production
 - [x] Production D1 database `xuq-central-command-center-db` created in APAC.
 - [x] Production D1 migration applied; `projects` and `shortcuts` tables verified.
