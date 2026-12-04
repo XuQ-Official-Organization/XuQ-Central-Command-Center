@@ -269,14 +269,16 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [ ] Route access-policy changes and privileged administration actions through exact-target approval enforcement.
 
 ## Security and governance
-- [ ] Complete a threat model covering authentication, authorization, tenant isolation, providers, AI execution, MCP, and data retention.
-- [ ] Add centralized authorization checks and enforce the action-policy gate at every sensitive mutation and execution boundary.
-- [ ] Verify atomic, replay-safe approval consumption, exact target binding, expiry, and denial behavior under concurrency.
+- [x] Complete a development threat model covering authentication, authorization, tenant isolation, providers, AI execution, MCP, automation, and data retention gaps.
+- [x] Implement and unit-test the shared action-policy and one-time approval execution gate with exact owner/actor/action/target binding, expiry, and replay-safe conditional consumption.
+- [ ] Integrate the shared gate into every future sensitive mutation and execution boundary; no provider, AI, or MCP execution route is enabled today.
+- [ ] Verify concurrent approval-consumption races and end-to-end denial at each real side-effect boundary before enabling any such operation.
 - [x] Add owner-scoped atomic D1 mutation rate limiting with separate credential, approval, Administration, MCP, and Task policies; return HTTP 429 with Retry-After and fail closed if migration 0023 is unavailable.
 - [x] Add rate-limit regression tests for owner/window scoping, route policies, retention cleanup, and fail-closed API enforcement.
-- [ ] Add security regression tests for IDOR, CSRF, SSRF, injection, secret disclosure, rate limiting, and abuse cases.
-- [ ] Review dependency and supply-chain risks, secret scanning, CSP, security headers, and production access boundaries.
-- [ ] Define audit retention, incident response, backup/restore recovery, and security-event monitoring.
+- [x] Add regression coverage for owner scoping, MCP endpoint SSRF validation, encrypted credential handling, immutable audit records, disabled execution, and secret scanning.
+- [ ] Complete explicit CSRF, DOM-XSS, injection, CSP nonce/hash, abuse, and full-route IDOR security testing.
+- [x] Run dependency audit and secret scanning in CI; apply CSP and security headers at the Worker boundary.
+- [ ] Complete supply-chain provenance review, audit retention, incident response, backup/restore recovery, and security-event monitoring.
 - [ ] Complete independent security review and owner-session verification before production release.
 
 ## Cloudflare production
