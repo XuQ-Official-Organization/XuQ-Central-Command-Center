@@ -1,7 +1,7 @@
 # Security notes
 
 - The deployed application must be behind Cloudflare Access. A public GitHub repository does not mean the deployed app should be public.
-- API routes require a valid Cloudflare Access JWT; the Worker checks RS256 signature, issuer, expiry, and configured audience.
+- API routes require a valid Cloudflare Access JWT; the Worker checks RS256 signature, issuer, expiry, and configured audience.\n- Every state-changing API method passes a shared same-origin JSON boundary before route processing; the guard requires an exact Origin match and a strict `application/json` media type (optional parameters such as charset are accepted). This applies to workspace CRUD, backup import, approvals, and provider routes—not only integrations.\n- The shared request guard has focused tests for valid JSON, charset parameters, cross-origin requests, missing Origin, text/plain, JSONP, and malformed media types.
 - Every project and shortcut query is scoped to the authenticated JWT subject.
 - External shortcut links use `target="_blank"` with `rel="noopener noreferrer"`.
 - User-entered text is escaped before rendering.
@@ -30,7 +30,7 @@
 - The Worker verifies that the token is active and lists accessible accounts before allowing the owner to select an account. The token is encrypted with the AES-GCM vault before it is persisted in D1.
 - The first adapter exposes only account health checks and read-only discovery for Workers scripts and D1 databases. It does not deploy Workers, edit D1, change account settings, or perform destructive operations.
 - Discovery accepts only fixed Cloudflare API paths and supported resource types. Results are normalized to a bounded allowlist of metadata fields; upstream response bodies, token material, and arbitrary provider metadata are never returned to the browser.
-- Same-origin and JSON content-type checks apply to provider verification, connection, health-check, and discovery write routes. Request bodies are size-bounded.
+- The shared global same-origin JSON boundary applies to provider verification, connection, health-check, and discovery routes. Routes that parse request bodies use bounded JSON parsing; the global boundary itself validates origin and media type before route processing.
 - A real connection cannot be activated until the credential-vault migration and Worker encryption secret are explicitly approved and configured. Do not paste provider tokens into ChatGPT messages or commit them to GitHub.
 
 - Disconnecting a Cloudflare account from the Command Center deletes only the local encrypted credential and marks the connection disconnected. It does not revoke the upstream Cloudflare token; the UI states this explicitly. A separate provider-side revocation workflow is not implemented.
@@ -51,7 +51,7 @@
 - Only the authenticated owner may approve or reject a pending request. Approved requests are time-limited.
 - The database preserves approval history in append-only events and blocks changes to the identity of an approval request.
 - An approval can be consumed only once. The execution service must use the conditional update as a replay guard immediately before running an approved action; if consumption fails, the action must not execute.
-- The D1 schema and service foundation are implemented, but approval APIs, the Approval Center UI, and enforcement at every future mutation endpoint are still pending.
+- The D1 schema, service, APIs, and Approval Center UI are implemented in the open architecture PR. Approval consumption is not yet connected to an execution path; enforcement at every future sensitive mutation/execution endpoint remains pending.
 
 
 ## GitHub App installation configuration
