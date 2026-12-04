@@ -451,12 +451,17 @@ const filterOrchestrator = () => {
   const query = state.query.trim().toLowerCase();
   for (const item of $("#orchestration-plans").children) item.hidden = Boolean(query) && !item.textContent.toLowerCase().includes(query);
 };
-const populateOrchestrationTasks = () => {
-  const select = $("#orchestration-task-select");
-  const current = new Set([...select.selectedOptions].map((option) => option.value));
-  select.innerHTML = state.tasks.filter((task) => task.status !== "cancelled").map((task) =>
-    '<option value="'+escapeHtml(task.id)+'" '+(current.has(task.id)?"selected":"")+'>'+escapeHtml(task.title)+' · '+escapeHtml(task.status.replaceAll("_"," "))+'</option>'
-  ).join("");
+const renderOrchestrationTaskPicker = () => {
+  const selected = new Set(state.orchestrationTaskOrder);
+  $("#orchestration-task-picker").innerHTML = state.tasks.filter((task) => task.status !== "cancelled").map((task) =>
+    '<label class="orchestration-task-choice"><input type="checkbox" data-orchestration-task="'+escapeHtml(task.id)+'" '+(selected.has(task.id)?"checked":"")+'><span><strong>'+escapeHtml(task.title)+'</strong><small>'+escapeHtml(task.status.replaceAll("_"," "))+'</small></span></label>'
+  ).join("") || '<p class="field-help">No eligible tasks are available.</p>';
+  const byId = new Map(state.tasks.map((task) => [task.id, task]));
+  $("#orchestration-selected-tasks").innerHTML = state.orchestrationTaskOrder.map((id,index) => {
+    const task = byId.get(id);
+    if (!task) return "";
+    return '<li><span class="orchestration-position">'+(index+1)+'</span><strong>'+escapeHtml(task.title)+'</strong><button type="button" class="mini-button" data-move-orchestration-task="'+escapeHtml(id)+'" data-direction="-1" '+(index===0?"disabled":"")+' aria-label="Move '+escapeHtml(task.title)+' up">↑</button><button type="button" class="mini-button" data-move-orchestration-task="'+escapeHtml(id)+'" data-direction="1" '+(index===state.orchestrationTaskOrder.length-1?"disabled":"")+' aria-label="Move '+escapeHtml(task.title)+' down">↓</button><button type="button" class="mini-button" data-remove-orchestration-task="'+escapeHtml(id)+'" aria-label="Remove '+escapeHtml(task.title)+'">×</button></li>';
+  }).join("");
 };
 const setView = (view) => {
   state.view = view;
@@ -811,28 +816,44 @@ $("#refresh-analytics").addEventListener("click", loadAnalytics);
 $("#refresh-monitoring").addEventListener("click", loadMonitoring);
 $("#add-orchestration-plan").addEventListener("click", async () => {
   await loadOrchestrator();
-  populateOrchestrationTasks();
   $("#orchestration-form").reset();
-  populateOrchestrationTasks();
+  state.orchestrationTaskOrder = [];
+  renderOrchestrationTaskPicker();
   orchestrationDialog.showModal();
 });
-$("#orchestration-task-select").addEventListener("change", (event) => {
-  const select = event.currentTarget;
-  const selected = [...select.selectedOptions];
-  const unselected = [...select.options].filter((option) => !option.selected);
-  select.replaceChildren(...selected, ...unselected);
+$("#orchestration-task-picker").addEventListener("change", (event) => {
+  const input = event.target.closest("[data-orchestration-task]");
+  if (!input) return;
+  const id = input.dataset.orchestrationTask;
+  if (input.checked && !state.orchestrationTaskOrder.includes(id)) state.orchestrationTaskOrder.push(id);
+  if (!input.checked) state.orchestrationTaskOrder = state.orchestrationTaskOrder.filter((value) => value !== id);
+  renderOrchestrationTaskPicker();
+});
+$("#orchestration-selected-tasks").addEventListener("click", (event) => {
+  const move = event.target.closest("[data-move-orchestration-task]");
+  const remove = event.target.closest("[data-remove-orchestration-task]");
+  if (remove) state.orchestrationTaskOrder = state.orchestrationTaskOrder.filter((id) => id !== remove.dataset.removeOrchestrationTask);
+  if (move) {
+    const index = state.orchestrationTaskOrder.indexOf(move.dataset.moveOrchestrationTask);
+    const target = index + Number(move.dataset.direction);
+    if (index >= 0 && target >= 0 && target < state.orchestrationTaskOrder.length) {
+      [state.orchestrationTaskOrder[index], state.orchestrationTaskOrder[target]] = [state.orchestrationTaskOrder[target], state.orchestrationTaskOrder[index]];
+    }
+  }
+  renderOrchestrationTaskPicker();
 });
 $("#orchestration-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
   const payload = Object.fromEntries(new FormData(form).entries());
-  const taskIds = [...$("#orchestration-task-select").selectedOptions].map((option) => option.value);
+  const taskIds = [...state.orchestrationTaskOrder];
   try {
     await api("/api/orchestration-plans", { method: "POST", body: JSON.stringify({
       title: payload.title, description: payload.description, task_ids: taskIds
     })});
     orchestrationDialog.close();
     form.reset();
+    state.orchestrationTaskOrder = [];
     await loadOrchestrator();
   } catch (error) { $("#orchestrator-notice").textContent = error.message; }
 });
