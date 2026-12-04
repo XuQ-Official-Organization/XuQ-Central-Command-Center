@@ -146,11 +146,22 @@ BEFORE INSERT ON automation_runs
 WHEN NOT EXISTS (
   SELECT 1 FROM automation_workflows w JOIN automation_versions v
     ON v.workflow_id = w.id AND v.owner_id = w.owner_id
-  WHERE w.id = NEW.workflow_id AND w.owner_id = NEW.owner_id
+  WHERE w.id = NEW.workflow_id AND w.owner_id = NEW.owner_id AND w.status = 'ready'
     AND v.id = NEW.version_id AND v.version_number = NEW.version_number
 )
 BEGIN
   SELECT RAISE(ABORT, 'automation run owner or version mismatch');
+END;
+
+CREATE TRIGGER IF NOT EXISTS automation_runs_identity_immutable
+BEFORE UPDATE OF id, owner_id, workflow_id, version_id, version_number, execution_mode, idempotency_key, step_count, requires_approval, created_by ON automation_runs
+WHEN NEW.id <> OLD.id OR NEW.owner_id <> OLD.owner_id OR NEW.workflow_id <> OLD.workflow_id
+  OR NEW.version_id <> OLD.version_id OR NEW.version_number <> OLD.version_number
+  OR NEW.execution_mode <> 'dry_run' OR NEW.idempotency_key <> OLD.idempotency_key
+  OR NEW.step_count <> OLD.step_count OR NEW.requires_approval <> OLD.requires_approval
+  OR NEW.created_by <> OLD.created_by
+BEGIN
+  SELECT RAISE(ABORT, 'automation run identity is immutable');
 END;
 
 CREATE TRIGGER IF NOT EXISTS automation_runs_status_transition
@@ -169,6 +180,13 @@ END;
 
 CREATE TRIGGER IF NOT EXISTS automation_run_steps_no_update
 BEFORE UPDATE ON automation_run_steps
+BEGIN
+  SELECT RAISE(ABORT, 'automation run plans are immutable');
+END;
+
+CREATE TRIGGER IF NOT EXISTS automation_run_steps_no_delete
+BEFORE DELETE ON automation_run_steps
+WHEN EXISTS (SELECT 1 FROM automation_runs r WHERE r.id = OLD.run_id)
 BEGIN
   SELECT RAISE(ABORT, 'automation run plans are immutable');
 END;
