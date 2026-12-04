@@ -91,13 +91,13 @@ The Command Center owns only these native domains:
 - **Operations Center:** diagnostics for the Command Center itself and concise provider/inventory health summaries.
 - **Owner access and recovery:** the Command Center's own authentication boundary, preferences, backup/restore, and security controls.
 
-The following domains are owned by the separate **aûXQént AI Operations Workspace** in `XuQ-Official-Organization/auXQent-AI-Office` and must not be reimplemented here:
-- Organization membership and invitations, internal project execution, and project workspaces.
-- AI Workforce, Central Agent, Orchestrator, Task Engine, and AI Offices.
-- Messenger, Knowledge, Automation, AI Providers, and MCP.
-- AI Operations Analytics, Monitoring, Administration, and Security governance.
+The separate **aûXQént AI Operations Workspace** in `XuQ-Official-Organization/auXQent-AI-Office` is a peer application with its own implementation of Organization, Projects, AI Workforce, Central Agent, Orchestrator, Task Engine, AI Offices, Messenger, Knowledge, Automation, AI Providers, MCP, Analytics, Monitoring, Administration, and Security.
 
-The Command Center may register the AI Office as one ecosystem project and provide a verified link or supported read-only integration. It must not duplicate the AI Office's internal records, workflows, or execution engine.
+**Preservation rule:** existing Command Center modules, screens, routes, services, and migrations are retained. Do not remove or rewrite a working Command Center feature merely because AI Office contains an equivalent capability. The two applications may expose complementary or parallel workflows while the integration model is clarified.
+
+**Reconciliation rule:** for every overlapping domain, document (1) each application's purpose and user-facing responsibility, (2) which database owns each record, (3) whether data is linked, imported read-only, or independently maintained, (4) which application is allowed to execute side effects, and (5) the navigation path between them. Do not silently synchronize mutable records, create duplicate execution pipelines, or let one application mutate the other's database. Cross-application operations require explicit APIs, scoped authentication, auditability, and approval policy.
+
+The Command Center may register and link the AI Office as an ecosystem project. Both applications retain their existing feature work; future consolidation or deprecation requires a separate explicit owner decision.
 ## 4. Provider adapter contract
 
 Each adapter must expose a consistent contract:
