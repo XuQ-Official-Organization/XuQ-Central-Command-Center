@@ -4,7 +4,11 @@
 
 - Repository: `XuQ-Official-Organization/XuQ-Central-Command-Center`
 - Product name: XûQ Central Command Center
-- Default branch: `main`\n- Production Worker: `xuq-central-command-center`\n- Production D1: `xuq-central-command-center-db`\n- Workers.dev account subdomain: `xuq-official`\n- Production URL: `https://xuq-central-command-center.xuq-official.workers.dev`
+- Default branch: `main`
+- Production Worker: `xuq-central-command-center`
+- Production D1: `xuq-central-command-center-db`
+- Workers.dev account subdomain: `xuq-official`
+- Production URL: `https://xuq-central-command-center.xuq-official.workers.dev`
 - GitHub Actions: CI and repository security workflows
 
 ## Actions
