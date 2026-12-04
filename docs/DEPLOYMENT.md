@@ -22,6 +22,7 @@
 - Traffic allocation: 100%.
 - Deployment message: `Deploy XûQ Central Command Center portfolio expansion`.
 - Production application code is now the portfolio expansion build.
+
 ## Verified production resources
 
 - D1 database and migration retained; `projects` and `shortcuts` tables were previously verified.
@@ -62,7 +63,6 @@ The owner explicitly chose direct production rollout without a staging environme
 
 1. Complete owner-authenticated browser smoke tests: Access login, dashboard load, hierarchy CRUD, resource CRUD, backup export/import, and Android layout.
 2. Review live Worker logs after the owner smoke test.
-3. Complete owner-authenticated browser smoke tests and review live Worker logs after those checks.
 
 The application is deployed to production. Automated CI, dependency audit, build, and Gitleaks checks are passing. The release is not marked fully verified until owner-session browser smoke tests and live Worker log review pass.
 ## Automated release checks
