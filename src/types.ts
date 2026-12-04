@@ -15,6 +15,9 @@ export interface Project {
   sort_order: number;
   created_at: string;
   updated_at: string;
+  kind: 'business' | 'project' | 'system';
+  parent_id: string | null;
+  status: 'active' | 'paused' | 'archived';
   shortcuts?: Shortcut[];
 }
 
@@ -25,6 +28,8 @@ export interface Shortcut {
   url: string;
   category: string;
   description: string;
+  environment: 'production' | 'staging' | 'development' | 'administration' | 'documentation' | 'other';
+  provider: string;
   favorite: number;
   sort_order: number;
   created_at: string;

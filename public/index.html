@@ -74,12 +74,28 @@
           <article class="metric-card"><span class="metric-label">SAVED FAVORITES</span><strong id="count-favorites">—</strong><span class="metric-foot">Your priority destinations</span><span class="metric-symbol">☆</span></article>
           <article class="metric-card"><span class="metric-label">RECENT ACTIVITY</span><strong id="count-recent">—</strong><span class="metric-foot">Recently opened links</span><span class="metric-symbol">↺</span></article>
         </div>
+        <div class="portfolio-breakdown" aria-label="Portfolio composition and lifecycle">
+          <div class="breakdown-group"><span class="breakdown-heading">WORKSPACE COMPOSITION</span><div class="breakdown-values"><span>Businesses <strong id="count-businesses">—</strong></span><span>Projects / Websites <strong id="count-workspaces">—</strong></span><span>Systems / Tools <strong id="count-systems">—</strong></span></div></div>
+          <div class="breakdown-group"><span class="breakdown-heading">LIFECYCLE STATUS</span><div class="breakdown-values"><span>Active <strong id="count-active">—</strong></span><span>Paused <strong id="count-paused">—</strong></span><span>Archived <strong id="count-archived">—</strong></span></div></div>
+        </div>
+      </section>
+
+      <section class="operations-section" aria-labelledby="operations-title">
+        <div class="operations-heading"><div><span class="section-kicker">SYSTEM OVERSIGHT</span><h2 id="operations-title">Operations Center</h2><p>Live application, database, portfolio, and hierarchy integrity checks.</p></div><button id="refresh-operations" class="secondary-button" type="button">↻ Refresh checks</button></div>
+        <div id="operations-panel" class="operations-panel" aria-live="polite">
+          <div class="operation-status"><span class="operation-indicator pending"></span><div><strong>Checking workspace services</strong><small>Waiting for the first diagnostics response.</small></div></div>
+        </div>
+        <p id="operations-checked" class="operations-checked">Diagnostics have not run yet.</p>
       </section>
 
       <section class="projects-section">
         <div class="section-toolbar">
           <div><span class="section-kicker">YOUR ECOSYSTEM</span><h2 id="section-title">All projects</h2><p id="section-subtitle">A structured view of everything you are building.</p></div>
           <div class="toolbar-actions">
+            <label class="filter-control"><span>WORKSPACE</span><select id="kind-filter" aria-label="Filter by workspace type"><option value="">All workspaces</option><option value="business">Businesses</option><option value="project">Projects / Websites</option><option value="system">Systems / Tools</option></select></label>
+            <label class="filter-control"><span>STATUS</span><select id="status-filter" aria-label="Filter by lifecycle status"><option value="">All statuses</option><option value="active">Active</option><option value="paused">Paused</option><option value="archived">Archived</option></select></label>
+            <label class="filter-control"><span>RESOURCE TYPE</span><select id="category-filter" aria-label="Filter resources by type"><option value="">All resources</option><option>Website</option><option>Admin</option><option>GitHub</option><option>Cloudflare</option><option>Vercel</option><option>Supabase</option><option>Other</option></select></label>
+            <label class="filter-control"><span>ENVIRONMENT</span><select id="environment-filter" aria-label="Filter resources by environment"><option value="">All environments</option><option value="production">Production</option><option value="staging">Staging</option><option value="development">Development</option><option value="administration">Administration</option><option value="documentation">Documentation</option><option value="other">Other</option></select></label>
             <button id="export-data" class="secondary-button"><span>↓</span> Export backup</button>
             <label class="secondary-button import-button"><span>↑</span> Import backup<input id="import-file" type="file" accept="application/json"></label>
           </div>
@@ -100,7 +116,10 @@
 
   <dialog id="project-dialog"><form method="dialog" id="project-form">
     <div class="dialog-head"><div><p class="eyebrow">WORKSPACE SETTINGS</p><h2 id="project-dialog-title">Add project</h2><p class="dialog-intro">Create a home for one part of your ecosystem.</p></div><button class="icon-button close-dialog" aria-label="Close">×</button></div>
-    <label>Project name<input name="name" maxlength="80" required placeholder="e.g. New XûQ project"></label>
+    <label>Project name<input name="name" maxlength="80" required placeholder="e.g. New business or website"></label>
+    <label>Workspace type<select name="kind"><option value="business">Business / Brand</option><option value="project" selected>Project / Website</option><option value="system">System / Tool</option></select></label>
+    <label>Belongs under<select name="parent_id"><option value="">Top-level workspace</option></select></label>
+    <label>Status<select name="status"><option value="active">Active</option><option value="paused">Paused</option><option value="archived">Archived</option></select></label>
     <label>Description<input name="description" maxlength="240" placeholder="What is this project?"></label>
     <label>Personal notes<textarea name="notes" maxlength="2000" rows="4" placeholder="Private notes for this project"></textarea></label>
     <label>Project symbol<input name="icon" maxlength="8" placeholder="◇"></label>
@@ -113,6 +132,8 @@
     <label>Destination URL<input name="url" type="url" maxlength="2048" required placeholder="https://…"></label>
     <label>Category<select name="category"><option>Website</option><option>Admin</option><option>GitHub</option><option>Cloudflare</option><option>Vercel</option><option>Supabase</option><option>Other</option></select></label>
     <label>Description<input name="description" maxlength="160" placeholder="Optional context"></label>
+    <label>Environment<select name="environment"><option value="production">Production</option><option value="staging">Staging</option><option value="development">Development</option><option value="administration">Administration</option><option value="documentation">Documentation</option><option value="other">Other / Unspecified</option></select></label>
+    <label>Provider / Service<input name="provider" maxlength="80" placeholder="e.g. Cloudflare, GitHub, Vercel"></label>
     <div class="dialog-actions"><button type="button" class="secondary-button close-dialog">Cancel</button><button class="primary-button" type="submit">Save shortcut <span>→</span></button></div>
   </form></dialog>
 </body>

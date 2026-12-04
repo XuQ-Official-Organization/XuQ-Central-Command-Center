@@ -22,3 +22,11 @@ test("backup import reports only projects that were actually accepted", async ()
   assert.match(source, /importedProjects \+= 1/);
   assert.match(source, /json\(\{ imported: importedProjects \}, 201\)/);
 });
+
+test("backup import preserves resource environment and provider with legacy defaults", async () => {
+  const source = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  assert.match(source, /shortcut\.environment/);
+  assert.match(source, /cleanText\(shortcut\.provider, 80\)/);
+  assert.match(source, /environment, provider, favorite, sort_order/);
+  assert.match(source, /: "other"/);
+});

@@ -8,9 +8,31 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Premium dark visual system with accessible contrast, responsive layouts, and a light theme.
 - [x] Desktop navigation and Android-friendly mobile navigation.
 - [x] Workspace overview metrics for projects, shortcuts, favorites, and recent activity.
+- [x] Portfolio composition and lifecycle counts derived from the canonical workspace records.
+- [x] Operations Center reads authenticated application, D1, portfolio, and hierarchy-integrity diagnostics.
+- [x] Operations diagnostics are owner-scoped and can be refreshed manually.
+- [x] Workspace type and lifecycle filters work alongside search, favorites, recent links, and resource categories.
 - [x] Pinned shortcuts populated from favorites.
 - [x] Keyboard search shortcuts and clear workspace hierarchy.
 - [x] UI source modules synchronized and protected by regression tests.
+- [x] Resource category filtering reuses the existing shortcut registry rather than duplicating destination records.
+- [x] Resource records store category, environment (production/staging/development/administration/documentation/other), provider, description, and favorite metadata.
+- [x] Resource environment filters and provider labels are integrated into create, edit, search, and backup import/export.
+
+## Expandable portfolio foundation
+- [x] Workspace records support business, project/website, and system types.
+- [x] New owner accounts receive a structured XûQ / CheckmaîtréX starter hierarchy with collision-safe owner-specific IDs.
+- [x] Parent-child workspace relationships are owner-scoped and protected against self-parenting and hierarchy loops.
+- [x] Parent picker excludes the current workspace and all descendants.
+- [x] Workspace deletion is blocked until child workspaces are moved or deleted, preventing accidental hierarchy detachment.
+- [x] Workspace lifecycle states: active, paused, archived.
+- [x] Workspace hierarchy renders recursively at arbitrary depth with nested visual grouping.
+- [x] Parent collapse controls hide and reveal the full descendant branch; expanded state is persisted locally.
+- [x] Search and resource filters retain matching workspaces together with their ancestor path.
+- [x] Hierarchy labels, child counts, and lifecycle status indicators are shown.
+- [x] Existing flat projects default to the `project` type and remain compatible.
+- [ ] Browser verification of hierarchy creation, editing, recursive collapse, Operations Center refresh, and mobile interaction.
+- [ ] Migration validation against a disposable staging database, including migration 0003 resource metadata.
 
 ## GitHub source
 - [x] Repository metadata and product scope verified.
@@ -27,7 +49,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Compiled Worker bundle and text modules committed under `.generated/`.
 - [x] PR #8 redesign merged to `main`.
 - [x] CI, browser syntax, tests, asset synchronization, and dependency audit passed for the merged release.
-- [~] Secret scanning requires investigation after the naming-alignment commit.
+- [~] Secret scanning is blocked before scanning starts because the base-branch Gitleaks action requires a paid organization license; the dedicated correction is tracked in PR #15 and needs an integrated workflow run.
 - [x] Production Worker dry-run build and artifact upload passed.
 
 ## Cloudflare production

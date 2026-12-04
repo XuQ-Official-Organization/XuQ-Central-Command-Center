@@ -19,9 +19,13 @@ The official identity is **XûQ Central Command Center**. The permanent producti
 
 ## Product scope
 
-- Project directory for XûQ, aûXQént, CheckmaîtréX (App, Academy, Club, Media, Official Store), StickX, and future projects.
-- Multiple categorized links per project (website, admin, GitHub, Cloudflare, Vercel, Supabase, and custom links), with editing and reordering.
-- Search, favorites, recently opened links, project ordering, and shortcut management.
+- Expandable workspace portfolio for businesses/brands, projects/websites, systems/tools, and future workspaces, with owner-scoped parent-child organization and lifecycle states.
+- Multiple categorized resources per workspace (website, admin, GitHub, Cloudflare, Vercel, Supabase, and custom links), with editing, reordering, and category filtering.
+- Global search, favorites, recently opened links, collapsible nested workspace cards, project ordering, and resource management.
+- Portfolio composition and lifecycle dashboard with combinable workspace-type, status, and resource-category filters.
+- Operations Center with authenticated D1 connectivity, owner-boundary, and hierarchy-integrity diagnostics.
+- Resource registry metadata for environment, service provider, category, and backup portability.
+- Safe hierarchy editing, protected parent deletion, and owner-isolated starter portfolio seeding.
 - Personal project notes that belong only to this launchpad.
 - Backup and restore of the launchpad configuration.
 - Responsive desktop and Android-friendly interface.

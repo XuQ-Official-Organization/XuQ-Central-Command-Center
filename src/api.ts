@@ -25,6 +25,32 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   }
   await ensureOwnerData(env, ownerId);
 
+  if (request.method === "GET" && path === "/api/operations") {
+    const [database, workspaces, shortcuts, lifecycle, ownership, hierarchyCycles] = await Promise.all([
+      env.DB.prepare("SELECT 1 AS ok").first<{ok:number}>(),
+      env.DB.prepare("SELECT COUNT(*) AS total FROM projects WHERE owner_id = ?").bind(ownerId).first<{total:number}>(),
+      env.DB.prepare("SELECT COUNT(*) AS total FROM shortcuts s JOIN projects p ON p.id = s.project_id WHERE p.owner_id = ?").bind(ownerId).first<{total:number}>(),
+      env.DB.prepare("SELECT status, COUNT(*) AS total FROM projects WHERE owner_id = ? GROUP BY status").bind(ownerId).all<{status:string;total:number}>(),
+      env.DB.prepare("SELECT COUNT(*) AS total FROM projects p LEFT JOIN projects parent ON parent.id = p.parent_id WHERE p.owner_id = ? AND p.parent_id IS NOT NULL AND (parent.id IS NULL OR parent.owner_id <> p.owner_id)").bind(ownerId).first<{total:number}>(),
+      env.DB.prepare("WITH RECURSIVE ancestors(origin, node_id) AS (SELECT id, id FROM projects WHERE owner_id = ? UNION SELECT a.origin, p.parent_id FROM ancestors a JOIN projects p ON p.id = a.node_id WHERE p.parent_id IS NOT NULL AND p.owner_id = ?) SELECT COUNT(DISTINCT a.origin) AS total FROM ancestors a JOIN projects p ON p.id = a.node_id WHERE p.parent_id = a.origin").bind(ownerId, ownerId).first<{total:number}>()
+    ]);
+    const lifecycleCounts = Object.fromEntries((lifecycle.results || []).map((row) => [row.status, row.total]));
+    const integrityIssues = (ownership?.total ?? 0) + (hierarchyCycles?.total ?? 0);
+    return json({
+      checked_at: new Date().toISOString(),
+      application: { status: "operational", name: env.APP_NAME ?? "XûQ Central Command Center" },
+      database: { status: database?.ok === 1 ? "operational" : "attention" },
+      portfolio: {
+        workspaces: workspaces?.total ?? 0,
+        shortcuts: shortcuts?.total ?? 0,
+        active: lifecycleCounts.active ?? 0,
+        paused: lifecycleCounts.paused ?? 0,
+        archived: lifecycleCounts.archived ?? 0
+      },
+      integrity: { status: integrityIssues === 0 ? "healthy" : "attention", ownership_violations: ownership?.total ?? 0, hierarchy_cycles: hierarchyCycles?.total ?? 0 }
+    });
+  }
+
   if (request.method === "GET" && path === "/api/projects") {
     return json({ projects: await listProjects(env, ownerId) });
   }
@@ -33,10 +59,13 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     const body = await request.json() as Record<string, unknown>;
     const name = cleanText(body.name, 80);
     if (!name) return json({ error: "Project name is required." }, 400);
+    const kind = ["business", "project", "system"].includes(String(body.kind)) ? String(body.kind) : "project";
+    const parentId = cleanText(body.parent_id, 80) || null;
+    if (parentId && !(await ownsProject(env, ownerId, parentId))) return json({ error: "Choose a parent in your workspace." }, 400);
     const id = crypto.randomUUID();
     await env.DB.prepare(
-      "INSERT INTO projects (id, owner_id, name, description, notes, icon, color, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE((SELECT MAX(sort_order) + 1 FROM projects WHERE owner_id = ?), 0))"
-    ).bind(id, ownerId, name, cleanText(body.description, 240), cleanText(body.notes, 2000), cleanText(body.icon, 8) || "◇", cleanColor(body.color), ownerId).run();
+      "INSERT INTO projects (id, owner_id, name, description, notes, icon, color, kind, parent_id, status, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE((SELECT MAX(sort_order) + 1 FROM projects WHERE owner_id = ?), 0))"
+    ).bind(id, ownerId, name, cleanText(body.description, 240), cleanText(body.notes, 2000), cleanText(body.icon, 8) || "◇", cleanColor(body.color), kind, parentId, ["active", "paused", "archived"].includes(String(body.status)) ? String(body.status) : "active", ownerId).run();
     return json({ id }, 201);
   }
 
@@ -52,15 +81,26 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     const notes = cleanText(body.notes ?? current.notes, 2000);
     const icon = cleanText(body.icon ?? current.icon, 8) || "◇";
     const color = body.color === undefined ? current.color : cleanColor(body.color);
+    const kind = body.kind === undefined ? current.kind : ["business", "project", "system"].includes(String(body.kind)) ? String(body.kind) : current.kind;
+    const parentId = body.parent_id === undefined ? current.parent_id : cleanText(body.parent_id, 80) || null;
+    if (parentId === id) return json({ error: "A project cannot be its own parent." }, 400);
+    if (parentId && !(await ownsProject(env, ownerId, parentId))) return json({ error: "Choose a parent in your workspace." }, 400);
+    if (parentId) {
+      const descendants = await env.DB.prepare("WITH RECURSIVE tree(id) AS (SELECT id FROM projects WHERE parent_id = ? AND owner_id = ? UNION ALL SELECT p.id FROM projects p JOIN tree t ON p.parent_id = t.id WHERE p.owner_id = ?) SELECT id FROM tree").bind(id, ownerId, ownerId).all<{id:string}>();
+      if (descendants.results.some((row) => row.id === parentId)) return json({ error: "Moving this item would create a hierarchy loop." }, 400);
+    }
+    const status = body.status === undefined ? current.status : ["active", "paused", "archived"].includes(String(body.status)) ? String(body.status) : current.status;
     const sortOrder = body.sort_order === undefined ? current.sort_order : Number.isFinite(Number(body.sort_order)) ? Math.trunc(Number(body.sort_order)) : current.sort_order;
     await env.DB.prepare(
-      "UPDATE projects SET name = ?, description = ?, notes = ?, icon = ?, color = ?, sort_order = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
-    ).bind(name, description, notes, icon, color, sortOrder, id, ownerId).run();
+      "UPDATE projects SET name = ?, description = ?, notes = ?, icon = ?, color = ?, kind = ?, parent_id = ?, status = ?, sort_order = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
+    ).bind(name, description, notes, icon, color, kind, parentId, status, sortOrder, id, ownerId).run();
     return json({ ok: true });
   }
   if (projectMatch && request.method === "DELETE") {
     const id = projectMatch[1]!;
     if (!(await ownsProject(env, ownerId, id))) return json({ error: "Project not found." }, 404);
+    const children = await env.DB.prepare("SELECT COUNT(*) AS total FROM projects WHERE parent_id = ? AND owner_id = ?").bind(id, ownerId).first<{total:number}>();
+    if ((children?.total ?? 0) > 0) return json({ error: "Move or delete child workspaces before deleting this workspace." }, 409);
     await env.DB.prepare("DELETE FROM projects WHERE id = ? AND owner_id = ?").bind(id, ownerId).run();
     return json({ ok: true });
   }
@@ -73,9 +113,10 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     const target = cleanText(body.url, 2048);
     if (!title || !validUrl(target)) return json({ error: "A title and valid HTTP(S) URL are required." }, 400);
     const id = crypto.randomUUID();
+    const environment = ["production", "staging", "development", "administration", "documentation", "other"].includes(String(body.environment)) ? String(body.environment) : "other";
     await env.DB.prepare(
-      "INSERT INTO shortcuts (id, project_id, title, url, category, description) VALUES (?, ?, ?, ?, ?, ?)"
-    ).bind(id, projectId, title, target, cleanText(body.category, 40) || "Other", cleanText(body.description, 160)).run();
+      "INSERT INTO shortcuts (id, project_id, title, url, category, description, environment, provider) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+    ).bind(id, projectId, title, target, cleanText(body.category, 40) || "Other", cleanText(body.description, 160), environment, cleanText(body.provider, 80)).run();
     return json({ id }, 201);
   }
 
@@ -89,17 +130,19 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     if (!existing) return json({ error: "Shortcut not found." }, 404);
     if (body.url !== undefined && !validUrl(cleanText(body.url, 2048))) return json({ error: "A valid HTTP(S) URL is required." }, 400);
     if (body.title !== undefined && !cleanText(body.title, 80)) return json({ error: "Shortcut title is required." }, 400);
-    const allowed = ["title", "url", "category", "description", "favorite", "sort_order"] as const;
+    if (body.environment !== undefined && !["production", "staging", "development", "administration", "documentation", "other"].includes(String(body.environment))) return json({ error: "Choose a supported resource environment." }, 400);
+    const allowed = ["title", "url", "category", "description", "environment", "provider", "favorite", "sort_order"] as const;
     const updates = allowed.filter((key) => body[key] !== undefined);
     if (!updates.length) return json({ ok: true });
     const assignments = updates.map((key) => `${key} = ?`).join(", ");
     const values: Array<string | number> = updates.map((key): string | number => {
       if (key === "favorite") return body[key] ? 1 : 0;
+      if (key === "environment") return String(body[key]);
       if (key === "sort_order") {
         const order = Number(body[key]);
         return Number.isFinite(order) ? Math.trunc(order) : 0;
       }
-      return cleanText(body[key], key === "url" ? 2048 : key === "title" ? 80 : 160);
+      return cleanText(body[key], key === "url" ? 2048 : key === "title" ? 80 : key === "provider" ? 80 : key === "category" ? 40 : 160);
     });
     await env.DB.prepare(`UPDATE shortcuts SET ${assignments}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
       .bind(...values, id).run();
@@ -133,6 +176,8 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     }
 
     const statements: D1PreparedStatement[] = [];
+    const importedIds = new Map<string, string>();
+    const parentLinks: Array<{ id: string; parentId: string }> = [];
     let importedProjects = 0;
     for (const [projectIndex, raw] of body.projects.entries()) {
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
@@ -141,12 +186,16 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       if (!name) continue;
 
       const id = crypto.randomUUID();
+      if (typeof project.id === "string") importedIds.set(project.id, id);
+      if (typeof project.parent_id === "string") parentLinks.push({ id, parentId: project.parent_id });
       const projectOrder = Number(project.sort_order);
       statements.push(env.DB.prepare(
-        "INSERT INTO projects (id, owner_id, name, description, notes, icon, color, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO projects (id, owner_id, name, description, notes, icon, color, kind, parent_id, status, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)"
       ).bind(
         id, ownerId, name, cleanText(project.description, 240), cleanText(project.notes, 2000),
         cleanText(project.icon, 8) || "◇", cleanColor(project.color),
+        ["business", "project", "system"].includes(String(project.kind)) ? String(project.kind) : "project",
+        ["active", "paused", "archived"].includes(String(project.status)) ? String(project.status) : "active",
         Number.isSafeInteger(projectOrder) ? projectOrder : projectIndex
       ));
       importedProjects += 1;
@@ -161,18 +210,44 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
 
           const shortcutOrder = Number(shortcut.sort_order);
           statements.push(env.DB.prepare(
-            "INSERT INTO shortcuts (id, project_id, title, url, category, description, favorite, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+            "INSERT INTO shortcuts (id, project_id, title, url, category, description, environment, provider, favorite, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
           ).bind(
             crypto.randomUUID(), id, title, target, cleanText(shortcut.category, 40) || "Other",
-            cleanText(shortcut.description, 160), shortcut.favorite ? 1 : 0,
+            cleanText(shortcut.description, 160),
+            ["production", "staging", "development", "administration", "documentation", "other"].includes(String(shortcut.environment)) ? String(shortcut.environment) : "other",
+            cleanText(shortcut.provider, 80), shortcut.favorite ? 1 : 0,
             Number.isSafeInteger(shortcutOrder) ? shortcutOrder : shortcutIndex
           ));
         }
       }
     }
 
+    const parentGraph = new Map<string, string>();
+    for (const link of parentLinks) {
+      const parentId = importedIds.get(link.parentId);
+      if (parentId && parentId !== link.id) parentGraph.set(link.id, parentId);
+    }
+    for (const startId of parentGraph.keys()) {
+      const visited = new Set<string>();
+      let currentId: string | undefined = startId;
+      while (currentId && parentGraph.has(currentId)) {
+        if (visited.has(currentId)) return json({ error: "Backup contains a circular workspace hierarchy." }, 400);
+        visited.add(currentId);
+        currentId = parentGraph.get(currentId);
+      }
+    }
     for (let i = 0; i < statements.length; i += 90) {
       await env.DB.batch(statements.slice(i, i + 90));
+    }
+    const parentUpdates: D1PreparedStatement[] = [];
+    for (const link of parentLinks) {
+      const parentId = importedIds.get(link.parentId);
+      if (parentId && parentId !== link.id) {
+        parentUpdates.push(env.DB.prepare("UPDATE projects SET parent_id = ? WHERE id = ? AND owner_id = ?").bind(parentId, link.id, ownerId));
+      }
+    }
+    for (let i = 0; i < parentUpdates.length; i += 90) {
+      await env.DB.batch(parentUpdates.slice(i, i + 90));
     }
     return json({ imported: importedProjects }, 201);
   }
