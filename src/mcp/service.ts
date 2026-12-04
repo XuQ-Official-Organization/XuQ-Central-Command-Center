@@ -93,7 +93,7 @@ export async function storeMCPServerCredential(
   if (!server) throw new Error("mcp_server_not_found");
   const bytes = new TextEncoder().encode(credentialPayload).byteLength;
   if (bytes < 1 || bytes > 16_384) throw new Error("mcp_credential_invalid");
-  const encrypted = await encryptProviderCredential(env, ownerId, serverId, credentialPayload);
+  const encrypted = await encryptProviderCredential(env, ownerId, `mcp:${serverId}`, credentialPayload);
   const existing = await env.DB.prepare("SELECT id FROM mcp_server_credentials WHERE owner_id = ? AND server_id = ?")
     .bind(ownerId, serverId).first<{ id: string }>();
   const id = existing?.id ?? crypto.randomUUID();
@@ -107,7 +107,7 @@ export async function storeMCPServerCredential(
 
 export async function loadMCPServerCredential(env: Env, ownerId: string, serverId: string): Promise<string | null> {
   const record = await env.DB.prepare(
-    "SELECT id, owner_id, server_id AS connection_id, ciphertext_b64, iv_b64, algorithm, key_version FROM mcp_server_credentials WHERE owner_id = ? AND server_id = ?"
+    "SELECT id, owner_id, ('mcp:' || server_id) AS connection_id, ciphertext_b64, iv_b64, algorithm, key_version FROM mcp_server_credentials WHERE owner_id = ? AND server_id = ?"
   ).bind(ownerId, serverId).first<{
     id: string; owner_id: string; connection_id: string; ciphertext_b64: string;
     iv_b64: string; algorithm: string; key_version: number;
