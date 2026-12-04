@@ -21,7 +21,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], tasks: [], taskTemplates: [], agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare" };
+const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare" };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -502,6 +502,39 @@ const renderOrchestrationTaskPicker = () => {
     return '<li><span class="orchestration-position">'+(index+1)+'</span><strong>'+escapeHtml(task.title)+'</strong><button type="button" class="mini-button" data-move-orchestration-task="'+escapeHtml(id)+'" data-direction="-1" '+(index===0?"disabled":"")+' aria-label="Move '+escapeHtml(task.title)+' up">↑</button><button type="button" class="mini-button" data-move-orchestration-task="'+escapeHtml(id)+'" data-direction="1" '+(index===state.orchestrationTaskOrder.length-1?"disabled":"")+' aria-label="Move '+escapeHtml(task.title)+' down">↓</button><button type="button" class="mini-button" data-remove-orchestration-task="'+escapeHtml(id)+'" aria-label="Remove '+escapeHtml(task.title)+'">×</button></li>';
   }).join("");
 };
+const loadCentralAgent = async () => {
+  const notice = $("#central-agent-notice");
+  try {
+    const result = await api("/api/central-agent/overview");
+    state.centralAgent = result;
+    const overview = result.overview || {};
+    const context = overview.context || {};
+    const tasks = context.open_tasks || [];
+    const agents = context.agents || [];
+    const knowledge = context.published_knowledge || [];
+    const plans = context.orchestration_plans || [];
+    $("#central-agent-summary").innerHTML = [
+      ["OPEN TASKS", tasks.length],
+      ["AVAILABLE AGENTS", agents.filter((item) => item.status === "available").length],
+      ["PUBLISHED KNOWLEDGE", knowledge.length],
+      ["ACTIVE PLANS", plans.length]
+    ].map(([label, value]) => '<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
+    $("#central-agent-context").innerHTML =
+      '<div class="central-agent-context-grid">'+
+      '<article><strong>Open tasks</strong><ul>'+(tasks.length ? tasks.slice(0,8).map((item)=>'<li>'+escapeHtml(item.title)+' <small>'+escapeHtml(item.status)+' · '+escapeHtml(item.priority)+'</small></li>').join("") : '<li class="empty-context">No open tasks.</li>')+'</ul></article>'+
+      '<article><strong>AI Workforce</strong><ul>'+(agents.length ? agents.slice(0,8).map((item)=>'<li>'+escapeHtml(item.display_name)+' <small>'+escapeHtml(item.role)+' · '+escapeHtml(item.status)+'</small></li>').join("") : '<li class="empty-context">No agent profiles.</li>')+'</ul></article>'+
+      '<article><strong>Published Knowledge</strong><ul>'+(knowledge.length ? knowledge.slice(0,8).map((item)=>'<li>'+escapeHtml(item.title)+' <small>Version '+escapeHtml(item.current_version)+'</small></li>').join("") : '<li class="empty-context">No published documents.</li>')+'</ul></article>'+
+      '<article><strong>Orchestration plans</strong><ul>'+(plans.length ? plans.slice(0,8).map((item)=>'<li>'+escapeHtml(item.title)+' <small>'+escapeHtml(item.status)+'</small></li>').join("") : '<li class="empty-context">No active plans.</li>')+'</ul></article>'+
+      '</div>';
+    const intakes = result.intakes || [];
+    $("#central-agent-intakes").innerHTML = intakes.length ? intakes.map((item)=>
+      '<article class="integration-row"><div><strong>'+escapeHtml(item.task_title || "Task intake")+'</strong><small>'+escapeHtml(item.request_text)+' · '+escapeHtml(item.created_at)+'</small><small>Task: '+escapeHtml(item.task_status || "Unavailable")+' · '+escapeHtml(item.task_priority || "—")+'</small></div><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(item.status.toUpperCase())+'</span></article>'
+    ).join("") : '<div class="integration-empty">No task intakes have been submitted.</div>';
+    notice.textContent = "";
+  } catch (error) {
+    notice.textContent = error.message + " Confirm migration 0016 is available before using Central Agent.";
+  }
+};
 const setView = (view) => {
   state.view = view;
   document.querySelectorAll("[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === view));
@@ -513,7 +546,8 @@ const setView = (view) => {
   const analytics = view === "analytics";
   const monitoring = view === "monitoring";
   const knowledge = view === "knowledge";
-  $(".projects-section").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge;
+  const centralAgent = view === "central-agent";
+  $(".projects-section").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent;
   $("#integrations-section").hidden = !integrations;
   $("#approvals-section").hidden = !approvals;
   $("#task-section").hidden = !tasks;
@@ -522,11 +556,13 @@ const setView = (view) => {
   $("#analytics-section").hidden = !analytics;
   $("#monitoring-section").hidden = !monitoring;
   $("#knowledge-section").hidden = !knowledge;
-  $("#add-project").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge;
+  $("#central-agent-section").hidden = !centralAgent;
+  $("#add-project").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent;
   $("#add-task").hidden = !tasks;
   $("#add-agent").hidden = !workforce;
   $("#add-orchestration-plan").hidden = !orchestrator;
   $("#add-knowledge").hidden = !knowledge;
+  $("#add-central-agent-intake").hidden = !centralAgent;
   if (integrations) { loadIntegrations(); return; }
   if (approvals) { loadApprovals(); return; }
   if (tasks) { loadTasks(); return; }
@@ -535,6 +571,7 @@ const setView = (view) => {
   if (analytics) { loadAnalytics(); return; }
   if (monitoring) { loadMonitoring(); return; }
   if (knowledge) { loadKnowledge(); return; }
+  if (centralAgent) { loadCentralAgent(); return; }
   render();
 };
 const render = () => {
@@ -609,7 +646,7 @@ const reorder = async (items, currentId, direction, endpoint) => {
   await Promise.all(ordered.map((item,order)=>api(endpoint(item.id),{method:"PATCH",body:JSON.stringify({sort_order:order})})));
   await load();
 };
-$("#search").addEventListener("input", (event) => { state.query = event.target.value; if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else if (state.view === "orchestrator") filterOrchestrator(); else if (state.view === "analytics") filterAnalytics(); else if (state.view === "monitoring") filterMonitoring(); else if (state.view === "knowledge") renderKnowledge(); else render(); });
+$("#search").addEventListener("input", (event) => { state.query = event.target.value; if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else if (state.view === "orchestrator") filterOrchestrator(); else if (state.view === "analytics") filterAnalytics(); else if (state.view === "monitoring") filterMonitoring(); else if (state.view === "knowledge") renderKnowledge(); else if (state.view === "central-agent") loadCentralAgent(); else render(); });
 $("#category-filter").addEventListener("change", (event) => { state.category = event.target.value; render(); });
 $("#environment-filter").addEventListener("change", (event) => { state.environment = event.target.value; render(); });
 $("#refresh-operations").addEventListener("click", loadOperations);
@@ -617,6 +654,7 @@ $("#refresh-integrations").addEventListener("click", () => { state._resourceRows
 $("#refresh-approvals").addEventListener("click", loadApprovals);
 $("#refresh-tasks").addEventListener("click", loadTasks);
 $("#refresh-workforce").addEventListener("click", loadWorkforce);
+$("#refresh-central-agent").addEventListener("click", loadCentralAgent);
 $("#refresh-knowledge").addEventListener("click", loadKnowledge);
 $("#knowledge-status-filter").addEventListener("change", loadKnowledge);
 $("#task-status-filter").addEventListener("change", renderTasks);
@@ -802,6 +840,30 @@ const refreshParentOptions = (selected = "", exclude = "") => {
   select.value=selected || "";
 };
 $("#add-project").addEventListener("click", () => { $("#project-form").reset(); refreshParentOptions(); $("#project-dialog-title").textContent="Add project"; $("#project-form").dataset.mode="create"; delete $("#project-form").dataset.id; projectDialog.showModal(); });
+$("#add-central-agent-intake").addEventListener("click", () => {
+  $("#central-agent-intake-form").elements.title.focus();
+  $("#central-agent-intake-form").scrollIntoView({ behavior: "smooth", block: "center" });
+});
+$("#central-agent-intake-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    const result = await api("/api/central-agent/intakes", {
+      method: "POST",
+      body: JSON.stringify({
+        title: data.title, request_text: data.request_text, priority: data.priority,
+        idempotency_key: crypto.randomUUID()
+      })
+    });
+    form.reset();
+    $("#central-agent-notice").textContent = "Task intake accepted and linked to Task Engine: " + (result.intake?.task_title || data.title);
+    await loadCentralAgent();
+  } catch (error) { $("#central-agent-notice").textContent = error.message; }
+  finally { button.disabled = false; }
+});
 $("#add-knowledge").addEventListener("click", () => openKnowledgeEditor());
 $("#knowledge-form").addEventListener("submit", async (event) => {
   event.preventDefault();
