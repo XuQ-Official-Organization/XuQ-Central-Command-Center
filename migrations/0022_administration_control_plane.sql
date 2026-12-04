@@ -60,6 +60,7 @@ CREATE TABLE IF NOT EXISTS admin_memberships (
   PRIMARY KEY(owner_id, subject_id)
 );
 CREATE INDEX IF NOT EXISTS idx_admin_memberships_owner_role ON admin_memberships(owner_id, role, status);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_admin_single_owner_membership ON admin_memberships(owner_id) WHERE role = 'owner';
 
 CREATE TABLE IF NOT EXISTS admin_audit_events (
   id TEXT PRIMARY KEY,
@@ -110,6 +111,16 @@ CREATE TRIGGER IF NOT EXISTS admin_audit_events_no_update
 BEFORE UPDATE ON admin_audit_events
 BEGIN
   SELECT RAISE(ABORT, 'administrative audit events are append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS admin_audit_events_actor_owner_guard
+BEFORE INSERT ON admin_audit_events
+WHEN NOT EXISTS (
+  SELECT 1 FROM admin_memberships m
+  WHERE m.owner_id = NEW.owner_id AND m.subject_id = NEW.actor_id AND m.status = 'active'
+)
+BEGIN
+  SELECT RAISE(ABORT, 'administrative audit actor must be an active owner-scoped member');
 END;
 
 CREATE TRIGGER IF NOT EXISTS admin_audit_events_no_delete
