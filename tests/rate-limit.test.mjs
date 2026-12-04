@@ -1,0 +1,38 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import ts from "typescript";
+
+test("mutation rate limiting uses distinct bounded policies for credentials, approvals, administration, MCP, and tasks", async () => {
+  const source = await readFile(new URL("../src/security/rate-limit.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const module = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+  assert.deepEqual(module.classifyMutationRoute("/api/ai-provider-connections/abc/credential"), { routeKey: "credential", limit: 8 });
+  assert.deepEqual(module.classifyMutationRoute("/api/approvals/abc/decision"), { routeKey: "approval", limit: 20 });
+  assert.deepEqual(module.classifyMutationRoute("/api/admin/preferences"), { routeKey: "administration", limit: 30 });
+  assert.deepEqual(module.classifyMutationRoute("/api/mcp/servers"), { routeKey: "mcp_registry", limit: 20 });
+  assert.deepEqual(module.classifyMutationRoute("/api/tasks"), { routeKey: "task", limit: 60 });
+});
+
+test("rate limit buckets are owner-scoped, atomic, minute-windowed, and periodically cleaned", async () => {
+  const sql = await readFile(new URL("../migrations/0023_api_rate_limiting.sql", import.meta.url), "utf8");
+  const service = await readFile(new URL("../src/security/rate-limit.ts", import.meta.url), "utf8");
+  assert.match(sql, /PRIMARY KEY\(owner_id, route_key, window_start\)/);
+  assert.match(sql, /api_rate_limit_cleanup/);
+  assert.match(sql, /window_start < unixepoch\(\) - 86400/);
+  assert.match(service, /ON CONFLICT\(owner_id, route_key, window_start\) DO UPDATE SET request_count = request_count \+ 1/);
+  assert.match(service, /Math\.floor\(now \/ 60_000\) \* 60/);
+  assert.match(service, /WHERE owner_id/);
+});
+
+test("all state-changing API requests fail closed when the owner-scoped limiter is unavailable", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  assert.match(api, /enforceApiRateLimit\(env, ownerId, path\)/);
+  assert.match(api, /if \(!decision\.allowed\)/);
+  assert.match(api, /status: 429/);
+  assert.match(api, /"Retry-After"/);
+  assert.match(api, /rate-limit service is unavailable until migration 0023 is applied/);
+  assert.match(api, /if \(!\["GET", "HEAD", "OPTIONS"\]\.includes\(request\.method\)\)/);
+});
