@@ -146,3 +146,20 @@ test("same-origin JSON guard rejects cross-origin, missing-origin, and ambiguous
   assert.equal(isSameOriginJson(request(url.origin, "application/jsonp"), url), false);
   assert.equal(isSameOriginJson(request(url.origin, "application/json-malformed"), url), false);
 });
+
+
+test("global request guard bounds all state-changing JSON bodies without consuming them", async () => {
+  const source = await readFile(new URL("../src/security/request-guards.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const { hasBoundedJsonBody } = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+  const url = "https://command.example/api/projects";
+  const small = new Request(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Workspace" }) });
+  assert.equal(await hasBoundedJsonBody(small, 1024), true);
+  assert.equal(await small.text(), JSON.stringify({ name: "Workspace" }));
+  const oversized = new Request(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: "x".repeat(1025) });
+  assert.equal(await hasBoundedJsonBody(oversized, 1024), false);
+  const invalidLength = new Request(url, { method: "POST", headers: { "Content-Type": "application/json", "Content-Length": "NaN" }, body: "{}" });
+  assert.equal(await hasBoundedJsonBody(invalidLength, 1024), false);
+});
