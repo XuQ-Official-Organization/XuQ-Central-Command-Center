@@ -210,9 +210,10 @@ export async function previewAIRoutingProfile(
   const models = await env.DB.prepare(
     "SELECT m.id, m.model_key, m.display_name, m.capabilities_json, m.context_window, m.status, c.provider_key, c.display_name AS provider_name, c.status AS provider_status FROM ai_model_profiles m JOIN ai_provider_connections c ON c.id = m.connection_id AND c.owner_id = m.owner_id WHERE m.owner_id = ? AND m.id IN (" + placeholders + ")"
   ).bind(ownerId, ...ids).all<Record<string, unknown>>();
+  const byId = new Map(models.results.map((model) => [String(model.id), model]));
   return {
     profile,
-    candidates: models.results,
+    candidates: ids.map((id) => byId.get(id)).filter((model): model is Record<string, unknown> => Boolean(model)),
     execution_allowed: false,
     reason: "ai_model_execution_disabled"
   };
