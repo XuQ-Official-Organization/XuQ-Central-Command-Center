@@ -71,8 +71,8 @@ test("MCP registry service encrypts credentials and records metadata without con
   assert.match(api, /"\/api\/mcp\/servers"/);
   assert.match(api, /mcpReviewMatch/);
   assert.match(api, /mcpToolPreviewMatch/);
-  assert.match(api, /\/api\/mcp-servers\/\(\[\\\\w-\]\+\)\/credential/);
-  assert.match(api, /\/api\/mcp-servers\/\(\[\\\\w-\]\+\)\/tools/);
+  assert.match(api, /mcpCredentialMatch/);
+  assert.match(api, /mcpToolsMatch/);
   assert.match(api, /execution_enabled: false/);
 });
 
