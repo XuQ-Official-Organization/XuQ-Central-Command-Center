@@ -2,7 +2,7 @@
   "name": "xuq-nexus",
   "version": "1.0.0",
   "private": true,
-  "description": "Personal project and shortcut launchpad for the XûQ ecosystem",
+  "description": "XûQ Central Command Center — private project and shortcut launchpad",
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
