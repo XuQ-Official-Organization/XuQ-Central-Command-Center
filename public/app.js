@@ -21,7 +21,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], tasks: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare" };
+const state = { projects: [], tasks: [], agents: [], agentAssignments: [], agentEvents: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare" };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -213,21 +213,88 @@ const loadTasks = async () => {
     $("#task-list").innerHTML = '<div class="integration-empty">Task Engine is not available until its database migration is applied.</div>';
   }
 };
+const AGENT_NEXT_STATUSES = {
+  draft: ["draft", "available", "paused", "archived"],
+  available: ["available", "paused", "archived"],
+  paused: ["paused", "available", "archived"],
+  archived: ["archived"]
+};
+const ASSIGNMENT_NEXT_STATUSES = {
+  proposed: ["proposed", "accepted", "declined", "cancelled"],
+  accepted: ["accepted", "completed", "cancelled"],
+  declined: ["declined"],
+  cancelled: ["cancelled"],
+  completed: ["completed"]
+};
+const loadWorkforce = async () => {
+  const notice = $("#workforce-notice");
+  try {
+    const [agents, assignments, events, tasks] = await Promise.all([
+      api("/api/agents"), api("/api/agent-assignments"), api("/api/agent-events"), api("/api/tasks?limit=100")
+    ]);
+    state.agents = agents.agents || [];
+    state.agentAssignments = assignments.assignments || [];
+    state.agentEvents = events.events || [];
+    state.tasks = tasks.tasks || [];
+    const openAssignments = state.agentAssignments.filter((item) => item.status === "proposed" || item.status === "accepted").length;
+    $("#workforce-summary").innerHTML = [
+      ["AGENTS", state.agents.length],
+      ["AVAILABLE", state.agents.filter((item) => item.status === "available").length],
+      ["OPEN ASSIGNMENTS", openAssignments],
+      ["RECENT EVENTS", state.agentEvents.length]
+    ].map(([label, value]) => '<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
+    $("#agent-directory").innerHTML = state.agents.length ? state.agents.map((agent) => {
+      let capabilities = [];
+      try { capabilities = JSON.parse(agent.capabilities_json || "[]"); } catch { capabilities = []; }
+      const options = (AGENT_NEXT_STATUSES[agent.status] || [agent.status]).map((value) =>
+        '<option value="'+value+'" '+(value===agent.status?"selected":"")+'>'+escapeHtml(value.toUpperCase())+'</option>'
+      ).join("");
+      const assignmentCount = state.agentAssignments.filter((item) => item.agent_id === agent.id && ["proposed","accepted"].includes(item.status)).length;
+      return '<article class="agent-card"><div class="agent-card-top"><span class="agent-type">'+escapeHtml(agent.agent_type.toUpperCase())+'</span><span class="integration-state state-'+escapeHtml(agent.status)+'">'+escapeHtml(agent.status.toUpperCase())+'</span></div><h3>'+escapeHtml(agent.display_name)+'</h3><strong class="agent-role">'+escapeHtml(agent.role)+'</strong>'+(agent.description?'<p>'+escapeHtml(agent.description)+'</p>':'')+'<div class="agent-capabilities">'+capabilities.map((value)=>'<span>'+escapeHtml(value)+'</span>').join("")+'</div><div class="agent-meta"><span>Mode: '+escapeHtml(agent.operating_mode.replaceAll("_"," "))+'</span><span>Open assignments: '+assignmentCount+'</span></div>'+(agent.provider_key||agent.model_key?'<div class="agent-meta"><span>Provider: '+escapeHtml(agent.provider_key||"Not set")+'</span><span>Model: '+escapeHtml(agent.model_key||"Not set")+'</span></div>':'')+'<div class="agent-card-actions"><label><span>PROFILE STATUS</span><select data-agent-status="'+escapeHtml(agent.id)+'">'+options+'</select></label></div></article>';
+    }).join("") : '<div class="integration-empty">No agent profiles registered. Create a profile to define a role and its boundaries.</div>';
+    $("#agent-assignments").innerHTML = state.agentAssignments.length ? state.agentAssignments.map((item) => {
+      const task = state.tasks.find((candidate) => candidate.id === item.task_id);
+      const options = (ASSIGNMENT_NEXT_STATUSES[item.status] || [item.status]).map((value) =>
+        '<option value="'+value+'" '+(value===item.status?"selected":"")+'>'+escapeHtml(value.toUpperCase())+'</option>'
+      ).join("");
+      return '<article class="integration-row"><div><strong>'+escapeHtml(item.agent_name)+'</strong><small>'+escapeHtml(task?.title || item.task_id)+' · '+escapeHtml(item.notes || "No assignment notes")+'</small></div><label class="assignment-status-label"><span>ASSIGNMENT</span><select data-assignment-status="'+escapeHtml(item.id)+'">'+options+'</select></label></article>';
+    }).join("") : '<div class="integration-empty">No task assignments have been proposed.</div>';
+    $("#agent-events").innerHTML = state.agentEvents.length ? state.agentEvents.map((item) => {
+      const details = item.details || {};
+      return '<article class="integration-row"><div><strong>'+escapeHtml(item.event_type)+'</strong><small>'+escapeHtml(item.agent_id)+' · '+escapeHtml(item.created_at)+'</small></div><span class="integration-state state-catalog">'+escapeHtml(item.task_id ? "TASK LINKED" : "PROFILE")+'</span></article>';
+    }).join("") : '<div class="integration-empty">No workforce activity has been recorded.</div>';
+    filterWorkforce();
+    notice.textContent = "";
+  } catch (error) {
+    notice.textContent = error.message + " If migrations 0008–0009 have not been approved and applied, Task Engine or Workforce data is not available yet.";
+  }
+};
+const filterWorkforce = () => {
+  const query = state.query.trim().toLowerCase();
+  for (const selector of ["#agent-directory", "#agent-assignments", "#agent-events"]) {
+    const container = $(selector);
+    for (const item of container.children) item.hidden = Boolean(query) && !item.textContent.toLowerCase().includes(query);
+  }
+};
 const setView = (view) => {
   state.view = view;
   document.querySelectorAll("[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === view));
   const integrations = view === "integrations";
   const approvals = view === "approvals";
   const tasks = view === "tasks";
-  $(".projects-section").hidden = integrations || approvals || tasks;
+  const workforce = view === "workforce";
+  $(".projects-section").hidden = integrations || approvals || tasks || workforce;
   $("#integrations-section").hidden = !integrations;
   $("#approvals-section").hidden = !approvals;
   $("#task-section").hidden = !tasks;
-  $("#add-project").hidden = integrations || approvals || tasks;
+  $("#workforce-section").hidden = !workforce;
+  $("#add-project").hidden = integrations || approvals || tasks || workforce;
   $("#add-task").hidden = !tasks;
+  $("#add-agent").hidden = !workforce;
   if (integrations) { loadIntegrations(); return; }
   if (approvals) { loadApprovals(); return; }
   if (tasks) { loadTasks(); return; }
+  if (workforce) { loadWorkforce(); return; }
   render();
 };
 const render = () => {
@@ -302,13 +369,14 @@ const reorder = async (items, currentId, direction, endpoint) => {
   await Promise.all(ordered.map((item,order)=>api(endpoint(item.id),{method:"PATCH",body:JSON.stringify({sort_order:order})})));
   await load();
 };
-$("#search").addEventListener("input", (event) => { state.query = event.target.value; if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else render(); });
+$("#search").addEventListener("input", (event) => { state.query = event.target.value; if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else render(); });
 $("#category-filter").addEventListener("change", (event) => { state.category = event.target.value; render(); });
 $("#environment-filter").addEventListener("change", (event) => { state.environment = event.target.value; render(); });
 $("#refresh-operations").addEventListener("click", loadOperations);
 $("#refresh-integrations").addEventListener("click", () => { state._resourceRows = null; state.resourceOffset = 0; loadIntegrations(); });
 $("#refresh-approvals").addEventListener("click", loadApprovals);
 $("#refresh-tasks").addEventListener("click", loadTasks);
+$("#refresh-workforce").addEventListener("click", loadWorkforce);
 $("#task-status-filter").addEventListener("change", renderTasks);
 $("#new-approval-request").addEventListener("click", () => { $("#approval-request-form").reset(); approvalDialog.showModal(); });
 $("#approval-request-form").addEventListener("submit", async (event) => {
@@ -473,8 +541,8 @@ const now = new Date();
 $("#year").textContent = now.getFullYear();
 $("#today-label").textContent = new Intl.DateTimeFormat(undefined,{weekday:"short",month:"short",day:"numeric"}).format(now).toUpperCase();
 $("#hero-date").textContent = new Intl.DateTimeFormat(undefined,{month:"long",year:"numeric"}).format(now).toUpperCase();
-const projectDialog = $("#project-dialog"), shortcutDialog = $("#shortcut-dialog"), providerDialog = $("#provider-connect-dialog"), approvalDialog = $("#approval-request-dialog"), taskDialog = $("#task-dialog");
-document.querySelectorAll(".close-dialog").forEach((button) => button.addEventListener("click", () => { projectDialog.close(); shortcutDialog.close(); providerDialog?.close(); approvalDialog?.close(); taskDialog?.close(); }));
+const projectDialog = $("#project-dialog"), shortcutDialog = $("#shortcut-dialog"), providerDialog = $("#provider-connect-dialog"), approvalDialog = $("#approval-request-dialog"), taskDialog = $("#task-dialog"), agentDialog = $("#agent-dialog");
+document.querySelectorAll(".close-dialog").forEach((button) => button.addEventListener("click", () => { projectDialog.close(); shortcutDialog.close(); providerDialog?.close(); approvalDialog?.close(); taskDialog?.close(); agentDialog?.close(); }));
 const refreshParentOptions = (selected = "", exclude = "") => {
   const select=$("#project-form").elements.parent_id;
   const blocked = new Set(exclude ? [exclude] : []);
@@ -492,6 +560,49 @@ const refreshParentOptions = (selected = "", exclude = "") => {
   select.value=selected || "";
 };
 $("#add-project").addEventListener("click", () => { $("#project-form").reset(); refreshParentOptions(); $("#project-dialog-title").textContent="Add project"; $("#project-form").dataset.mode="create"; delete $("#project-form").dataset.id; projectDialog.showModal(); });
+$("#add-agent").addEventListener("click", () => {
+  $("#agent-form").reset();
+  agentDialog.showModal();
+});
+$("#agent-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const data = Object.fromEntries(new FormData(event.currentTarget).entries());
+  const capabilities = String(data.capabilities || "").split(",").map((item) => item.trim()).filter(Boolean);
+  try {
+    await api("/api/agents", { method: "POST", body: JSON.stringify({
+      display_name: data.display_name, role: data.role, description: data.description,
+      agent_type: data.agent_type, operating_mode: data.operating_mode,
+      provider_key: data.provider_key || null, model_key: data.model_key || null, capabilities
+    })});
+    agentDialog.close();
+    event.currentTarget.reset();
+    await loadWorkforce();
+  } catch (error) { $("#workforce-notice").textContent = error.message; }
+});
+$("#agent-directory").addEventListener("change", async (event) => {
+  const select = event.target.closest("[data-agent-status]");
+  if (!select) return;
+  select.disabled = true;
+  try {
+    await api("/api/agents/" + encodeURIComponent(select.dataset.agentStatus), {
+      method: "PATCH", body: JSON.stringify({ status: select.value })
+    });
+    await loadWorkforce();
+  } catch (error) { $("#workforce-notice").textContent = error.message; await loadWorkforce(); }
+  finally { select.disabled = false; }
+});
+$("#agent-assignments").addEventListener("change", async (event) => {
+  const select = event.target.closest("[data-assignment-status]");
+  if (!select) return;
+  select.disabled = true;
+  try {
+    await api("/api/agent-assignments/" + encodeURIComponent(select.dataset.assignmentStatus), {
+      method: "PATCH", body: JSON.stringify({ status: select.value })
+    });
+    await loadWorkforce();
+  } catch (error) { $("#workforce-notice").textContent = error.message; await loadWorkforce(); }
+  finally { select.disabled = false; }
+});
 $("#add-task").addEventListener("click", () => {
   $("#task-form").reset();
   $("#task-workspace").innerHTML = '<option value="">Unassigned workspace</option>' + state.projects.map((item) => '<option value="'+escapeHtml(item.id)+'">'+escapeHtml(item.name)+'</option>').join("");
