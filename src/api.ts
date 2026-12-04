@@ -468,7 +468,14 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         automation_action_invalid: "One or more steps use an unsupported action type.",
         automation_step_payload_invalid: "A step payload or condition exceeds its size limit.",
         automation_timeout_invalid: "Step timeout must be 100–120,000 milliseconds.",
-        automation_retry_invalid: "Step retry limit must be 0–3."
+        automation_retry_invalid: "Step retry limit must be 0–3.",
+        automation_task_title_invalid: "Task creation steps require a title of 1–120 characters.",
+        automation_task_reference_invalid: "Task update or approval steps require a valid task reference.",
+        automation_task_not_found: "A referenced task was not found in this account.",
+        automation_assignment_reference_invalid: "Agent assignment steps require valid task and agent references.",
+        automation_agent_not_available: "The referenced agent is not available in this account.",
+        automation_plan_reference_invalid: "Orchestrator steps require a valid plan reference.",
+        automation_plan_not_found: "The referenced Orchestrator plan was not found in this account."
       };
       return json({ error: messages[code] ?? "The automation workflow could not be created." }, 400);
     }
@@ -499,7 +506,14 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         automation_action_invalid: "The workflow contains an unsupported action.",
         automation_step_payload_invalid: "A step payload or condition exceeds its size limit.",
         automation_timeout_invalid: "Step timeout must be 100–120,000 milliseconds.",
-        automation_retry_invalid: "Step retry limit must be 0–3."
+        automation_retry_invalid: "Step retry limit must be 0–3.",
+        automation_task_title_invalid: "Task creation steps require a title of 1–120 characters.",
+        automation_task_reference_invalid: "Task update or approval steps require a valid task reference.",
+        automation_task_not_found: "A referenced task was not found in this account.",
+        automation_assignment_reference_invalid: "Agent assignment steps require valid task and agent references.",
+        automation_agent_not_available: "The referenced agent is not available in this account.",
+        automation_plan_reference_invalid: "Orchestrator steps require a valid plan reference.",
+        automation_plan_not_found: "The referenced Orchestrator plan was not found in this account."
       };
       return json({ error: messages[code] ?? "The dry-run plan could not be created." }, 400);
     }
@@ -532,7 +546,14 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         automation_action_invalid: "One or more steps use an unsupported action type.",
         automation_step_payload_invalid: "A step payload or condition exceeds its size limit.",
         automation_timeout_invalid: "Step timeout must be 100–120,000 milliseconds.",
-        automation_retry_invalid: "Step retry limit must be 0–3."
+        automation_retry_invalid: "Step retry limit must be 0–3.",
+        automation_task_title_invalid: "Task creation steps require a title of 1–120 characters.",
+        automation_task_reference_invalid: "Task update or approval steps require a valid task reference.",
+        automation_task_not_found: "A referenced task was not found in this account.",
+        automation_assignment_reference_invalid: "Agent assignment steps require valid task and agent references.",
+        automation_agent_not_available: "The referenced agent is not available in this account.",
+        automation_plan_reference_invalid: "Orchestrator steps require a valid plan reference.",
+        automation_plan_not_found: "The referenced Orchestrator plan was not found in this account."
       };
       return json({ error: messages[code] ?? "The workflow version could not be created." }, 400);
     }
