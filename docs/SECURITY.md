@@ -34,3 +34,12 @@
 - A real connection cannot be activated until the credential-vault migration and Worker encryption secret are explicitly approved and configured. Do not paste provider tokens into ChatGPT messages or commit them to GitHub.
 
 - Disconnecting a Cloudflare account from the Command Center deletes only the local encrypted credential and marks the connection disconnected. It does not revoke the upstream Cloudflare token; the UI states this explicitly. A separate provider-side revocation workflow is not implemented.
+
+
+## Central action policy
+
+- Every non-read operation must pass the central action-policy gate before a provider or internal action is executed.
+- The gate requires matching owner identity, a connected provider account, and the exact required capability.
+- All non-read actions require a time-limited, unused approval bound to the exact owner, actor, action, and target. A generic or stale approval is not sufficient.
+- Staging writes, production writes, external execution, and paid AI each have independent default-disabled gates in addition to explicit approval.
+- The policy module is implemented and unit-tested, but no provider mutation route is enabled yet. Persistent approval storage, one-time consumption, and enforcement at every future action endpoint remain release gates.
