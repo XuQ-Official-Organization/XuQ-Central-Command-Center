@@ -88,3 +88,72 @@ test("action policy rejects future-dated approval timestamps", async () => {
   const input = { ...base(), requiredCapability: "deploy", action: "resource.deploy", risk: "reversible", environment: "development", approval: approval({ approvedAt: 1_800_000_000_001 }) };
   assert.equal(evaluateActionPolicy(input).reasonCode, "approval_expired");
 });
+
+
+const loadExecutionGate = async () => {
+  const source = await readFile(new URL("../src/operations/action-execution-gate.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  return import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+};
+
+test("shared execution gate requires approval and consumes it exactly once before allowing a non-read action", async () => {
+  const [{ authorizeActionExecution }, { evaluateActionPolicy }] = await Promise.all([loadExecutionGate(), loadPolicy()]);
+  const calls = [];
+  const input = {
+    ...base(), requiredCapability: "deploy", action: "resource.deploy", risk: "reversible",
+    environment: "development", approvalId: "approval-1", approverId: "owner-1"
+  };
+  const decision = await authorizeActionExecution(input, {
+    evaluate: evaluateActionPolicy,
+    async getApproval(args) { calls.push("lookup"); assert.equal(args.approvalId, "approval-1"); return approval(); },
+    async consumeApproval(args) { calls.push("consume"); assert.equal(args.targetId, "resource-1"); return true; }
+  });
+  assert.deepEqual(decision, { allowed: true, reasonCode: "allowed_approved_action" });
+  assert.deepEqual(calls, ["lookup", "consume"]);
+});
+
+test("shared execution gate denies missing, invalid, or already-consumed approval without running the action", async () => {
+  const [{ authorizeActionExecution }, { evaluateActionPolicy }] = await Promise.all([loadExecutionGate(), loadPolicy()]);
+  let consumed = false;
+  const baseInput = {
+    ...base(), requiredCapability: "deploy", action: "resource.deploy", risk: "reversible",
+    environment: "development", approverId: "owner-1"
+  };
+  const deps = {
+    evaluate: evaluateActionPolicy,
+    async getApproval() { return null; },
+    async consumeApproval() { consumed = true; return true; }
+  };
+  assert.equal((await authorizeActionExecution(baseInput, deps)).reasonCode, "explicit_approval_required");
+  assert.equal((await authorizeActionExecution({ ...baseInput, approvalId: "approval-1" }, {
+    ...deps, async getApproval() { return approval({ targetId: "wrong-target" }); }
+  })).reasonCode, "approval_mismatch");
+  assert.equal(consumed, false);
+});
+
+test("shared execution gate denies a replay race when one-time approval consumption fails", async () => {
+  const [{ authorizeActionExecution }, { evaluateActionPolicy }] = await Promise.all([loadExecutionGate(), loadPolicy()]);
+  const decision = await authorizeActionExecution({
+    ...base(), requiredCapability: "deploy", action: "resource.deploy", risk: "reversible",
+    environment: "development", approvalId: "approval-1", approverId: "owner-1"
+  }, {
+    evaluate: evaluateActionPolicy,
+    async getApproval() { return approval(); },
+    async consumeApproval() { return false; }
+  });
+  assert.deepEqual(decision, { allowed: false, reasonCode: "approval_already_consumed" });
+});
+
+test("shared execution gate keeps reads approval-free and never consumes approvals", async () => {
+  const [{ authorizeActionExecution }, { evaluateActionPolicy }] = await Promise.all([loadExecutionGate(), loadPolicy()]);
+  let lookupCalled = false;
+  const decision = await authorizeActionExecution({ ...base(), approverId: "owner-1" }, {
+    evaluate: evaluateActionPolicy,
+    async getApproval() { lookupCalled = true; return approval(); },
+    async consumeApproval() { throw new Error("read action must not consume approval"); }
+  });
+  assert.deepEqual(decision, { allowed: true, reasonCode: "allowed_read" });
+  assert.equal(lookupCalled, false);
+});
