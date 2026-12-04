@@ -1,8 +1,8 @@
 import type { ProviderDefinition, ProviderKey } from "./contracts";
 
 /**
- * Catalog entries describe integration targets only. They do not claim that
- * OAuth, API-token storage, discovery, or provider operations are implemented.
+ * Catalog entries describe the provider capabilities actually implemented.
+ * All connected adapters are read-only; provider mutations remain disabled.
  */
 const PROVIDERS: readonly ProviderDefinition[] = [
   {
@@ -33,9 +33,9 @@ const PROVIDERS: readonly ProviderDefinition[] = [
     key: "vercel",
     name: "Vercel",
     description: "Projects, deployments, domains and environments.",
-    resourceTypes: ["team", "project", "deployment", "domain"],
-    connectionMode: "oauth",
-    implementationStatus: "catalog_only"
+    resourceTypes: ["team", "user", "project"],
+    connectionMode: "api_token",
+    implementationStatus: "read_only"
   }
 ];
 
