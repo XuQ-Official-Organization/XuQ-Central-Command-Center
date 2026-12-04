@@ -39,11 +39,11 @@ const safeProviderUrl = (value: unknown): string | null => {
 
 const cleanColor = (value: unknown): string =>
   /^#[0-9a-fA-F]{6}$/.test(String(value ?? "")) ? String(value) : "#8b7cf6";
-const readSmallJson = async (request: Request): Promise<Record<string, unknown> | null> => {
+const readSmallJson = async (request: Request, maxBytes = 8192): Promise<Record<string, unknown> | null> => {
   const declaredLength = Number(request.headers.get("Content-Length") ?? 0);
-  if (declaredLength > 8192) return null;
+  if (declaredLength > maxBytes) return null;
   const raw = await request.text();
-  if (!raw || new TextEncoder().encode(raw).byteLength > 8192) return null;
+  if (!raw || new TextEncoder().encode(raw).byteLength > maxBytes) return null;
   try {
     const value = JSON.parse(raw);
     return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -337,7 +337,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   }
 
   if (request.method === "POST" && path === "/api/knowledge") {
-    const body = await readSmallJson(request);
+    const body = await readSmallJson(request, 60_000);
     if (!body) return json({ error: "A valid Knowledge document is required." }, 400);
     const tags = Array.isArray(body.tags) ? body.tags.filter((value): value is string => typeof value === "string") : [];
     try {
@@ -383,7 +383,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     return document ? json({ document }) : json({ error: "Knowledge document not found." }, 404);
   }
   if (knowledgeMatch && request.method === "PATCH") {
-    const body = await readSmallJson(request);
+    const body = await readSmallJson(request, 60_000);
     if (!body) return json({ error: "A valid Knowledge update is required." }, 400);
     const input: {
       title?: string; description?: string; content?: string; sourceType?: KnowledgeSourceType;
