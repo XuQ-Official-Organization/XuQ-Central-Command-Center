@@ -389,11 +389,27 @@ const analyticsGroups = [
   ["Provider connections", "connectionsByProvider", "provider_key"],
   ["Discovered resources", "resourcesByProvider", "provider_key"]
 ];
+const renderAnalyticsSnapshots = (snapshots) => {
+  const items = snapshots || [];
+  $("#analytics-history").innerHTML = items.length ? items.map((item,index) => {
+    const totals = item.metrics.totals;
+    const previous = items[index+1]?.metrics?.totals;
+    const metrics = [["TASKS",totals.tasks],["OPEN",totals.openTasks],["OVERDUE",totals.overdueTasks],["ACTIVITY · 7D",totals.activityEvents7d]];
+    return '<article class="analytics-snapshot"><div class="analytics-snapshot-head"><strong>'+escapeHtml(new Date(item.captured_at+"Z").toLocaleString())+'</strong><span>IMMUTABLE SNAPSHOT</span></div><div class="analytics-snapshot-metrics">'+metrics.map(([label,value]) => {
+      const delta = previous ? Number(value)-Number(previous[label==="TASKS"?"tasks":label==="OPEN"?"openTasks":label==="OVERDUE"?"overdueTasks":"activityEvents7d"]) : null;
+      return '<div><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong>'+(delta===null?'':'<small>'+escapeHtml(delta>0?"+": "")+escapeHtml(delta)+' vs previous</small>')+'</div>';
+    }).join("")+'</div></article>';
+  }).join("") : '<div class="integration-empty">No historical snapshots yet. Capture the first snapshot to start tracking trends.</div>';
+};
 const loadAnalytics = async () => {
   const notice = $("#analytics-notice");
   try {
-    const result = await api("/api/analytics/overview");
+    const [result, history] = await Promise.all([
+      api("/api/analytics/overview"),
+      api("/api/analytics/snapshots")
+    ]);
     state.analytics = result.analytics;
+    renderAnalyticsSnapshots(history.snapshots || []);
     const totals = state.analytics.totals;
     $("#analytics-summary").innerHTML = [
       ["TASKS", totals.tasks], ["OPEN TASKS", totals.openTasks],
@@ -826,6 +842,16 @@ $("#knowledge-list").addEventListener("change", async (event) => {
   finally { select.disabled = false; }
 });
 $("#refresh-orchestrator").addEventListener("click", loadOrchestrator);
+$("#capture-analytics-snapshot").addEventListener("click", async () => {
+  const button = $("#capture-analytics-snapshot");
+  button.disabled = true;
+  try {
+    await api("/api/analytics/snapshots", { method: "POST", body: "{}" });
+    await loadAnalytics();
+    $("#analytics-notice").textContent = "Immutable analytics snapshot captured.";
+  } catch (error) { $("#analytics-notice").textContent = error.message; }
+  finally { button.disabled = false; }
+});
 $("#refresh-analytics").addEventListener("click", loadAnalytics);
 $("#evaluate-monitoring").addEventListener("click", async () => {
   const button = $("#evaluate-monitoring");
