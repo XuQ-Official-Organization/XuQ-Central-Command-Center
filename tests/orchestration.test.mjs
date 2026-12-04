@@ -60,6 +60,6 @@ test("Orchestrator API and mobile UI provide owner-scoped plan creation and read
   assert.match(html, /id="orchestration-dialog"/);
   assert.match(app, /data-orchestration-status/);
   assert.match(app, /orchestration-task-select/);
-  assert.match(app, /Dependency-aware work planning/);
+  assert.match(html, /DEPENDENCY-AWARE WORK PLANNING/);
   assert.doesNotMatch(api, /executeOrchestration|dispatchPlan|runOrchestration/);
 });
