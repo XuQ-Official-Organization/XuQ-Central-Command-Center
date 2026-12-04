@@ -4,7 +4,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 
 ## Product identity and experience
 - [x] Official product name standardized as **XûQ Central Command Center** in browser title, visible interface, backup filename, Worker metadata, and README.
-- [x] Worker and D1 resources renamed to the `xuq-central-command-center` naming family; account-level subdomain remains `xuq-official`.
+- [x] Official product, Worker, D1, package, and production URL naming aligned with XûQ Central Command Center.
 - [x] Premium dark visual system with accessible contrast, responsive layouts, and a light theme.
 - [x] Desktop navigation and Android-friendly mobile navigation.
 - [x] Workspace overview metrics for projects, shortcuts, favorites, and recent activity.
@@ -26,7 +26,8 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Reproducible `package-lock.json` committed.
 - [x] Compiled Worker bundle and text modules committed under `.generated/`.
 - [x] PR #8 redesign merged to `main`.
-- [x] CI, browser syntax, tests, asset synchronization, dependency audit, and Gitleaks secret scan passed for the merged release.
+- [x] CI, browser syntax, tests, asset synchronization, and dependency audit passed for the merged release.
+- [~] Secret scanning requires investigation after the naming-alignment commit.
 - [x] Production Worker dry-run build and artifact upload passed.
 
 ## Cloudflare production
@@ -52,4 +53,4 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [ ] Verify mobile layout and static asset delivery in the owner browser.
 - [ ] Review live Worker logs after the owner smoke test.
 
-No staging environment was created. No paid AI or external MCP execution was enabled. The redesign is deployed to production; owner-session smoke testing remains the final verification gate.
+No staging environment was created. No paid AI or external MCP execution was enabled. The redesign is deployed to production; secret-scan investigation and owner-session smoke testing remain verification gates.

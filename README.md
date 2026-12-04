@@ -13,9 +13,9 @@ XûQ Central Command Center is the private command space for the XûQ ecosystem.
 - **Database:** Cloudflare D1 `xuq-central-command-center-db` in APAC.
 - **Release:** Premium responsive redesign deployed on 2026-12-02.
 - **Worker version:** `ac63021c-2b45-4e79-8f1d-9ca62b0d9779`.
-- **Verification:** GitHub CI, production build, dependency audit, and secret scanning passed. Owner browser login and authenticated end-to-end smoke tests remain outstanding.
+- **Verification:** Typecheck, tests, production build, and dependency audit passed. Secret scanning currently requires investigation; owner browser login and authenticated end-to-end smoke tests remain outstanding.
 
-The official Worker, D1 database, package, and user-facing product identity use the `xuq-central-command-center` naming family. The account-level Workers.dev subdomain remains `xuq-official`.
+The official identity is **XûQ Central Command Center**. The permanent production address uses the account subdomain `xuq-official`.
 
 ## Product scope
 
