@@ -136,14 +136,15 @@ export async function updateKnowledgeDocument(
   const description = input.description === undefined ? current.description : input.description.trim();
   const content = input.content === undefined ? current.content : input.content;
   const sourceType = input.sourceType ?? current.source_type;
-  const sourceUrl = input.sourceUrl === undefined ? current.source_url : validateSourceUrl(input.sourceUrl);
+  const sourceUrl = input.sourceUrl === undefined ? current.source_url : validateKnowledgeSourceUrl(input.sourceUrl);
   const status = input.status ?? current.status;
   const tagsJson = input.tags === undefined ? current.tags_json : JSON.stringify(normalizeTags(input.tags));
   if (title.length < 1 || title.length > 160) throw new Error("knowledge_title_invalid");
   if (description.length > 2000) throw new Error("knowledge_description_invalid");
   if (content.length > 50000) throw new Error("knowledge_content_invalid");
-  if (!SOURCE_TYPES.has(sourceType)) throw new Error("knowledge_source_type_invalid");
-  if (!STATUSES.has(status)) throw new Error("knowledge_status_invalid");
+  if (!KNOWLEDGE_SOURCE_TYPES.has(sourceType)) throw new Error("knowledge_source_type_invalid");
+  if (!KNOWLEDGE_STATUSES.has(status)) throw new Error("knowledge_status_invalid");
+  if (!canTransitionKnowledgeStatus(current.status, status)) throw new Error("knowledge_status_transition_invalid");
   if (sourceType === "link" && !sourceUrl) throw new Error("knowledge_source_url_invalid");
   const versionChanged = title !== current.title || description !== current.description ||
     content !== current.content || sourceType !== current.source_type ||
