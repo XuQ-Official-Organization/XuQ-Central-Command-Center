@@ -87,8 +87,9 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   }
 
   // Apply one CSRF boundary to every state-changing API route, including workspace and backup operations.
-  if (!["GET", "HEAD", "OPTIONS"].includes(request.method) && !isSameOriginJson(request, url)) {
-    return json({ error: "Same-origin JSON requests are required." }, 403);
+  if (!["GET", "HEAD", "OPTIONS"].includes(request.method)) {
+    if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    if (!(await hasBoundedJsonBody(request))) return json({ error: "The request body is invalid or exceeds the 1 MiB limit." }, 413);
   }
   await ensureOwnerData(env, ownerId);
 
