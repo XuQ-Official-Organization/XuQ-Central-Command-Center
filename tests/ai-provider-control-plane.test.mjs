@@ -26,7 +26,9 @@ test("AI provider credentials remain encrypted, owner-bound, and absent from rea
   assert.match(sql, /ai_provider_connection_credential_ref_guard/);
   assert.match(service, /encryptProviderCredential\(env, ownerId, connectionId, credentialPayload\)/);
   assert.match(service, /SELECT id, provider_key, display_name, account_label, base_url, credential_ref, status, execution_enabled/);
-  assert.doesNotMatch(service, /SELECT .*ciphertext_b64.*FROM ai_provider_credentials/);
+  const readModel = service.slice(service.indexOf("export async function listAIProviderControlPlane"), service.indexOf("const appendAIProviderEvent"));
+  assert.doesNotMatch(readModel, /ciphertext_b64|iv_b64|credential_payload/i);
+  assert.doesNotMatch(api, /ciphertext_b64|iv_b64/);
   assert.match(api, /credential_stored: true, execution_enabled: false/);
   assert.match(api, /credential_revoked: true, execution_enabled: false/);
   assert.match(security, /Credential payloads must never be logged or returned from API routes/);
