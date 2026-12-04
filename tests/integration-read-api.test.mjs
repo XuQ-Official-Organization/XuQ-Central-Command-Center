@@ -42,7 +42,7 @@ test("integrations view is reachable from desktop and mobile navigation", async 
   assert.match(app, /api\("\/api\/resources\?limit=50&offset=/);
   assert.match(app, /api\("\/api\/provider-sync-state"\)/);
   assert.match(app, /api\("\/api\/audit-events"\)/);
-  assert.match(app, /state\.view === "integrations"/);
+  assert.match(app, /view === "integrations"/);
 });
 
 test("integration inventory only opens validated HTTPS provider links and labels unimplemented providers honestly", async () => {
