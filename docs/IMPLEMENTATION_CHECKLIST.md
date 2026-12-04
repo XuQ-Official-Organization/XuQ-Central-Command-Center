@@ -48,6 +48,8 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Reproducible `package-lock.json` committed.
 - [x] Compiled Worker bundle and text modules committed under `.generated/`.
 - [x] PR #8 redesign merged to `main`.
+- [x] PR #16 portfolio expansion merged to `main`.
+- [x] PR #15 security workflow correction superseded by the verified main-branch Gitleaks container workflow and closed without merging.
 - [x] CI, browser syntax, tests, asset synchronization, and dependency audit passed for the merged release.
 - [x] Paid-license Gitleaks Action replaced with the pinned open-source Gitleaks container; the Dependency audit and Secret scanning jobs both passed on the current main workflow.
 - [x] Production Worker dry-run build and artifact upload passed.
