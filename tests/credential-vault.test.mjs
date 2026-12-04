@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import ts from "typescript";
 
 test("credential vault schema stores ciphertext only and enforces owner linkage", async () => {
   const sql = await readFile(new URL("../migrations/0005_provider_credential_vault.sql", import.meta.url), "utf8");
@@ -43,4 +44,37 @@ test("credential vault encryption key is a server-only optional Worker binding",
   const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
   assert.match(types, /PROVIDER_CREDENTIAL_ENCRYPTION_KEY\?: string/);
   assert.doesNotMatch(html + app, /PROVIDER_CREDENTIAL_ENCRYPTION_KEY/);
+});
+
+
+test("AES-GCM vault performs authenticated encryption and rejects tampering or owner substitution", async () => {
+  const source = await readFile(new URL("../src/integrations/credential-vault.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const vault = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+  const makeKey = () => {
+    const bytes = crypto.getRandomValues(new Uint8Array(32));
+    let binary = "";
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  };
+  const env = { PROVIDER_CREDENTIAL_ENCRYPTION_KEY: makeKey() };
+  const ownerId = "owner-a";
+  const connectionId = "connection-a";
+  const payload = JSON.stringify({ access_token: "sample-secret-value", refresh_token: "sample-refresh-value" });
+  const encrypted = await vault.encryptProviderCredential(env, ownerId, connectionId, payload);
+  const record = { id: "credential-a", owner_id: ownerId, connection_id: connectionId, ...encrypted };
+  assert.notEqual(encrypted.ciphertext_b64, payload);
+  assert.equal(encrypted.iv_b64.length, 16);
+  assert.equal(await vault.decryptProviderCredential(env, record), payload);
+
+  const second = await vault.encryptProviderCredential(env, ownerId, connectionId, payload);
+  assert.notEqual(second.iv_b64, encrypted.iv_b64);
+  await assert.rejects(() => vault.decryptProviderCredential(env, { ...record, owner_id: "owner-b" }));
+  await assert.rejects(() => vault.decryptProviderCredential(env, { ...record, connection_id: "connection-b" }));
+  await assert.rejects(() => vault.decryptProviderCredential(env, { ...record, ciphertext_b64: (record.ciphertext_b64[0] === "A" ? "B" : "A") + record.ciphertext_b64.slice(1) }));
+  await assert.rejects(() => vault.decryptProviderCredential({ PROVIDER_CREDENTIAL_ENCRYPTION_KEY: makeKey() }, record));
+  await assert.rejects(() => vault.encryptProviderCredential({}, ownerId, connectionId, payload));
+  await assert.rejects(() => vault.encryptProviderCredential(env, ownerId, connectionId, "x".repeat(16_385)));
 });
