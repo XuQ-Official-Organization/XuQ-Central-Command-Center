@@ -1,7 +1,9 @@
 # Security notes
 
 - The deployed application must be behind Cloudflare Access. A public GitHub repository does not mean the deployed app should be public.
-- API routes require a valid Cloudflare Access JWT; the Worker checks RS256 signature, issuer, expiry, and configured audience.\n- Every state-changing API method passes a shared same-origin JSON boundary before route processing; the guard requires an exact Origin match and a strict `application/json` media type (optional parameters such as charset are accepted). Request bodies are cloned and bounded to 1 MiB before route processing, without consuming the body used by handlers. This applies to workspace CRUD, backup import, approvals, and provider routes—not only integrations.\n- The shared request guard has focused tests for valid JSON, charset parameters, cross-origin requests, missing Origin, text/plain, JSONP, and malformed media types.
+- API routes require a valid Cloudflare Access JWT; the Worker checks RS256 signature, issuer, expiry, and configured audience.
+- Every state-changing API method passes a shared same-origin JSON boundary before route processing; the guard requires an exact Origin match and a strict `application/json` media type (optional parameters such as charset are accepted). Request bodies are cloned and bounded to 1 MiB before route processing, without consuming the body used by handlers. This applies to workspace CRUD, backup import, approvals, and provider routes—not only integrations.
+- The shared request guard has focused tests for valid JSON, charset parameters, cross-origin requests, missing Origin, text/plain, JSONP, and malformed media types.
 - Every project and shortcut query is scoped to the authenticated JWT subject.
 - External shortcut links use `target="_blank"` with `rel="noopener noreferrer"`.
 - User-entered text is escaped before rendering.
