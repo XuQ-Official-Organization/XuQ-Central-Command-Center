@@ -31,7 +31,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Search and resource filters retain matching workspaces together with their ancestor path.
 - [x] Hierarchy labels, child counts, and lifecycle status indicators are shown.
 - [x] Existing flat projects default to the `project` type and remain compatible.
-- [ ] Browser verification of hierarchy creation, editing, recursive collapse, Operations Center refresh, and mobile interaction.
+- [ ] Owner-session browser verification of hierarchy creation, editing, recursive collapse, Operations Center refresh, and mobile interaction.
 - [x] Owner selected direct production migration without staging; migrations 0002 and 0003 applied and verified in production, including schema, indexes, record counts, foreign-key integrity, and owner-scoped parent integrity.
 
 ## GitHub source
@@ -49,21 +49,26 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Compiled Worker bundle and text modules committed under `.generated/`.
 - [x] PR #8 redesign merged to `main`.
 - [x] CI, browser syntax, tests, asset synchronization, and dependency audit passed for the merged release.
-- [~] Paid-license Gitleaks Action replaced in the main-branch workflow with a pinned open-source Gitleaks CLI; recent GitHub Actions security workflow runs still fail without job-level results, so a successful secret scan is not verified. PR #15 remains open/draft.
-- [x] Production Worker dry-run build and artifact upload passed.\n- [x] Production Worker version 3 uploaded from the verified main-branch build and deployed at 100% traffic.\n- [x] Production deployment explicitly preserved ACCESS_AUD, ACCESS_TEAM_DOMAIN, APP_NAME, and D1 DB bindings.\n- [x] Wrangler config records the account ID and keep_vars=true for future dashboard-variable preservation.
+- [x] Paid-license Gitleaks Action replaced with the pinned open-source Gitleaks container; the Dependency audit and Secret scanning jobs both passed on the current main workflow.
+- [x] Production Worker dry-run build and artifact upload passed.
+- [x] Production Worker version 3 uploaded from the verified main-branch build and deployed at 100% traffic.
+- [x] Production deployment explicitly preserved ACCESS_AUD, ACCESS_TEAM_DOMAIN, APP_NAME, and D1 DB bindings.
+- [x] Wrangler config records the account ID and keep_vars=true for future dashboard-variable preservation.
 
 ## Cloudflare production
 - [x] Production D1 database `xuq-central-command-center-db` created in APAC.
 - [x] Production D1 migration applied; `projects` and `shortcuts` tables verified.
-- [x] Production Worker `xuq-central-command-center` updated with the redesigned application bundle.\n- [x] Portfolio expansion Worker version `cd65fa84-8a1c-4fa8-a04b-e661bfb97098` deployed at 100% traffic; deployment ID `976715c1-cb71-4f77-b9ee-b188b2c8bf55`.
-- [x] Production version `ac63021c-2b45-4e79-8f1d-9ca62b0d9779` deployed at 100% traffic.
+- [x] Production Worker `xuq-central-command-center` updated with the redesigned application bundle.
+- [x] Portfolio expansion Worker version `cd65fa84-8a1c-4fa8-a04b-e661bfb97098` deployed at 100% traffic; deployment ID `976715c1-cb71-4f77-b9ee-b188b2c8bf55`.
+- [x] Previous production version `ac63021c-2b45-4e79-8f1d-9ca62b0d9779` superseded by portfolio expansion version 3.
 - [x] D1 binding `DB` retained.
 - [x] Access issuer domain and application audience retained on the Worker.
 - [x] Cloudflare Access self-hosted application and owner-only allow policy retained.
 - [x] Workers.dev subdomain enabled; preview URLs disabled.
 - [x] Worker observability and invocation logs enabled.
 - [x] Worker `APP_NAME` binding now reads **XûQ Central Command Center**.
-- [x] Production settings and bindings verified after deployment.\n- [x] Production migrations 0002 and 0003 applied; migration history, expected columns/indexes, 8 existing projects, 0 shortcuts, and referential integrity verified.
+- [x] Production settings and bindings verified after deployment.
+- [x] Production migrations 0002 and 0003 applied; migration history, expected columns/indexes, 8 existing projects, 0 shortcuts, and referential integrity verified.
 
 ## Post-release verification
 - [~] Production deployment and Access configuration verified through Cloudflare API; owner-authenticated browser verification remains pending.
@@ -75,4 +80,4 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [ ] Verify mobile layout and static asset delivery in the owner browser.
 - [ ] Review live Worker logs after the owner smoke test.
 
-No staging environment was created, per owner direction. No paid AI or external MCP execution was enabled. The portfolio expansion is deployed to production at 100%; the release is not marked fully verified until a successful secret scan and owner-session browser smoke tests are completed.
+No staging environment was created, per owner direction. No paid AI or external MCP execution was enabled. The portfolio expansion is deployed to production at 100%. Automated CI, dependency audit, build, and Gitleaks scanning pass; owner-session browser smoke tests and live Worker log review remain before the release can be marked fully verified.
