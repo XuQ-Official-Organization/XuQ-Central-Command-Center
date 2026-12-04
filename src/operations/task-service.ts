@@ -37,9 +37,9 @@ export interface UpdateTaskInput {
   dueAt?: string | null;
 }
 
-const STATUSES = new Set<TaskStatus>(["inbox", "ready", "in_progress", "blocked", "completed", "cancelled"]);
-const PRIORITIES = new Set<TaskPriority>(["low", "normal", "high", "urgent"]);
-const TRANSITIONS: Record<TaskStatus, readonly TaskStatus[]> = {
+export const TASK_STATUSES = new Set<TaskStatus>(["inbox", "ready", "in_progress", "blocked", "completed", "cancelled"]);
+export const TASK_PRIORITIES = new Set<TaskPriority>(["low", "normal", "high", "urgent"]);
+export const TASK_TRANSITIONS: Record<TaskStatus, readonly TaskStatus[]> = {
   inbox: ["ready", "in_progress", "cancelled"],
   ready: ["inbox", "in_progress", "blocked", "cancelled"],
   in_progress: ["ready", "blocked", "completed", "cancelled"],
@@ -47,6 +47,8 @@ const TRANSITIONS: Record<TaskStatus, readonly TaskStatus[]> = {
   completed: ["ready"],
   cancelled: ["inbox"]
 };
+
+export const canTransitionTaskStatus = (from: TaskStatus, to: TaskStatus): boolean => from === to || TASK_TRANSITIONS[from].includes(to);
 
 const appendEvent = async (
   env: Env, ownerId: string, actorId: string, taskId: string, eventType: string, details: Record<string, unknown>
@@ -60,7 +62,7 @@ export async function listTasks(
   env: Env, ownerId: string, status?: TaskStatus | null, limit = 100
 ): Promise<TaskRecord[]> {
   const safeLimit = Math.max(1, Math.min(100, Math.trunc(limit)));
-  if (status && !STATUSES.has(status)) throw new Error("task_status_invalid");
+  if (status && !TASK_STATUSES.has(status)) throw new Error("task_status_invalid");
   const query = status
     ? "SELECT * FROM tasks WHERE owner_id = ? AND status = ? ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END, sort_order, updated_at DESC LIMIT ?"
     : "SELECT * FROM tasks WHERE owner_id = ? ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END, sort_order, updated_at DESC LIMIT ?";
@@ -80,7 +82,7 @@ export async function createTask(
   const dueAt = input.dueAt ?? null;
   if (title.length < 1 || title.length > 120) throw new Error("task_title_invalid");
   if (description.length > 4000) throw new Error("task_description_invalid");
-  if (!PRIORITIES.has(priority)) throw new Error("task_priority_invalid");
+  if (!TASK_PRIORITIES.has(priority)) throw new Error("task_priority_invalid");
   if (workspaceId && !(await ownsProject(env, ownerId, workspaceId))) throw new Error("task_workspace_not_found");
   if (dueAt && (!Number.isFinite(Date.parse(dueAt)) || new Date(dueAt).toISOString() !== dueAt)) throw new Error("task_due_date_invalid");
   const id = crypto.randomUUID();
@@ -102,9 +104,9 @@ export async function updateTask(
   if (!current) return null;
   const nextStatus = input.status ?? current.status;
   const nextPriority = input.priority ?? current.priority;
-  if (!STATUSES.has(nextStatus)) throw new Error("task_status_invalid");
-  if (!PRIORITIES.has(nextPriority)) throw new Error("task_priority_invalid");
-  if (nextStatus !== current.status && !TRANSITIONS[current.status].includes(nextStatus)) throw new Error("task_transition_invalid");
+  if (!TASK_STATUSES.has(nextStatus)) throw new Error("task_status_invalid");
+  if (!TASK_PRIORITIES.has(nextPriority)) throw new Error("task_priority_invalid");
+  if (!canTransitionTaskStatus(current.status, nextStatus)) throw new Error("task_transition_invalid");
   const title = input.title === undefined ? current.title : input.title.trim();
   const description = input.description === undefined ? current.description : input.description.trim();
   const workspaceId = input.workspaceId === undefined ? current.workspace_id : input.workspaceId;
