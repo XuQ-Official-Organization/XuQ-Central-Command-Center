@@ -72,7 +72,7 @@ export async function discoverCloudflareResources(
 
   const envelope = await request<Array<Record<string, unknown>>>(token, path);
   const rows = Array.isArray(envelope.result) ? envelope.result : [];
-  const resources: NormalizedResource[] = rows.slice(0, PAGE_SIZE).flatMap((row) => {
+  const resources: NormalizedResource[] = rows.slice(0, PAGE_SIZE).flatMap((row): NormalizedResource[] => {
     if (resourceType === "worker") {
       const name = typeof row.id === "string" ? row.id.slice(0, 160) : "";
       if (!name) return [];
