@@ -16,7 +16,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], view: "all", query: "", category: "", recent: safeRecent(), collapsed: safeCollapsed() };
+const state = { projects: [], view: "all", query: "", category: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed() };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -66,8 +66,9 @@ const render = () => {
 
   const matches = new Set();
   for (const project of state.projects) {
-    const projectMatch = !q || [project.name, project.description, project.notes, project.kind, project.status].join(" ").toLowerCase().includes(q);
-    const matchingShortcuts = (project.shortcuts || []).some((item) => {
+    const workspaceAllowed = (!state.kind || project.kind === state.kind) && (!state.status || (project.status || "active") === state.status);
+    const projectMatch = workspaceAllowed && (!q || [project.name, project.description, project.notes, project.kind, project.status].join(" ").toLowerCase().includes(q));
+    const matchingShortcuts = workspaceAllowed && (project.shortcuts || []).some((item) => {
       if (state.view === "favorites" && !item.favorite) return false;
       if (state.view === "recent" && !state.recent.includes(item.id)) return false;
       if (state.category && item.category !== state.category) return false;
@@ -120,6 +121,8 @@ const reorder = async (items, currentId, direction, endpoint) => {
 };
 $("#search").addEventListener("input", (event) => { state.query = event.target.value; render(); });
 $("#category-filter").addEventListener("change", (event) => { state.category = event.target.value; render(); });
+$("#kind-filter").addEventListener("change", (event) => { state.kind = event.target.value; render(); });
+$("#status-filter").addEventListener("change", (event) => { state.status = event.target.value; render(); });
 document.querySelectorAll("[data-view]").forEach((button) => button.addEventListener("click", () => setView(button.dataset.view)));
 $("#theme-toggle").addEventListener("click", () => {
   document.body.classList.toggle("light");
