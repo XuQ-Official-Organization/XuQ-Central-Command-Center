@@ -1,5 +1,7 @@
 name = "xuq-central-command-center"
 main = "src/index.ts"
+account_id = "f21caef01c1871c0b0212b04a58a0cc0"
+keep_vars = true
 compatibility_date = "2026-12-02"
 compatibility_flags = ["nodejs_compat"]
 
@@ -11,3 +13,6 @@ migrations_dir = "migrations"
 
 [vars]
 APP_NAME = "XûQ Central Command Center"
+
+[observability]
+enabled = true
