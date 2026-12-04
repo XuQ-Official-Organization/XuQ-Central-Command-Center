@@ -54,7 +54,7 @@ test("integration inventory only opens validated HTTPS provider links and labels
   assert.match(app, /\^https:/);
   assert.match(app, /rel="noopener noreferrer"/);
   assert.match(app, /CATALOG ONLY/);
-  assert.match(app, /Provider authorization is not enabled/);
+  assert.match(app, /Connect Cloudflare to begin read-only resource discovery/);
   assert.match(css, /grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
 });
 
