@@ -15,6 +15,9 @@ export interface Project {
   sort_order: number;
   created_at: string;
   updated_at: string;
+  kind: 'business' | 'project' | 'system';
+  parent_id: string | null;
+  status: 'active' | 'paused' | 'archived';
   shortcuts?: Shortcut[];
 }
 
