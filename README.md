@@ -30,11 +30,9 @@ The Command Center's own scope is:
 - Shared resource inventory, connection health, synchronization status, and concise operational diagnostics.
 - Owner-only access, safe backup/restore, auditability, and responsive Android-friendly navigation.
 
-**Explicit ownership boundary:** AI Workforce, Central Agent, Orchestrator, Task Engine, AI Offices, Messenger, Knowledge, Automation, AI Providers, MCP, Analytics, Monitoring, Administration, and the AI Operations Security domain belong to the separate `auXQent-AI-Office` repository. The Command Center may list that application as a project and link to its verified workspace, but must not duplicate its internal modules, workflows, or records. Its organization/project portfolio is an ecosystem directory, not a replacement for the AI Office's internal organization and project management.
+**Integration and preservation boundary:** aûXQént AI Office is a separate peer application with its own AI Operations workspace. The Command Center also has existing AI Operations modules and migrations that must be preserved; do not delete, hide, or rewrite them solely because AI Office has equivalent functionality. Both applications retain their current implementations while the integration model is reconciled.
 
-The production baseline currently includes the workspace portfolio, nested business/project/system hierarchy, project and resource shortcuts, favorites, search, backup/restore, and Operations Center diagnostics.
-
-Provider-independent integration foundations, encrypted credential storage, Cloudflare read-only connection/discovery, GitHub read-only adapter foundations, and the Approval Center are being developed in **Draft PR #17**. These branch features are not part of the current production release. Provider credentials, new production migrations, and live integrations remain inactive until separately reviewed and explicitly approved.
+For overlapping domains, the intended direction is to document distinct responsibilities, database ownership, read/write authority, and navigation. The Command Center's ecosystem portfolio is distinct from the AI Office's internal organization/project management. Existing Command Center modules may remain available as complementary or parallel workflows until a separate owner-approved decision defines any future consolidation. Do not silently synchronize mutable records, create duplicate active execution pipelines, or let one application mutate the other's database. Cross-application operations require explicit APIs, scoped authentication, auditability, and approval policy.
 
 ## Architecture and security principles
 
