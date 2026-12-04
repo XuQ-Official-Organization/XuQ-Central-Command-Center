@@ -33,7 +33,7 @@ export async function createActionApproval(env: Env, input: CreateApprovalInput)
   const action = clean(input.action, 120);
   const targetType = clean(input.targetType, 100);
   const targetId = clean(input.targetId, 240);
-  if (!ownerId || !requesterId || !action || !targetType || !targetId) {
+  if (!ownerId || !requesterId || !action || !targetType || !targetId ||\n      !["reversible", "sensitive", "production", "destructive", "external_execution", "paid_ai"].includes(input.riskLevel) ||\n      !["production", "staging", "development", "other"].includes(input.environment)) {
     throw new Error("approval_request_invalid");
   }
   const now = input.now ?? Date.now();
@@ -63,6 +63,7 @@ export async function decideActionApproval(
     ttlMs?: number;
   }
 ): Promise<boolean> {
+  if (!input.ownerId || input.approverId !== input.ownerId) return false;
   const now = input.now ?? Date.now();
   const nowIso = new Date(now).toISOString();
   const expiresAt = new Date(now + approvalTtl(input.ttlMs)).toISOString();
@@ -88,6 +89,7 @@ export async function getUsableActionApproval(
     now?: number;
   }
 ): Promise<ActionApproval | null> {
+  if (!input.ownerId || input.approverId !== input.ownerId) return null;
   const now = input.now ?? Date.now();
   const row = await env.DB.prepare(
     "SELECT id, owner_id, requester_id, approver_id, action, target_id, decided_at, expires_at, consumed_at FROM action_approvals WHERE id = ? AND owner_id = ? AND requester_id = ? AND approver_id = ? AND action = ? AND target_id = ? AND status = 'approved' AND consumed_at IS NULL AND expires_at > ?"
@@ -127,6 +129,7 @@ export async function consumeActionApproval(
     now?: number;
   }
 ): Promise<boolean> {
+  if (!input.ownerId || input.approverId !== input.ownerId) return false;
   const nowIso = new Date(input.now ?? Date.now()).toISOString();
   const result = await env.DB.prepare(
     "UPDATE action_approvals SET status = 'consumed', consumed_at = ?, consumed_by = ? WHERE id = ? AND owner_id = ? AND requester_id = ? AND approver_id = ? AND action = ? AND target_id = ? AND status = 'approved' AND consumed_at IS NULL AND expires_at > ?"
