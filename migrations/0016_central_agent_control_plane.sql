@@ -4,7 +4,16 @@ CREATE TABLE IF NOT EXISTS central_agent_profiles (
   owner_id TEXT PRIMARY KEY,
   display_name TEXT NOT NULL DEFAULT 'Central Agent' CHECK(length(display_name) BETWEEN 1 AND 100),
   operating_mode TEXT NOT NULL DEFAULT 'manual_only' CHECK(operating_mode = 'manual_only'),
-  system_boundaries_json TEXT NOT NULL DEFAULT '{"may_create_tasks":true,"may_read_owner_context":true,"may_assign_agents":false,"may_execute_agents":false,"may_execute_automations":false,"may_call_external_mcp":false,"may_use_paid_ai":false}',
+  system_boundaries_json TEXT NOT NULL DEFAULT '{"may_create_tasks":true,"may_read_owner_context":true,"may_assign_agents":false,"may_execute_agents":false,"may_execute_automations":false,"may_call_external_mcp":false,"may_use_paid_ai":false}' CHECK (
+    json_valid(system_boundaries_json)
+    AND json_extract(system_boundaries_json, '$.may_create_tasks') = 1
+    AND json_extract(system_boundaries_json, '$.may_read_owner_context') = 1
+    AND json_extract(system_boundaries_json, '$.may_assign_agents') = 0
+    AND json_extract(system_boundaries_json, '$.may_execute_agents') = 0
+    AND json_extract(system_boundaries_json, '$.may_execute_automations') = 0
+    AND json_extract(system_boundaries_json, '$.may_call_external_mcp') = 0
+    AND json_extract(system_boundaries_json, '$.may_use_paid_ai') = 0
+  ),
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -45,13 +54,9 @@ END;
 CREATE TRIGGER IF NOT EXISTS central_agent_profile_update_guard
 BEFORE UPDATE OF operating_mode, system_boundaries_json ON central_agent_profiles
 WHEN NEW.operating_mode <> 'manual_only'
-  OR json_extract(NEW.system_boundaries_json, '$.may_assign_agents') <> 0
-  OR json_extract(NEW.system_boundaries_json, '$.may_execute_agents') <> 0
-  OR json_extract(NEW.system_boundaries_json, '$.may_execute_automations') <> 0
-  OR json_extract(NEW.system_boundaries_json, '$.may_call_external_mcp') <> 0
-  OR json_extract(NEW.system_boundaries_json, '$.may_use_paid_ai') <> 0
+  OR NEW.system_boundaries_json <> OLD.system_boundaries_json
 BEGIN
-  SELECT RAISE(ABORT, 'central agent execution boundaries cannot be widened');
+  SELECT RAISE(ABORT, 'central agent execution boundaries are immutable');
 END;
 
 CREATE TRIGGER IF NOT EXISTS central_agent_intakes_owner_insert
