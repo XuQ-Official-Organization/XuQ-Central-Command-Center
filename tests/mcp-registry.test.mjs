@@ -52,11 +52,11 @@ test("MCP registry service encrypts credentials and records metadata without con
     readFile(new URL("../src/api.ts", import.meta.url), "utf8"),
     readFile(new URL("../src/integrations/credential-vault.ts", import.meta.url), "utf8")
   ]);
-  assert.match(service, /safeEndpoint/);
+  assert.match(service, /isPrivateOrLocalHost/);
   assert.match(service, /url\.protocol !== "https:"/);
   assert.match(service, /host === "localhost"/);
   assert.match(service, /privateIPv6/);
-  assert.match(service, /mcp-server-credential/);
+  assert.match(service, /encryptMCPServerCredential/);
   assert.match(service, /encryptMCPServerCredential\(env, ownerId, serverId, value\)/);
   assert.match(service, /mcp\.server\.credential_stored/);
   assert.match(service, /mcp\.server\.revoked/);
@@ -81,7 +81,7 @@ test("MCP registry never returns encrypted credential material or enables tool e
     readFile(new URL("../src/operations/mcp-registry-service.ts", import.meta.url), "utf8"),
     readFile(new URL("../migrations/0021_mcp_registry.sql", import.meta.url), "utf8")
   ]);
-  const readModel = service.slice(service.indexOf("export async function listMCPRegistry"), service.indexOf("const appendEvent"));
+  const readModel = service.slice(service.indexOf("export async function listMCPRegistry"), service.indexOf("export async function createMCPServer"));
   assert.doesNotMatch(readModel, /ciphertext_b64|iv_b64|credential_payload/i);
   assert.match(sql, /execution_enabled INTEGER NOT NULL DEFAULT 0 CHECK\(execution_enabled = 0\)/);
   assert.match(sql, /enabled INTEGER NOT NULL DEFAULT 0 CHECK\(enabled = 0\)/);
