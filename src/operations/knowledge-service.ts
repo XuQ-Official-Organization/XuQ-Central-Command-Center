@@ -28,8 +28,8 @@ export interface KnowledgeInput {
   tags?: string[];
 }
 
-const STATUSES = new Set<KnowledgeStatus>(["draft", "published", "archived"]);
-const SOURCE_TYPES = new Set<KnowledgeSourceType>(["note", "link"]);
+export const KNOWLEDGE_STATUSES = new Set<KnowledgeStatus>(["draft", "published", "archived"]);
+export const KNOWLEDGE_SOURCE_TYPES = new Set<KnowledgeSourceType>(["note", "link"]);
 
 const validateSourceUrl = (value: string | null): string | null => {
   if (!value) return null;
@@ -50,7 +50,7 @@ const normalizeTags = (tags: unknown): string[] => {
     .filter(Boolean))].slice(0, 20);
 };
 
-const appendKnowledgeEvent = async (
+export const KNOWLEDGE_STATUS_TRANSITIONS: Record<KnowledgeStatus, readonly KnowledgeStatus[]> = {\n  draft: ["published", "archived"],\n  published: ["draft", "archived"],\n  archived: ["draft"]\n};\nexport const canTransitionKnowledgeStatus = (from: KnowledgeStatus, to: KnowledgeStatus): boolean => from === to || KNOWLEDGE_STATUS_TRANSITIONS[from].includes(to);\n\nconst appendKnowledgeEvent = async (
   env: Env, ownerId: string, actorId: string, documentId: string,
   eventType: string, details: Record<string, unknown>
 ): Promise<void> => {
@@ -75,7 +75,7 @@ const appendKnowledgeVersion = async (
 export async function listKnowledgeDocuments(
   env: Env, ownerId: string, query = "", status?: KnowledgeStatus | null, limit = 100
 ): Promise<Array<Omit<KnowledgeDocument, "content">>> {
-  if (status && !STATUSES.has(status)) throw new Error("knowledge_status_invalid");
+  if (status && !KNOWLEDGE_STATUSES.has(status)) throw new Error("knowledge_status_invalid");
   const safeQuery = query.trim().slice(0, 120);
   const safeLimit = Math.max(1, Math.min(100, Number.isFinite(limit) ? Math.trunc(limit) : 100));
   const pattern = "%" + safeQuery.replace(/[\\%_]/g, "\\$&") + "%";
@@ -107,7 +107,7 @@ export async function createKnowledgeDocument(
   if (title.length < 1 || title.length > 160) throw new Error("knowledge_title_invalid");
   if (description.length > 2000) throw new Error("knowledge_description_invalid");
   if (content.length > 50000) throw new Error("knowledge_content_invalid");
-  if (!SOURCE_TYPES.has(sourceType)) throw new Error("knowledge_source_type_invalid");
+  if (!KNOWLEDGE_SOURCE_TYPES.has(sourceType)) throw new Error("knowledge_source_type_invalid");
   if (sourceType === "link" && !sourceUrl) throw new Error("knowledge_source_url_invalid");
   const id = crypto.randomUUID();
   await env.DB.prepare(
