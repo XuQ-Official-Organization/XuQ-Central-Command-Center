@@ -1,6 +1,6 @@
 import { ensureOwnerData, listProjects, ownsProject } from "./db";
 import type { Env, Project } from "./types";
-import { listProviderDefinitions } from "./integrations/registry";
+import { getProviderDefinition, listProviderDefinitions } from "./integrations/registry";
 import { loadProviderCredential, storeProviderCredential } from "./integrations/credential-vault";
 import { createCloudflareAdapter, verifyCloudflareToken } from "./integrations/cloudflare-adapter";
 
@@ -141,7 +141,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       if (!payload) return null;
       try { return String((JSON.parse(payload) as { apiToken?: unknown }).apiToken ?? "") || null; }
       catch { return null; }
-    });
+    }, getProviderDefinition("cloudflare")!);
     const health = await adapter.checkHealth({
       ownerId,
       connectionId: connection.id,
@@ -183,7 +183,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       if (!payload) return null;
       try { return String((JSON.parse(payload) as { apiToken?: unknown }).apiToken ?? "") || null; }
       catch { return null; }
-    });
+    }, getProviderDefinition("cloudflare")!);
     const context = {
       ownerId,
       connectionId: connection.id,
