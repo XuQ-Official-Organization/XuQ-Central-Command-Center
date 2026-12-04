@@ -21,7 +21,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, mcpRegistry: null, agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare" };
+const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, mcpRegistry: null, adminData: null, agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare" };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -803,6 +803,44 @@ const loadMCPRegistry = async () => {
     notice.textContent = error.message + " Confirm migration 0021 is available before using MCP.";
   }
 };
+const loadAdmin = async () => {
+  const notice = $("#admin-notice");
+  try {
+    const result = await api("/api/admin");
+    state.adminData = result;
+    const profile = result.profile || {};
+    const preferences = result.preferences || {};
+    const notifications = result.notifications || {};
+    const profileForm = $("#admin-profile-form");
+    const preferenceForm = $("#admin-preferences-form");
+    const notificationForm = $("#admin-notifications-form");
+    for (const key of ["organization_display_name","contact_label","timezone"]) profileForm.elements[key].value = profile[key] || "";
+    for (const key of ["theme","density","date_format","default_landing_view"]) preferenceForm.elements[key].value = preferences[key] || preferenceForm.elements[key].options[0].value;
+    notificationForm.elements.tasks.checked = Number(notifications.in_app_tasks) === 1;
+    notificationForm.elements.approvals.checked = Number(notifications.in_app_approvals) === 1;
+    notificationForm.elements.security.checked = Number(notifications.in_app_security) === 1;
+    notificationForm.elements.automation.checked = Number(notifications.in_app_automation) === 1;
+    $("#admin-roles").innerHTML = (result.roles || []).reduce((groups, item) => {
+      const existing = groups.find((group) => group.role === item.role);
+      if (existing) existing.permissions.push(item.permission_key);
+      else groups.push({ role: item.role, permissions: [item.permission_key] });
+      return groups;
+    }, []).map((group) => '<article class="admin-role-card"><strong>'+escapeHtml(group.role.toUpperCase())+'</strong><small>'+escapeHtml(group.permissions.join(" · "))+'</small></article>').join("");
+    $("#admin-members").innerHTML = (result.members || []).map((member) =>
+      '<div class="admin-member-row"><strong>'+(member.role === "owner" ? "Workspace owner" : "Workspace member")+'</strong><span>'+escapeHtml(member.role.toUpperCase())+' · '+escapeHtml(member.status.toUpperCase())+'</span></div>'
+    ).join("") || '<div class="integration-empty">No membership records.</div>';
+    $("#admin-events").innerHTML = (result.events || []).map((event) =>
+      '<div class="integration-list-row"><div><strong>'+escapeHtml(event.event_type)+'</strong><small>'+escapeHtml(event.target_type)+' · '+escapeHtml(event.created_at)+'</small></div><span class="integration-state state-active">RECORDED</span></div>'
+    ).join("") || '<div class="integration-empty">No administrative changes recorded.</div>';
+    notice.textContent = result.membership_management_enabled ? "" : "Role definitions are read-only. Member invitations and delegated access are not enabled.";
+  } catch (error) { notice.textContent = error.message + " Confirm migration 0022 is available."; }
+};
+const filterAdmin = () => {
+  const query = state.query.trim().toLowerCase();
+  for (const selector of ["#admin-roles","#admin-members","#admin-events"]) {
+    for (const item of $(selector).children) item.hidden = Boolean(query) && !item.textContent.toLowerCase().includes(query);
+  }
+};
 const filterMCP = () => {
   const query = state.query.trim().toLowerCase();
   for (const selector of ["#mcp-servers","#mcp-tools","#mcp-events"]) {
@@ -826,7 +864,8 @@ const setView = (view) => {
   const automation = view === "automation";
   const aiProviders = view === "ai-providers";
   const mcp = view === "mcp";
-  $(".projects-section").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger || automation || aiProviders || mcp;
+  const admin = view === "admin";
+  $(".projects-section").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger || automation || aiProviders || mcp || admin;
   $("#integrations-section").hidden = !integrations;
   $("#approvals-section").hidden = !approvals;
   $("#task-section").hidden = !tasks;
@@ -841,7 +880,8 @@ const setView = (view) => {
   $("#automation-section").hidden = !automation;
   $("#ai-providers-section").hidden = !aiProviders;
   $("#mcp-section").hidden = !mcp;
-  $("#add-project").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger || automation || aiProviders || mcp;
+  $("#admin-section").hidden = !admin;
+  $("#add-project").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger || automation || aiProviders || mcp || admin;
   $("#add-task").hidden = !tasks;
   $("#add-agent").hidden = !workforce;
   $("#add-orchestration-plan").hidden = !orchestrator;
@@ -866,6 +906,7 @@ const setView = (view) => {
   if (automation) { loadAutomation(); return; }
   if (aiProviders) { loadAIProviders(); return; }
   if (mcp) { loadMCPRegistry(); return; }
+  if (admin) { loadAdmin(); return; }
   render();
 };
 const render = () => {
@@ -940,7 +981,7 @@ const reorder = async (items, currentId, direction, endpoint) => {
   await Promise.all(ordered.map((item,order)=>api(endpoint(item.id),{method:"PATCH",body:JSON.stringify({sort_order:order})})));
   await load();
 };
-$("#search").addEventListener("input", (event) => { state.query = event.target.value; if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else if (state.view === "orchestrator") filterOrchestrator(); else if (state.view === "analytics") filterAnalytics(); else if (state.view === "monitoring") filterMonitoring(); else if (state.view === "knowledge") renderKnowledge(); else if (state.view === "central-agent") loadCentralAgent(); else if (state.view === "ai-offices") filterAIOffices(); else if (state.view === "messenger") filterMessenger(); else if (state.view === "automation") filterAutomation(); else if (state.view === "ai-providers") filterAIProviders(); else if (state.view === "mcp") filterMCP(); else render(); });
+$("#search").addEventListener("input", (event) => { state.query = event.target.value; if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else if (state.view === "orchestrator") filterOrchestrator(); else if (state.view === "analytics") filterAnalytics(); else if (state.view === "monitoring") filterMonitoring(); else if (state.view === "knowledge") renderKnowledge(); else if (state.view === "central-agent") loadCentralAgent(); else if (state.view === "ai-offices") filterAIOffices(); else if (state.view === "messenger") filterMessenger(); else if (state.view === "automation") filterAutomation(); else if (state.view === "ai-providers") filterAIProviders(); else if (state.view === "mcp") filterMCP(); else if (state.view === "admin") filterAdmin(); else render(); });
 $("#category-filter").addEventListener("change", (event) => { state.category = event.target.value; render(); });
 $("#environment-filter").addEventListener("change", (event) => { state.environment = event.target.value; render(); });
 $("#refresh-operations").addEventListener("click", loadOperations);
@@ -954,6 +995,7 @@ $("#refresh-messenger").addEventListener("click", loadMessenger);
 $("#refresh-automation").addEventListener("click", loadAutomation);
 $("#refresh-ai-providers").addEventListener("click", loadAIProviders);
 $("#refresh-mcp").addEventListener("click", loadMCPRegistry);
+$("#refresh-admin").addEventListener("click", loadAdmin);
 $("#refresh-knowledge").addEventListener("click", loadKnowledge);
 $("#knowledge-status-filter").addEventListener("change", loadKnowledge);
 $("#task-status-filter").addEventListener("change", renderTasks);
@@ -1228,6 +1270,53 @@ $("#mcp-tools").addEventListener("click", async (event) => {
     $("#mcp-tool-preview").hidden = false;
     $("#mcp-tool-preview").innerHTML = '<strong>Tool schema preview · execution disabled</strong><p>'+escapeHtml(preview.reason)+'</p><pre>'+escapeHtml(preview.tool.input_schema_json)+'</pre>';
   } catch (error) { $("#mcp-notice").textContent = error.message; }
+  finally { button.disabled = false; }
+});
+$("#admin-profile-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    const data = Object.fromEntries(new FormData(form).entries());
+    await api("/api/admin/profile", { method: "PATCH", body: JSON.stringify(data) });
+    $("#admin-notice").textContent = "Account profile saved.";
+    await loadAdmin();
+  } catch (error) { $("#admin-notice").textContent = error.message; }
+  finally { button.disabled = false; }
+});
+$("#admin-preferences-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    const data = Object.fromEntries(new FormData(form).entries());
+    await api("/api/admin/preferences", { method: "PATCH", body: JSON.stringify(data) });
+    const theme = data.theme;
+    const useLight = theme === "light" || (theme === "system" && window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches);
+    document.body.classList.toggle("light", Boolean(useLight));
+    document.body.classList.toggle("compact", data.density === "compact");
+    localStorage.setItem("xuq-central-command-center-theme", theme);
+    $("#admin-notice").textContent = "Workspace preferences saved.";
+    await loadAdmin();
+  } catch (error) { $("#admin-notice").textContent = error.message; }
+  finally { button.disabled = false; }
+});
+$("#admin-notifications-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    const data = {
+      tasks: form.elements.tasks.checked, approvals: form.elements.approvals.checked,
+      security: form.elements.security.checked, automation: form.elements.automation.checked
+    };
+    await api("/api/admin/notifications", { method: "PATCH", body: JSON.stringify(data) });
+    $("#admin-notice").textContent = "In-app notification preferences saved. No email or push delivery was configured.";
+    await loadAdmin();
+  } catch (error) { $("#admin-notice").textContent = error.message; }
   finally { button.disabled = false; }
 });
 $("#add-ai-provider").addEventListener("click", () => {
