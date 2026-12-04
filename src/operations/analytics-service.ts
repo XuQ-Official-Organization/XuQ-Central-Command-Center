@@ -30,7 +30,7 @@ export async function getAnalyticsOverview(env: Env, ownerId: string): Promise<A
   const [
     tasksByStatus, tasksByPriority, overdue, agentsByStatus, knowledgeByStatus,
     plansByStatus, runsByStatus, connectionsByProvider, resourcesByProvider,
-    taskEvents, agentEvents, knowledgeEvents, orchestrationEvents
+    taskEvents, taskRunEvents, agentEvents, knowledgeEvents, orchestrationEvents, providerAuditEvents
   ] = await Promise.all([
     env.DB.prepare("SELECT status, COUNT(*) AS count FROM tasks WHERE owner_id = ? GROUP BY status ORDER BY status").bind(ownerId).all<CountRow>(),
     env.DB.prepare("SELECT priority, COUNT(*) AS count FROM tasks WHERE owner_id = ? GROUP BY priority ORDER BY priority").bind(ownerId).all<CountRow>(),
@@ -42,9 +42,11 @@ export async function getAnalyticsOverview(env: Env, ownerId: string): Promise<A
     env.DB.prepare("SELECT provider_key, status, COUNT(*) AS count FROM provider_connections WHERE owner_id = ? GROUP BY provider_key, status ORDER BY provider_key, status").bind(ownerId).all<CountRow>(),
     env.DB.prepare("SELECT provider_key, resource_type, COUNT(*) AS count FROM resource_inventory WHERE owner_id = ? GROUP BY provider_key, resource_type ORDER BY provider_key, resource_type").bind(ownerId).all<CountRow>(),
     env.DB.prepare("SELECT COUNT(*) AS count FROM task_events WHERE owner_id = ? AND created_at >= datetime('now','-7 days')").bind(ownerId).first<{ count: number }>(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM task_run_events WHERE owner_id = ? AND created_at >= datetime('now','-7 days')").bind(ownerId).first<{ count: number }>(),
     env.DB.prepare("SELECT COUNT(*) AS count FROM agent_events WHERE owner_id = ? AND created_at >= datetime('now','-7 days')").bind(ownerId).first<{ count: number }>(),
     env.DB.prepare("SELECT COUNT(*) AS count FROM knowledge_events WHERE owner_id = ? AND created_at >= datetime('now','-7 days')").bind(ownerId).first<{ count: number }>(),
-    env.DB.prepare("SELECT COUNT(*) AS count FROM orchestration_events WHERE owner_id = ? AND created_at >= datetime('now','-7 days')").bind(ownerId).first<{ count: number }>()
+    env.DB.prepare("SELECT COUNT(*) AS count FROM orchestration_events WHERE owner_id = ? AND created_at >= datetime('now','-7 days')").bind(ownerId).first<{ count: number }>(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM audit_events WHERE owner_id = ? AND created_at >= datetime('now','-7 days')").bind(ownerId).first<{ count: number }>()
   ]);
   const sum = (rows: CountRow[]) => rows.reduce((total, row) => total + Number(row.count || 0), 0);
   const taskCount = sum(tasksByStatus.results);
@@ -64,7 +66,8 @@ export async function getAnalyticsOverview(env: Env, ownerId: string): Promise<A
       providerConnections: sum(connectionsByProvider.results),
       discoveredResources: sum(resourcesByProvider.results),
       activityEvents7d: Number(taskEvents?.count || 0) + Number(agentEvents?.count || 0) +
-        Number(knowledgeEvents?.count || 0) + Number(orchestrationEvents?.count || 0)
+        Number(knowledgeEvents?.count || 0) + Number(orchestrationEvents?.count || 0) +
+        Number(taskRunEvents?.count || 0) + Number(providerAuditEvents?.count || 0)
     },
     tasksByStatus: tasksByStatus.results,
     tasksByPriority: tasksByPriority.results,
