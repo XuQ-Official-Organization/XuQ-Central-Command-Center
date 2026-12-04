@@ -91,6 +91,7 @@ export async function storeAIProviderCredential(
     "SELECT id, provider_key FROM ai_provider_connections WHERE id = ? AND owner_id = ?"
   ).bind(connectionId, ownerId).first<{ id: string; provider_key: AIProviderKey }>();
   if (!connection) throw new Error("ai_provider_connection_not_found");
+  if (connection.provider_key === "cloudflare_workers_ai") throw new Error("ai_provider_credential_not_required");
   const payloadBytes = new TextEncoder().encode(credentialPayload).byteLength;
   if (payloadBytes < 1 || payloadBytes > 16_384) throw new Error("ai_provider_credential_invalid");
   const encrypted = await encryptProviderCredential(env, ownerId, connectionId, credentialPayload);
