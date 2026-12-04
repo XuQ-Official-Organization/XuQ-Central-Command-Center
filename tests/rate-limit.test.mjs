@@ -24,7 +24,7 @@ test("rate limit buckets are owner-scoped, atomic, minute-windowed, and periodic
   assert.match(sql, /window_start < unixepoch\(\) - 86400/);
   assert.match(service, /ON CONFLICT\(owner_id, route_key, window_start\) DO UPDATE SET request_count = request_count \+ 1/);
   assert.match(service, /Math\.floor\(now \/ 60_000\) \* 60/);
-  assert.match(service, /WHERE owner_id/);
+  assert.match(service, /\.bind\(ownerId, policy\.routeKey, windowStart\)/);
 });
 
 test("all state-changing API requests fail closed when the owner-scoped limiter is unavailable", async () => {
