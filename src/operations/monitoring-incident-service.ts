@@ -28,7 +28,7 @@ const eventStatement = (
   env: Env, ownerId: string, actorId: string, incidentId: string,
   eventType: string, details: Record<string, unknown>
 ) => env.DB.prepare(
-  "INSERT INTO monitoring_incident_events (id, owner_id, incident_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM monitoring_incidents WHERE id = ? AND owner_id = ?)"
+  "INSERT INTO monitoring_incident_events (id, owner_id, incident_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1 AND EXISTS (SELECT 1 FROM monitoring_incidents WHERE id = ? AND owner_id = ?)"
 ).bind(crypto.randomUUID(), ownerId, incidentId, actorId, eventType, JSON.stringify(details), incidentId, ownerId);
 
 export async function listMonitoringIncidents(env: Env, ownerId: string): Promise<MonitoringIncident[]> {
