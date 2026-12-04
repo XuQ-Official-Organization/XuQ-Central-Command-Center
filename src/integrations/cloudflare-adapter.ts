@@ -1,5 +1,5 @@
 import type { NormalizedResource, ProviderAdapter, ProviderConnectionContext } from "./contracts";
-import { getProviderDefinition } from "./registry";
+import type { ProviderDefinition } from "./contracts";
 
 const API = "https://api.cloudflare.com/client/v4";
 const PAGE_SIZE = 50;
@@ -121,10 +121,10 @@ export async function discoverCloudflareResources(
 
 
 export function createCloudflareAdapter(
-  resolveToken: (context: ProviderConnectionContext) => Promise<string | null>
+  resolveToken: (context: ProviderConnectionContext) => Promise<string | null>,
+  definition: ProviderDefinition
 ): ProviderAdapter {
-  const definition = getProviderDefinition("cloudflare");
-  if (!definition) throw new Error("Cloudflare provider definition is unavailable.");
+  if (definition.key !== "cloudflare") throw new Error("Cloudflare provider definition is invalid.");
   return {
     definition,
     async checkHealth(context) {
