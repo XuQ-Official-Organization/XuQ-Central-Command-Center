@@ -338,3 +338,10 @@ dialog textarea{resize:vertical}
 @media(max-width:1050px){.provider-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.integration-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.integrations-heading{align-items:flex-start;flex-direction:column}.provider-grid{grid-template-columns:1fr 1fr}.integration-columns{grid-template-columns:1fr}.integration-row{align-items:flex-start}.integration-table{min-width:780px}}
 @media(max-width:420px){.provider-grid{grid-template-columns:1fr}.integration-summary{gap:.5rem}.integration-summary-card{padding:.8rem}}
+
+/* Provider connection and read-only discovery controls */
+dialog [hidden]{display:none!important}
+.provider-connect-button{margin-top:14px;width:100%}
+.provider-discovery-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.provider-discovery-actions .mini-button{font-size:9px;padding:5px 8px}
+#cloudflare-connect-status{overflow-wrap:anywhere}
