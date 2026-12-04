@@ -10,6 +10,8 @@ import { createVercelAdapter, verifyVercelToken } from "./integrations/vercel-ad
 import { createActionApproval, decideActionApproval } from "./operations/approval-service";
 import { addTaskDependency, createTask, listTaskDependencies, listTaskEvents, listTasks, updateTask } from "./operations/task-service";
 import type { TaskPriority, TaskStatus } from "./operations/task-service";
+import { assignAgentToTask, createAgent, listAgentAssignments, listAgentEvents, listAgents, updateAgentAssignment, updateAgentStatus } from "./operations/agent-service";
+import type { AgentOperatingMode, AgentType, AgentStatus, AssignmentStatus } from "./operations/agent-service";
 import { hasBoundedJsonBody, isSameOriginJson } from "./security/request-guards";
 
 const json = (data: unknown, status = 200): Response =>
@@ -218,6 +220,106 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         task_due_date_invalid: "The due date is invalid."
       };
       return json({ error: messages[code] ?? "The task could not be updated." }, code === "task_workspace_not_found" ? 404 : 400);
+    }
+  }
+
+  if (request.method === "GET" && path === "/api/agents") {
+    return json({ agents: await listAgents(env, ownerId) });
+  }
+
+  if (request.method === "POST" && path === "/api/agents") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid agent profile is required." }, 400);
+    const rawCapabilities = Array.isArray(body.capabilities)
+      ? body.capabilities.filter((value): value is string => typeof value === "string")
+      : typeof body.capabilities === "string" ? body.capabilities.split(",") : [];
+    try {
+      const agent = await createAgent(env, ownerId, ownerId, {
+        displayName: cleanText(body.display_name, 101),
+        role: cleanText(body.role, 81),
+        description: cleanText(body.description, 2001),
+        agentType: (cleanText(body.agent_type, 20) || "ai") as AgentType,
+        providerKey: body.provider_key === null || body.provider_key === "" ? null : cleanText(body.provider_key, 40),
+        modelKey: body.model_key === null || body.model_key === "" ? null : cleanText(body.model_key, 100),
+        capabilities: rawCapabilities.map((value) => value.trim()).filter(Boolean),
+        operatingMode: (cleanText(body.operating_mode, 30) || "manual_only") as AgentOperatingMode
+      });
+      return json({ agent }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        agent_name_invalid: "Agent name must contain 1–100 characters.",
+        agent_role_invalid: "Agent role must contain 1–80 characters.",
+        agent_description_invalid: "Agent description must be 2,000 characters or fewer.",
+        agent_type_invalid: "Choose a valid agent type.",
+        agent_mode_invalid: "Choose a valid operating mode.",
+        agent_provider_invalid: "The provider key is invalid.",
+        agent_model_invalid: "The model key is invalid."
+      };
+      return json({ error: messages[code] ?? "The agent profile could not be created." }, 400);
+    }
+  }
+
+  if (request.method === "GET" && path === "/api/agent-assignments") {
+    const taskId = cleanText(url.searchParams.get("task_id"), 128) || undefined;
+    return json({ assignments: await listAgentAssignments(env, ownerId, taskId) });
+  }
+
+  if (request.method === "GET" && path === "/api/agent-events") {
+    return json({ events: await listAgentEvents(env, ownerId) });
+  }
+
+  const agentMatch = path.match(/^\/api\/agents\/([\w-]+)$/);
+  if (agentMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    const status = cleanText(body?.status, 20) as AgentStatus;
+    try {
+      const agent = await updateAgentStatus(env, ownerId, ownerId, agentMatch[1], status);
+      return agent ? json({ agent }) : json({ error: "Agent not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        agent_status_invalid: "Choose a valid agent status.",
+        agent_status_transition_invalid: "That agent status transition is not allowed."
+      };
+      return json({ error: messages[code] ?? "The agent profile could not be updated." }, 400);
+    }
+  }
+
+  const taskAssignmentMatch = path.match(/^\/api\/tasks\/([\w-]+)\/assignment$/);
+  if (taskAssignmentMatch && request.method === "POST") {
+    const body = await readSmallJson(request);
+    const agentId = cleanText(body?.agent_id, 128);
+    const notes = cleanText(body?.notes, 1001);
+    if (!agentId) return json({ error: "Choose an available agent." }, 400);
+    try {
+      const assignment = await assignAgentToTask(env, ownerId, ownerId, taskAssignmentMatch[1], agentId, notes);
+      return json({ assignment }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        agent_assignment_target_not_found: "The task or agent was not found in this account.",
+        agent_not_available: "Only an available agent can receive a proposed assignment.",
+        task_already_assigned: "This task already has an open agent assignment."
+      };
+      return json({ error: messages[code] ?? "The task assignment could not be created." }, 400);
+    }
+  }
+
+  const assignmentMatch = path.match(/^\/api\/agent-assignments\/([\w-]+)$/);
+  if (assignmentMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    const status = cleanText(body?.status, 20) as AssignmentStatus;
+    try {
+      const assignment = await updateAgentAssignment(env, ownerId, ownerId, assignmentMatch[1], status);
+      return assignment ? json({ assignment }) : json({ error: "Assignment not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        agent_assignment_status_invalid: "Choose a valid assignment status.",
+        agent_assignment_transition_invalid: "That assignment status transition is not allowed."
+      };
+      return json({ error: messages[code] ?? "The assignment could not be updated." }, 400);
     }
   }
 
