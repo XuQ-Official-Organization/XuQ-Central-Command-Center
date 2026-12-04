@@ -46,6 +46,8 @@ test("Task Engine service is owner-scoped and records auditable events without a
   assert.match(service, /task\.updated/);
   assert.match(service, /task\.dependency\.added/);
   assert.match(service, /task_dependency_cycle/);
+  assert.match(service, /INSERT OR IGNORE INTO task_dependencies[\\s\\S]*?WITH RECURSIVE reachable/);
+  assert.match(service, /listTaskDependencies/);
   assert.match(service, /listTaskEvents/);
   assert.doesNotMatch(service, /fetch\(|dispatchAgent|executeTask|runWorkflow/);
 });
