@@ -7,6 +7,7 @@ import { createGitHubAdapter } from "./integrations/github-adapter";
 import { createGitHubInstallationToken, fetchGitHubInstallation } from "./integrations/github-app-auth";
 import { createSupabaseAdapter, verifySupabaseToken } from "./integrations/supabase-adapter";
 import { createActionApproval, decideActionApproval } from "./operations/approval-service";
+import { isSameOriginJson } from "./security/request-guards";
 
 const json = (data: unknown, status = 200): Response =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -31,10 +32,6 @@ const safeProviderUrl = (value: unknown): string | null => {
 
 const cleanColor = (value: unknown): string =>
   /^#[0-9a-fA-F]{6}$/.test(String(value ?? "")) ? String(value) : "#8b7cf6";
-const isSameOriginJson = (request: Request, url: URL): boolean =>
-  request.headers.get("Origin") === url.origin &&
-  (request.headers.get("Content-Type") ?? "").toLowerCase().startsWith("application/json");
-
 const readSmallJson = async (request: Request): Promise<Record<string, unknown> | null> => {
   const declaredLength = Number(request.headers.get("Content-Length") ?? 0);
   if (declaredLength > 8192) return null;
