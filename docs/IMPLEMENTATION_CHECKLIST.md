@@ -137,7 +137,8 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Reusable task templates preserve canonical task title, description, priority, and bounded due-date offsets; templates can create new tasks without duplicating task storage.
 - [x] Task comment threads support bounded owner-scoped append-only comments and activity events; cascade cleanup remains safe when a parent task is deleted.
 - [x] Task Engine UI exposes template save/create/delete and comment add/read controls with responsive layouts and source-asset regression tests.
-- [ ] Richer task filters, cross-module notifications, and additional context links remain incomplete.
+- [x] Task Engine supports combined status, priority, due-date (overdue/upcoming/none), assignment, workspace, and search filters with responsive Android controls and source-sync regression tests.
+- [ ] Cross-module notifications and additional context links remain incomplete.
 - [x] Agent assignment is integrated with the AI Workforce registry; Task Engine cards can propose and update owner-scoped assignments.
 - [x] Manual task-run records, status transitions, idempotency, and append-only run events are implemented; this records manual work only and does not execute agents or automations.
 - [ ] Agent/automation execution-run lifecycle with provider authorization, central action policy, and one-time approval consumption.
