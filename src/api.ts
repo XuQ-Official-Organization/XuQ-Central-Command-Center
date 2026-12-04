@@ -297,7 +297,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       ).bind(connection.id, ownerId),
       env.DB.prepare(
         "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-      ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.connection.disconnect", "provider_connection", connection.id, "cloudflare", "succeeded", JSON.stringify({ local_credential_removed: true, upstream_revocation_performed: false }))
+      ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.connection.disconnect", "provider_connection", connection.id, connection.provider_key, "succeeded", JSON.stringify({ local_credential_removed: true, upstream_revocation_performed: false }))
     ]);
     return json({ status: "disconnected", upstream_token_revoked: false });
   }
