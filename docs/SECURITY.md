@@ -22,3 +22,13 @@
 - Do not rotate or replace the key until a versioned key-rotation and re-encryption procedure is implemented and verified. Existing ciphertext is not recoverable without its original key.
 - Credential store/delete operations write redacted audit summaries only. Credential payloads must never be logged or returned from API routes.
 - Removing a local encrypted credential does not revoke the token at the upstream provider. A future disconnect workflow must separately implement and verify provider-side revocation where supported.
+
+
+## Cloudflare read-only integration
+
+- Cloudflare token verification and provider API calls execute only in the Worker. The browser submits the token over a same-origin JSON request protected by Cloudflare Access; the UI masks the field and keeps the token only in transient memory until connection or dialog close.
+- The Worker verifies that the token is active and lists accessible accounts before allowing the owner to select an account. The token is encrypted with the AES-GCM vault before it is persisted in D1.
+- The first adapter exposes only account health checks and read-only discovery for Workers scripts and D1 databases. It does not deploy Workers, edit D1, change account settings, or perform destructive operations.
+- Discovery accepts only fixed Cloudflare API paths and supported resource types. Results are normalized to a bounded allowlist of metadata fields; upstream response bodies, token material, and arbitrary provider metadata are never returned to the browser.
+- Same-origin and JSON content-type checks apply to provider verification, connection, health-check, and discovery write routes. Request bodies are size-bounded.
+- A real connection cannot be activated until the credential-vault migration and Worker encryption secret are explicitly approved and configured. Do not paste provider tokens into ChatGPT messages or commit them to GitHub.
