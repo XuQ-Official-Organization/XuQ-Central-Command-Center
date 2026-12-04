@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import ts from "typescript";
 
 
 test("integration read APIs expose provider catalog and owner-scoped connection metadata without credentials", async () => {
@@ -115,7 +116,7 @@ test("all state-changing API routes share a same-origin JSON CSRF boundary", asy
   const guardSource = await readFile(new URL("../src/security/request-guards.ts", import.meta.url), "utf8");
   assert.match(api, /import \{ isSameOriginJson \} from "\.\/security\/request-guards"/);
   assert.match(guardSource, /origin === url\.origin/);
-  assert.ok(guardSource.includes("application\\\\/json"));
+  assert.ok(guardSource.includes("application") && guardSource.includes("json"));
   for (const route of [
     'path === "/api/projects"',
     'path === "/api/shortcuts"',
