@@ -148,9 +148,8 @@ export async function assignAgentToTask(
   if (open) throw new Error("task_already_assigned");
   const assignmentId = crypto.randomUUID();
   await env.DB.prepare(
-    "INSERT INTO agent_assignments (id, owner_id, task_id, agent_id, status, assigned_by, notes) VALUES (?, ?, ?, ?, 'proposed', ?, ?)"
-  ).bind(assignmentId, ownerId, taskId, agentId, actorId, notes.trim().slice(0, 1000)).run();
-  await appendAgentEvent(env, ownerId, actorId, agentId, "agent.assignment.proposed", { assignment_id: assignmentId }, taskId, assignmentId);
+    "INSERT INTO agent_assignments (id, owner_id, task_id, agent_id, status, assigned_by, updated_by, notes) VALUES (?, ?, ?, ?, 'proposed', ?, ?, ?)"
+  ).bind(assignmentId, ownerId, taskId, agentId, actorId, actorId, notes.trim().slice(0, 1000)).run();
   const assignment = await env.DB.prepare(
     "SELECT x.id, x.task_id, x.agent_id, a.display_name AS agent_name, x.status, x.notes, x.assigned_by, x.created_at, x.updated_at FROM agent_assignments x JOIN agent_profiles a ON a.id = x.agent_id WHERE x.id = ? AND x.owner_id = ? AND a.owner_id = ?"
   ).bind(assignmentId, ownerId, ownerId).first<Record<string, unknown>>();
@@ -171,11 +170,8 @@ export async function updateAgentAssignment(
   }
   if (status !== current.status) {
     await env.DB.prepare(
-      "UPDATE agent_assignments SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
-    ).bind(status, assignmentId, ownerId).run();
-    await appendAgentEvent(env, ownerId, actorId, current.agent_id, "agent.assignment.status.changed", {
-      assignment_id: assignmentId, from: current.status, to: status
-    }, current.task_id, assignmentId);
+      "UPDATE agent_assignments SET status = ?, updated_at = CURRENT_TIMESTAMP, updated_by = ? WHERE id = ? AND owner_id = ?"
+    ).bind(status, actorId, assignmentId, ownerId).run();
   }
   return await env.DB.prepare(
     "SELECT x.id, x.task_id, x.agent_id, a.display_name AS agent_name, x.status, x.notes, x.assigned_by, x.created_at, x.updated_at FROM agent_assignments x JOIN agent_profiles a ON a.id = x.agent_id WHERE x.id = ? AND x.owner_id = ? AND a.owner_id = ?"
