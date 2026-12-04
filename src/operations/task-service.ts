@@ -154,6 +154,15 @@ export async function addTaskDependency(
   await appendEvent(env, ownerId, actorId, taskId, "task.dependency.added", { depends_on_task_id: dependsOnTaskId });
 }
 
+export async function listTaskDependencies(
+  env: Env, ownerId: string, taskId: string
+): Promise<Array<{ id: string; title: string; status: TaskStatus }>> {
+  const result = await env.DB.prepare(
+    "SELECT t.id, t.title, t.status FROM task_dependencies d JOIN tasks t ON t.id = d.depends_on_task_id WHERE d.owner_id = ? AND d.task_id = ? AND t.owner_id = ? ORDER BY t.title"
+  ).bind(ownerId, taskId, ownerId).all<{ id: string; title: string; status: TaskStatus }>();
+  return result.results;
+}
+
 export async function listTaskEvents(
   env: Env, ownerId: string, taskId: string
 ): Promise<Array<Record<string, unknown>>> {
