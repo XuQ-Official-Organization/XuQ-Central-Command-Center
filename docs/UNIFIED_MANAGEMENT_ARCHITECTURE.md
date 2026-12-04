@@ -261,7 +261,7 @@ The platform is not complete until:
 - [ ] Live owner-session verification for every provider and real-account pagination/rate-limit testing.
 
 ### Operations and workforce
-- [ ] Task Engine as the sole task source of truth.
+- [x] Task Engine foundation provides the sole owner-scoped task register, status/priority transitions, workspace association, dependencies, and append-only activity history.\n- [ ] Complete dependency-management UI, task templates/comments, agent assignment, and execution-run lifecycle; no agent or automation execution is enabled.
 - [ ] AI Workforce assignments consume Task Engine APIs.
 - [ ] Orchestrator coordinates work without duplicating task records.
 - [ ] Automation owns workflow definitions and execution schedules.
@@ -281,8 +281,8 @@ The platform is not complete until:
  
 ## 11. Current known gap
 
-The existing production release still contains the original workspace and shortcut experience. The unified provider and approval foundation exists only on draft PR #17 and has not been merged or deployed. The draft currently includes owner-scoped connection/resource/audit schemas, encrypted credential primitives, GitHub App installation primitives, read-only adapters for GitHub, Cloudflare, Supabase, and Vercel API tokens, Integrations UI, an Approval Center, central action-policy primitives, and a global same-origin JSON/body-size boundary.
+The existing production release still contains the original workspace and shortcut experience. The unified provider and approval foundation exists only on draft PR #17 and has not been merged or deployed. The draft currently includes owner-scoped connection/resource/audit schemas, encrypted credential primitives, GitHub App installation primitives, read-only adapters for GitHub, Cloudflare, Supabase, and Vercel API tokens, Integrations UI, an Approval Center, central action-policy primitives, a global same-origin JSON/body-size boundary, and a native Task Engine foundation with owner-scoped task records, dependencies, status transitions, and audit history.
 
-The provider integrations are not yet live: no provider credential or encryption secret is configured, no real account has been connected, and migrations 0004–0007 have not been applied to production. Vercel OAuth is not implemented. Provider writes and operational execution are intentionally unavailable until approval consumption and policy enforcement are wired end to end.
+The provider integrations are not yet live: no provider credential or encryption secret is configured, no real account has been connected, and migrations 0004–0008 have not been applied to production. Vercel OAuth is not implemented. Provider writes and operational execution are intentionally unavailable until approval consumption and policy enforcement are wired end to end.
 
-The Task Engine, AI Workforce, Central Agent, Orchestrator, AI Offices, Messenger, Knowledge, Automation, AI Providers, MCP, Analytics, Monitoring, Administration, and full Security operations remain incomplete. The current draft is a verified architecture/integration foundation, not the completed XûQ Central Command Center.
+The Task Engine core is implemented in the draft but still needs dependency-management UX, agent assignment, and execution lifecycle. AI Workforce, Central Agent, Orchestrator, AI Offices, Messenger, Knowledge, Automation, AI Providers, MCP, Analytics, Monitoring, Administration, and full Security operations remain incomplete. The current draft is a verified architecture/integration foundation, not the completed XûQ Central Command Center.
