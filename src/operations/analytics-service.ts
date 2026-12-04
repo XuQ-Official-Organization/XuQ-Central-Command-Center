@@ -34,7 +34,7 @@ export async function getAnalyticsOverview(env: Env, ownerId: string): Promise<A
   ] = await Promise.all([
     env.DB.prepare("SELECT status, COUNT(*) AS count FROM tasks WHERE owner_id = ? GROUP BY status ORDER BY status").bind(ownerId).all<CountRow>(),
     env.DB.prepare("SELECT priority, COUNT(*) AS count FROM tasks WHERE owner_id = ? GROUP BY priority ORDER BY priority").bind(ownerId).all<CountRow>(),
-    env.DB.prepare("SELECT COUNT(*) AS count FROM tasks WHERE owner_id = ? AND due_at IS NOT NULL AND due_at < CURRENT_TIMESTAMP AND status NOT IN ('completed','cancelled')").bind(ownerId).first<{ count: number }>(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM tasks WHERE owner_id = ? AND due_at IS NOT NULL AND julianday(due_at) < julianday('now') AND status NOT IN ('completed','cancelled')").bind(ownerId).first<{ count: number }>(),
     env.DB.prepare("SELECT status, COUNT(*) AS count FROM agent_profiles WHERE owner_id = ? GROUP BY status ORDER BY status").bind(ownerId).all<CountRow>(),
     env.DB.prepare("SELECT status, COUNT(*) AS count FROM knowledge_documents WHERE owner_id = ? GROUP BY status ORDER BY status").bind(ownerId).all<CountRow>(),
     env.DB.prepare("SELECT status, COUNT(*) AS count FROM orchestration_plans WHERE owner_id = ? GROUP BY status ORDER BY status").bind(ownerId).all<CountRow>(),
