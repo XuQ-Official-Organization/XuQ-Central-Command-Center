@@ -289,7 +289,7 @@ $("#provider-connections").addEventListener("click", async (event) => {
       const result=await api("/api/provider-connections/"+encodeURIComponent(connectionId)+"/discover",{method:"POST",body:JSON.stringify({resource_type:resourceType,cursor})});
       discovered+=result.discovered||0; cursor=result.next_cursor; complete=Boolean(result.complete); pages++;
     }
-    showNotice("Cloudflare discovery completed: "+discovered+" "+(resourceType==="worker"?"Workers":"D1 databases")+" found across "+pages+" page(s).");
+    showNotice((complete?"Cloudflare discovery completed: ":"Cloudflare discovery paused after the page limit; run discovery again to continue: ")+discovered+" "+(resourceType==="worker"?"Workers":"D1 databases")+" found across "+pages+" page(s).");
     await loadIntegrations();
   } catch(error) { showNotice(error.message); }
   finally { button.disabled=false; button.textContent=original; }
