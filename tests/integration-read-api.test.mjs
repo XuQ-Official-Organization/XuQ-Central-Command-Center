@@ -122,3 +122,24 @@ test("all state-changing API routes share a same-origin JSON CSRF boundary", asy
     'path === "/api/approvals"'
   ]) assert.ok(api.includes(route), "expected write route " + route);
 });
+
+
+test("same-origin JSON guard rejects cross-origin, missing-origin, and ambiguous media types", async () => {
+  const source = await readFile(new URL("../src/security/request-guards.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const { isSameOriginJson } = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+  const url = new URL("https://command.example/api/projects");
+  const request = (origin, contentType) => new Request(url, { method: "POST", headers: {
+    ...(origin === null ? {} : { Origin: origin }),
+    ...(contentType === null ? {} : { "Content-Type": contentType })
+  }});
+  assert.equal(isSameOriginJson(request(url.origin, "application/json"), url), true);
+  assert.equal(isSameOriginJson(request(url.origin, "application/json; charset=utf-8"), url), true);
+  assert.equal(isSameOriginJson(request("https://attacker.example", "application/json"), url), false);
+  assert.equal(isSameOriginJson(request(null, "application/json"), url), false);
+  assert.equal(isSameOriginJson(request(url.origin, "text/plain"), url), false);
+  assert.equal(isSameOriginJson(request(url.origin, "application/jsonp"), url), false);
+  assert.equal(isSameOriginJson(request(url.origin, "application/json-malformed"), url), false);
+});
