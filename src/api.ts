@@ -168,14 +168,15 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     }
     try {
       const run = await createManualTaskRun(env, ownerId, ownerId, taskRunsMatch[1],
-        cleanText(body?.idempotency_key, 128) || undefined);
+        (typeof body?.idempotency_key === "string" ? body.idempotency_key : undefined));
       return json({ run }, 201);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
       const messages: Record<string, string> = {
         task_run_task_not_found: "Task not found.",
         task_run_task_terminal: "Completed or cancelled tasks cannot start a new run.",
-        task_run_idempotency_invalid: "The idempotency key is too long."
+        task_run_idempotency_invalid: "The idempotency key is too long.",
+        task_run_idempotency_conflict: "This idempotency key is already used for a different task run."
       };
       return json({ error: messages[code] ?? "The manual run could not be recorded." }, code === "task_run_task_not_found" ? 404 : 400);
     }
