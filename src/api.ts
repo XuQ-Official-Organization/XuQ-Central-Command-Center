@@ -113,9 +113,10 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     const target = cleanText(body.url, 2048);
     if (!title || !validUrl(target)) return json({ error: "A title and valid HTTP(S) URL are required." }, 400);
     const id = crypto.randomUUID();
+    const environment = ["production", "staging", "development", "administration", "documentation", "other"].includes(String(body.environment)) ? String(body.environment) : "other";
     await env.DB.prepare(
-      "INSERT INTO shortcuts (id, project_id, title, url, category, description) VALUES (?, ?, ?, ?, ?, ?)"
-    ).bind(id, projectId, title, target, cleanText(body.category, 40) || "Other", cleanText(body.description, 160)).run();
+      "INSERT INTO shortcuts (id, project_id, title, url, category, description, environment, provider) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+    ).bind(id, projectId, title, target, cleanText(body.category, 40) || "Other", cleanText(body.description, 160), environment, cleanText(body.provider, 80)).run();
     return json({ id }, 201);
   }
 
@@ -129,17 +130,19 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     if (!existing) return json({ error: "Shortcut not found." }, 404);
     if (body.url !== undefined && !validUrl(cleanText(body.url, 2048))) return json({ error: "A valid HTTP(S) URL is required." }, 400);
     if (body.title !== undefined && !cleanText(body.title, 80)) return json({ error: "Shortcut title is required." }, 400);
-    const allowed = ["title", "url", "category", "description", "favorite", "sort_order"] as const;
+    if (body.environment !== undefined && !["production", "staging", "development", "administration", "documentation", "other"].includes(String(body.environment))) return json({ error: "Choose a supported resource environment." }, 400);
+    const allowed = ["title", "url", "category", "description", "environment", "provider", "favorite", "sort_order"] as const;
     const updates = allowed.filter((key) => body[key] !== undefined);
     if (!updates.length) return json({ ok: true });
     const assignments = updates.map((key) => `${key} = ?`).join(", ");
     const values: Array<string | number> = updates.map((key): string | number => {
       if (key === "favorite") return body[key] ? 1 : 0;
+      if (key === "environment") return String(body[key]);
       if (key === "sort_order") {
         const order = Number(body[key]);
         return Number.isFinite(order) ? Math.trunc(order) : 0;
       }
-      return cleanText(body[key], key === "url" ? 2048 : key === "title" ? 80 : 160);
+      return cleanText(body[key], key === "url" ? 2048 : key === "title" ? 80 : key === "provider" ? 80 : key === "category" ? 40 : 160);
     });
     await env.DB.prepare(`UPDATE shortcuts SET ${assignments}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
       .bind(...values, id).run();
@@ -207,10 +210,12 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
 
           const shortcutOrder = Number(shortcut.sort_order);
           statements.push(env.DB.prepare(
-            "INSERT INTO shortcuts (id, project_id, title, url, category, description, favorite, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+            "INSERT INTO shortcuts (id, project_id, title, url, category, description, environment, provider, favorite, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
           ).bind(
             crypto.randomUUID(), id, title, target, cleanText(shortcut.category, 40) || "Other",
-            cleanText(shortcut.description, 160), shortcut.favorite ? 1 : 0,
+            cleanText(shortcut.description, 160),
+            ["production", "staging", "development", "administration", "documentation", "other"].includes(String(shortcut.environment)) ? String(shortcut.environment) : "other",
+            cleanText(shortcut.provider, 80), shortcut.favorite ? 1 : 0,
             Number.isSafeInteger(shortcutOrder) ? shortcutOrder : shortcutIndex
           ));
         }
