@@ -41,6 +41,7 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           mkdir -p .generated
+          rm -f .generated/*
           cp dist/index.js .generated/worker.js
           cp dist/*.html .generated/
           cp dist/*.txt .generated/
