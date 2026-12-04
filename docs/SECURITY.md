@@ -77,3 +77,8 @@ Disconnect deletes the locally encrypted PAT and marks the connection disconnect
 ## Vercel read-only integration
 
 The current Vercel adapter accepts a Vercel access token only through the protected same-origin Worker API, verifies the authenticated user and accessible teams, and stores the token only through the AES-256-GCM credential vault. The adapter uses GET requests only for user, team, and project inventory. It returns normalized metadata and read/inspect capabilities; it does not create deployments, change projects, read environment-variable values, or perform provider mutations. The current flow uses a manually supplied access token; OAuth authorization-code exchange, refresh-token rotation, and provider-side revocation are not implemented. Use a read-only token with the narrowest available scope. No token or encryption secret has been configured by this change.
+
+
+## Task Engine execution boundary
+
+The Task Engine stores owner-scoped tasks, dependencies, append-only task events, and future run records. The current API supports task registration and status changes only. It does not dispatch agents, run automations, or execute provider operations. Task-run rows are a schema foundation; no task execution endpoint is enabled. Any future execution path must pass the central risk policy and exact-target one-time approval gate before it can run.
