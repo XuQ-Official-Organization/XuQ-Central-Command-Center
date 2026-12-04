@@ -8,7 +8,7 @@ import { createGitHubInstallationToken, fetchGitHubInstallation } from "./integr
 import { createSupabaseAdapter, verifySupabaseToken } from "./integrations/supabase-adapter";
 import { createVercelAdapter, verifyVercelToken } from "./integrations/vercel-adapter";
 import { createActionApproval, decideActionApproval } from "./operations/approval-service";
-import { addTaskDependency, createTask, listTaskEvents, listTasks, updateTask } from "./operations/task-service";
+import { addTaskDependency, createTask, listTaskDependencies, listTaskEvents, listTasks, updateTask } from "./operations/task-service";
 import type { TaskPriority, TaskStatus } from "./operations/task-service";
 import { hasBoundedJsonBody, isSameOriginJson } from "./security/request-guards";
 
@@ -159,6 +159,12 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   }
 
   const taskDependenciesMatch = path.match(/^\/api\/tasks\/([\w-]+)\/dependencies$/);
+  if (taskDependenciesMatch && request.method === "GET") {
+    const task = await env.DB.prepare("SELECT id FROM tasks WHERE id = ? AND owner_id = ?")
+      .bind(taskDependenciesMatch[1], ownerId).first<{ id: string }>();
+    if (!task) return json({ error: "Task not found." }, 404);
+    return json({ dependencies: await listTaskDependencies(env, ownerId, task.id) });
+  }
   if (taskDependenciesMatch && request.method === "POST") {
     const body = await readSmallJson(request);
     const dependsOnTaskId = cleanText(body?.depends_on_task_id, 128);
