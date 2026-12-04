@@ -4,7 +4,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 
 ## Product identity and experience
 - [x] Official product name standardized as **XûQ Central Command Center** in browser title, visible interface, backup filename, Worker metadata, and README.
-- [x] Existing Worker name and production hostname retained to avoid an unnecessary infrastructure migration.
+- [x] Worker and D1 resources renamed to the `xuq-central-command-center` naming family; account-level subdomain remains `xuq-official`.
 - [x] Premium dark visual system with accessible contrast, responsive layouts, and a light theme.
 - [x] Desktop navigation and Android-friendly mobile navigation.
 - [x] Workspace overview metrics for projects, shortcuts, favorites, and recent activity.
@@ -30,9 +30,9 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Production Worker dry-run build and artifact upload passed.
 
 ## Cloudflare production
-- [x] Production D1 database `xuq-nexus-db` created in APAC.
+- [x] Production D1 database `xuq-central-command-center-db` created in APAC.
 - [x] Production D1 migration applied; `projects` and `shortcuts` tables verified.
-- [x] Production Worker `xuq-nexus` updated with the redesigned application bundle.
+- [x] Production Worker `xuq-central-command-center` updated with the redesigned application bundle.
 - [x] Production version `ac63021c-2b45-4e79-8f1d-9ca62b0d9779` deployed at 100% traffic.
 - [x] D1 binding `DB` retained.
 - [x] Access issuer domain and application audience retained on the Worker.
