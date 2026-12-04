@@ -12,6 +12,8 @@ import { addTaskDependency, createTask, listTaskDependencies, listTaskEvents, li
 import type { TaskPriority, TaskStatus } from "./operations/task-service";
 import { assignAgentToTask, createAgent, listAgentAssignments, listAgentEvents, listAgents, updateAgentAssignment, updateAgentStatus } from "./operations/agent-service";
 import type { AgentOperatingMode, AgentType, AgentStatus, AssignmentStatus } from "./operations/agent-service";
+import { createKnowledgeDocument, getKnowledgeDocument, listKnowledgeDocuments, listKnowledgeEvents, listKnowledgeVersions, updateKnowledgeDocument } from "./operations/knowledge-service";
+import type { KnowledgeSourceType, KnowledgeStatus } from "./operations/knowledge-service";
 import { hasBoundedJsonBody, isSameOriginJson } from "./security/request-guards";
 
 const json = (data: unknown, status = 200): Response =>
@@ -320,6 +322,94 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         agent_assignment_transition_invalid: "That assignment status transition is not allowed."
       };
       return json({ error: messages[code] ?? "The assignment could not be updated." }, 400);
+    }
+  }
+
+  if (request.method === "GET" && path === "/api/knowledge") {
+    try {
+      const query = cleanText(url.searchParams.get("q"), 121);
+      const status = (cleanText(url.searchParams.get("status"), 20) || null) as KnowledgeStatus | null;
+      const documents = await listKnowledgeDocuments(env, ownerId, query, status, Number(url.searchParams.get("limit") ?? 100));
+      return json({ documents });
+    } catch {
+      return json({ error: "The Knowledge search filters are invalid." }, 400);
+    }
+  }
+
+  if (request.method === "POST" && path === "/api/knowledge") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid Knowledge document is required." }, 400);
+    const tags = Array.isArray(body.tags) ? body.tags.filter((value): value is string => typeof value === "string") : [];
+    try {
+      const document = await createKnowledgeDocument(env, ownerId, ownerId, {
+        title: cleanText(body.title, 161),
+        description: cleanText(body.description, 2001),
+        content: typeof body.content === "string" ? body.content.slice(0, 50001) : "",
+        sourceType: (cleanText(body.source_type, 20) || "note") as KnowledgeSourceType,
+        sourceUrl: body.source_url === null || body.source_url === "" ? null : cleanText(body.source_url, 2049),
+        tags
+      });
+      return json({ document }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        knowledge_title_invalid: "Document title must contain 1–160 characters.",
+        knowledge_description_invalid: "Document description must be 2,000 characters or fewer.",
+        knowledge_content_invalid: "Document content must be 50,000 characters or fewer.",
+        knowledge_source_type_invalid: "Choose a valid Knowledge source type.",
+        knowledge_source_url_invalid: "Link sources must use a valid HTTPS URL without embedded credentials."
+      };
+      return json({ error: messages[code] ?? "The Knowledge document could not be created." }, 400);
+    }
+  }
+
+  const knowledgeVersionsMatch = path.match(/^\/api\/knowledge\/([\w-]+)\/versions$/);
+  if (knowledgeVersionsMatch && request.method === "GET") {
+    const document = await getKnowledgeDocument(env, ownerId, knowledgeVersionsMatch[1]);
+    if (!document) return json({ error: "Knowledge document not found." }, 404);
+    return json({ versions: await listKnowledgeVersions(env, ownerId, document.id) });
+  }
+
+  const knowledgeEventsMatch = path.match(/^\/api\/knowledge\/([\w-]+)\/events$/);
+  if (knowledgeEventsMatch && request.method === "GET") {
+    const document = await getKnowledgeDocument(env, ownerId, knowledgeEventsMatch[1]);
+    if (!document) return json({ error: "Knowledge document not found." }, 404);
+    return json({ events: await listKnowledgeEvents(env, ownerId, document.id) });
+  }
+
+  const knowledgeMatch = path.match(/^\/api\/knowledge\/([\w-]+)$/);
+  if (knowledgeMatch && request.method === "GET") {
+    const document = await getKnowledgeDocument(env, ownerId, knowledgeMatch[1]);
+    return document ? json({ document }) : json({ error: "Knowledge document not found." }, 404);
+  }
+  if (knowledgeMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid Knowledge update is required." }, 400);
+    const input: {
+      title?: string; description?: string; content?: string; sourceType?: KnowledgeSourceType;
+      sourceUrl?: string | null; status?: KnowledgeStatus; tags?: string[];
+    } = {};
+    if ("title" in body) input.title = cleanText(body.title, 161);
+    if ("description" in body) input.description = cleanText(body.description, 2001);
+    if ("content" in body) input.content = typeof body.content === "string" ? body.content.slice(0, 50001) : "";
+    if ("source_type" in body) input.sourceType = cleanText(body.source_type, 20) as KnowledgeSourceType;
+    if ("source_url" in body) input.sourceUrl = body.source_url === null || body.source_url === "" ? null : cleanText(body.source_url, 2049);
+    if ("status" in body) input.status = cleanText(body.status, 20) as KnowledgeStatus;
+    if ("tags" in body) input.tags = Array.isArray(body.tags) ? body.tags.filter((value): value is string => typeof value === "string") : [];
+    try {
+      const document = await updateKnowledgeDocument(env, ownerId, ownerId, knowledgeMatch[1], input);
+      return document ? json({ document }) : json({ error: "Knowledge document not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        knowledge_title_invalid: "Document title must contain 1–160 characters.",
+        knowledge_description_invalid: "Document description must be 2,000 characters or fewer.",
+        knowledge_content_invalid: "Document content must be 50,000 characters or fewer.",
+        knowledge_source_type_invalid: "Choose a valid Knowledge source type.",
+        knowledge_source_url_invalid: "Link sources must use a valid HTTPS URL without embedded credentials.",
+        knowledge_status_invalid: "Choose a valid Knowledge document status."
+      };
+      return json({ error: messages[code] ?? "The Knowledge document could not be updated." }, 400);
     }
   }
 
