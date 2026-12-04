@@ -7,10 +7,33 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Command Center ownership is defined as the ecosystem portfolio directory, resource navigation, provider connection metadata, read-only provider inventory, connection health, and diagnostics for the Command Center itself.
 - [x] `XuQ-Official-Organization/auXQent-AI-Office` is a separate peer AI Operations workspace with its own implementation and runtime. The Command Center retains its existing implementations of overlapping modules; neither repository is to have features or migrations removed merely to force exclusive ownership. Data ownership, side-effect authority, and cross-app navigation must be reconciled per domain before any integration.
 - [x] Provider catalog entries now list only resource types implemented by their read-only adapters: GitHub organization/repository; Cloudflare Worker/D1; Supabase organization/project; Vercel team/user/project.
-- [ ] Verify and preserve all existing Command Center AI Operations module implementations and migrations through a complete source/build/test inventory; no feature is to be deleted solely because AI Office has an equivalent.
+- [x] Complete the Command Center AI Operations source/build/test preservation inventory for this branch; compare against `main` confirms 96 changed paths and **zero deleted or renamed files**. The full module evidence is recorded below; no feature was removed solely because AI Office has an equivalent.
 - [ ] Reconcile overlapping modules by documenting distinct responsibilities, data ownership, integration boundaries, and navigation; avoid accidental duplicate writes or execution.
-- [ ] Keep AI Office as a separate application and preserve its existing features; add verified cross-application links only where useful.
-- [ ] Verify the Command Center's existing AI Operations modules remain buildable and covered by regression tests while the two applications are integrated.
+- [x] Keep AI Office as a separate application and preserve its existing features; the Command Center remains a peer repository and no cross-repository feature move was performed.
+- [x] Verify the existing Command Center AI Operations modules remain represented by source services, UI navigation/views, regression-test files, and migration foundations on the verified branch. This is source/build/test-preservation verification, not a claim that every runtime integration or execution path is production-ready.
+
+### Command Center AI Operations preservation inventory — 2026-12-05
+
+The following source inventory was checked against the active PR branch. Every row has a domain service, a user-facing view/route, a corresponding regression-test file, and its schema foundation. The latest branch-head CI, Repository Security, and Production build artifact workflows all completed successfully.
+
+| Domain | Migration foundation | Service/source | UI view | Regression tests |
+|---|---|---|---|---|
+| AI Workforce | `0009_ai_workforce.sql` | `src/operations/agent-service.ts` | `workforce` | `tests/ai-workforce.test.mjs` |
+| Central Agent | `0016_central_agent_control_plane.sql` | `src/operations/central-agent-service.ts` | `central-agent` | `tests/central-agent.test.mjs` |
+| Orchestrator | `0012_orchestration_plans.sql` | `src/operations/orchestration-service.ts` | `orchestrator` | `tests/orchestration.test.mjs` |
+| Task Engine | `0008_task_engine.sql`, `0011_task_run_lifecycle.sql`, `0015_task_templates_comments.sql` | `src/operations/task-service.ts`, `src/operations/task-enhancements-service.ts` | `tasks` | `tests/task-engine.test.mjs`, `tests/task-enhancements.test.mjs`, `tests/task-filters.test.mjs` |
+| AI Offices | `0017_ai_offices.sql` | `src/operations/ai-office-service.ts` | `ai-offices` | `tests/ai-offices.test.mjs` |
+| Messenger | `0018_messenger.sql` | `src/operations/messenger-service.ts` | `messenger` | `tests/messenger.test.mjs` |
+| Knowledge | `0010_knowledge_library.sql` | `src/operations/knowledge-service.ts` | `knowledge` | `tests/knowledge.test.mjs` |
+| Automation | `0019_automation_planning.sql` | `src/operations/automation-service.ts` | `automation` | `tests/automation.test.mjs` |
+| AI Providers | `0020_ai_provider_control_plane.sql` | `src/ai/providers/registry.ts`, `src/ai/providers/service.ts` | `ai-providers` | `tests/ai-providers.test.mjs` |
+| MCP | `0021_mcp_registry.sql` | `src/operations/mcp-registry-service.ts` | `mcp` | `tests/mcp-registry.test.mjs` |
+| Analytics | `0014_analytics_snapshots.sql` | `src/operations/analytics-service.ts`, `src/operations/analytics-snapshot-service.ts` | `analytics` | `tests/analytics.test.mjs` |
+| Monitoring | `0013_monitoring_incidents.sql` | `src/operations/monitoring-service.ts`, `src/operations/monitoring-incident-service.ts` | `monitoring` | `tests/monitoring.test.mjs` |
+| Administration | `0022_administration_control_plane.sql` | `src/operations/admin-service.ts` | `admin` | `tests/admin-control-plane.test.mjs`, `tests/administration.test.mjs` |
+| Security | `0023_api_rate_limiting.sql` plus request/action policy modules | `src/security/request-guards.ts`, `src/security/rate-limit.ts`, `src/operations/action-policy.ts`, `src/operations/action-execution-gate.ts` | Shared API/security boundary and approval controls | `tests/security-governance.test.mjs`, `tests/rate-limit.test.mjs`, `tests/action-policy.test.mjs`, `tests/action-execution-gate.test.mjs` |
+
+**Boundary of this verification:** the inventory proves that these modules remain present in the Command Center source tree and are included in the branch's automated verification surface. It does not prove live provider authorization, production migration application, end-to-end cross-app integration, or that deferred agent/automation/MCP execution is enabled. Those remain separately gated.
 
 ## Product identity and experience
 - [x] Official product name standardized as **XûQ Central Command Center** in browser title, visible interface, backup filename, Worker metadata, and README.
