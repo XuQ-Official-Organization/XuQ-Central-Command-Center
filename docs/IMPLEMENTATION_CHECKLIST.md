@@ -124,7 +124,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [ ] Wire approval retrieval, policy evaluation, and atomic consumption into every sensitive provider mutation and external/internal execution path. Routine owner-scoped workspace metadata CRUD remains separately protected by Access, CSRF, ownership, validation, and audit controls.
 - [ ] Route every future provider/internal mutation through the central action-policy gate; no provider mutation endpoint is enabled yet.
 - [ ] Provider-specific resource detail and central operations actions, guarded by capability and risk policy.
-- [ ] Apply migrations 0004 through 0008 to production only after explicit owner approval, Worker secret readiness review, and release review.
+- [ ] Apply migrations 0004 through 0009 to production only after explicit owner approval, Worker secret readiness review, and release review.
 
 ## Task Engine foundation
 - [x] D1 migration 0008 defines owner-scoped tasks, dependencies, task-run records, and append-only task events.
@@ -136,6 +136,18 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Dependency management UI supports listing blockers and adding dependencies from task cards.\n- [ ] Richer filters, task templates, comments, and cross-module linking.
 - [ ] Agent assignment and execution-run lifecycle; the current task module does not execute agents or automations.
 - [ ] Apply migration 0008 to production only after explicit owner approval and release review.
+
+## AI Workforce foundation
+- [x] D1 migration 0009 defines owner-scoped agent profiles, task assignments, and append-only workforce events.
+- [x] Database triggers enforce agent/task/assignment owner integrity, immutable owner identity, assignment status transitions, and Task Engine assignment linkage.
+- [x] Agent registry service supports owner-scoped profile creation, listing, and safe status lifecycle.
+- [x] Assignment service supports available-agent checks, one open assignment per task, status lifecycle, and append-only event history.
+- [x] Authenticated APIs expose agent profiles, assignments, and workforce events.
+- [x] AI Workforce UI provides profile registration, capability metadata, status controls, assignment history, and activity view.
+- [x] Task Engine cards can propose and update agent assignments through the shared assignment APIs.
+- [ ] Provider authorization, model routing, agent execution runtime, budgets, evaluation, and observability.
+- [ ] Wire any future agent execution to the central action policy and exact-target one-time approval gate; no model calls or agent execution are enabled.
+- [ ] Apply migration 0009 to production only after explicit owner approval and release review.
 
 ## Cloudflare production
 - [x] Production D1 database `xuq-central-command-center-db` created in APAC.
