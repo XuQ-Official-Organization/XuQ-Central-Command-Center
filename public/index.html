@@ -185,7 +185,7 @@
       <section id="monitoring-section" class="monitoring-section" hidden aria-labelledby="monitoring-title">
         <div class="integrations-heading">
           <div><span class="section-kicker">OPERATIONAL HEALTH &amp; INCIDENT SIGNALS</span><h2 id="monitoring-title">Monitoring</h2><p>Owner-scoped diagnostics for provider connections, synchronization, task runs, overdue work, and recent audit failures.</p></div>
-          <button id="refresh-monitoring" class="secondary-button" type="button">↻ Refresh</button>
+          <div class="monitoring-actions"><button id="evaluate-monitoring" class="primary-button" type="button">Evaluate &amp; record incidents</button><button id="refresh-monitoring" class="secondary-button" type="button">↻ Refresh</button></div>
         </div>
         <div id="monitoring-notice" class="notice" role="status" aria-live="polite"></div>
         <div id="monitoring-status" class="monitoring-status state-catalog"><strong>—</strong><span>Waiting for diagnostics</span></div>
@@ -199,6 +199,7 @@
           <div class="integration-block-heading"><div><h3 id="monitoring-issues-title">Health signals</h3><p>Summaries only; sensitive provider error payloads are not exposed.</p></div></div>
           <div id="monitoring-issues" class="monitoring-issues"><div class="loading">Loading diagnostics…</div></div>
         </section>
+        <section class="integration-block" aria-labelledby="monitoring-incidents-title"><div class="integration-block-heading"><div><h3 id="monitoring-incidents-title">Incident history</h3><p>Persistent owner-scoped incidents, acknowledgements, resolutions, and event history.</p></div></div><div id="monitoring-incidents" class="monitoring-incidents"><div class="loading">Load incidents after the first evaluation.</div></div></section>
         <p id="monitoring-generated" class="field-help"></p>
       </section>
 
