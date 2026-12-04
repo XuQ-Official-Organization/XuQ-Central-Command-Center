@@ -35,6 +35,19 @@
 - Worker observability and invocation logs remain enabled.
 - No production database migration or data rewrite was performed.
 
+## Pending portfolio expansion release gates
+
+The open portfolio expansion PR #16 adds migrations 0002 (workspace hierarchy) and 0003 (resource environment/provider metadata). These migrations are source-only and have **not** been applied to staging or production. The currently deployed production schema remains unchanged.
+
+Before rollout:
+1. Obtain explicit approval to create/use a disposable staging database and apply migrations there.
+2. Verify migration compatibility, workspace hierarchy CRUD, resource metadata CRUD, backup round-trip, and owner isolation in staging.
+3. Review and resolve the separate Gitleaks workflow blocker in PR #15.
+4. Obtain explicit production migration and deployment approval.
+5. After an approved merge, allow the main-branch build workflow to refresh .generated Worker assets, then verify the exact release artifact before deployment.
+
+No production deployment or database write is authorized by this document. Browser-session smoke tests must be completed by the owner after release.
+
 ## Automated release checks
 
 The merged release passed:
