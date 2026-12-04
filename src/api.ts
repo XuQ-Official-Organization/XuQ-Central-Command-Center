@@ -8,8 +8,8 @@ import { createGitHubInstallationToken, fetchGitHubInstallation } from "./integr
 import { createSupabaseAdapter, verifySupabaseToken } from "./integrations/supabase-adapter";
 import { createVercelAdapter, verifyVercelToken } from "./integrations/vercel-adapter";
 import { createActionApproval, decideActionApproval } from "./operations/approval-service";
-import { addTaskDependency, createTask, listTaskDependencies, listTaskEvents, listTasks, updateTask } from "./operations/task-service";
-import type { TaskPriority, TaskStatus } from "./operations/task-service";
+import { addTaskDependency, createManualTaskRun, createTask, listTaskDependencies, listTaskEvents, listTaskRunEvents, listTaskRuns, listTaskDependencies, listTasks, updateTask, updateTaskRunStatus } from "./operations/task-service";
+import type { TaskPriority, TaskRunStatus, TaskStatus } from "./operations/task-service";
 import { assignAgentToTask, createAgent, listAgentAssignments, listAgentEvents, listAgents, updateAgentAssignment, updateAgentStatus } from "./operations/agent-service";
 import type { AgentOperatingMode, AgentType, AgentStatus, AssignmentStatus } from "./operations/agent-service";
 import { createKnowledgeDocument, getKnowledgeDocument, listKnowledgeDocuments, listKnowledgeEvents, listKnowledgeVersions, updateKnowledgeDocument } from "./operations/knowledge-service";
@@ -151,6 +151,63 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         task_due_date_invalid: "The due date is invalid."
       };
       return json({ error: messages[code] ?? "The task could not be created." }, code === "task_workspace_not_found" ? 404 : 400);
+    }
+  }
+
+  const taskRunsMatch = path.match(/^\/api\/tasks\/([\w-]+)\/runs$/);
+  if (taskRunsMatch && request.method === "GET") {
+    const task = await env.DB.prepare("SELECT id FROM tasks WHERE id = ? AND owner_id = ?")
+      .bind(taskRunsMatch[1], ownerId).first<{ id: string }>();
+    if (!task) return json({ error: "Task not found." }, 404);
+    return json({ runs: await listTaskRuns(env, ownerId, task.id) });
+  }
+  if (taskRunsMatch && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (body && body.execution_mode && body.execution_mode !== "manual") {
+      return json({ error: "Agent and automation execution are disabled. Only manual run records are available." }, 403);
+    }
+    try {
+      const run = await createManualTaskRun(env, ownerId, ownerId, taskRunsMatch[1],
+        cleanText(body?.idempotency_key, 128) || undefined);
+      return json({ run }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        task_run_task_not_found: "Task not found.",
+        task_run_task_terminal: "Completed or cancelled tasks cannot start a new run.",
+        task_run_idempotency_invalid: "The idempotency key is too long."
+      };
+      return json({ error: messages[code] ?? "The manual run could not be recorded." }, code === "task_run_task_not_found" ? 404 : 400);
+    }
+  }
+
+  const taskRunEventsMatch = path.match(/^\/api\/task-runs\/([\w-]+)\/events$/);
+  if (taskRunEventsMatch && request.method === "GET") {
+    const run = await env.DB.prepare("SELECT id FROM task_runs WHERE id = ? AND owner_id = ?")
+      .bind(taskRunEventsMatch[1], ownerId).first<{ id: string }>();
+    if (!run) return json({ error: "Task run not found." }, 404);
+    return json({ events: await listTaskRunEvents(env, ownerId, run.id) });
+  }
+
+  const taskRunMatch = path.match(/^\/api\/task-runs\/([\w-]+)$/);
+  if (taskRunMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body || typeof body.status !== "string") return json({ error: "A valid run status is required." }, 400);
+    try {
+      const run = await updateTaskRunStatus(env, ownerId, ownerId, taskRunMatch[1],
+        cleanText(body.status, 20) as TaskRunStatus,
+        cleanText(body.result_summary, 2001),
+        body.error_code ? cleanText(body.error_code, 81) : null);
+      return run ? json({ run }) : json({ error: "Task run not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        task_run_status_invalid: "Choose a valid task run status.",
+        task_run_transition_invalid: "That task run status transition is not allowed.",
+        task_run_summary_invalid: "The result summary must be 2,000 characters or fewer.",
+        task_run_error_code_invalid: "The error code is invalid."
+      };
+      return json({ error: messages[code] ?? "The task run could not be updated." }, 400);
     }
   }
 
