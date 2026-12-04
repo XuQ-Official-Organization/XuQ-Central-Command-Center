@@ -132,7 +132,7 @@
             <input id="cloudflare-api-token" name="token" type="password" autocomplete="off" spellcheck="false" required maxlength="4096" placeholder="Paste your Cloudflare API token">
           </label>
           <div class="dialog-actions"><button id="cloudflare-verify-token" class="secondary-button" type="button">Verify token</button></div>
-          <label id="cloudflare-account-field" hidden>Cloudflare account
+          <label id="cloudflare-account-field" hidden><span id="provider-account-label">Cloudflare account</span>
             <select id="cloudflare-account" name="account"></select>
           </label>
           <p id="cloudflare-connect-status" class="dialog-intro" role="status" aria-live="polite">Enter a Cloudflare API token, then verify it to load accessible accounts.</p>
