@@ -101,7 +101,7 @@ const loadIntegrations = async (append = false) => {
       return '<article class="provider-card"><div class="provider-card-top"><span class="provider-mark">'+escapeHtml(provider.name.slice(0,1))+'</span><span class="integration-state state-catalog">'+status+'</span></div><h4>'+escapeHtml(provider.name)+'</h4><p>'+escapeHtml(provider.description)+'</p><div class="provider-card-meta"><span>'+escapeHtml(provider.resourceTypes.length)+' resource types</span><span>'+escapeHtml(count)+' accounts</span></div>'+(isCloudflare?'<button class="secondary-button provider-connect-button" type="button" data-connect-provider="cloudflare">Connect Cloudflare</button>':'')+'</article>';
     });
     renderIntegrationRows($("#provider-connections"),state.integrationData.connections,"No provider accounts are connected yet. Connect Cloudflare to begin read-only resource discovery.",(item)=>
-      '<article class="integration-row"><div><strong>'+escapeHtml(item.display_name)+'</strong><small>'+escapeHtml(item.provider_key)+' · '+escapeHtml(item.external_account_id)+'</small>'+(item.provider_key==="cloudflare"?'<div class="provider-discovery-actions"><button class="mini-button" type="button" data-check-connection="'+escapeHtml(item.id)+'">Check connection</button>'+(item.status==="connected"?'<button class="mini-button" type="button" data-discover="worker" data-connection="'+escapeHtml(item.id)+'">Discover Workers</button><button class="mini-button" type="button" data-discover="d1_database" data-connection="'+escapeHtml(item.id)+'">Discover D1</button>':'')+'</div>':'')+'</div><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(item.status.replaceAll("_"," ").toUpperCase())+'</span></article>'
+      '<article class="integration-row"><div><strong>'+escapeHtml(item.display_name)+'</strong><small>'+escapeHtml(item.provider_key)+' · '+escapeHtml(item.external_account_id)+'</small>'+(item.provider_key==="cloudflare"?'<div class="provider-discovery-actions">'+(item.status!=="disconnected"?'<button class="mini-button" type="button" data-check-connection="'+escapeHtml(item.id)+'">Check connection</button>':'')+(item.status==="connected"?'<button class="mini-button" type="button" data-discover="worker" data-connection="'+escapeHtml(item.id)+'">Discover Workers</button><button class="mini-button" type="button" data-discover="d1_database" data-connection="'+escapeHtml(item.id)+'">Discover D1</button><button class="mini-button" type="button" data-disconnect-connection="'+escapeHtml(item.id)+'">Disconnect</button>':'')+'</div>':'')+'</div><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(item.status.replaceAll("_"," ").toUpperCase())+'</span></article>'
     );
     $("#resource-total").textContent=state.integrationData.total+" resources";
     const resourceRows=state.integrationData.resources.map((item)=>{
@@ -282,6 +282,19 @@ providerDialog.addEventListener("close", () => {
   $("#cloudflare-connect-submit").disabled=true;
 });
 $("#provider-connections").addEventListener("click", async (event) => {
+  const disconnectButton=event.target.closest("[data-disconnect-connection]");
+  if (disconnectButton) {
+    const connectionId=disconnectButton.dataset.disconnectConnection;
+    if (!confirm("Disconnect this Cloudflare account from XûQ Central Command Center? This removes the locally stored encrypted token only. It does NOT revoke the token at Cloudflare.")) return;
+    disconnectButton.disabled=true;
+    try {
+      await api("/api/provider-connections/"+encodeURIComponent(connectionId),{method:"DELETE",body:JSON.stringify({})});
+      showNotice("Cloudflare disconnected. The local encrypted token was removed; revoke the token separately in Cloudflare if it should no longer work.");
+      await loadIntegrations();
+    } catch(error) { showNotice(error.message); }
+    finally { disconnectButton.disabled=false; }
+    return;
+  }
   const checkButton=event.target.closest("[data-check-connection]");
   if (checkButton) {
     const connectionId=checkButton.dataset.checkConnection;
