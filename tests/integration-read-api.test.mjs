@@ -92,7 +92,7 @@ test("Supabase connection routes use same-origin checks and the encrypted creden
   assert.match(api, /verifySupabaseToken\(body\.token\)/);
   assert.match(api, /createSupabaseAdapter/);
   assert.match(api, /storeProviderCredential\(env, ownerId, connectionId, JSON\.stringify\(\{ apiToken: token \}\)\)/);
-  assert.match(api, /\["cloudflare", "github", "supabase"\]\.includes\(connection\.provider_key\)/);
+  assert.match(api, /\["cloudflare", "github", "supabase", "vercel"\]\.includes\(connection\.provider_key\)/);
   assert.match(app, /data-connect-provider="supabase"/);
   assert.match(app, /data-discover="project"/);
   assert.match(app, /pendingProviderToken/);
