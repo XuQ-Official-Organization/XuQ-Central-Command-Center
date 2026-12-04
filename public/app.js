@@ -16,7 +16,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, resourceOffset: 0, pendingCloudflareToken: "" };
+const state = { projects: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingCloudflareToken: "" };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -124,6 +124,39 @@ const loadIntegrations = async (append = false) => {
     notice.textContent=error.message+" If the provider inventory migration has not been approved and applied, these tables are not available yet.";
   }
 };
+const loadApprovals = async () => {
+  const notice=$("#approvals-notice");
+  try {
+    const [approvals,events]=await Promise.all([api("/api/approvals"),api("/api/approval-events")]);
+    state.approvalData={approvals:approvals.approvals||[],events:events.events||[]};
+    const counts=["pending","approved","consumed"];
+    $("#approval-summary").innerHTML=[
+      ["PENDING",state.approvalData.approvals.filter((item)=>item.status==="pending").length],
+      ["APPROVED",state.approvalData.approvals.filter((item)=>item.status==="approved").length],
+      ["CONSUMED",state.approvalData.approvals.filter((item)=>item.status==="consumed").length],
+      ["RECENT EVENTS",state.approvalData.events.length]
+    ].map(([label,value])=>'<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
+    $("#approval-list").innerHTML=state.approvalData.approvals.length?state.approvalData.approvals.map((item)=>{
+      const target=escapeHtml(item.target_type)+": "+escapeHtml(item.target_id);
+      const detail=escapeHtml(item.risk_level)+" · "+escapeHtml(item.environment)+" · "+escapeHtml(item.requested_at);
+      const actions=item.status==="pending"?'<div class="provider-discovery-actions"><button class="mini-button" type="button" data-approval-decision="approved" data-approval-id="'+escapeHtml(item.id)+'">Approve</button><button class="mini-button" type="button" data-approval-decision="rejected" data-approval-id="'+escapeHtml(item.id)+'">Reject</button></div>':"";
+      return '<article class="integration-row approval-row"><div><strong>'+escapeHtml(item.action)+'</strong><small>'+target+' · '+detail+'</small>'+(item.justification?'<p>'+escapeHtml(item.justification)+'</p>':'')+actions+'</div><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(item.status.toUpperCase())+'</span></article>';
+    }).join(""):'<div class="integration-empty">No action approval requests have been created.</div>';
+    $("#approval-events").innerHTML=state.approvalData.events.length?state.approvalData.events.map((item)=>{
+      const detail=item.details||{};
+      return '<article class="integration-row"><div><strong>'+escapeHtml(item.event_type.toUpperCase())+' · '+escapeHtml(detail.action||"Approval event")+'</strong><small>'+escapeHtml(detail.target_type||"")+' '+escapeHtml(detail.target_id||"")+' · '+escapeHtml(item.created_at)+'</small></div><span class="integration-state state-'+escapeHtml(item.event_type)+'">'+escapeHtml(item.event_type.toUpperCase())+'</span></article>';
+    }).join(""):'<div class="integration-empty">No approval events recorded yet.</div>';
+    filterApprovals();
+    notice.textContent="";
+  } catch(error) { notice.textContent=error.message+" If migration 0006 has not been approved and applied, the Approval Center database is not available yet."; }
+};
+const filterApprovals = () => {
+  const query=state.query.trim().toLowerCase();
+  for (const selector of ["#approval-list","#approval-events"]) {
+    const container=$(selector);
+    for (const item of container.children) item.hidden=Boolean(query)&&!item.textContent.toLowerCase().includes(query);
+  }
+};
 const filterIntegrations = () => {
   const query = state.query.trim().toLowerCase();
   const selectors = ["#provider-catalog", "#provider-connections", "#provider-sync", "#integration-audit"];
@@ -138,10 +171,13 @@ const setView = (view) => {
   state.view = view;
   document.querySelectorAll("[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === view));
   const integrations = view === "integrations";
-  $(".projects-section").hidden = integrations;
+  const approvals = view === "approvals";
+  $(".projects-section").hidden = integrations || approvals;
   $("#integrations-section").hidden = !integrations;
-  $("#add-project").hidden = integrations;
+  $("#approvals-section").hidden = !approvals;
+  $("#add-project").hidden = integrations || approvals;
   if (integrations) { loadIntegrations(); return; }
+  if (approvals) { loadApprovals(); return; }
   render();
 };
 const render = () => {
@@ -216,11 +252,38 @@ const reorder = async (items, currentId, direction, endpoint) => {
   await Promise.all(ordered.map((item,order)=>api(endpoint(item.id),{method:"PATCH",body:JSON.stringify({sort_order:order})})));
   await load();
 };
-$("#search").addEventListener("input", (event) => { state.query = event.target.value; if (state.view === "integrations") filterIntegrations(); else render(); });
+$("#search").addEventListener("input", (event) => { state.query = event.target.value; if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else render(); });
 $("#category-filter").addEventListener("change", (event) => { state.category = event.target.value; render(); });
 $("#environment-filter").addEventListener("change", (event) => { state.environment = event.target.value; render(); });
 $("#refresh-operations").addEventListener("click", loadOperations);
 $("#refresh-integrations").addEventListener("click", () => { state._resourceRows = null; state.resourceOffset = 0; loadIntegrations(); });
+$("#refresh-approvals").addEventListener("click", loadApprovals);
+$("#new-approval-request").addEventListener("click", () => { $("#approval-request-form").reset(); approvalDialog.showModal(); });
+$("#approval-request-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const payload=Object.fromEntries(new FormData(event.currentTarget).entries());
+  try {
+    await api("/api/approvals",{method:"POST",body:JSON.stringify(payload)});
+    approvalDialog.close();
+    $("#approvals-notice").textContent="Approval request created. No action has been executed.";
+    await loadApprovals();
+  } catch(error) { $("#approvals-notice").textContent=error.message; }
+});
+$("#approval-list").addEventListener("click", async (event) => {
+  const button=event.target.closest("[data-approval-decision]");
+  if (!button) return;
+  const decision=button.dataset.approvalDecision;
+  const action=button.closest(".integration-row")?.querySelector("strong")?.textContent||"this action";
+  if (!confirm((decision==="approved"?"Approve ":"Reject ")+action+"? Approval does not execute the action.")) return;
+  button.disabled=true;
+  try {
+    await api("/api/approvals/"+encodeURIComponent(button.dataset.approvalId)+"/decision",{method:"POST",body:JSON.stringify({decision})});
+    $("#approvals-notice").textContent="Approval request "+decision+". No action was executed.";
+    await loadApprovals();
+  } catch(error) { $("#approvals-notice").textContent=error.message; }
+  finally { button.disabled=false; }
+});
+
 $("#provider-catalog").addEventListener("click", (event) => {
   const button=event.target.closest("[data-connect-provider]");
   if (!button || button.dataset.connectProvider!=="cloudflare") return;
@@ -338,8 +401,8 @@ const now = new Date();
 $("#year").textContent = now.getFullYear();
 $("#today-label").textContent = new Intl.DateTimeFormat(undefined,{weekday:"short",month:"short",day:"numeric"}).format(now).toUpperCase();
 $("#hero-date").textContent = new Intl.DateTimeFormat(undefined,{month:"long",year:"numeric"}).format(now).toUpperCase();
-const projectDialog = $("#project-dialog"), shortcutDialog = $("#shortcut-dialog"), providerDialog = $("#provider-connect-dialog");
-document.querySelectorAll(".close-dialog").forEach((button) => button.addEventListener("click", () => { projectDialog.close(); shortcutDialog.close(); providerDialog?.close(); }));
+const projectDialog = $("#project-dialog"), shortcutDialog = $("#shortcut-dialog"), providerDialog = $("#provider-connect-dialog"), approvalDialog = $("#approval-request-dialog");
+document.querySelectorAll(".close-dialog").forEach((button) => button.addEventListener("click", () => { projectDialog.close(); shortcutDialog.close(); providerDialog?.close(); approvalDialog?.close(); }));
 const refreshParentOptions = (selected = "", exclude = "") => {
   const select=$("#project-form").elements.parent_id;
   const blocked = new Set(exclude ? [exclude] : []);
