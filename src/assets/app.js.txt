@@ -21,7 +21,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingCloudflareToken: "" };
+const state = { projects: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare" };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -103,11 +103,12 @@ const loadIntegrations = async (append = false) => {
       const count=state.integrationData.connections.filter((item)=>item.provider_key===provider.key).length;
       const isCloudflare=provider.key==="cloudflare";
       const isGitHub=provider.key==="github";
+      const isSupabase=provider.key==="supabase";
       const status=provider.implementationStatus==="read_only"?"READ ONLY":provider.implementationStatus==="adapter_contract"?"ADAPTER READY · LIVE VERIFICATION PENDING":"CATALOG ONLY";
-      return '<article class="provider-card"><div class="provider-card-top"><span class="provider-mark">'+escapeHtml(provider.name.slice(0,1))+'</span><span class="integration-state state-catalog">'+status+'</span></div><h4>'+escapeHtml(provider.name)+'</h4><p>'+escapeHtml(provider.description)+'</p><div class="provider-card-meta"><span>'+escapeHtml(provider.resourceTypes.length)+' resource types</span><span>'+escapeHtml(count)+' accounts</span></div>'+(isCloudflare?'<button class="secondary-button provider-connect-button" type="button" data-connect-provider="cloudflare">Connect Cloudflare</button>':isGitHub?'<button class="secondary-button provider-connect-button" type="button" data-connect-provider="github">Connect GitHub App</button>':'')+'</article>';
+      return '<article class="provider-card"><div class="provider-card-top"><span class="provider-mark">'+escapeHtml(provider.name.slice(0,1))+'</span><span class="integration-state state-catalog">'+status+'</span></div><h4>'+escapeHtml(provider.name)+'</h4><p>'+escapeHtml(provider.description)+'</p><div class="provider-card-meta"><span>'+escapeHtml(provider.resourceTypes.length)+' resource types</span><span>'+escapeHtml(count)+' accounts</span></div>'+(isCloudflare?'<button class="secondary-button provider-connect-button" type="button" data-connect-provider="cloudflare">Connect Cloudflare</button>':isSupabase?'<button class="secondary-button provider-connect-button" type="button" data-connect-provider="supabase">Connect Supabase</button>':isGitHub?'<button class="secondary-button provider-connect-button" type="button" data-connect-provider="github">Connect GitHub App</button>':'')+'</article>';
     });
     renderIntegrationRows($("#provider-connections"),state.integrationData.connections,"No provider accounts are connected yet. Connect a supported provider to begin read-only resource discovery.",(item)=>
-      '<article class="integration-row"><div><strong>'+escapeHtml(item.display_name)+'</strong><small>'+escapeHtml(item.provider_key)+' · '+escapeHtml(item.external_account_id)+'</small>'+(item.provider_key==="cloudflare"||item.provider_key==="github"?'<div class="provider-discovery-actions">'+(item.status!=="disconnected"?'<button class="mini-button" type="button" data-check-connection="'+escapeHtml(item.id)+'">Check connection</button>':'')+(item.status==="connected"?(item.provider_key==="cloudflare"?'<button class="mini-button" type="button" data-discover="worker" data-connection="'+escapeHtml(item.id)+'">Discover Workers</button><button class="mini-button" type="button" data-discover="d1_database" data-connection="'+escapeHtml(item.id)+'">Discover D1</button>':'<button class="mini-button" type="button" data-discover="organization" data-connection="'+escapeHtml(item.id)+'">Discover Organization</button><button class="mini-button" type="button" data-discover="repository" data-connection="'+escapeHtml(item.id)+'">Discover Repositories</button>')+'<button class="mini-button" type="button" data-disconnect-connection="'+escapeHtml(item.id)+'">Disconnect</button>':'')+'</div>':'')+'</div><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(item.status.replaceAll("_"," ").toUpperCase())+'</span></article>'
+      '<article class="integration-row"><div><strong>'+escapeHtml(item.display_name)+'</strong><small>'+escapeHtml(item.provider_key)+' · '+escapeHtml(item.external_account_id)+'</small>'+(item.provider_key==="cloudflare"||item.provider_key==="github"||item.provider_key==="supabase"?'<div class="provider-discovery-actions">'+(item.status!=="disconnected"?'<button class="mini-button" type="button" data-check-connection="'+escapeHtml(item.id)+'">Check connection</button>':'')+(item.status==="connected"?(item.provider_key==="cloudflare"?'<button class="mini-button" type="button" data-discover="worker" data-connection="'+escapeHtml(item.id)+'">Discover Workers</button><button class="mini-button" type="button" data-discover="d1_database" data-connection="'+escapeHtml(item.id)+'">Discover D1</button>':item.provider_key==="github"?'<button class="mini-button" type="button" data-discover="organization" data-connection="'+escapeHtml(item.id)+'">Discover Organization</button><button class="mini-button" type="button" data-discover="repository" data-connection="'+escapeHtml(item.id)+'">Discover Repositories</button>':'<button class="mini-button" type="button" data-discover="organization" data-connection="'+escapeHtml(item.id)+'">Discover Organization</button><button class="mini-button" type="button" data-discover="project" data-connection="'+escapeHtml(item.id)+'">Discover Projects</button>')+'<button class="mini-button" type="button" data-disconnect-connection="'+escapeHtml(item.id)+'">Disconnect</button>':'')+'</div>':'')+'</div><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(item.status.replaceAll("_"," ").toUpperCase())+'</span></article>'
     );
     $("#resource-total").textContent=state.integrationData.total+" resources";
     const resourceRows=state.integrationData.resources.map((item)=>{
@@ -304,16 +305,23 @@ $("#provider-catalog").addEventListener("click", async (event) => {
     }
     return;
   }
-  if (button.dataset.connectProvider !== "cloudflare") return;
+  if (!["cloudflare", "supabase"].includes(button.dataset.connectProvider)) return;
   $("#cloudflare-connect-form").reset();
   $("#cloudflare-account-field").hidden=true;
   $("#cloudflare-connect-submit").disabled=true;
   $("#cloudflare-connect-status").textContent="Enter a Cloudflare API token, then verify it to load accessible accounts.";
-  state.pendingCloudflareToken="";
+  state.pendingProviderToken="";
+  state.pendingProviderKey=button.dataset.connectProvider;
+  const providerName=state.pendingProviderKey==="supabase"?"Supabase":"Cloudflare";
+  $("#provider-connect-title").textContent="Connect "+providerName;
+  $("#provider-token-label").textContent=providerName+" personal access token";
+  $("#cloudflare-api-token").placeholder="Paste your "+providerName+" access token";
+  $("#cloudflare-connect-intro").textContent="Your token is sent directly to the protected Worker, verified with "+providerName+", then encrypted server-side. It is not saved in browser storage.";
+  $("#cloudflare-connect-status").textContent="Enter a "+providerName+" token, then verify it to load accessible organizations or accounts.";
   providerDialog.showModal();
 });
 $("#cloudflare-api-token").addEventListener("input", () => {
-  state.pendingCloudflareToken="";
+  state.pendingProviderToken="";
   $("#cloudflare-connect-submit").disabled=true;
   $("#cloudflare-account-field").hidden=true;
 });
@@ -324,15 +332,15 @@ $("#cloudflare-verify-token").addEventListener("click", async () => {
   verifyButton.disabled=true;
   status.textContent="Verifying token and loading accessible accounts…";
   try {
-    const result=await api("/api/provider-connections/verify",{method:"POST",body:JSON.stringify({provider_key:"cloudflare",token})});
+    const result=await api("/api/provider-connections/verify",{method:"POST",body:JSON.stringify({provider_key:state.pendingProviderKey,token})});
     if (!result.accounts?.length) throw new Error("This token has no accessible Cloudflare accounts.");
-    state.pendingCloudflareToken=token;
+    state.pendingProviderToken=token;
     $("#cloudflare-account").innerHTML=result.accounts.map((account)=>'<option value="'+escapeHtml(account.id)+'">'+escapeHtml(account.name)+' · '+escapeHtml(account.id)+'</option>').join("");
     $("#cloudflare-account-field").hidden=false;
     $("#cloudflare-connect-submit").disabled=false;
     status.textContent="Token verified. Choose the account to connect. The token is held only in this page's memory until you connect or close this dialog.";
   } catch(error) {
-    state.pendingCloudflareToken="";
+    state.pendingProviderToken="";
     $("#cloudflare-account-field").hidden=true;
     $("#cloudflare-connect-submit").disabled=true;
     status.textContent=error.message;
@@ -340,23 +348,23 @@ $("#cloudflare-verify-token").addEventListener("click", async () => {
 });
 $("#cloudflare-connect-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (!state.pendingCloudflareToken) return;
+  if (!state.pendingProviderToken) return;
   const submit=$("#cloudflare-connect-submit");
   submit.disabled=true;
   $("#cloudflare-connect-status").textContent="Saving encrypted provider credentials…";
   try {
-    await api("/api/provider-connections",{method:"POST",body:JSON.stringify({provider_key:"cloudflare",token:state.pendingCloudflareToken,external_account_id:$("#cloudflare-account").value})});
-    state.pendingCloudflareToken="";
+    await api("/api/provider-connections",{method:"POST",body:JSON.stringify({provider_key:state.pendingProviderKey,token:state.pendingProviderToken,external_account_id:$("#cloudflare-account").value})});
+    state.pendingProviderToken="";
     $("#cloudflare-api-token").value="";
     providerDialog.close();
-    showNotice("Cloudflare account connected. Discover its Workers and D1 databases from the provider account row.");
+    showNotice("Provider account connected. Discover its read-only resources from the provider account row.");
     await loadIntegrations();
   } catch(error) {
     $("#cloudflare-connect-status").textContent=error.message;
   } finally { submit.disabled=false; }
 });
 providerDialog.addEventListener("close", () => {
-  state.pendingCloudflareToken="";
+  state.pendingProviderToken="";
   $("#cloudflare-api-token").value="";
   $("#cloudflare-account").innerHTML="";
   $("#cloudflare-account-field").hidden=true;
