@@ -57,3 +57,14 @@ test("integration inventory only opens validated HTTPS provider links and labels
   assert.match(app, /Provider authorization is not enabled/);
   assert.match(css, /grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
 });
+
+
+test("global search filters provider, connection, resource, sync, and audit inventory", async () => {
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  assert.match(app, /const filterIntegrations = \(\) =>/);
+  assert.match(app, /if \(state\.view === "integrations"\) filterIntegrations\(\)/);
+  assert.match(app, /#provider-catalog/);
+  assert.match(app, /#resource-inventory/);
+  assert.match(html, /Search projects, providers, resources, and links/);
+});
