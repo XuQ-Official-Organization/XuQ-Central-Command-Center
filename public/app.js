@@ -119,8 +119,10 @@ const render = () => {
 
   const renderNode = (project, depth = 0) => {
     const collapsed = Boolean(state.collapsed[project.id]);
+    const workspaceAllowed = (!state.kind || project.kind === state.kind) && (!state.status || (project.status || "active") === state.status);
     const children = (childrenByParent.get(project.id) || []).filter((child) => included.has(child.id));
     const shortcuts = (project.shortcuts || []).filter((item) => {
+      if (!workspaceAllowed) return false;
       if (state.view === "favorites" && !item.favorite) return false;
       if (state.view === "recent" && !state.recent.includes(item.id)) return false;
       if (state.category && item.category !== state.category) return false;
