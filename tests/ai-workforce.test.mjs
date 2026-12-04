@@ -8,6 +8,8 @@ test("AI Workforce schema enforces owner-scoped profiles, assignments, and appen
   for (const table of ["agent_profiles", "agent_assignments", "agent_events"]) {
     assert.match(sql, new RegExp("CREATE TABLE IF NOT EXISTS " + table));
   }
+  assert.match(sql, /agent_profiles_identity_immutable/);
+  assert.match(sql, /agent_assignments_identity_immutable/);
   assert.match(sql, /agent_assignments_owner_insert/);
   assert.match(sql, /agent_assignments_owner_update/);
   assert.match(sql, /agent_events_owner_insert/);
