@@ -44,3 +44,22 @@ test("project API validates parent ownership and prevents hierarchy loops", asyn
   assert.match(api, /A project cannot be its own parent/);
   assert.match(api, /create a hierarchy loop/);
 });
+
+test("workspace API accepts typed hierarchy and guards owner boundaries and cycles", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  assert.match(api, /\["business", "project", "system"\]/);
+  assert.match(api, /Choose a parent in your workspace/);
+  assert.match(api, /A project cannot be its own parent/);
+  assert.match(api, /create a hierarchy loop/);
+  assert.match(api, /parentUpdates/);
+});
+
+test("workspace form exposes type, parent, and lifecycle status", async () => {
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(html, /name="kind"/);
+  assert.match(html, /name="parent_id"/);
+  assert.match(html, /name="status"/);
+  assert.match(app, /collapse-project/);
+  assert.match(app, /xuq-central-command-center-collapsed/);
+});
