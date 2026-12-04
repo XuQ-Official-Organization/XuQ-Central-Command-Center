@@ -124,7 +124,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [ ] Wire approval retrieval, policy evaluation, and atomic consumption into every sensitive provider mutation and external/internal execution path. Routine owner-scoped workspace metadata CRUD remains separately protected by Access, CSRF, ownership, validation, and audit controls.
 - [ ] Route every future provider/internal mutation through the central action-policy gate; no provider mutation endpoint is enabled yet.
 - [ ] Provider-specific resource detail and central operations actions, guarded by capability and risk policy.
-- [ ] Apply migrations 0004 through 0013 to production only after explicit owner approval, Worker secret readiness review, and release review.
+- [ ] Apply migrations 0004 through 0014 to production only after explicit owner approval, Worker secret readiness review, and release review.
 
 ## Task Engine foundation
 - [x] D1 migration 0008 defines owner-scoped tasks, dependencies, task-run records, and append-only task events.
@@ -178,7 +178,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Analytics exposes task status/priority, overdue task counts, agent/knowledge/plan/run status, provider connection/resource counts, and seven-day activity totals.
 - [x] Read-only authenticated API and responsive Analytics dashboard support refresh and search without duplicating operational records.
 - [x] Automated tests verify owner-scoped source queries, read-only behavior, API wiring, and UI controls.
-- [ ] Historical trend snapshots, custom reporting, exports, and scheduled analytics remain incomplete.
+- [x] Owner-scoped immutable Analytics snapshots capture canonical cross-module metrics and provide bounded 90-record history.\n- [x] Analytics UI supports manual snapshot capture and comparison with the previous snapshot.\n- [ ] Apply migration 0014 to production only after explicit owner approval and release review.\n- [ ] Custom reporting, exports, and scheduled analytics remain incomplete.
 
 ## Monitoring foundation
 - [x] Owner-scoped health read model checks provider reauthorization/degraded states, failed/stale syncs, failed task runs, overdue tasks, and failed audit actions.
