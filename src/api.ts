@@ -1,7 +1,7 @@
 import { ensureOwnerData, listProjects, ownsProject } from "./db";
 import type { Env, Project } from "./types";
 import { getProviderDefinition, listProviderDefinitions } from "./integrations/registry";
-import { loadProviderCredential, storeProviderCredential } from "./integrations/credential-vault";
+import { deleteProviderCredential, loadProviderCredential, storeProviderCredential } from "./integrations/credential-vault";
 import { createCloudflareAdapter, verifyCloudflareToken } from "./integrations/cloudflare-adapter";
 
 const json = (data: unknown, status = 200): Response =>
@@ -127,6 +127,25 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       return json({ error: "The encrypted credential could not be saved. Check the vault configuration." }, 503);
     }
     return json({ connection: { id: connectionId, provider_key: "cloudflare", display_name: account.name, external_account_id: account.id, status: "connected" } }, 201);
+  }
+
+  const disconnectMatch = path.match(/^\/api\/provider-connections\/([\w-]+)$/);
+  if (disconnectMatch && request.method === "DELETE") {
+    if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const connection = await env.DB.prepare(
+      "SELECT id, provider_key FROM provider_connections WHERE id = ? AND owner_id = ?"
+    ).bind(disconnectMatch[1], ownerId).first<{ id: string; provider_key: string }>();
+    if (!connection || connection.provider_key !== "cloudflare") return json({ error: "Cloudflare connection not found." }, 404);
+    await deleteProviderCredential(env, ownerId, connection.id);
+    await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE provider_connections SET status = 'disconnected', last_checked_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
+      ).bind(connection.id, ownerId),
+      env.DB.prepare(
+        "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.connection.disconnect", "provider_connection", connection.id, "cloudflare", "succeeded", JSON.stringify({ local_credential_removed: true, upstream_token_revoked: false }))
+    ]);
+    return json({ status: "disconnected", upstream_token_revoked: false });
   }
 
   const checkConnectionMatch = path.match(/^\/api\/provider-connections\/([\w-]+)\/check$/);
