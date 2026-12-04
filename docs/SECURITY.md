@@ -32,3 +32,5 @@
 - Discovery accepts only fixed Cloudflare API paths and supported resource types. Results are normalized to a bounded allowlist of metadata fields; upstream response bodies, token material, and arbitrary provider metadata are never returned to the browser.
 - Same-origin and JSON content-type checks apply to provider verification, connection, health-check, and discovery write routes. Request bodies are size-bounded.
 - A real connection cannot be activated until the credential-vault migration and Worker encryption secret are explicitly approved and configured. Do not paste provider tokens into ChatGPT messages or commit them to GitHub.
+
+- Disconnecting a Cloudflare account from the Command Center deletes only the local encrypted credential and marks the connection disconnected. It does not revoke the upstream Cloudflare token; the UI states this explicitly. A separate provider-side revocation workflow is not implemented.
