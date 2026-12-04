@@ -68,6 +68,7 @@ test("staging and production writes remain separately disabled until explicitly 
   const baseWrite = { ...base(), requiredCapability: "database:write", action: "database.migrate", risk: "sensitive", approval: approval({ action: "database.migrate" }) };
   assert.equal(evaluateActionPolicy({ ...baseWrite, environment: "staging" }).reasonCode, "staging_writes_disabled");
   assert.equal(evaluateActionPolicy({ ...baseWrite, environment: "production" }).reasonCode, "production_writes_disabled");
+  assert.equal(evaluateActionPolicy({ ...baseWrite, environment: "development", risk: "production" }).reasonCode, "production_writes_disabled");
   assert.equal(evaluateActionPolicy({ ...baseWrite, environment: "development" }).reasonCode, "allowed_approved_action");
   assert.equal(evaluateActionPolicy({ ...baseWrite, environment: "staging", flags: { ...baseWrite.flags, stagingWritesEnabled: true } }).reasonCode, "allowed_approved_action");
 });
