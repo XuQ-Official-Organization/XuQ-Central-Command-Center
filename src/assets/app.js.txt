@@ -53,30 +53,61 @@ const setView = (view) => {
 };
 const render = () => {
   updateOverview();
-  const q = state.query.toLowerCase();
-  const projects = state.projects.map((project) => ({ ...project, shortcuts: (project.shortcuts || []).filter((item) => {
-    if (state.view === "favorites" && !item.favorite) return false;
-    if (state.view === "recent" && !state.recent.includes(item.id)) return false;
-    if (state.category && item.category !== state.category) return false;
-    return !q || [item.title,item.url,item.category,item.description].join(" ").toLowerCase().includes(q);
-  }) })).filter((project) => {
-    const projectMatch = !q || [project.name,project.description,project.notes,project.kind,project.status].join(" ").toLowerCase().includes(q);
-    if (state.view === "favorites" || state.view === "recent") return project.shortcuts.length > 0;
-    return projectMatch || project.shortcuts.length > 0 || state.projects.some((child) => child.parent_id === project.id && (!q || [child.name,child.description].join(" ").toLowerCase().includes(q)));
-  });
+  const q = state.query.trim().toLowerCase();
+  const projectById = new Map(state.projects.map((item) => [item.id, item]));
+  const childrenByParent = new Map();
+  for (const project of state.projects) {
+    const key = project.parent_id || null;
+    const items = childrenByParent.get(key) || [];
+    items.push(project);
+    childrenByParent.set(key, items);
+  }
+  for (const items of childrenByParent.values()) items.sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name));
+
+  const matches = new Set();
+  for (const project of state.projects) {
+    const projectMatch = !q || [project.name, project.description, project.notes, project.kind, project.status].join(" ").toLowerCase().includes(q);
+    const matchingShortcuts = (project.shortcuts || []).some((item) => {
+      if (state.view === "favorites" && !item.favorite) return false;
+      if (state.view === "recent" && !state.recent.includes(item.id)) return false;
+      if (state.category && item.category !== state.category) return false;
+      return !q || [item.title, item.url, item.category, item.description].join(" ").toLowerCase().includes(q);
+    });
+    if (state.view === "all" ? (projectMatch || matchingShortcuts) : matchingShortcuts) matches.add(project.id);
+  }
+  const included = new Set(matches);
+  for (const id of matches) {
+    let parentId = projectById.get(id)?.parent_id;
+    const visited = new Set([id]);
+    while (parentId && projectById.has(parentId) && !visited.has(parentId)) {
+      included.add(parentId);
+      visited.add(parentId);
+      parentId = projectById.get(parentId)?.parent_id || null;
+    }
+  }
+
   $("#section-title").textContent = ({all:"All projects",favorites:"Favorites",recent:"Recently opened"})[state.view];
   $("#section-subtitle").textContent = ({all:"A structured view of everything you are building.",favorites:"The destinations you have marked as important.",recent:"Pick up where you left off."})[state.view];
   const pinned = state.projects.flatMap((project) => (project.shortcuts || []).filter((shortcut) => shortcut.favorite).map((shortcut) => ({...shortcut, projectName:project.name}))).slice(0,6);
   $("#quick-links").innerHTML = pinned.length ? pinned.map((shortcut) => '<a class="quick-link" href="'+escapeHtml(shortcut.url)+'" target="_blank" rel="noopener noreferrer" title="'+escapeHtml(shortcut.projectName)+'">'+escapeHtml(shortcut.title)+'</a>').join("") : '<span class="quick-empty">Mark a shortcut as a favorite to pin it here.</span>';
-  if (!projects.length) { grid.innerHTML = '<div class="empty">No matching projects or shortcuts yet.<br>Add a project, save a favorite, or adjust your search.</div>'; return; }
-  const projectById = new Map(state.projects.map((item) => [item.id, item]));
-  grid.innerHTML = projects.map((project) => {
-    const parent = project.parent_id ? projectById.get(project.parent_id) : null;
+  if (!included.size) { grid.innerHTML = '<div class="empty">No matching projects or shortcuts yet.<br>Add a project, save a favorite, or adjust your search.</div>'; return; }
+
+  const renderNode = (project, depth = 0) => {
     const collapsed = Boolean(state.collapsed[project.id]);
-    const depth = parent ? 1 : 0;
-    const shortcuts = project.shortcuts.map((s) => '<div class="shortcut" data-shortcut="'+escapeHtml(s.id)+'"><a class="shortcut-main" href="'+escapeHtml(s.url)+'" target="_blank" rel="noopener noreferrer"><span class="shortcut-title">'+escapeHtml(s.title)+'</span><span class="shortcut-meta">'+escapeHtml(s.category)+' · '+escapeHtml(s.description || new URL(s.url).hostname)+'</span></a><button class="mini-button shortcut-star '+(s.favorite?"on":"")+'" aria-label="'+(s.favorite?"Remove from favorites":"Add to favorites")+'" title="Favorite">'+(s.favorite?"★":"☆")+'</button><button class="mini-button move-shortcut-up" aria-label="Move shortcut up" title="Move up">↑</button><button class="mini-button move-shortcut-down" aria-label="Move shortcut down" title="Move down">↓</button><button class="mini-button edit-shortcut" aria-label="Edit shortcut" title="Edit">✎</button><button class="shortcut-delete" aria-label="Delete shortcut" title="Delete">×</button></div>').join("");
-    return '<article class="project-card" data-project="'+escapeHtml(project.id)+'" data-depth="'+depth+'"><div class="project-head"><div class="project-icon">'+escapeHtml(project.icon || "◇")+'</div><div class="project-info"><div class="project-labels"><span class="project-kind">'+escapeHtml(({business:"BUSINESS",project:"PROJECT",system:"SYSTEM"})[project.kind] || "PROJECT")+'</span><span class="project-status status-'+escapeHtml(project.status || "active")+'">'+escapeHtml(project.status || "active")+'</span>'+(parent?'<span class="project-parent">↳ '+escapeHtml(parent.name)+'</span>':'')+'</div><h3>'+escapeHtml(project.name)+'</h3><p>'+escapeHtml(project.description)+'</p></div><div class="card-actions"><button class="mini-button collapse-project" title="Expand or collapse" aria-label="Expand or collapse project">'+(collapsed?"＋":"−")+'</button><button class="mini-button move-project-up" title="Move project up" aria-label="Move project up">↑</button><button class="mini-button move-project-down" title="Move project down" aria-label="Move project down">↓</button><button class="mini-button edit-project" title="Edit project" aria-label="Edit '+escapeHtml(project.name)+'">✎</button><button class="mini-button delete-project" title="Delete project" aria-label="Delete project">×</button></div></div>'+(collapsed?'':'<div class="project-body">'+(project.notes?'<p class="project-note">'+escapeHtml(project.notes)+'</p>':'')+'<div class="shortcut-list">'+shortcuts+'</div><button class="add-shortcut">＋ Add shortcut</button></div>')+'</article>';
-  }).join("");
+    const children = (childrenByParent.get(project.id) || []).filter((child) => included.has(child.id));
+    const shortcuts = (project.shortcuts || []).filter((item) => {
+      if (state.view === "favorites" && !item.favorite) return false;
+      if (state.view === "recent" && !state.recent.includes(item.id)) return false;
+      if (state.category && item.category !== state.category) return false;
+      return !q || [item.title,item.url,item.category,item.description].join(" ").toLowerCase().includes(q);
+    }).map((s) => '<div class="shortcut" data-shortcut="'+escapeHtml(s.id)+'"><a class="shortcut-main" href="'+escapeHtml(s.url)+'" target="_blank" rel="noopener noreferrer"><span class="shortcut-title">'+escapeHtml(s.title)+'</span><span class="shortcut-meta">'+escapeHtml(s.category)+' · '+escapeHtml(s.description || new URL(s.url).hostname)+'</span></a><button class="mini-button shortcut-star '+(s.favorite?"on":"")+'" aria-label="'+(s.favorite?"Remove from favorites":"Add to favorites")+'" title="Favorite">'+(s.favorite?"★":"☆")+'</button><button class="mini-button move-shortcut-up" aria-label="Move shortcut up" title="Move up">↑</button><button class="mini-button move-shortcut-down" aria-label="Move shortcut down" title="Move down">↓</button><button class="mini-button edit-shortcut" aria-label="Edit shortcut" title="Edit">✎</button><button class="shortcut-delete" aria-label="Delete shortcut" title="Delete">×</button></div>').join("");
+    const parent = project.parent_id ? projectById.get(project.parent_id) : null;
+    const card = '<article class="project-card" data-project="'+escapeHtml(project.id)+'" data-depth="'+depth+'" style="--tree-depth:'+depth+'"><div class="project-head"><div class="project-icon">'+escapeHtml(project.icon || "◇")+'</div><div class="project-info"><div class="project-labels"><span class="project-kind">'+escapeHtml(({business:"BUSINESS",project:"PROJECT",system:"SYSTEM"})[project.kind] || "PROJECT")+'</span><span class="project-status status-'+escapeHtml(project.status || "active")+'">'+escapeHtml(project.status || "active")+'</span>'+(parent?'<span class="project-parent">↳ '+escapeHtml(parent.name)+'</span>':'')+(children.length?'<span class="project-parent">'+children.length+' sub-workspaces</span>':'')+'</div><h3>'+escapeHtml(project.name)+'</h3><p>'+escapeHtml(project.description)+'</p></div><div class="card-actions">'+(children.length?'<button class="mini-button collapse-project" title="Expand or collapse descendants" aria-label="'+(collapsed?"Expand":"Collapse")+' child workspaces" aria-expanded="'+(!collapsed)+'">'+(collapsed?"＋":"−")+'</button>':'')+'<button class="mini-button move-project-up" title="Move project up" aria-label="Move project up">↑</button><button class="mini-button move-project-down" title="Move project down" aria-label="Move project down">↓</button><button class="mini-button edit-project" title="Edit project" aria-label="Edit '+escapeHtml(project.name)+'">✎</button><button class="mini-button delete-project" title="Delete project" aria-label="Delete project">×</button></div></div>'+(collapsed?'':'<div class="project-body">'+(project.notes?'<p class="project-note">'+escapeHtml(project.notes)+'</p>':'')+'<div class="shortcut-list">'+shortcuts+'</div><button class="add-shortcut">＋ Add shortcut</button></div>')+'</article>';
+    const nested = !collapsed && children.length ? '<div class="project-children" role="group">'+children.map((child) => renderNode(child, depth + 1)).join("")+'</div>' : '';
+    return '<div class="project-tree-node">'+card+nested+'</div>';
+  };
+  const roots = state.projects.filter((project) => included.has(project.id) && (!project.parent_id || !included.has(project.parent_id)));
+  grid.innerHTML = roots.map((project) => renderNode(project)).join("");
 };
 const reorder = async (items, currentId, direction, endpoint) => {
   const ordered = [...items].sort((a,b)=>a.sort_order-b.sort_order);
