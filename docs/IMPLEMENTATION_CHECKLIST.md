@@ -16,6 +16,8 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Keyboard search shortcuts and clear workspace hierarchy.
 - [x] UI source modules synchronized and protected by regression tests.
 - [x] Resource category filtering reuses the existing shortcut registry rather than duplicating destination records.
+- [x] Resource records store category, environment (production/staging/development/administration/documentation/other), provider, description, and favorite metadata.
+- [x] Resource environment filters and provider labels are integrated into create, edit, search, and backup import/export.
 
 ## Expandable portfolio foundation
 - [x] Workspace records support business, project/website, and system types.
@@ -30,7 +32,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Hierarchy labels, child counts, and lifecycle status indicators are shown.
 - [x] Existing flat projects default to the `project` type and remain compatible.
 - [ ] Browser verification of hierarchy creation, editing, recursive collapse, Operations Center refresh, and mobile interaction.
-- [ ] Migration validation against a disposable staging database.
+- [ ] Migration validation against a disposable staging database, including migration 0003 resource metadata.
 
 ## GitHub source
 - [x] Repository metadata and product scope verified.
