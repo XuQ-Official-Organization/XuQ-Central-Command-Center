@@ -26,6 +26,8 @@ import { hasBoundedJsonBody, isSameOriginJson } from "./security/request-guards"
 import { getCentralAgentContext, getCentralAgentProfile, listCentralAgentIntakes, submitCentralAgentIntake } from "./operations/central-agent-service";
 import { addAIOfficeMember, createAIOffice, createAIOfficeHandoff, listAIOfficeEvents, listAIOfficeMembers, listAIOfficeResources, listAIOffices, listAIOfficeHandoffs, linkAIOfficeResource, updateAIOfficeHandoffStatus, updateAIOfficeMemberStatus, updateAIOfficeStatus } from "./operations/ai-office-service";
 import type { AIOfficeHandoffStatus, AIOfficeMembershipStatus, AIOfficeResourceType, AIOfficeRole, AIOfficeStatus } from "./operations/ai-office-service";
+import { createConversation, listConversations, listConversationEvents, listConversationMessages, markConversationRead, sendConversationMessage, updateConversationStatus } from "./operations/messenger-service";
+import type { ConversationContextType, ConversationStatus } from "./operations/messenger-service";
 
 const json = (data: unknown, status = 200): Response =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -436,6 +438,96 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       return json({ analytics: await getAnalyticsOverview(env, ownerId) });
     } catch {
       return json({ error: "Analytics data is not available until the required module migrations are applied." }, 503);
+    }
+  }
+
+  if (request.method === "GET" && path === "/api/conversations") {
+    return json({ conversations: await listConversations(env, ownerId) });
+  }
+
+  if (request.method === "POST" && path === "/api/conversations") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid conversation is required." }, 400);
+    const agentIds = Array.isArray(body.agent_ids)
+      ? body.agent_ids.filter((value): value is string => typeof value === "string")
+      : [];
+    try {
+      const conversation = await createConversation(env, ownerId, ownerId, {
+        title: cleanText(body.title, 161),
+        contextType: body.context_type === null || body.context_type === "" ? null : cleanText(body.context_type, 40) as ConversationContextType,
+        contextId: body.context_id === null || body.context_id === "" ? null : cleanText(body.context_id, 128),
+        agentIds
+      });
+      return json({ conversation }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        conversation_title_invalid: "Conversation title must contain 1–160 characters.",
+        conversation_context_invalid: "Choose a valid context type and matching record.",
+        conversation_context_not_found: "The selected context record was not found in this account.",
+        conversation_agents_invalid: "Choose no more than 20 unique agent participants.",
+        conversation_agent_not_found: "One or more agent profiles were not found in this account.",
+        conversation_create_failed: "The conversation could not be created."
+      };
+      return json({ error: messages[code] ?? "The conversation could not be created." }, 400);
+    }
+  }
+
+  const conversationMessagesMatch = path.match(/^\/api\/conversations\/([\w-]+)\/messages$/);
+  if (conversationMessagesMatch && request.method === "GET") {
+    const conversation = await env.DB.prepare("SELECT id FROM conversations WHERE id = ? AND owner_id = ?")
+      .bind(conversationMessagesMatch[1], ownerId).first<{ id: string }>();
+    if (!conversation) return json({ error: "Conversation not found." }, 404);
+    return json({ messages: await listConversationMessages(env, ownerId, conversation.id) });
+  }
+  if (conversationMessagesMatch && request.method === "POST") {
+    const body = await readSmallJson(request, 12_000);
+    if (!body) return json({ error: "A valid message is required." }, 400);
+    try {
+      const message = await sendConversationMessage(env, ownerId, ownerId, conversationMessagesMatch[1],
+        cleanText(body.body, 8001), body.reply_to_id === null || body.reply_to_id === "" ? null : cleanText(body.reply_to_id, 128));
+      return json({ message }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        message_body_invalid: "Message must contain 1–8,000 characters.",
+        conversation_not_found: "Conversation not found.",
+        conversation_archived: "Archived conversations cannot receive new messages.",
+        conversation_participant_required: "You must be an active conversation participant.",
+        message_reply_target_not_found: "The reply target was not found in this conversation."
+      };
+      return json({ error: messages[code] ?? "The message could not be sent." }, 400);
+    }
+  }
+
+  const conversationReadMatch = path.match(/^\/api\/conversations\/([\w-]+)\/read$/);
+  if (conversationReadMatch && request.method === "POST") {
+    const updated = await markConversationRead(env, ownerId, ownerId, conversationReadMatch[1]);
+    return updated ? json({ marked_read: true }) : json({ error: "Conversation not found." }, 404);
+  }
+
+  const conversationEventsMatch = path.match(/^\/api\/conversations\/([\w-]+)\/events$/);
+  if (conversationEventsMatch && request.method === "GET") {
+    const conversation = await env.DB.prepare("SELECT id FROM conversations WHERE id = ? AND owner_id = ?")
+      .bind(conversationEventsMatch[1], ownerId).first<{ id: string }>();
+    if (!conversation) return json({ error: "Conversation not found." }, 404);
+    return json({ events: await listConversationEvents(env, ownerId, conversation.id) });
+  }
+
+  const conversationMatch = path.match(/^\/api\/conversations\/([\w-]+)$/);
+  if (conversationMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid conversation status is required." }, 400);
+    try {
+      const conversation = await updateConversationStatus(env, ownerId, ownerId, conversationMatch[1], cleanText(body.status, 20) as ConversationStatus);
+      return conversation ? json({ conversation }) : json({ error: "Conversation not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        conversation_status_invalid: "Choose a valid conversation status.",
+        conversation_status_conflict: "The conversation changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The conversation could not be updated." }, 400);
     }
   }
 
