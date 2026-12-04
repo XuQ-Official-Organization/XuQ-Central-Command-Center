@@ -36,6 +36,7 @@ import { createMCPServer, listMCPRegistry, previewMCPTool, registerMCPToolMetada
 import type { MCPServerStatus, MCPToolRisk, MCPTransport, MCPTrustLevel } from "./operations/mcp-registry-service";
 import { getAdminControlPlane, updateAdminNotifications, updateAdminPreferences, updateAdminProfile } from "./operations/admin-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
+import { enforceApiRateLimit } from "./security/rate-limit";
 
 const json = (data: unknown, status = 200): Response =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -130,6 +131,19 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     if (!(await hasBoundedJsonBody(request))) return json({ error: "The request body is invalid or exceeds the 1 MiB limit." }, 413);
   }
   await ensureOwnerData(env, ownerId);
+  if (!["GET", "HEAD", "OPTIONS"].includes(request.method)) {
+    try {
+      const decision = await enforceApiRateLimit(env, ownerId, path);
+      if (!decision.allowed) {
+        return new Response(JSON.stringify({ error: "Too many changes were submitted. Wait before trying again." }), {
+          status: 429,
+          headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Retry-After": String(decision.retryAfterSeconds) }
+        });
+      }
+    } catch {
+      return json({ error: "The mutation rate-limit service is unavailable until migration 0023 is applied." }, 503);
+    }
+  }
 
   if (path === "/api/tasks" && request.method === "GET") {
     try {
