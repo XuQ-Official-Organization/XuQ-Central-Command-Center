@@ -315,6 +315,7 @@ $("#provider-catalog").addEventListener("click", async (event) => {
   const providerName=state.pendingProviderKey==="supabase"?"Supabase":"Cloudflare";
   $("#provider-connect-title").textContent="Connect "+providerName;
   $("#provider-token-label").textContent=providerName+(providerName==="Supabase"?" personal access token":" API token");
+  $("#provider-account-label").textContent=providerName==="Supabase"?"Supabase organization":"Cloudflare account";
   $("#cloudflare-api-token").placeholder="Paste your "+providerName+" access token";
   $("#cloudflare-connect-intro").textContent="Your token is sent directly to the protected Worker, verified with "+providerName+", then encrypted server-side. It is not saved in browser storage.";
   $("#cloudflare-connect-status").textContent="Enter a "+providerName+" token, then verify it to load accessible organizations or accounts.";
