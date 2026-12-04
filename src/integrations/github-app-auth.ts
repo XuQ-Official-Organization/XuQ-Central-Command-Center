@@ -166,7 +166,7 @@ export async function fetchGitHubInstallation(
   installationId: string,
   fetcher: typeof fetch = fetch
 ): Promise<GitHubInstallationMetadata> {
-  if (!/^\\d{1,20}$/.test(installationId)) throw new Error("github_installation_id_invalid");
+  if (!/^\d{1,20}$/.test(installationId)) throw new Error("github_installation_id_invalid");
   const jwt = await createGitHubAppJwt(env);
   let response: Response;
   try {
