@@ -657,3 +657,14 @@ dialog [hidden]{display:none!important}
 .automation-run-actions{display:flex;gap:6px;align-items:center}
 .automation-run-steps{grid-column:1/-1;display:grid;gap:6px}
 @media(max-width:640px){.automation-form{grid-template-columns:1fr}.automation-form label:nth-child(2),.automation-form .automation-steps-label,.automation-form .field-help{grid-column:auto}.automation-form button{width:100%}.automation-workflow-heading{flex-direction:column}.automation-workflow-controls{align-items:stretch;flex-direction:column}.automation-workflow-controls button{width:100%}.automation-trigger-form{grid-template-columns:1fr}.automation-run{grid-template-columns:1fr}.automation-run-actions{justify-content:flex-start}}
+
+.automation-version-history,.automation-version-editor{border-top:1px solid var(--line-soft);padding:10px 0}
+.automation-version-history summary,.automation-version-editor summary{cursor:pointer;font-size:11px;font-weight:700}
+.automation-version-list{display:grid;gap:6px;padding-top:9px}
+.automation-version-row{display:flex;justify-content:space-between;gap:10px;padding:8px;border:1px solid var(--line-soft);border-radius:8px;background:var(--bg-soft)}
+.automation-version-row strong{font-size:10px}
+.automation-version-row small{font-size:9px;color:var(--muted);overflow-wrap:anywhere;text-align:right}
+.automation-version-form{display:grid;gap:8px;padding-top:9px}
+.automation-version-form textarea{width:100%;min-height:150px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg-soft);color:var(--text);font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+.automation-version-form small{color:var(--muted);font-size:10px}
+.automation-version-form button{justify-self:start}
