@@ -511,3 +511,19 @@ dialog [hidden]{display:none!important}
 .severity-warning{color:var(--accent)}
 .monitoring-count{font-size:18px}
 @media(max-width:700px){.monitoring-section{padding-top:20px}.monitoring-issue{align-items:flex-start}}
+
+/* Persistent monitoring incidents */
+.monitoring-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.monitoring-incidents{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.monitoring-incident{min-width:0;padding:14px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.monitoring-incident-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.monitoring-incident h4{margin:12px 0 6px;font-size:12px;text-transform:capitalize;overflow-wrap:anywhere}
+.monitoring-incident p{margin:6px 0;color:var(--muted);font-size:10px;line-height:1.5}
+.monitoring-incident>small{display:block;margin-top:10px;color:var(--muted);font-size:9px;line-height:1.5}
+.monitoring-incident-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+.monitoring-incident-actions button{font-size:9px;padding:7px 9px}
+.monitoring-incident-events{display:grid;gap:8px;margin-top:10px;padding:10px;border-radius:6px;background:var(--panel-2)}
+.monitoring-incident-events>div{display:grid;gap:4px}
+.monitoring-incident-events strong{font-size:9px;text-transform:capitalize}
+.monitoring-incident-events small,.monitoring-incident-events p{font-size:9px;color:var(--muted);overflow-wrap:anywhere}
+@media(max-width:700px){.monitoring-incidents{grid-template-columns:1fr}.monitoring-actions{width:100%}.monitoring-actions button{flex:1}}
