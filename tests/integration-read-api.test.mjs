@@ -28,3 +28,29 @@ test("provider sync and audit APIs are owner-scoped and do not return audit deta
   assert.match(api, /LIMIT 50/);
   assert.doesNotMatch(api, /SELECT[^\n]*details_json/);
 });
+
+
+test("integrations view is reachable from desktop and mobile navigation", async () => {
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(html, /data-view="integrations"/);
+  assert.match(html, /id="integrations-section"/);
+  assert.match(html, /id="provider-catalog"/);
+  assert.match(html, /id="resource-inventory"/);
+  assert.match(app, /api\("\/api\/providers"\)/);
+  assert.match(app, /api\("\/api\/provider-connections"\)/);
+  assert.match(app, /api\("\/api\/resources\?limit=50&offset=/);
+  assert.match(app, /api\("\/api\/provider-sync-state"\)/);
+  assert.match(app, /api\("\/api\/audit-events"\)/);
+  assert.match(app, /state\.view === "integrations"/);
+});
+
+test("integration inventory only opens validated HTTPS provider links and labels unimplemented providers honestly", async () => {
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  const css = await readFile(new URL("../public/styles.css", import.meta.url), "utf8");
+  assert.match(app, /\^https:/);
+  assert.match(app, /rel="noopener noreferrer"/);
+  assert.match(app, /CATALOG ONLY/);
+  assert.match(app, /Provider authorization is not enabled/);
+  assert.match(css, /grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
+});
