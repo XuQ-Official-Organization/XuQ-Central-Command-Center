@@ -25,6 +25,7 @@
         <button class="nav-item" data-view="tasks"><span class="nav-icon">☷</span><span>Task Engine</span></button>
         <button class="nav-item" data-view="workforce"><span class="nav-icon">✦</span><span>AI Workforce</span></button>
         <button class="nav-item" data-view="central-agent"><span class="nav-icon">◎</span><span>Central Agent</span></button>
+        <button class="nav-item" data-view="ai-offices"><span class="nav-icon">▧</span><span>AI Offices</span></button>
         <button class="nav-item" data-view="orchestrator"><span class="nav-icon">⌘</span><span>Orchestrator</span></button>
         <button class="nav-item" data-view="analytics"><span class="nav-icon">▥</span><span>Analytics</span></button>
         <button class="nav-item" data-view="monitoring"><span class="nav-icon">◉</span><span>Monitoring</span></button>
@@ -59,6 +60,7 @@
           <button id="add-task" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New task</span></button>
           <button id="add-agent" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New agent</span></button>
           <button id="add-central-agent-intake" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New intake</span></button>
+          <button id="add-ai-office" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New office</span></button>
           <button id="add-orchestration-plan" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New plan</span></button>
           <button id="add-knowledge" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New document</span></button>
         </div>
@@ -172,6 +174,45 @@
         <section class="integration-block" aria-labelledby="central-agent-intakes-title">
           <div class="integration-block-heading"><div><h3 id="central-agent-intakes-title">Recent intakes</h3><p>Requests accepted into the Task Engine with their linked task status.</p></div></div>
           <div id="central-agent-intakes" class="integration-list"><div class="loading">Loading intake history…</div></div>
+        </section>
+      </section>
+
+      <section id="ai-offices-section" class="ai-offices-section" hidden aria-labelledby="ai-offices-title">
+        <div class="integrations-heading">
+          <div><span class="section-kicker">RESPONSIBILITY &amp; COORDINATION LAYERS</span><h2 id="ai-offices-title">AI Offices</h2><p>Organize agent profiles into responsibility-based offices, link canonical workspace resources, and coordinate task handoffs without duplicating tasks or executing agents.</p></div>
+          <button id="refresh-ai-offices" class="secondary-button" type="button">↻ Refresh</button>
+        </div>
+        <div id="ai-offices-notice" class="notice" role="status" aria-live="polite"></div>
+        <div class="workforce-boundary"><strong>Manual coordination only · Execution disabled</strong><span>Office membership is organizational metadata. Handoffs reference existing Task Engine records. No agent dispatch, provider execution, paid AI, or external MCP is enabled.</span></div>
+        <div id="ai-offices-summary" class="integration-summary">
+          <div class="integration-summary-card"><span>OFFICES</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>ACTIVE MEMBERS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>LINKED RESOURCES</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>OPEN HANDOFFS</span><strong>—</strong></div>
+        </div>
+        <section class="integration-block" aria-labelledby="ai-office-create-title">
+          <div class="integration-block-heading"><div><h3 id="ai-office-create-title">Create an office</h3><p>Define its purpose and responsibility boundary.</p></div></div>
+          <form id="ai-office-form" class="ai-office-form">
+            <label>Office name<input name="name" maxlength="100" required placeholder="e.g. Product Operations"></label>
+            <label>Description<input name="description" maxlength="2000" placeholder="What this office is responsible for"></label>
+            <label>Responsibilities<textarea name="responsibilities" maxlength="4000" rows="3" placeholder="Define scope, ownership, and what stays outside this office."></textarea></label>
+            <button class="primary-button" type="submit">＋ Create office</button>
+          </form>
+        </section>
+        <section class="integration-block" aria-labelledby="ai-office-directory-title">
+          <div class="integration-block-heading"><div><h3 id="ai-office-directory-title">Office directory</h3><p>Manage members and link shared canonical records.</p></div></div>
+          <div id="ai-offices-list" class="ai-offices-list"><div class="loading">Loading AI Offices…</div></div>
+        </section>
+        <section class="integration-block" aria-labelledby="ai-office-handoffs-title">
+          <div class="integration-block-heading"><div><h3 id="ai-office-handoffs-title">Cross-office handoffs</h3><p>Propose, accept, decline, or complete a handoff for an existing task.</p></div></div>
+          <form id="ai-office-handoff-form" class="ai-office-handoff-form">
+            <label>From office<select name="source_office_id" required><option value="">Choose source</option></select></label>
+            <label>To office<select name="target_office_id" required><option value="">Choose target</option></select></label>
+            <label>Canonical task<select name="task_id" required><option value="">Choose task</option></select></label>
+            <label>Notes<textarea name="notes" maxlength="2000" rows="2" placeholder="Context for the receiving office"></textarea></label>
+            <button class="primary-button" type="submit">Propose handoff</button>
+          </form>
+          <div id="ai-office-handoffs" class="integration-list"><div class="loading">Loading office handoffs…</div></div>
         </section>
       </section>
 
