@@ -8,12 +8,17 @@ const safeEndpoint = (value: unknown): string => {
   if (typeof value !== "string" || value.length > 2048) throw new Error("mcp_endpoint_invalid");
   let url: URL;
   try { url = new URL(value.trim()); } catch { throw new Error("mcp_endpoint_invalid"); }
-  const host = url.hostname.toLowerCase();
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  const privateIPv6 = host.includes(":") && (
+    host === "::" || host === "::1" || /^f[cd][0-9a-f]{2}:/i.test(host) ||
+    /^fe[89ab][0-9a-f]:/i.test(host) || /^::ffff:(?:127\.|10\.|192\.168\.|169\.254\.)/i.test(host)
+  );
   if (url.protocol !== "https:" || url.username || url.password || url.hash ||
       host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
-      host === "127.0.0.1" || host === "::1" || /^10\./.test(host) ||
-      /^192\.168\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
-      /^169\.254\./.test(host) || host === "0.0.0.0") {
+      host === "127.0.0.1" || privateIPv6 || host === "0.0.0.0" ||
+      /^10\./.test(host) || /^192\.168\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host) || /^169\.254\./.test(host) ||
+      /^0\./.test(host) || host === "255.255.255.255") {
     throw new Error("mcp_endpoint_invalid");
   }
   return url.toString();
