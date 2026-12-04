@@ -20,6 +20,8 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 ## Expandable portfolio foundation
 - [x] Workspace records support business, project/website, and system types.
 - [x] Parent-child workspace relationships are owner-scoped and protected against self-parenting and hierarchy loops.
+- [x] Parent picker excludes the current workspace and all descendants.
+- [x] Workspace deletion is blocked until child workspaces are moved or deleted, preventing accidental hierarchy detachment.
 - [x] Workspace lifecycle states: active, paused, archived.
 - [x] Workspace hierarchy renders recursively at arbitrary depth with nested visual grouping.
 - [x] Parent collapse controls hide and reveal the full descendant branch; expanded state is persisted locally.
