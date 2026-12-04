@@ -49,7 +49,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Compiled Worker bundle and text modules committed under `.generated/`.
 - [x] PR #8 redesign merged to `main`.
 - [x] CI, browser syntax, tests, asset synchronization, and dependency audit passed for the merged release.
-- [~] Secret scanning requires investigation after the naming-alignment commit.
+- [~] Secret scanning is blocked before scanning starts because the base-branch Gitleaks action requires a paid organization license; the dedicated correction is tracked in PR #15 and needs an integrated workflow run.
 - [x] Production Worker dry-run build and artifact upload passed.
 
 ## Cloudflare production
