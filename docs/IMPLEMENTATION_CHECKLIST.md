@@ -184,7 +184,11 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Owner-scoped health read model checks provider reauthorization/degraded states, failed/stale syncs, failed task runs, overdue tasks, and failed audit actions.
 - [x] Intentional provider disconnections are excluded from warning counts.
 - [x] Monitoring API returns bounded status and redacted issue summaries without exposing provider error payloads.
-- [x] Responsive Monitoring dashboard supports health status, issue counts, and manual refresh.\n- [x] Persistent incident evaluation creates or refreshes owner-scoped incidents, preserves acknowledgements, and resolves signals that clear.\n- [x] Incident lifecycle supports acknowledgement, resolution, and append-only event history with concurrency-safe transitions.\n- [x] Responsive Monitoring UI supports incident evaluation, status actions, and per-incident history.\n- [ ] Apply migration 0013 to production only after explicit owner approval and release review.
+- [x] Responsive Monitoring dashboard supports health status, issue counts, and manual refresh.
+- [x] Persistent incident evaluation creates or refreshes owner-scoped incidents, preserves acknowledgements, and resolves signals that clear.
+- [x] Incident lifecycle supports acknowledgement, resolution, and append-only event history with concurrency-safe transitions.
+- [x] Responsive Monitoring UI supports incident evaluation, status actions, and per-incident history.
+- [ ] Apply migration 0013 to production only after explicit owner approval and release review.
 - [x] Automated tests verify owner-scoped read-only queries, API wiring, and safe UI summaries.
 - [ ] Persisted incident lifecycle, alert routing, notification channels, and scheduled health probes remain incomplete.
 
