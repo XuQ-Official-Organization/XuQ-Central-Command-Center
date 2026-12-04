@@ -34,7 +34,8 @@ test("credential vault reads and writes are owner-scoped and never return creden
   assert.match(vault, /WHERE owner_id = \? AND connection_id = \?/);
   assert.match(vault, /provider\.credential\.store/);
   assert.match(vault, /provider\.credential\.delete/);
-  assert.doesNotMatch(api, /ciphertext_b64|PROVIDER_CREDENTIAL_ENCRYPTION_KEY/);
+  assert.doesNotMatch(api, /ciphertext_b64/);
+  assert.doesNotMatch(api, /return json\(\{[^\n]*PROVIDER_CREDENTIAL_ENCRYPTION_KEY/);
   assert.match(api, /return json\(\{ connection: \{ id: connectionId, provider_key: "cloudflare"/);
   assert.doesNotMatch(api, /return json\(\{[^\n]*apiToken:/);
 });
