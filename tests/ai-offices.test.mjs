@@ -50,7 +50,7 @@ test("AI Office service uses owner-scoped lookups and canonical resource referen
   assert.match(source, /WHERE owner_id = \?/);
   assert.match(source, /FROM tasks WHERE id = \? AND owner_id = \?/);
   assert.ok(source.includes('resourceType === "task" ? "tasks" : resourceType === "knowledge" ? "knowledge_documents" : "orchestration_plans"'));
-  assert.match(source, /WHERE id = \\? AND owner_id = \\?/);
+  assert.match(source, /WHERE id = \? AND owner_id = \?/);
   assert.match(source, /INSERT INTO ai_office_resources/);
   assert.match(source, /INSERT INTO ai_office_handoffs/);
   assert.match(source, /updated_by = \?/);
