@@ -6,16 +6,19 @@ export type AIOfficeMembershipStatus = "invited" | "active" | "removed";
 export type AIOfficeResourceType = "task" | "knowledge" | "orchestration_plan";
 export type AIOfficeHandoffStatus = "proposed" | "accepted" | "declined" | "cancelled" | "completed";
 
-const officeTransitions: Record<AIOfficeStatus, readonly AIOfficeStatus[]> = {
+export const AIOFFICE_STATUS_TRANSITIONS: Record<AIOfficeStatus, readonly AIOfficeStatus[]> = {
   active: ["paused", "archived"], paused: ["active", "archived"], archived: []
 };
-const membershipTransitions: Record<AIOfficeMembershipStatus, readonly AIOfficeMembershipStatus[]> = {
+export const AIOFFICE_MEMBERSHIP_TRANSITIONS: Record<AIOfficeMembershipStatus, readonly AIOfficeMembershipStatus[]> = {
   invited: ["active", "removed"], active: ["removed"], removed: ["invited"]
 };
-const handoffTransitions: Record<AIOfficeHandoffStatus, readonly AIOfficeHandoffStatus[]> = {
+export const AIOFFICE_HANDOFF_TRANSITIONS: Record<AIOfficeHandoffStatus, readonly AIOfficeHandoffStatus[]> = {
   proposed: ["accepted", "declined", "cancelled"], accepted: ["completed", "cancelled"],
   declined: [], cancelled: [], completed: []
 };
+export const canTransitionAIOfficeStatus = (from: AIOfficeStatus, to: AIOfficeStatus): boolean => from === to || AIOFFICE_STATUS_TRANSITIONS[from].includes(to);
+export const canTransitionAIOfficeMembership = (from: AIOfficeMembershipStatus, to: AIOfficeMembershipStatus): boolean => from === to || AIOFFICE_MEMBERSHIP_TRANSITIONS[from].includes(to);
+export const canTransitionAIOfficeHandoff = (from: AIOfficeHandoffStatus, to: AIOfficeHandoffStatus): boolean => from === to || AIOFFICE_HANDOFF_TRANSITIONS[from].includes(to);
 const slugify = (value: string): string => value.toLowerCase().normalize("NFKD")
   .replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80);
 const appendOfficeEvent = async (
@@ -70,7 +73,7 @@ export async function updateAIOfficeStatus(
   const current = await env.DB.prepare("SELECT * FROM ai_offices WHERE id = ? AND owner_id = ?")
     .bind(officeId, ownerId).first<Record<string, unknown> & { status: AIOfficeStatus }>();
   if (!current) return null;
-  if (status !== current.status && !officeTransitions[current.status].includes(status)) throw new Error("ai_office_status_transition_invalid");
+  if (status !== current.status && !AIOFFICE_STATUS_TRANSITIONS[current.status].includes(status)) throw new Error("ai_office_status_transition_invalid");
   if (status !== current.status) {
     await env.DB.prepare("UPDATE ai_offices SET status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?")
       .bind(status, officeId, ownerId, current.status).run();
@@ -124,7 +127,7 @@ export async function updateAIOfficeMemberStatus(
   const current = await env.DB.prepare("SELECT * FROM ai_office_memberships WHERE id = ? AND owner_id = ?")
     .bind(membershipId, ownerId).first<Record<string, unknown> & { status: AIOfficeMembershipStatus; office_id: string; agent_id: string }>();
   if (!current) return null;
-  if (status !== current.status && !membershipTransitions[current.status].includes(status)) throw new Error("ai_office_membership_transition_invalid");
+  if (status !== current.status && !AIOFFICE_MEMBERSHIP_TRANSITIONS[current.status].includes(status)) throw new Error("ai_office_membership_transition_invalid");
   if (status !== current.status) {
     await env.DB.prepare("UPDATE ai_office_memberships SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?")
       .bind(status, membershipId, ownerId, current.status).run();
@@ -213,7 +216,7 @@ export async function updateAIOfficeHandoffStatus(
   const current = await env.DB.prepare("SELECT * FROM ai_office_handoffs WHERE id = ? AND owner_id = ?")
     .bind(handoffId, ownerId).first<Record<string, unknown> & { status: AIOfficeHandoffStatus }>();
   if (!current) return null;
-  if (status !== current.status && !handoffTransitions[current.status].includes(status)) throw new Error("ai_office_handoff_transition_invalid");
+  if (status !== current.status && !AIOFFICE_HANDOFF_TRANSITIONS[current.status].includes(status)) throw new Error("ai_office_handoff_transition_invalid");
   if (status !== current.status) {
     await env.DB.prepare("UPDATE ai_office_handoffs SET status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?")
       .bind(status, actorId, handoffId, ownerId, current.status).run();
