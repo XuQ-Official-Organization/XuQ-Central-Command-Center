@@ -21,7 +21,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], tasks: [], agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare" };
+const state = { projects: [], tasks: [], agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], analytics: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare" };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -335,6 +335,52 @@ const openKnowledgeEditor = async (documentId = null) => {
   }
   knowledgeDialog.showModal();
 };
+const analyticsGroups = [
+  ["Tasks by status", "tasksByStatus", "status"],
+  ["Tasks by priority", "tasksByPriority", "priority"],
+  ["Agents by status", "agentsByStatus", "status"],
+  ["Knowledge documents", "knowledgeByStatus", "status"],
+  ["Orchestration plans", "plansByStatus", "status"],
+  ["Task runs", "runsByStatus", "status"],
+  ["Provider connections", "connectionsByProvider", "provider_key"],
+  ["Discovered resources", "resourcesByProvider", "provider_key"]
+];
+const loadAnalytics = async () => {
+  const notice = $("#analytics-notice");
+  try {
+    const result = await api("/api/analytics/overview");
+    state.analytics = result.analytics;
+    const totals = state.analytics.totals;
+    $("#analytics-summary").innerHTML = [
+      ["TASKS", totals.tasks], ["OPEN TASKS", totals.openTasks],
+      ["OVERDUE", totals.overdueTasks], ["ACTIVITY · 7 DAYS", totals.activityEvents7d]
+    ].map(([label,value]) => '<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
+    const extra = [
+      ["AGENTS", totals.agents], ["KNOWLEDGE DOCUMENTS", totals.knowledgeDocuments],
+      ["ORCHESTRATION PLANS", totals.orchestrationPlans], ["TASK RUNS", totals.taskRuns],
+      ["PROVIDER CONNECTIONS", totals.providerConnections], ["DISCOVERED RESOURCES", totals.discoveredResources]
+    ];
+    $("#analytics-breakdowns").innerHTML = '<section class="analytics-group analytics-totals"><h3>Workspace totals</h3><div class="analytics-total-grid">'+extra.map(([label,value])=>'<div><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("")+'</div></section>' +
+      analyticsGroups.map(([title,key,label]) => {
+        const rows = state.analytics[key] || [];
+        const max = Math.max(1, ...rows.map((row)=>Number(row.count||0)));
+        return '<section class="analytics-group"><h3>'+escapeHtml(title)+'</h3>'+(rows.length?rows.map((row)=>{
+          const value=Number(row.count||0);
+          const name=label==="provider_key" ? row.provider_key+(row.status?" · "+row.status:row.resource_type?" · "+row.resource_type:"") : row[label];
+          return '<div class="analytics-row"><div><span>'+escapeHtml(String(name||"Unknown").replaceAll("_"," "))+'</span><strong>'+escapeHtml(value)+'</strong></div><div class="analytics-meter"><span style="width:'+Math.max(0,Math.min(100,value/max*100))+'%"></span></div></div>';
+        }).join(""):'<div class="integration-empty">No records yet.</div>')+'</section>';
+      }).join("");
+    $("#analytics-generated").textContent = "Updated " + new Date(state.analytics.generatedAt).toLocaleString();
+    filterAnalytics();
+    notice.textContent = "";
+  } catch (error) {
+    notice.textContent = error.message + " Required domain migrations must be applied before Analytics can aggregate every module.";
+  }
+};
+const filterAnalytics = () => {
+  const query = state.query.trim().toLowerCase();
+  for (const item of $("#analytics-breakdowns").children) item.hidden = Boolean(query) && !item.textContent.toLowerCase().includes(query);
+};
 const ORCHESTRATION_NEXT_STATUSES = {
   draft: ["draft", "ready", "cancelled"],
   ready: ["ready", "completed", "cancelled"],
@@ -390,15 +436,17 @@ const setView = (view) => {
   const tasks = view === "tasks";
   const workforce = view === "workforce";
   const orchestrator = view === "orchestrator";
+  const analytics = view === "analytics";
   const knowledge = view === "knowledge";
-  $(".projects-section").hidden = integrations || approvals || tasks || workforce || orchestrator || knowledge;
+  $(".projects-section").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || knowledge;
   $("#integrations-section").hidden = !integrations;
   $("#approvals-section").hidden = !approvals;
   $("#task-section").hidden = !tasks;
   $("#workforce-section").hidden = !workforce;
   $("#orchestrator-section").hidden = !orchestrator;
+  $("#analytics-section").hidden = !analytics;
   $("#knowledge-section").hidden = !knowledge;
-  $("#add-project").hidden = integrations || approvals || tasks || workforce || orchestrator || knowledge;
+  $("#add-project").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || knowledge;
   $("#add-task").hidden = !tasks;
   $("#add-agent").hidden = !workforce;
   $("#add-orchestration-plan").hidden = !orchestrator;
@@ -408,6 +456,7 @@ const setView = (view) => {
   if (tasks) { loadTasks(); return; }
   if (workforce) { loadWorkforce(); return; }
   if (orchestrator) { loadOrchestrator(); return; }
+  if (analytics) { loadAnalytics(); return; }
   if (knowledge) { loadKnowledge(); return; }
   render();
 };
@@ -483,7 +532,7 @@ const reorder = async (items, currentId, direction, endpoint) => {
   await Promise.all(ordered.map((item,order)=>api(endpoint(item.id),{method:"PATCH",body:JSON.stringify({sort_order:order})})));
   await load();
 };
-$("#search").addEventListener("input", (event) => { state.query = event.target.value; if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else if (state.view === "orchestrator") filterOrchestrator(); else if (state.view === "knowledge") renderKnowledge(); else render(); });
+$("#search").addEventListener("input", (event) => { state.query = event.target.value; if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else if (state.view === "orchestrator") filterOrchestrator(); else if (state.view === "analytics") filterAnalytics(); else if (state.view === "knowledge") renderKnowledge(); else render(); });
 $("#category-filter").addEventListener("change", (event) => { state.category = event.target.value; render(); });
 $("#environment-filter").addEventListener("change", (event) => { state.environment = event.target.value; render(); });
 $("#refresh-operations").addEventListener("click", loadOperations);
@@ -725,6 +774,7 @@ $("#knowledge-list").addEventListener("change", async (event) => {
   finally { select.disabled = false; }
 });
 $("#refresh-orchestrator").addEventListener("click", loadOrchestrator);
+$("#refresh-analytics").addEventListener("click", loadAnalytics);
 $("#add-orchestration-plan").addEventListener("click", async () => {
   await loadOrchestrator();
   populateOrchestrationTasks();
