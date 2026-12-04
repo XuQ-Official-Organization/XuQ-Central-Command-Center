@@ -111,7 +111,6 @@ export async function submitCentralAgentIntake(
   const taskId = crypto.randomUUID();
   const eventId = crypto.randomUUID();
   const taskEventId = crypto.randomUUID();
-  const now = new Date().toISOString();
   try {
     await env.DB.batch([
       env.DB.prepare(
