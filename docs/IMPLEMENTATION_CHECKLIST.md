@@ -237,6 +237,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Enforce owner-bound immutable model identities and immutable routing profile definitions.
 - [x] Add owner-scoped AES-256-GCM credential storage, credential replacement, revocation, and append-only audit events.
 - [x] Implement provider-independent primary/fallback route configuration and a non-executing ordered route preview.
+- [x] Create sequential immutable routing profile versions with owner-scoped version numbering and audit events.
 - [ ] Add live provider/model discovery, provider health verification, key-version rotation, and least-privilege credential scopes.
 - [ ] Implement execution-time routing, fallback policy, timeout handling, and structured provider error mapping after approval gates exist.
 - [ ] Add per-provider budgets, usage metering, rate limits, cost visibility, and owner-controlled spending limits.
