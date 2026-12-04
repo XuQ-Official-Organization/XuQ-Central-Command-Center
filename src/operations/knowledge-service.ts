@@ -50,7 +50,12 @@ const normalizeTags = (tags: unknown): string[] => {
     .filter(Boolean))].slice(0, 20);
 };
 
-export const KNOWLEDGE_STATUS_TRANSITIONS: Record<KnowledgeStatus, readonly KnowledgeStatus[]> = {\n  draft: ["published", "archived"],\n  published: ["draft", "archived"],\n  archived: ["draft"]\n};\nexport const canTransitionKnowledgeStatus = (from: KnowledgeStatus, to: KnowledgeStatus): boolean => from === to || KNOWLEDGE_STATUS_TRANSITIONS[from].includes(to);\n\nconst appendKnowledgeEvent = async (
+export const KNOWLEDGE_STATUS_TRANSITIONS: Record<KnowledgeStatus, readonly KnowledgeStatus[]> = {
+  draft: ["published", "archived"],
+  published: ["draft", "archived"],
+  archived: ["draft"]
+};
+export const canTransitionKnowledgeStatus = (from: KnowledgeStatus, to: KnowledgeStatus): boolean => from === to || KNOWLEDGE_STATUS_TRANSITIONS[from].includes(to);
   env: Env, ownerId: string, actorId: string, documentId: string,
   eventType: string, details: Record<string, unknown>
 ): Promise<void> => {
