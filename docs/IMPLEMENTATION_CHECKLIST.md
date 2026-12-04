@@ -61,7 +61,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Provider-neutral D1 tables for provider connections, resource inventory, synchronization state, and append-only audit events are defined in migration 0004.
 - [x] Database triggers reject resource/workspace/connection and synchronization/connection owner mismatches.
 - [x] Provider adapter and normalized resource discovery contracts are defined without exposing credentials to browser code.
-- [x] Cloudflare is marked `read_only` with its verified API-token adapter; GitHub, Supabase, and Vercel remain honestly marked `catalog_only` until their full authorization and runtime wiring are complete.
+- [x] Cloudflare is marked `read_only` with its verified API-token adapter; GitHub is marked `adapter_contract` while its installation flow and read-only runtime wiring await live owner verification; Supabase and Vercel remain `catalog_only`.
 - [x] Authenticated read APIs expose provider catalog, owner-scoped connection metadata, resource inventory, sync state, and audit event summaries.
 - [x] Resource inventory API supports owner-scoped filters and bounded pagination.
 - [x] Connection and audit read APIs omit credential references and sensitive audit detail payloads.
