@@ -24,6 +24,7 @@ The official identity is **XûQ Central Command Center**. The permanent producti
 - Global search, favorites, recently opened links, collapsible nested workspace cards, project ordering, and resource management.
 - Portfolio composition and lifecycle dashboard with combinable workspace-type, status, and resource-category filters.
 - Operations Center with authenticated D1 connectivity, owner-boundary, and hierarchy-integrity diagnostics.
+- Resource registry metadata for environment, service provider, category, and backup portability.
 - Safe hierarchy editing, protected parent deletion, and owner-isolated starter portfolio seeding.
 - Personal project notes that belong only to this launchpad.
 - Backup and restore of the launchpad configuration.
