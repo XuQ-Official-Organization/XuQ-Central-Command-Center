@@ -94,6 +94,18 @@ BEGIN
   SELECT RAISE(ABORT, 'automation workflow identity is immutable');
 END;
 
+CREATE TRIGGER IF NOT EXISTS automation_workflows_status_transition
+BEFORE UPDATE OF status ON automation_workflows
+WHEN NOT (
+  NEW.status = OLD.status OR
+  (OLD.status = 'draft' AND NEW.status IN ('ready','paused','archived')) OR
+  (OLD.status = 'ready' AND NEW.status IN ('paused','archived')) OR
+  (OLD.status = 'paused' AND NEW.status IN ('ready','archived'))
+)
+BEGIN
+  SELECT RAISE(ABORT, 'invalid automation workflow transition');
+END;
+
 CREATE TRIGGER IF NOT EXISTS automation_versions_owner_insert
 BEFORE INSERT ON automation_versions
 WHEN NOT EXISTS (SELECT 1 FROM automation_workflows w WHERE w.id = NEW.workflow_id AND w.owner_id = NEW.owner_id)
