@@ -9,6 +9,8 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Desktop navigation and Android-friendly mobile navigation.
 - [x] Workspace overview metrics for projects, shortcuts, favorites, and recent activity.
 - [x] Portfolio composition and lifecycle counts derived from the canonical workspace records.
+- [x] Operations Center reads authenticated application, D1, portfolio, and hierarchy-integrity diagnostics.
+- [x] Operations diagnostics are owner-scoped and can be refreshed manually.
 - [x] Workspace type and lifecycle filters work alongside search, favorites, recent links, and resource categories.
 - [x] Pinned shortcuts populated from favorites.
 - [x] Keyboard search shortcuts and clear workspace hierarchy.
@@ -24,7 +26,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Search and resource filters retain matching workspaces together with their ancestor path.
 - [x] Hierarchy labels, child counts, and lifecycle status indicators are shown.
 - [x] Existing flat projects default to the `project` type and remain compatible.
-- [ ] Browser verification of hierarchy creation, editing, recursive collapse, and mobile interaction.
+- [ ] Browser verification of hierarchy creation, editing, recursive collapse, Operations Center refresh, and mobile interaction.
 - [ ] Migration validation against a disposable staging database.
 
 ## GitHub source
