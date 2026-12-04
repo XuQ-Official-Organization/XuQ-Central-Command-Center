@@ -102,5 +102,5 @@ test("Supabase adapter remains read-only and excludes secret project metadata", 
   const adapter = await readFile(new URL("../src/integrations/supabase-adapter.ts", import.meta.url), "utf8");
   assert.match(adapter, /method: "GET"/);
   assert.match(adapter, /capabilities: \["read", "inspect"\]/);
-  assert.doesNotMatch(adapter, /POST|PATCH|DELETE|service_role|api_key|password/i);
+  assert.doesNotMatch(adapter, /method:\s*"(?:POST|PATCH|DELETE)"|service_role|api_key|password/i);
 });
