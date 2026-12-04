@@ -104,11 +104,12 @@ const loadIntegrations = async (append = false) => {
       const isCloudflare=provider.key==="cloudflare";
       const isGitHub=provider.key==="github";
       const isSupabase=provider.key==="supabase";
+      const isVercel=provider.key==="vercel";
       const status=provider.implementationStatus==="read_only"?"READ ONLY":provider.implementationStatus==="adapter_contract"?"ADAPTER READY · LIVE VERIFICATION PENDING":"CATALOG ONLY";
-      return '<article class="provider-card"><div class="provider-card-top"><span class="provider-mark">'+escapeHtml(provider.name.slice(0,1))+'</span><span class="integration-state state-catalog">'+status+'</span></div><h4>'+escapeHtml(provider.name)+'</h4><p>'+escapeHtml(provider.description)+'</p><div class="provider-card-meta"><span>'+escapeHtml(provider.resourceTypes.length)+' resource types</span><span>'+escapeHtml(count)+' accounts</span></div>'+(isCloudflare?'<button class="secondary-button provider-connect-button" type="button" data-connect-provider="cloudflare">Connect Cloudflare</button>':isSupabase?'<button class="secondary-button provider-connect-button" type="button" data-connect-provider="supabase">Connect Supabase</button>':isGitHub?'<button class="secondary-button provider-connect-button" type="button" data-connect-provider="github">Connect GitHub App</button>':'')+'</article>';
+      return '<article class="provider-card"><div class="provider-card-top"><span class="provider-mark">'+escapeHtml(provider.name.slice(0,1))+'</span><span class="integration-state state-catalog">'+status+'</span></div><h4>'+escapeHtml(provider.name)+'</h4><p>'+escapeHtml(provider.description)+'</p><div class="provider-card-meta"><span>'+escapeHtml(provider.resourceTypes.length)+' resource types</span><span>'+escapeHtml(count)+' accounts</span></div>'+(isCloudflare?'<button class="secondary-button provider-connect-button" type="button" data-connect-provider="cloudflare">Connect Cloudflare</button>':isSupabase?'<button class="secondary-button provider-connect-button" type="button" data-connect-provider="supabase">Connect Supabase</button>' :isGitHub?'<button class="secondary-button provider-connect-button" type="button" data-connect-provider="github">Connect GitHub App</button>':isVercel?'<button class="secondary-button provider-connect-button" type="button" data-connect-provider="vercel">Connect Vercel</button>':'')+'</article>';
     });
     renderIntegrationRows($("#provider-connections"),state.integrationData.connections,"No provider accounts are connected yet. Connect a supported provider to begin read-only resource discovery.",(item)=>
-      '<article class="integration-row"><div><strong>'+escapeHtml(item.display_name)+'</strong><small>'+escapeHtml(item.provider_key)+' · '+escapeHtml(item.external_account_id)+'</small>'+(item.provider_key==="cloudflare"||item.provider_key==="github"||item.provider_key==="supabase"?'<div class="provider-discovery-actions">'+(item.status!=="disconnected"?'<button class="mini-button" type="button" data-check-connection="'+escapeHtml(item.id)+'">Check connection</button>':'')+(item.status==="connected"?(item.provider_key==="cloudflare"?'<button class="mini-button" type="button" data-discover="worker" data-connection="'+escapeHtml(item.id)+'">Discover Workers</button><button class="mini-button" type="button" data-discover="d1_database" data-connection="'+escapeHtml(item.id)+'">Discover D1</button>':item.provider_key==="github"?'<button class="mini-button" type="button" data-discover="organization" data-connection="'+escapeHtml(item.id)+'">Discover Organization</button><button class="mini-button" type="button" data-discover="repository" data-connection="'+escapeHtml(item.id)+'">Discover Repositories</button>':'<button class="mini-button" type="button" data-discover="organization" data-connection="'+escapeHtml(item.id)+'">Discover Organization</button><button class="mini-button" type="button" data-discover="project" data-connection="'+escapeHtml(item.id)+'">Discover Projects</button>')+'<button class="mini-button" type="button" data-disconnect-connection="'+escapeHtml(item.id)+'">Disconnect</button>':'')+'</div>':'')+'</div><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(item.status.replaceAll("_"," ").toUpperCase())+'</span></article>'
+      '<article class="integration-row"><div><strong>'+escapeHtml(item.display_name)+'</strong><small>'+escapeHtml(item.provider_key)+' · '+escapeHtml(item.external_account_id)+'</small>'+(item.provider_key==="cloudflare"||item.provider_key==="github"||item.provider_key==="supabase"||item.provider_key==="vercel"?'<div class="provider-discovery-actions">'+(item.status!=="disconnected"?'<button class="mini-button" type="button" data-check-connection="'+escapeHtml(item.id)+'">Check connection</button>':'')+(item.status==="connected"?(item.provider_key==="cloudflare"?'<button class="mini-button" type="button" data-discover="worker" data-connection="'+escapeHtml(item.id)+'">Discover Workers</button><button class="mini-button" type="button" data-discover="d1_database" data-connection="'+escapeHtml(item.id)+'">Discover D1</button>':item.provider_key==="github"?'<button class="mini-button" type="button" data-discover="organization" data-connection="'+escapeHtml(item.id)+'">Discover Organization</button><button class="mini-button" type="button" data-discover="repository" data-connection="'+escapeHtml(item.id)+'">Discover Repositories</button>':item.provider_key==="vercel"?(item.external_account_id.startsWith("user:")?'<button class="mini-button" type="button" data-discover="user" data-connection="'+escapeHtml(item.id)+'">Discover Personal Account</button>':'<button class="mini-button" type="button" data-discover="team" data-connection="'+escapeHtml(item.id)+'">Discover Team</button>')+'<button class="mini-button" type="button" data-discover="project" data-connection="'+escapeHtml(item.id)+'">Discover Projects</button>':'<button class="mini-button" type="button" data-discover="organization" data-connection="'+escapeHtml(item.id)+'">Discover Organization</button><button class="mini-button" type="button" data-discover="project" data-connection="'+escapeHtml(item.id)+'">Discover Projects</button>')+'<button class="mini-button" type="button" data-disconnect-connection="'+escapeHtml(item.id)+'">Disconnect</button>':'')+'</div>':'')+'</div><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(item.status.replaceAll("_"," ").toUpperCase())+'</span></article>'
     );
     $("#resource-total").textContent=state.integrationData.total+" resources";
     const resourceRows=state.integrationData.resources.map((item)=>{
@@ -305,17 +306,17 @@ $("#provider-catalog").addEventListener("click", async (event) => {
     }
     return;
   }
-  if (!["cloudflare", "supabase"].includes(button.dataset.connectProvider)) return;
+  if (!["cloudflare", "supabase", "vercel"].includes(button.dataset.connectProvider)) return;
   $("#cloudflare-connect-form").reset();
   $("#cloudflare-account-field").hidden=true;
   $("#cloudflare-connect-submit").disabled=true;
-  $("#cloudflare-connect-status").textContent="Enter a Cloudflare API token, then verify it to load accessible accounts.";
+  $("#cloudflare-connect-status").textContent="Enter a provider access token, then verify it to load accessible accounts.";
   state.pendingProviderToken="";
   state.pendingProviderKey=button.dataset.connectProvider;
-  const providerName=state.pendingProviderKey==="supabase"?"Supabase":"Cloudflare";
+  const providerName=state.pendingProviderKey==="supabase"?"Supabase":state.pendingProviderKey==="vercel"?"Vercel":"Cloudflare";
   $("#provider-connect-title").textContent="Connect "+providerName;
-  $("#provider-token-label").textContent=providerName+(providerName==="Supabase"?" personal access token":" API token");
-  $("#provider-account-label").textContent=providerName==="Supabase"?"Supabase organization":"Cloudflare account";
+  $("#provider-token-label").textContent=providerName+(providerName==="Supabase"?" personal access token":providerName==="Vercel"?" access token":" API token");
+  $("#provider-account-label").textContent=providerName==="Supabase"?"Supabase organization":providerName==="Vercel"?"Vercel personal account or team":"Cloudflare account";
   $("#cloudflare-api-token").placeholder="Paste your "+providerName+" access token";
   $("#cloudflare-connect-intro").textContent="Your token is sent directly to the protected Worker, verified with "+providerName+", then encrypted server-side. It is not saved in browser storage.";
   $("#cloudflare-connect-status").textContent="Enter a "+providerName+" token, then verify it to load accessible organizations or accounts.";
@@ -334,12 +335,12 @@ $("#cloudflare-verify-token").addEventListener("click", async () => {
   status.textContent="Verifying token and loading accessible accounts…";
   try {
     const result=await api("/api/provider-connections/verify",{method:"POST",body:JSON.stringify({provider_key:state.pendingProviderKey,token})});
-    if (!result.accounts?.length) throw new Error("This token has no accessible "+(state.pendingProviderKey==="supabase"?"Supabase organizations.":"Cloudflare accounts."));
+    if (!result.accounts?.length) throw new Error("This token has no accessible "+(state.pendingProviderKey==="supabase"?"Supabase organizations.":state.pendingProviderKey==="vercel"?"Vercel accounts and teams.":"Cloudflare accounts."));
     state.pendingProviderToken=token;
     $("#cloudflare-account").innerHTML=result.accounts.map((account)=>'<option value="'+escapeHtml(account.id)+'">'+escapeHtml(account.name)+' · '+escapeHtml(account.id)+'</option>').join("");
     $("#cloudflare-account-field").hidden=false;
     $("#cloudflare-connect-submit").disabled=false;
-    status.textContent="Token verified. Choose the "+(state.pendingProviderKey==="supabase"?"organization":"account")+" to connect. The token is held only in this page's memory until you connect or close this dialog.";
+    status.textContent="Token verified. Choose the "+(state.pendingProviderKey==="supabase"?"organization":state.pendingProviderKey==="vercel"?"account or team":"account")+" to connect. The token is held only in this page's memory until you connect or close this dialog.";
   } catch(error) {
     state.pendingProviderToken="";
     $("#cloudflare-account-field").hidden=true;
@@ -375,11 +376,11 @@ $("#provider-connections").addEventListener("click", async (event) => {
   const disconnectButton=event.target.closest("[data-disconnect-connection]");
   if (disconnectButton) {
     const connectionId=disconnectButton.dataset.disconnectConnection;
-    if (!confirm("Disconnect this Cloudflare account from XûQ Central Command Center? This removes the locally stored encrypted token only. It does NOT revoke the token at Cloudflare.")) return;
+    if (!confirm("Disconnect this provider account from XûQ Central Command Center? This removes the locally stored encrypted credential only. It does NOT revoke the token at the provider.")) return;
     disconnectButton.disabled=true;
     try {
       await api("/api/provider-connections/"+encodeURIComponent(connectionId),{method:"DELETE",body:JSON.stringify({})});
-      showNotice("Cloudflare disconnected. The local encrypted token was removed; revoke the token separately in Cloudflare if it should no longer work.");
+      showNotice("Provider disconnected. The local encrypted credential was removed; revoke the token separately with the provider if it should no longer work.");
       await loadIntegrations();
     } catch(error) { showNotice(error.message); }
     finally { disconnectButton.disabled=false; }
@@ -391,7 +392,7 @@ $("#provider-connections").addEventListener("click", async (event) => {
     checkButton.disabled=true;
     try {
       const result=await api("/api/provider-connections/"+encodeURIComponent(connectionId)+"/check",{method:"POST",body:JSON.stringify({})});
-      showNotice("Cloudflare connection check: "+result.status.replaceAll("_"," ")+".");
+      showNotice("Provider connection check: "+result.status.replaceAll("_"," ")+".");
       await loadIntegrations();
     } catch(error) { showNotice(error.message); }
     finally { checkButton.disabled=false; }
