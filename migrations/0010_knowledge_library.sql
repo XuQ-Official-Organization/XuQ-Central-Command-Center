@@ -97,3 +97,13 @@ BEFORE DELETE ON knowledge_events
 BEGIN
   SELECT RAISE(ABORT, 'knowledge events are append-only');
 END;
+
+CREATE TRIGGER IF NOT EXISTS knowledge_versions_match_current_version
+BEFORE INSERT ON knowledge_versions
+WHEN NOT EXISTS (
+  SELECT 1 FROM knowledge_documents d
+  WHERE d.id = NEW.document_id AND d.owner_id = NEW.owner_id AND d.current_version = NEW.version_number
+)
+BEGIN
+  SELECT RAISE(ABORT, 'knowledge version number mismatch');
+END;
