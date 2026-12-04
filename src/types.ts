@@ -28,6 +28,8 @@ export interface Shortcut {
   url: string;
   category: string;
   description: string;
+  environment: 'production' | 'staging' | 'development' | 'administration' | 'documentation' | 'other';
+  provider: string;
   favorite: number;
   sort_order: number;
   created_at: string;
