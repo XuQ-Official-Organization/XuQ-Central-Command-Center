@@ -3,6 +3,7 @@ import type { Env, Project } from "./types";
 import { getProviderDefinition, listProviderDefinitions } from "./integrations/registry";
 import { deleteProviderCredential, loadProviderCredential, storeProviderCredential } from "./integrations/credential-vault";
 import { createCloudflareAdapter, verifyCloudflareToken } from "./integrations/cloudflare-adapter";
+import { createActionApproval, decideActionApproval } from "./operations/approval-service";
 
 const json = (data: unknown, status = 200): Response =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -66,6 +67,72 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
 
   if (request.method === "GET" && path === "/api/providers") {
     return json({ providers: listProviderDefinitions() });
+  }
+
+  if (request.method === "GET" && path === "/api/approvals") {
+    const result = await env.DB.prepare(
+      "SELECT id, requester_id, approver_id, action, target_type, target_id, provider_key, risk_level, environment, justification, status, requested_at, decided_at, expires_at, consumed_at, consumed_by, decision_reason FROM action_approvals WHERE owner_id = ? ORDER BY requested_at DESC LIMIT 100"
+    ).bind(ownerId).all<Record<string, unknown>>();
+    return json({ approvals: result.results });
+  }
+
+  if (request.method === "GET" && path === "/api/approval-events") {
+    const result = await env.DB.prepare(
+      "SELECT id, approval_id, actor_id, event_type, details_json, created_at FROM action_approval_events WHERE owner_id = ? ORDER BY created_at DESC, id DESC LIMIT 100"
+    ).bind(ownerId).all<Record<string, unknown>>();
+    return json({ events: result.results.map((row) => ({
+      id: row.id,
+      approval_id: row.approval_id,
+      actor_id: row.actor_id,
+      event_type: row.event_type,
+      created_at: row.created_at,
+      details: (() => { try { const value = JSON.parse(String(row.details_json ?? "{}")); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } })()
+    })) });
+  }
+
+  if (request.method === "POST" && path === "/api/approvals") {
+    if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid approval request is required." }, 400);
+    const risks = ["reversible", "sensitive", "production", "destructive", "external_execution", "paid_ai"];
+    const environments = ["production", "staging", "development", "other"];
+    const riskLevel = risks.includes(String(body.risk_level)) ? String(body.risk_level) : "";
+    const environment = environments.includes(String(body.environment)) ? String(body.environment) : "";
+    if (!riskLevel || !environment) return json({ error: "Choose a supported risk level and environment." }, 400);
+    try {
+      const id = await createActionApproval(env, {
+        ownerId,
+        requesterId: ownerId,
+        action: cleanText(body.action, 120),
+        targetType: cleanText(body.target_type, 100),
+        targetId: cleanText(body.target_id, 240),
+        providerKey: cleanText(body.provider_key, 64) || null,
+        riskLevel: riskLevel as "reversible" | "sensitive" | "production" | "destructive" | "external_execution" | "paid_ai",
+        environment: environment as "production" | "staging" | "development" | "other",
+        justification: cleanText(body.justification, 500)
+      });
+      return json({ id, status: "pending" }, 201);
+    } catch (error) {
+      return json({ error: error instanceof Error && error.message === "approval_request_invalid" ? "Complete the action and target details." : "The approval request could not be created." }, 400);
+    }
+  }
+
+  const approvalDecisionMatch = path.match(/^\/api\/approvals\/([\w-]+)\/decision$/);
+  if (approvalDecisionMatch && request.method === "POST") {
+    if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request);
+    if (!body || (body.decision !== "approved" && body.decision !== "rejected")) {
+      return json({ error: "Choose approve or reject." }, 400);
+    }
+    const changed = await decideActionApproval(env, {
+      ownerId,
+      approverId: ownerId,
+      approvalId: approvalDecisionMatch[1]!,
+      decision: body.decision,
+      reason: cleanText(body.reason, 500)
+    });
+    if (!changed) return json({ error: "This approval is no longer pending or has expired." }, 409);
+    return json({ ok: true, status: body.decision });
   }
 
   if (request.method === "GET" && path === "/api/provider-connections") {
