@@ -34,7 +34,7 @@ import type { AIProviderKey } from "./ai/providers/registry";
 import { createMCPServer, listMCPRegistry, previewMCPTool, registerMCPToolMetadata, revokeMCPServerCredential, storeMCPServerCredential, updateMCPServerTrust } from "./mcp/service";
 import type { MCPServerStatus, MCPToolRisk, MCPTransport, MCPTrustLevel } from "./mcp/service";
 import type { ConversationContextType, ConversationStatus } from "./operations/messenger-service";
-import { createMCPServer, listMCPRegistry, recordMCPToolMetadata, revokeMCPServer, storeMCPServerCredential } from "./operations/mcp-registry-service";
+import { createMCPServer, listMCPRegistry, previewMCPTool, recordMCPToolMetadata, removeMCPServerCredential, revokeMCPServer, storeMCPServerCredential, updateMCPServerReview } from "./operations/mcp-registry-service";
 
 const json = (data: unknown, status = 200): Response =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -679,7 +679,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     catch { return json({ error: "MCP registry is unavailable until migration 0021 is applied." }, 503); }
   }
 
-  if (request.method === "POST" && path === "/api/mcp-servers") {
+  if (request.method === "POST" && ["/api/mcp-servers", "/api/mcp/servers"].includes(path)) {
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid MCP server registration is required." }, 400);
     try {
@@ -700,7 +700,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     }
   }
 
-  const mcpCredentialMatch = path.match(/^\/api\/mcp-servers\/([\w-]+)\/credential$/);
+  const mcpCredentialMatch = path.match(/^\/api\/mcp(?:-servers|\/servers)\/([\w-]+)\/credential$/);
   if (mcpCredentialMatch && request.method === "PUT") {
     const body = await readSmallJson(request, 24_000);
     if (!body || typeof body.credential !== "string") return json({ error: "A valid MCP credential is required." }, 400);
@@ -717,20 +717,50 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     }
   }
 
-  const mcpRevokeMatch = path.match(/^\/api\/mcp-servers\/([\w-]+)\/revoke$/);
+  if (mcpCredentialMatch && request.method === "DELETE") {
+    const removed = await removeMCPServerCredential(env, ownerId, ownerId, mcpCredentialMatch[1]);
+    return removed ? json({ credential_revoked: true, execution_enabled: false })
+      : json({ error: "MCP server not found." }, 404);
+  }
+
+  const mcpReviewMatch = path.match(/^\/api\/mcp\/servers\/([\w-]+)\/trust$/);
+  if (mcpReviewMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid MCP review update is required." }, 400);
+    try {
+      const updated = await updateMCPServerReview(env, ownerId, ownerId, mcpReviewMatch[1], {
+        trustLevel: body.trust_level, status: body.status
+      });
+      return updated ? json({ updated: true, execution_enabled: false })
+        : json({ error: "MCP server not found or already revoked." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      return json({ error: code === "mcp_trust_invalid" ? "Choose a valid MCP trust level."
+        : code === "mcp_status_invalid" ? "Choose a valid MCP server status."
+        : "MCP server review could not be updated." }, 400);
+    }
+  }
+
+  const mcpToolPreviewMatch = path.match(/^\/api\/mcp\/tools\/([\w-]+)\/preview$/);
+  if (mcpToolPreviewMatch && request.method === "GET") {
+    const preview = await previewMCPTool(env, ownerId, mcpToolPreviewMatch[1]);
+    return preview ? json({ preview }) : json({ error: "MCP tool metadata not found." }, 404);
+  }
+
+  const mcpRevokeMatch = path.match(/^\/api\/mcp(?:-servers|\/servers)\/([\w-]+)\/revoke$/);
   if (mcpRevokeMatch && request.method === "POST") {
     const revoked = await revokeMCPServer(env, ownerId, ownerId, mcpRevokeMatch[1]);
     return revoked ? json({ revoked: true, credential_removed: true, execution_enabled: false })
       : json({ error: "MCP server not found." }, 404);
   }
 
-  const mcpToolsMatch = path.match(/^\/api\/mcp-servers\/([\w-]+)\/tools$/);
+  const mcpToolsMatch = path.match(/^\/api\/mcp(?:-servers|\/servers)\/([\w-]+)\/tools$/);
   if (mcpToolsMatch && request.method === "POST") {
     const body = await readSmallJson(request, 24_000);
     if (!body) return json({ error: "Valid MCP tool metadata is required." }, 400);
     try {
       const tool = await recordMCPToolMetadata(env, ownerId, ownerId, mcpToolsMatch[1], {
-        toolName: body.tool_name, description: body.description, inputSchema: body.input_schema,
+        toolName: body.tool_name ?? body.name, description: body.description, inputSchema: body.input_schema,
         outputSchema: body.output_schema, riskLevel: body.risk_level
       });
       return json({ tool, enabled: false, execution_allowed: false }, 201);
