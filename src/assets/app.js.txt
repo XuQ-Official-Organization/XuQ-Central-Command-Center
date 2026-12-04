@@ -811,6 +811,10 @@ const loadAdmin = async () => {
     const profile = result.profile || {};
     const preferences = result.preferences || {};
     const notifications = result.notifications || {};
+    const theme = preferences.theme || "system";
+    const useLight = theme === "light" || (theme === "system" && window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches);
+    document.body.classList.toggle("light", Boolean(useLight));
+    document.body.classList.toggle("compact", preferences.density === "compact");
     const profileForm = $("#admin-profile-form");
     const preferenceForm = $("#admin-preferences-form");
     const notificationForm = $("#admin-notifications-form");
