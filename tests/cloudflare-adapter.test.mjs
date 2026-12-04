@@ -83,6 +83,28 @@ test("Cloudflare Workers discovery normalizes safe fields and returns a bounded 
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test("Cloudflare discovery rejects malformed, zero, and out-of-range cursors before making provider requests", async () => {
+  const adapter = await loadAdapter();
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    return response({ success: true, result: [], result_info: { page: 1, total_pages: 1 } });
+  };
+  try {
+    for (const cursor of ["abc", "../2", "0", "10001", "1.5", "-1"]) {
+      await assert.rejects(
+        () => adapter.discoverCloudflareResources("C".repeat(32), "account_123", "worker", cursor),
+        /cloudflare_cursor_invalid/
+      );
+    }
+    assert.equal(calls, 0);
+    const first = await adapter.discoverCloudflareResources("C".repeat(32), "account_123", "worker", null);
+    assert.equal(first.complete, true);
+    assert.equal(calls, 1);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("Cloudflare D1 discovery normalizes database metadata and rejects unsupported resource types", async () => {
   const adapter = await loadAdapter();
   const originalFetch = globalThis.fetch;
