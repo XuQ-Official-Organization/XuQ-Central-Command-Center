@@ -52,3 +52,14 @@
 - The database preserves approval history in append-only events and blocks changes to the identity of an approval request.
 - An approval can be consumed only once. The execution service must use the conditional update as a replay guard immediately before running an approved action; if consumption fails, the action must not execute.
 - The D1 schema and service foundation are implemented, but approval APIs, the Approval Center UI, and enforcement at every future mutation endpoint are still pending.
+
+
+## GitHub App installation configuration
+
+The GitHub App installation callback is owner-authenticated through the existing Cloudflare Access session and uses a one-time state value whose SHA-256 digest is stored in D1. State is bound to the authenticated owner, expires after ten minutes, and is consumed with a conditional single-use update. Only Organization installations matching the configured App ID are accepted.
+
+Required Worker configuration is `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_SLUG`, and the existing `PROVIDER_CREDENTIAL_ENCRYPTION_KEY`. The App ID, private key, and encryption key must be Worker secrets/secure bindings; the slug is non-secret configuration. Do not paste secret values into chat, commit them, or configure them without explicit owner approval.
+
+Configure the GitHub App's Setup URL to `https://xuq-central-command-center.xuq-official.workers.dev/api/github/installations/callback`. The Worker hostname remains protected by Cloudflare Access; the owner must complete installation in the same authenticated browser session so the callback can recover the initiating owner identity. Grant only read permissions needed for organization metadata and repository metadata. Do not grant contents write, administration, workflow write, issue write, or pull-request write permissions for this read-only phase.
+
+Installation identifiers are stored inside the encrypted credential vault, never in plaintext connection metadata. Installation access tokens are minted on demand, held only in Worker memory, and never returned to browser code. Disconnect removes the local encrypted reference but does not uninstall the GitHub App; uninstall/revocation must be performed in GitHub.
