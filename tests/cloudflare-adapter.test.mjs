@@ -154,3 +154,18 @@ test("Cloudflare adapter implements provider-neutral health and discovery contra
     assert.equal(page.complete, true);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+test("Cloudflare disconnect is owner-scoped and removes only local credentials", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const vault = await readFile(new URL("../src/integrations/credential-vault.ts", import.meta.url), "utf8");
+  const start = api.indexOf("const disconnectMatch");
+  const end = api.indexOf("const checkConnectionMatch", start);
+  const route = api.slice(start, end);
+  assert.match(route, /WHERE id = \? AND owner_id = \?/);
+  assert.match(route, /deleteProviderCredential\(env, ownerId, connection\.id\)/);
+  assert.match(route, /status = 'disconnected'/);
+  assert.match(route, /upstream_token_revoked: false/);
+  assert.match(vault, /DELETE FROM provider_credentials WHERE owner_id = \? AND connection_id = \?/);
+  assert.doesNotMatch(route, /api\.cloudflare\.com[\s\S]*DELETE/);
+});
