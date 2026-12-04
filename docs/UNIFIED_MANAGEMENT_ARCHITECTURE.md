@@ -7,13 +7,13 @@
 
 ## 1. Product definition
 
-XûQ Central Command Center is the central management surface for the XûQ ecosystem. It must let the owner see, organize, monitor, and perform supported operations across businesses, projects, applications, infrastructure, repositories, databases, AI services, and other connected resources from one application.
+XûQ Central Command Center is the ecosystem-level portfolio, navigation, and provider-inventory surface. It lets the owner organize project references, find service destinations, connect supported providers for read-only discovery, and see verified resource and connection status.
 
-It is not a directory of links and it is not a replacement for every provider's complete dashboard. It is a unified control plane:
-- Native workflows are implemented in the Command Center when they provide meaningful value and can be secured.
-- External providers remain authoritative for their underlying resources and data.
-- Provider consoles are opened only for unsupported or provider-specific operations.
-- The interface must clearly distinguish native actions, synchronized read-only data, and external navigation.
+It is not a replacement for connected products or their internal operating workspaces:
+- The Command Center owns the ecosystem directory, resource links, provider connection metadata, normalized read-only inventory, and its own access/security controls.
+- Each connected product remains authoritative for its own users, projects, tasks, agents, workflows, data, and operational history.
+- Provider consoles and first-party application workspaces are opened for functions that belong to those products.
+- The interface distinguishes Command Center-owned records, synchronized read-only provider data, and external navigation.
 
 ## 2. Core architecture principles
 
@@ -81,26 +81,23 @@ Use a unique constraint on owner + connection + provider resource type + externa
 
 Keep quick links as a lightweight convenience, but do not treat them as the resource model. A resource may have a canonical URL, while a shortcut is a user-pinned navigation target. Do not create duplicate website registries.
 
-### 3.5 Operational domains
+### 3.5 Domain ownership boundary
 
-Future domain ownership map:
-- Portfolio: organization, business, project, system, environment hierarchy.
-- Integrations: provider connections, scopes, health, discovery, synchronization.
-- Resource Inventory: normalized external resource references and capabilities.
-- Development: repository metadata, branches, issues, pull requests, build/deployment summaries.
-- Infrastructure: Workers, D1, R2, DNS, deployments, service health.
-- Data Services: Supabase projects, databases, storage, auth and functions metadata.
-- AI Workforce: agent identity, capability, availability, assignments.
-- Task Engine: authoritative task records, states, dependencies, execution history.
-- Orchestrator: coordination and routing between agents and tasks.
-- Automation: workflow definitions, schedules, triggers and run history.
-- Knowledge: shared documents, indexed references and source attribution.
-- Messenger: conversations, notifications and operational messages.
-- Analytics: consolidated read models and reports; no duplicate source-of-truth records.
-- Monitoring: health checks, alerts, incidents and diagnostics.
-- Administration: users, access policies, preferences and configuration.
-- Security: audit events, authorization decisions, secret posture and security alerts.
+The Command Center owns only these native domains:
+- **Portfolio directory:** ecosystem-level business, project, website, application, and system references. These are navigation and inventory records, not a duplicate of each product's internal project database.
+- **Resource directory:** shortcuts, favorites, recent destinations, categories, environment labels, and hierarchy.
+- **Provider integrations:** owner-authorized connections, granted-scope metadata, connection health, and read-only resource discovery.
+- **Normalized inventory:** external resource identities, safe metadata, source provider, and synchronization freshness.
+- **Operations Center:** diagnostics for the Command Center itself and concise provider/inventory health summaries.
+- **Owner access and recovery:** the Command Center's own authentication boundary, preferences, backup/restore, and security controls.
 
+The following domains are owned by the separate **aûXQént AI Operations Workspace** in `XuQ-Official-Organization/auXQent-AI-Office` and must not be reimplemented here:
+- Organization membership and invitations, internal project execution, and project workspaces.
+- AI Workforce, Central Agent, Orchestrator, Task Engine, and AI Offices.
+- Messenger, Knowledge, Automation, AI Providers, and MCP.
+- AI Operations Analytics, Monitoring, Administration, and Security governance.
+
+The Command Center may register the AI Office as one ecosystem project and provide a verified link or supported read-only integration. It must not duplicate the AI Office's internal records, workflows, or execution engine.
 ## 4. Provider adapter contract
 
 Each adapter must expose a consistent contract:
