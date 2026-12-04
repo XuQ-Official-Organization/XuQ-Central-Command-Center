@@ -10,6 +10,7 @@ import { createVercelAdapter, verifyVercelToken } from "./integrations/vercel-ad
 import { createActionApproval, decideActionApproval } from "./operations/approval-service";
 import { addTaskDependency, createManualTaskRun, createTask, listTaskDependencies, listTaskEvents, listTaskRunEvents, listTaskRuns, listTasks, updateTask, updateTaskRunStatus } from "./operations/task-service";
 import type { TaskPriority, TaskRunStatus, TaskStatus } from "./operations/task-service";
+import { createTaskComment, createTaskFromTemplate, createTaskTemplateFromTask, deleteTaskTemplate, listTaskComments, listTaskTemplates } from "./operations/task-enhancements-service";
 import { assignAgentToTask, createAgent, listAgentAssignments, listAgentEvents, listAgents, updateAgentAssignment, updateAgentStatus } from "./operations/agent-service";
 import type { AgentOperatingMode, AgentType, AgentStatus, AssignmentStatus } from "./operations/agent-service";
 import { createKnowledgeDocument, getKnowledgeDocument, listKnowledgeDocuments, listKnowledgeEvents, listKnowledgeVersions, updateKnowledgeDocument } from "./operations/knowledge-service";
@@ -158,6 +159,71 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         task_due_date_invalid: "The due date is invalid."
       };
       return json({ error: messages[code] ?? "The task could not be created." }, code === "task_workspace_not_found" ? 404 : 400);
+    }
+  }
+
+  if (path === "/api/task-templates" && request.method === "GET") {
+    try { return json({ templates: await listTaskTemplates(env, ownerId) }); }
+    catch { return json({ error: "Task templates are unavailable until migration 0015 is applied." }, 503); }
+  }
+
+  if (path === "/api/task-templates" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body || typeof body.task_id !== "string") return json({ error: "Choose a task to save as a template." }, 400);
+    const offset = body.due_offset_days === null || body.due_offset_days === "" || body.due_offset_days === undefined
+      ? null : Number(body.due_offset_days);
+    try {
+      return json({ template: await createTaskTemplateFromTask(env, ownerId, body.task_id, offset) }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string,string> = {
+        task_template_due_offset_invalid: "Due offset must be between 0 and 365 days.",
+        task_template_source_not_found: "The source task was not found in this account."
+      };
+      return json({ error: messages[code] ?? "The task template could not be created." }, code === "task_template_source_not_found" ? 404 : 400);
+    }
+  }
+
+  const taskTemplateMatch = path.match(/^\/api\/task-templates\/([\w-]+)$/);
+  if (taskTemplateMatch && request.method === "DELETE") {
+    const deleted = await deleteTaskTemplate(env, ownerId, taskTemplateMatch[1]);
+    return deleted ? json({ deleted: true }) : json({ error: "Task template not found." }, 404);
+  }
+
+  const taskTemplateCreateMatch = path.match(/^\/api\/task-templates\/([\w-]+)\/tasks$/);
+  if (taskTemplateCreateMatch && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid workspace selection is required." }, 400);
+    const workspaceId = body.workspace_id === null || body.workspace_id === "" || body.workspace_id === undefined
+      ? null : cleanText(body.workspace_id, 128);
+    try {
+      const task = await createTaskFromTemplate(env, ownerId, ownerId, taskTemplateCreateMatch[1], workspaceId);
+      return json({ task }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      return json({ error: code === "task_template_not_found" ? "Task template not found." : "A task could not be created from this template." }, code === "task_template_not_found" ? 404 : 400);
+    }
+  }
+
+  const taskCommentsMatch = path.match(/^\/api\/tasks\/([\w-]+)\/comments$/);
+  if (taskCommentsMatch && request.method === "GET") {
+    const task = await env.DB.prepare("SELECT id FROM tasks WHERE id = ? AND owner_id = ?")
+      .bind(taskCommentsMatch[1], ownerId).first<{ id: string }>();
+    if (!task) return json({ error: "Task not found." }, 404);
+    return json({ comments: await listTaskComments(env, ownerId, task.id) });
+  }
+  if (taskCommentsMatch && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body || typeof body.body !== "string") return json({ error: "A comment is required." }, 400);
+    try {
+      return json({ comment: await createTaskComment(env, ownerId, ownerId, taskCommentsMatch[1], cleanText(body.body, 2001)) }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string,string> = {
+        task_comment_body_invalid: "A comment must contain 1–2,000 characters.",
+        task_comment_task_not_found: "Task not found."
+      };
+      return json({ error: messages[code] ?? "The comment could not be added." }, code === "task_comment_task_not_found" ? 404 : 400);
     }
   }
 
