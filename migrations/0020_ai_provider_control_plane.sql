@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS ai_model_profiles (
   connection_id TEXT NOT NULL REFERENCES ai_provider_connections(id) ON DELETE RESTRICT,
   model_key TEXT NOT NULL CHECK(length(model_key) BETWEEN 1 AND 120),
   display_name TEXT NOT NULL CHECK(length(display_name) BETWEEN 1 AND 120),
-  capabilities_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(capabilities_json)),
+  capabilities_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(capabilities_json) AND json_type(capabilities_json) = 'array' AND json_array_length(capabilities_json) <= 7),
   context_window INTEGER CHECK(context_window IS NULL OR context_window BETWEEN 1 AND 2000000),
   status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','available','disabled')),
   execution_enabled INTEGER NOT NULL DEFAULT 0 CHECK(execution_enabled = 0),
@@ -62,7 +62,7 @@ CREATE TABLE IF NOT EXISTS ai_routing_profiles (
   name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 120),
   purpose TEXT NOT NULL CHECK(length(purpose) BETWEEN 1 AND 80),
   primary_model_profile_id TEXT NOT NULL REFERENCES ai_model_profiles(id) ON DELETE RESTRICT,
-  fallback_profile_ids_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(fallback_profile_ids_json)),
+  fallback_profile_ids_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(fallback_profile_ids_json) AND json_type(fallback_profile_ids_json) = 'array' AND json_array_length(fallback_profile_ids_json) <= 5),
   version_number INTEGER NOT NULL DEFAULT 1 CHECK(version_number >= 1),
   status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','disabled')),
   execution_enabled INTEGER NOT NULL DEFAULT 0 CHECK(execution_enabled = 0),
@@ -150,6 +150,26 @@ WHEN NOT EXISTS (SELECT 1 FROM ai_provider_connections c WHERE c.id = NEW.connec
   OR NEW.execution_enabled <> 0
 BEGIN
   SELECT RAISE(ABORT, 'AI model profile owner mismatch or execution enabled');
+END;
+
+CREATE TRIGGER IF NOT EXISTS ai_model_profiles_identity_immutable
+BEFORE UPDATE OF id, owner_id, connection_id, model_key, capabilities_json, context_window, execution_enabled, created_by ON ai_model_profiles
+WHEN NEW.id <> OLD.id OR NEW.owner_id <> OLD.owner_id OR NEW.connection_id <> OLD.connection_id
+  OR NEW.model_key <> OLD.model_key OR NEW.capabilities_json <> OLD.capabilities_json
+  OR NEW.context_window IS NOT OLD.context_window OR NEW.execution_enabled <> 0
+  OR NEW.created_by <> OLD.created_by
+BEGIN
+  SELECT RAISE(ABORT, 'AI model profile configuration is immutable');
+END;
+
+CREATE TRIGGER IF NOT EXISTS ai_routing_profiles_identity_immutable
+BEFORE UPDATE OF id, owner_id, name, purpose, primary_model_profile_id, fallback_profile_ids_json, version_number, execution_enabled, created_by ON ai_routing_profiles
+WHEN NEW.id <> OLD.id OR NEW.owner_id <> OLD.owner_id OR NEW.name <> OLD.name OR NEW.purpose <> OLD.purpose
+  OR NEW.primary_model_profile_id <> OLD.primary_model_profile_id
+  OR NEW.fallback_profile_ids_json <> OLD.fallback_profile_ids_json
+  OR NEW.version_number <> OLD.version_number OR NEW.execution_enabled <> 0 OR NEW.created_by <> OLD.created_by
+BEGIN
+  SELECT RAISE(ABORT, 'AI routing profile configuration is immutable');
 END;
 
 CREATE TRIGGER IF NOT EXISTS ai_routing_profiles_owner_insert
