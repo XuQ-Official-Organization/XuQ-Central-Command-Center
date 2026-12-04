@@ -33,7 +33,7 @@ import { createAIModelProfile, createAIProviderConnection, createAIRoutingProfil
 import type { AIProviderKey } from "./ai/providers/registry";
 import type { ConversationContextType, ConversationStatus } from "./operations/messenger-service";
 import { createMCPServer, listMCPRegistry, previewMCPTool, recordMCPToolMetadata, removeMCPServerCredential, revokeMCPServer, storeMCPServerCredential, updateMCPServerReview } from "./operations/mcp-registry-service";
-import type { MCPServerStatus, MCPTrustLevel } from "./operations/mcp-registry-service";
+import type { MCPServerStatus, MCPToolRisk, MCPTransport, MCPTrustLevel } from "./operations/mcp-registry-service";
 
 const json = (data: unknown, status = 200): Response =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -457,7 +457,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     if (!body) return json({ error: "A valid MCP server registration is required." }, 400);
     try {
       const server = await createMCPServer(env, ownerId, ownerId, {
-        name: cleanText(body.name, 121), transport: cleanText(body.transport, 40) as MCPTransport, endpointUrl: cleanText(body.endpoint_url, 2049), scopes: Array.isArray(body.granted_scopes) ? body.granted_scopes.filter((value): value is string => typeof value === "string") : []
+        name: body.name, transport: body.transport as MCPTransport, endpointUrl: body.endpoint_url, grantedScopes: body.granted_scopes
       });
       return json({ server }, 201);
     } catch (error) {
@@ -490,8 +490,8 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   }
   if (mcpCredentialMatch && request.method === "DELETE") {
     try {
-      await revokeMCPServerCredential(env, ownerId, ownerId, mcpCredentialMatch[1]);
-      return json({ credential_revoked: true, execution_enabled: false });
+      const removed = await removeMCPServerCredential(env, ownerId, ownerId, mcpCredentialMatch[1]);
+      return removed ? json({ credential_revoked: true, execution_enabled: false }) : json({ error: "MCP server not found." }, 404);
     } catch { return json({ error: "MCP server not found." }, 404); }
   }
 
@@ -525,11 +525,9 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     const body = await readSmallJson(request, 40_000);
     if (!body) return json({ error: "Valid MCP tool metadata is required." }, 400);
     try {
-      const inputSchema = body.input_schema && typeof body.input_schema === "object" && !Array.isArray(body.input_schema) ? body.input_schema as Record<string, unknown> : {};
-      const outputSchema = body.output_schema && typeof body.output_schema === "object" && !Array.isArray(body.output_schema) ? body.output_schema as Record<string, unknown> : null;
-      const tool = await registerMCPToolMetadata(env, ownerId, ownerId, mcpToolsMatch[1], {
-        name: cleanText(body.name, 121), description: cleanText(body.description, 2001), inputSchema,
-        outputSchema, riskLevel: cleanText(body.risk_level, 40) as MCPToolRisk
+      const tool = await recordMCPToolMetadata(env, ownerId, ownerId, mcpToolsMatch[1], {
+        toolName: body.name, description: body.description, inputSchema: body.input_schema,
+        outputSchema: body.output_schema, riskLevel: body.risk_level as MCPToolRisk
       });
       return json({ tool }, 201);
     } catch (error) {
