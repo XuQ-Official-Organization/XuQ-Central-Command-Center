@@ -24,7 +24,7 @@ export async function hasBoundedJsonBody(request: Request, maxBytes = 1_048_576)
       if (done) return true;
       total += value.byteLength;
       if (total > maxBytes) {
-        await reader.cancel("request_body_too_large");
+        void reader.cancel("request_body_too_large").catch(() => undefined);
         return false;
       }
     }
