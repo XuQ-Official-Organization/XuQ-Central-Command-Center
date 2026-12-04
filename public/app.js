@@ -314,7 +314,7 @@ $("#provider-catalog").addEventListener("click", async (event) => {
   state.pendingProviderKey=button.dataset.connectProvider;
   const providerName=state.pendingProviderKey==="supabase"?"Supabase":"Cloudflare";
   $("#provider-connect-title").textContent="Connect "+providerName;
-  $("#provider-token-label").textContent=providerName+" personal access token";
+  $("#provider-token-label").textContent=providerName+(providerName==="Supabase"?" personal access token":" API token");
   $("#cloudflare-api-token").placeholder="Paste your "+providerName+" access token";
   $("#cloudflare-connect-intro").textContent="Your token is sent directly to the protected Worker, verified with "+providerName+", then encrypted server-side. It is not saved in browser storage.";
   $("#cloudflare-connect-status").textContent="Enter a "+providerName+" token, then verify it to load accessible organizations or accounts.";
@@ -333,12 +333,12 @@ $("#cloudflare-verify-token").addEventListener("click", async () => {
   status.textContent="Verifying token and loading accessible accounts…";
   try {
     const result=await api("/api/provider-connections/verify",{method:"POST",body:JSON.stringify({provider_key:state.pendingProviderKey,token})});
-    if (!result.accounts?.length) throw new Error("This token has no accessible Cloudflare accounts.");
+    if (!result.accounts?.length) throw new Error("This token has no accessible "+(state.pendingProviderKey==="supabase"?"Supabase organizations.":"Cloudflare accounts."));
     state.pendingProviderToken=token;
     $("#cloudflare-account").innerHTML=result.accounts.map((account)=>'<option value="'+escapeHtml(account.id)+'">'+escapeHtml(account.name)+' · '+escapeHtml(account.id)+'</option>').join("");
     $("#cloudflare-account-field").hidden=false;
     $("#cloudflare-connect-submit").disabled=false;
-    status.textContent="Token verified. Choose the account to connect. The token is held only in this page's memory until you connect or close this dialog.";
+    status.textContent="Token verified. Choose the "+(state.pendingProviderKey==="supabase"?"organization":"account")+" to connect. The token is held only in this page's memory until you connect or close this dialog.";
   } catch(error) {
     state.pendingProviderToken="";
     $("#cloudflare-account-field").hidden=true;
