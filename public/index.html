@@ -30,6 +30,7 @@
         <button class="nav-item" data-view="automation"><span class="nav-icon">⟳</span><span>Automation</span></button>
         <button class="nav-item" data-view="ai-providers"><span class="nav-icon">✧</span><span>AI Providers</span></button>
         <button class="nav-item" data-view="mcp"><span class="nav-icon">⌘</span><span>MCP</span></button>
+        <button class="nav-item" data-view="admin"><span class="nav-icon">⚙</span><span>Administration</span></button>
         <button class="nav-item" data-view="orchestrator"><span class="nav-icon">⌘</span><span>Orchestrator</span></button>
         <button class="nav-item" data-view="analytics"><span class="nav-icon">▥</span><span>Analytics</span></button>
         <button class="nav-item" data-view="monitoring"><span class="nav-icon">◉</span><span>Monitoring</span></button>
@@ -621,7 +622,56 @@
       </section>
 
       <footer class="app-footer"><div class="footer-brand"><span class="footer-mark">X</span><span>XûQ Central Command Center</span></div><span class="footer-motto">CLARITY · CONNECTION · CONTROL</span><span id="year"></span></footer>
-    </main>
+    
+      <section id="admin-section" class="admin-section" hidden aria-labelledby="admin-title">
+        <div class="section-heading">
+          <div><span class="section-kicker">ACCOUNT & WORKSPACE GOVERNANCE</span><h2 id="admin-title">Administration</h2><p>Manage account profile, workspace preferences, in-app notifications, and the current role model.</p></div>
+          <button id="refresh-admin" class="secondary-button" type="button">Refresh</button>
+        </div>
+        <div id="admin-notice" class="notice" role="status" aria-live="polite"></div>
+        <div class="workforce-boundary"><strong>Owner-controlled administration · No member invitations</strong><span>Only the authenticated owner can access these settings. Role definitions are established, but adding members, invitations, and delegated access remain disabled until the identity and approval workflow is completed.</span></div>
+        <div class="admin-grid">
+          <section class="integration-block admin-card" aria-labelledby="admin-profile-title">
+            <div class="integration-block-heading"><div><h3 id="admin-profile-title">Account profile</h3><p>Organization label and locale context for this workspace.</p></div></div>
+            <form id="admin-profile-form" class="admin-form">
+              <label>Organization display name<input name="organization_display_name" maxlength="120" required></label>
+              <label>Contact label<input name="contact_label" maxlength="120" placeholder="Optional internal contact label"></label>
+              <label>Timezone<input name="timezone" maxlength="80" required placeholder="Asia/Manila"></label>
+              <button class="primary-button" type="submit">Save account profile</button>
+            </form>
+          </section>
+          <section class="integration-block admin-card" aria-labelledby="admin-preferences-title">
+            <div class="integration-block-heading"><div><h3 id="admin-preferences-title">Workspace preferences</h3><p>Display and landing behavior.</p></div></div>
+            <form id="admin-preferences-form" class="admin-form">
+              <label>Theme<select name="theme"><option value="system">System</option><option value="dark">Dark</option><option value="light">Light</option></select></label>
+              <label>Density<select name="density"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></label>
+              <label>Date format<select name="date_format"><option value="YYYY-MM-DD">YYYY-MM-DD</option><option value="DD/MM/YYYY">DD/MM/YYYY</option><option value="MM/DD/YYYY">MM/DD/YYYY</option></select></label>
+              <label>Default landing view<select name="default_landing_view"><option value="all">All projects</option><option value="favorites">Favorites</option><option value="recent">Recently opened</option></select></label>
+              <button class="primary-button" type="submit">Save workspace preferences</button>
+            </form>
+          </section>
+          <section class="integration-block admin-card" aria-labelledby="admin-notifications-title">
+            <div class="integration-block-heading"><div><h3 id="admin-notifications-title">In-app notifications</h3><p>Notification preferences only; no email or push delivery is configured.</p></div></div>
+            <form id="admin-notifications-form" class="admin-form">
+              <label class="admin-toggle"><input name="tasks" type="checkbox"> Task updates</label>
+              <label class="admin-toggle"><input name="approvals" type="checkbox"> Approval requests</label>
+              <label class="admin-toggle"><input name="security" type="checkbox"> Security events</label>
+              <label class="admin-toggle"><input name="automation" type="checkbox"> Automation status</label>
+              <button class="primary-button" type="submit">Save notification preferences</button>
+            </form>
+          </section>
+          <section class="integration-block admin-card" aria-labelledby="admin-roles-title">
+            <div class="integration-block-heading"><div><h3 id="admin-roles-title">Roles & permissions</h3><p>Reference model only. No additional members can sign in through this control plane yet.</p></div></div>
+            <div id="admin-roles" class="admin-roles"></div>
+            <div id="admin-members" class="admin-members"></div>
+          </section>
+        </div>
+        <section class="integration-block" aria-labelledby="admin-events-title">
+          <div class="integration-block-heading"><div><h3 id="admin-events-title">Administrative audit history</h3><p>Owner-scoped append-only records for profile and preference changes.</p></div></div>
+          <div id="admin-events" class="integration-list"></div>
+        </section>
+      </section>
+</main>
   </div>
 
   <nav class="mobile-nav" aria-label="Workspace views">
