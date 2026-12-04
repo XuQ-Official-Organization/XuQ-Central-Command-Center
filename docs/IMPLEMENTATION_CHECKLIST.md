@@ -178,7 +178,10 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Analytics exposes task status/priority, overdue task counts, agent/knowledge/plan/run status, provider connection/resource counts, and seven-day activity totals.
 - [x] Read-only authenticated API and responsive Analytics dashboard support refresh and search without duplicating operational records.
 - [x] Automated tests verify owner-scoped source queries, read-only behavior, API wiring, and UI controls.
-- [x] Owner-scoped immutable Analytics snapshots capture canonical cross-module metrics and provide bounded 90-record history.\n- [x] Analytics UI supports manual snapshot capture and comparison with the previous snapshot.\n- [ ] Apply migration 0014 to production only after explicit owner approval and release review.\n- [ ] Custom reporting, exports, and scheduled analytics remain incomplete.
+- [x] Owner-scoped immutable Analytics snapshots capture canonical cross-module metrics and provide bounded 90-record history.
+- [x] Analytics UI supports manual snapshot capture and comparison with the previous snapshot.
+- [ ] Apply migration 0014 to production only after explicit owner approval and release review.
+- [ ] Custom reporting, exports, and scheduled analytics remain incomplete.
 
 ## Monitoring foundation
 - [x] Owner-scoped health read model checks provider reauthorization/degraded states, failed/stale syncs, failed task runs, overdue tasks, and failed audit actions.
@@ -191,6 +194,60 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [ ] Apply migration 0013 to production only after explicit owner approval and release review.
 - [x] Automated tests verify owner-scoped read-only queries, API wiring, and safe UI summaries.
 - [ ] Persisted incident lifecycle, alert routing, notification channels, and scheduled health probes remain incomplete.
+
+## Central Agent and AI Offices
+- [ ] Define the Central Agent's owner-scoped identity, operating boundaries, task intake, context assembly, and delegation contracts.
+- [ ] Implement AI Office workspaces with explicit responsibilities, membership, shared resources, and cross-office coordination.
+- [ ] Connect Central Agent and AI Offices to canonical Task Engine, Knowledge, Workforce, and Orchestrator APIs without duplicating records.
+- [ ] Add policy-aware delegation, audit events, failure recovery, budgets, and human approval checkpoints.
+- [ ] Keep autonomous execution disabled until provider authorization, central policy enforcement, and one-time approval consumption are verified.
+
+## Messenger
+- [ ] Define owner-scoped conversations, participants, messages, delivery/read state, and immutable message activity.
+- [ ] Implement authenticated APIs, input validation, retention controls, and owner-isolation tests.
+- [ ] Build responsive desktop and Android conversation, inbox, unread, and notification views.
+- [ ] Integrate task, agent, office, and incident references through canonical IDs rather than copied records.
+- [ ] Add real-time delivery only after authorization, reconnect behavior, and delivery guarantees are tested.
+
+## Automation
+- [ ] Define reusable workflow templates, versions, triggers, schedules, conditions, and owner-scoped run history.
+- [ ] Implement a deterministic workflow planner with bounded steps, retries, timeouts, idempotency, and cancellation.
+- [ ] Connect workflow steps to Task Engine and Orchestrator without creating duplicate task records.
+- [ ] Require central risk-policy evaluation and exact-target one-time approval before any provider mutation or external execution.
+- [ ] Add schedule reliability, missed-run recovery, observability, and safe pause/disable controls.
+- [ ] Keep all automation execution disabled until end-to-end security and approval-gate tests pass.
+
+## AI Providers
+- [ ] Implement provider/model catalog discovery, capability metadata, availability, and versioned configuration.
+- [ ] Add server-side credential lifecycle, encryption, rotation, revocation, and least-privilege validation.
+- [ ] Implement provider-independent model routing, fallback policy, timeout handling, and structured error mapping.
+- [ ] Add per-provider budgets, usage metering, rate limits, cost visibility, and owner-controlled spending limits.
+- [ ] Add model evaluation, prompt/version tracking, quality checks, and regression tests.
+- [ ] Keep paid AI disabled until explicit owner approval and verified budget enforcement.
+
+## MCP
+- [ ] Define an MCP server/connection registry with transport, capability, scope, trust, and health metadata.
+- [ ] Implement secure connection setup, credential storage, tool discovery, schema validation, and revocation.
+- [ ] Enforce tool allowlists, argument validation, data-boundary checks, audit logging, and risk classification.
+- [ ] Route every tool invocation through central policy and exact-target one-time approval consumption.
+- [ ] Add sandboxed integration tests and explicit denial tests for unapproved or over-scoped tools.
+- [ ] Keep external MCP execution disabled until explicit owner approval and security review.
+
+## Administration
+- [ ] Implement owner/account profile, workspace preferences, notification preferences, and configuration management.
+- [ ] Define role and permission models before introducing additional users or organization membership.
+- [ ] Add session/device visibility, access review, export/retention controls, and safe account recovery.
+- [ ] Add administrative APIs and responsive UI with audit coverage and owner-isolation tests.
+- [ ] Keep access-policy changes and privileged administration actions approval-gated.
+
+## Security and governance
+- [ ] Complete a threat model covering authentication, authorization, tenant isolation, providers, AI execution, MCP, and data retention.
+- [ ] Add centralized authorization checks and enforce the action-policy gate at every sensitive mutation and execution boundary.
+- [ ] Verify atomic, replay-safe approval consumption, exact target binding, expiry, and denial behavior under concurrency.
+- [ ] Add security regression tests for IDOR, CSRF, SSRF, injection, secret disclosure, rate limiting, and abuse cases.
+- [ ] Review dependency and supply-chain risks, secret scanning, CSP, security headers, and production access boundaries.
+- [ ] Define audit retention, incident response, backup/restore recovery, and security-event monitoring.
+- [ ] Complete independent security review and owner-session verification before production release.
 
 ## Cloudflare production
 - [x] Production D1 database `xuq-central-command-center-db` created in APAC.
