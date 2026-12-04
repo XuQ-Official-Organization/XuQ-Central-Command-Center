@@ -24,6 +24,8 @@ import type { OrchestrationStatus } from "./operations/orchestration-service";
 import type { KnowledgeSourceType, KnowledgeStatus } from "./operations/knowledge-service";
 import { hasBoundedJsonBody, isSameOriginJson } from "./security/request-guards";
 import { getCentralAgentContext, getCentralAgentProfile, listCentralAgentIntakes, submitCentralAgentIntake } from "./operations/central-agent-service";
+import { addAIOfficeMember, createAIOffice, createAIOfficeHandoff, listAIOfficeEvents, listAIOfficeMembers, listAIOfficeResources, listAIOffices, listAIOfficeHandoffs, linkAIOfficeResource, updateAIOfficeHandoffStatus, updateAIOfficeMemberStatus, updateAIOfficeStatus } from "./operations/ai-office-service";
+import type { AIOfficeHandoffStatus, AIOfficeMembershipStatus, AIOfficeResourceType, AIOfficeRole, AIOfficeStatus } from "./operations/ai-office-service";
 
 const json = (data: unknown, status = 200): Response =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -434,6 +436,161 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       return json({ analytics: await getAnalyticsOverview(env, ownerId) });
     } catch {
       return json({ error: "Analytics data is not available until the required module migrations are applied." }, 503);
+    }
+  }
+
+  if (request.method === "GET" && path === "/api/ai-offices") {
+    return json({ offices: await listAIOffices(env, ownerId), handoffs: await listAIOfficeHandoffs(env, ownerId) });
+  }
+
+  if (request.method === "POST" && path === "/api/ai-offices") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid AI Office definition is required." }, 400);
+    try {
+      const office = await createAIOffice(env, ownerId, ownerId, {
+        name: cleanText(body.name, 101), slug: cleanText(body.slug, 81),
+        description: cleanText(body.description, 2001),
+        responsibilities: cleanText(body.responsibilities, 4001)
+      });
+      return json({ office }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        ai_office_name_invalid: "Office name must contain 1–100 characters.",
+        ai_office_slug_invalid: "Office name must produce a valid unique slug.",
+        ai_office_description_invalid: "Office description or responsibilities exceed their limits.",
+        ai_office_slug_conflict: "An office with this name or slug already exists.",
+        ai_office_create_failed: "The AI Office could not be created."
+      };
+      return json({ error: messages[code] ?? "The AI Office could not be created." }, 400);
+    }
+  }
+
+  const officeMembersMatch = path.match(/^\/api\/ai-offices\/([\w-]+)\/members$/);
+  if (officeMembersMatch && request.method === "GET") {
+    return json({ members: await listAIOfficeMembers(env, ownerId, officeMembersMatch[1]) });
+  }
+  if (officeMembersMatch && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid office membership is required." }, 400);
+    try {
+      const membership = await addAIOfficeMember(env, ownerId, ownerId, officeMembersMatch[1],
+        cleanText(body.agent_id, 128), (cleanText(body.membership_role, 20) || "member") as AIOfficeRole);
+      return json({ membership }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        ai_office_role_invalid: "Choose a valid office role.",
+        ai_office_member_target_not_found: "The office or agent profile was not found in this account.",
+        ai_office_not_active: "Only active offices can receive members.",
+        ai_office_member_exists: "This agent already has an active or pending membership."
+      };
+      return json({ error: messages[code] ?? "The office membership could not be added." }, 400);
+    }
+  }
+
+  const officeResourcesMatch = path.match(/^\/api\/ai-offices\/([\w-]+)\/resources$/);
+  if (officeResourcesMatch && request.method === "GET") {
+    return json({ resources: await listAIOfficeResources(env, ownerId, officeResourcesMatch[1]) });
+  }
+  if (officeResourcesMatch && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid canonical resource reference is required." }, 400);
+    try {
+      const resource = await linkAIOfficeResource(env, ownerId, ownerId, officeResourcesMatch[1],
+        cleanText(body.resource_type, 40) as AIOfficeResourceType, cleanText(body.resource_id, 128));
+      return json({ resource }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        ai_office_resource_type_invalid: "Choose a supported canonical resource type.",
+        ai_office_not_found: "The AI Office was not found.",
+        ai_office_not_active: "Only active offices can receive resources.",
+        ai_office_resource_not_found: "The canonical resource was not found in this account.",
+        ai_office_resource_already_linked: "This resource is already linked to the office."
+      };
+      return json({ error: messages[code] ?? "The resource could not be linked." }, 400);
+    }
+  }
+
+  const officeEventsMatch = path.match(/^\/api\/ai-offices\/([\w-]+)\/events$/);
+  if (officeEventsMatch && request.method === "GET") {
+    return json({ events: await listAIOfficeEvents(env, ownerId, officeEventsMatch[1]) });
+  }
+
+  const officeStatusMatch = path.match(/^\/api\/ai-offices\/([\w-]+)$/);
+  if (officeStatusMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid office status is required." }, 400);
+    try {
+      const office = await updateAIOfficeStatus(env, ownerId, ownerId, officeStatusMatch[1], cleanText(body.status, 20) as AIOfficeStatus);
+      return office ? json({ office }) : json({ error: "AI Office not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        ai_office_status_invalid: "Choose a valid office status.",
+        ai_office_status_transition_invalid: "That office status transition is not allowed."
+      };
+      return json({ error: messages[code] ?? "The office status could not be updated." }, 400);
+    }
+  }
+
+  if (request.method === "GET" && path === "/api/ai-office-handoffs") {
+    const officeId = cleanText(url.searchParams.get("office_id"), 128) || undefined;
+    return json({ handoffs: await listAIOfficeHandoffs(env, ownerId, officeId) });
+  }
+  if (request.method === "POST" && path === "/api/ai-office-handoffs") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid office handoff is required." }, 400);
+    try {
+      const handoff = await createAIOfficeHandoff(env, ownerId, ownerId,
+        cleanText(body.source_office_id, 128), cleanText(body.target_office_id, 128),
+        cleanText(body.task_id, 128), cleanText(body.notes, 2001));
+      return json({ handoff }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        ai_office_handoff_same_office: "Choose two different offices.",
+        ai_office_handoff_notes_invalid: "Handoff notes must be 2,000 characters or fewer.",
+        ai_office_handoff_target_not_found: "Both offices and the task must belong to this account.",
+        ai_office_not_active: "Both offices must be active to coordinate a handoff.",
+        ai_office_handoff_task_terminal: "Completed or cancelled tasks cannot be handed off."
+      };
+      return json({ error: messages[code] ?? "The office handoff could not be created." }, 400);
+    }
+  }
+
+  const officeMembershipMatch = path.match(/^\/api\/ai-office-memberships\/([\w-]+)$/);
+  if (officeMembershipMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid membership status is required." }, 400);
+    try {
+      const membership = await updateAIOfficeMemberStatus(env, ownerId, ownerId, officeMembershipMatch[1], cleanText(body.status, 20) as AIOfficeMembershipStatus);
+      return membership ? json({ membership }) : json({ error: "Office membership not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        ai_office_membership_status_invalid: "Choose a valid membership status.",
+        ai_office_membership_transition_invalid: "That membership transition is not allowed."
+      };
+      return json({ error: messages[code] ?? "The office membership could not be updated." }, 400);
+    }
+  }
+
+  const officeHandoffMatch = path.match(/^\/api\/ai-office-handoffs\/([\w-]+)$/);
+  if (officeHandoffMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid handoff status is required." }, 400);
+    try {
+      const handoff = await updateAIOfficeHandoffStatus(env, ownerId, ownerId, officeHandoffMatch[1], cleanText(body.status, 20) as AIOfficeHandoffStatus);
+      return handoff ? json({ handoff }) : json({ error: "Office handoff not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        ai_office_handoff_status_invalid: "Choose a valid handoff status.",
+        ai_office_handoff_transition_invalid: "That handoff transition is not allowed."
+      };
+      return json({ error: messages[code] ?? "The office handoff could not be updated." }, 400);
     }
   }
 
