@@ -302,7 +302,8 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       const messages: Record<string, string> = {
         agent_assignment_target_not_found: "The task or agent was not found in this account.",
         agent_not_available: "Only an available agent can receive a proposed assignment.",
-        task_already_assigned: "This task already has an open agent assignment."
+        task_already_assigned: "This task already has an open agent assignment.",
+        agent_assignment_task_terminal: "Completed or cancelled tasks cannot receive new agent assignments."
       };
       return json({ error: messages[code] ?? "The task assignment could not be created." }, 400);
     }
