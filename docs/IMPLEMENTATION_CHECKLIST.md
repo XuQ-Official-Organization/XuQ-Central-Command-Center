@@ -61,7 +61,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Provider-neutral D1 tables for provider connections, resource inventory, synchronization state, and append-only audit events are defined in migration 0004.
 - [x] Database triggers reject resource/workspace/connection and synchronization/connection owner mismatches.
 - [x] Provider adapter and normalized resource discovery contracts are defined without exposing credentials to browser code.
-- [x] Cloudflare and Supabase are marked `read_only` with server-side encrypted API-token adapters; GitHub is marked `read_only` with its server-side App installation adapter; live App setup and owner-session verification remain pending; Vercel remains `catalog_only`.
+- [x] Cloudflare and Supabase are marked `read_only` with server-side encrypted API-token adapters; GitHub is marked `read_only` with its server-side App installation adapter; live App setup and owner-session verification remain pending; Vercel is now `read_only` for team/personal-account/project inventory through API-token authorization.
 - [x] Authenticated read APIs expose provider catalog, owner-scoped connection metadata, resource inventory, sync state, and audit event summaries.
 - [x] Resource inventory API supports owner-scoped filters and bounded pagination.
 - [x] Connection and audit read APIs omit credential references and sensitive audit detail payloads.
@@ -111,8 +111,9 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Supabase credentials use the existing server-side AES-256-GCM vault; connect, health check, discovery, and local disconnect are wired through owner-scoped routes.
 - [x] Integrations view exposes Supabase connection and organization/project discovery controls.
 - [ ] Verify a real Supabase PAT with only Organizations Read and Organization Projects Read permissions after explicit owner approval of the vault secret and D1 migrations.
-- [x] Implement Vercel API-token verification, encrypted owner-scoped connection storage, health checks, and read-only team/personal-account/project discovery with bounded pagination.\n- [ ] Implement Vercel OAuth authorization-code flow and refresh-token lifecycle; current connection uses manually supplied Vercel access tokens.
-- [ ] Complete live GitHub and Supabase owner-session verification; implement Vercel OAuth and read-only discovery; then verify scheduled synchronization and pagination against real connected accounts.
+- [x] Implement Vercel API-token verification, encrypted owner-scoped connection storage, health checks, and read-only team/personal-account/project discovery with bounded pagination.
+- [ ] Implement Vercel OAuth authorization-code flow and refresh-token lifecycle; current connection uses manually supplied Vercel access tokens.
+- [ ] Complete live GitHub, Supabase, and Vercel owner-session verification; implement Vercel OAuth and refresh-token lifecycle; then verify scheduled synchronization and pagination against real connected accounts.
 - [x] Pure central action-policy engine validates owner isolation, active connection, granted capability, action/target-bound approval, approval expiry, and one-time approval consumption state.
 - [x] Independent hard gates exist for staging writes, production writes, external execution, and paid AI; each non-read action still requires explicit approval.
 - [x] D1 migration 0006 defines owner-scoped approval requests and append-only approval event history.
