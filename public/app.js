@@ -699,7 +699,7 @@ const setView = (view) => {
   $("#central-agent-section").hidden = !centralAgent;
   $("#ai-offices-section").hidden = !aiOffices;
   $("#messenger-section").hidden = !messenger;
-  $("#add-project").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices;
+  $("#add-project").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger;
   $("#add-task").hidden = !tasks;
   $("#add-agent").hidden = !workforce;
   $("#add-orchestration-plan").hidden = !orchestrator;
