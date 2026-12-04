@@ -1,12 +1,12 @@
 # Production deployment runbook
 
-**Product:** XûQ Official Command Center  
+**Product:** XûQ Central Command Center  
 **Environment:** Production only. No staging environment is created.
 
 ## Production architecture
 
 - Application: https://xuq-nexus.xuq-official.workers.dev
-- Official product name: XûQ Official Command Center
+- Official product name: XûQ Central Command Center
 - Cloudflare Worker: `xuq-nexus` (retained internal deployment slug)
 - Bundled UI: HTML, CSS, and browser JavaScript uploaded as Worker text modules.
 - Cloudflare D1: `xuq-nexus-db` (APAC)
@@ -16,12 +16,12 @@
 ## Current production release
 
 - Release date: 2026-12-02.
-- GitHub PR: [#8 — Redesign XûQ Official Command Center](https://github.com/elianssotero/XuQ-Official-Command-Center/pull/8), merged.
+- GitHub PR: [#8 — Redesign XûQ Central Command Center](https://github.com/elianssotero/XuQ-Official-Command-Center/pull/8), merged.
 - Main release commit: `7ae37e3ed01f8a86bd95e6ef750ee079e7f6f6fc`.
 - Production Worker version: `ac63021c-2b45-4e79-8f1d-9ca62b0d9779`.
 - Cloudflare deployment ID: `41206bb9-943e-410d-92f8-c3b16223a0c4`.
 - Traffic allocation: 100%.
-- Deployment message: `Release XûQ Official Command Center redesign`.
+- Deployment message: `Release XûQ Central Command Center redesign`.
 
 ## Verified production resources
 
@@ -29,7 +29,7 @@
 - Worker updated with the redesigned HTML, CSS, and browser JavaScript.
 - D1 binding `DB` retained with the existing database ID.
 - Access audience and team-domain bindings retained.
-- `APP_NAME` updated to **XûQ Official Command Center**.
+- `APP_NAME` updated to **XûQ Central Command Center**.
 - Workers.dev subdomain remains enabled; Preview URLs remain disabled.
 - Owner-only Cloudflare Access policy remains in place.
 - Worker observability and invocation logs remain enabled.
@@ -51,7 +51,7 @@ The production Worker was uploaded from the successful GitHub Actions build arti
 
 1. Open the production URL in the owner's browser.
 2. Complete Cloudflare Access email verification using the configured owner identity. Never share the one-time code or credentials in chat.
-3. Confirm the browser title and visible brand read **XûQ Official Command Center**.
+3. Confirm the browser title and visible brand read **XûQ Central Command Center**.
 4. Confirm the dashboard loads and the project list appears.
 5. Create, edit, and delete a temporary project and shortcut, then confirm changes persist after refresh.
 6. Export a backup and confirm the downloaded JSON contains the expected project and shortcut data. Test import only with a disposable test backup to avoid duplicate entries.

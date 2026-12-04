@@ -3,7 +3,7 @@
 Status key: [x] implemented and verified in source, automated checks, or Cloudflare configuration; [~] deployed/configured but owner-session runtime verification remains; [ ] not yet verified.
 
 ## Product identity and experience
-- [x] Official product name standardized as **XûQ Official Command Center** in browser title, visible interface, backup filename, Worker metadata, and README.
+- [x] Official product name standardized as **XûQ Central Command Center** in browser title, visible interface, backup filename, Worker metadata, and README.
 - [x] Existing Worker name and production hostname retained to avoid an unnecessary infrastructure migration.
 - [x] Premium dark visual system with accessible contrast, responsive layouts, and a light theme.
 - [x] Desktop navigation and Android-friendly mobile navigation.
@@ -39,7 +39,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Cloudflare Access self-hosted application and owner-only allow policy retained.
 - [x] Workers.dev subdomain enabled; preview URLs disabled.
 - [x] Worker observability and invocation logs enabled.
-- [x] Worker `APP_NAME` binding now reads **XûQ Official Command Center**.
+- [x] Worker `APP_NAME` binding now reads **XûQ Central Command Center**.
 - [x] Production settings and bindings verified after deployment.
 
 ## Post-release verification
