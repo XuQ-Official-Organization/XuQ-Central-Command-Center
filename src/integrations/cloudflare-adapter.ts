@@ -1,4 +1,5 @@
-import type { NormalizedResource } from "./contracts";
+import type { NormalizedResource, ProviderAdapter, ProviderConnectionContext } from "./contracts";
+import { getProviderDefinition } from "./registry";
 
 const API = "https://api.cloudflare.com/client/v4";
 const PAGE_SIZE = 50;
@@ -116,4 +117,32 @@ export async function discoverCloudflareResources(
   const totalPages = Number(envelope.result_info?.total_pages ?? page);
   const hasMore = Number.isFinite(totalPages) && totalPages > page;
   return { resources, nextCursor: hasMore ? String(page + 1) : null, complete: !hasMore };
+}
+
+
+export function createCloudflareAdapter(
+  resolveToken: (context: ProviderConnectionContext) => Promise<string | null>
+): ProviderAdapter {
+  const definition = getProviderDefinition("cloudflare");
+  if (!definition) throw new Error("Cloudflare provider definition is unavailable.");
+  return {
+    definition,
+    async checkHealth(context) {
+      const checkedAt = new Date().toISOString();
+      try {
+        const token = await resolveToken(context);
+        if (!token) return { status: "needs_reauthorization", checkedAt, messageCode: "credential_unavailable" };
+        await verifyCloudflareToken(token);
+        return { status: "connected", checkedAt };
+      } catch {
+        return { status: "needs_reauthorization", checkedAt, messageCode: "provider_verification_failed" };
+      }
+    },
+    async discoverResources(context, resourceType, cursor) {
+      const token = await resolveToken(context);
+      if (!token) throw new Error("cloudflare_credential_unavailable");
+      const page = await discoverCloudflareResources(token, context.externalAccountId, resourceType, cursor);
+      return { resources: page.resources, nextCursor: page.nextCursor, complete: page.complete };
+    }
+  };
 }
