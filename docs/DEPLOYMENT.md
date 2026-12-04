@@ -105,3 +105,17 @@ These owner-session checks cannot be completed from the deployment API session. 
 - Do not configure paid AI or external MCP execution.
 - Do not enable automatic production deployment.
 - Keep production access restricted to the owner.
+
+
+## GitHub App integration (Draft PR #17 only)
+
+The branch contains an owner-authenticated GitHub App installation flow and read-only organization/repository discovery. This is not in production. It depends on the provider inventory and encrypted vault migrations 0004–0005 plus GitHub state migration 0007. Approval migration 0006 is also part of the draft branch but is not required for read-only GitHub discovery.
+
+Before live verification, an owner-approved GitHub App must be created/configured with:
+- App slug as non-secret Worker configuration `GITHUB_APP_SLUG`.
+- App ID as a protected Worker secret/binding `GITHUB_APP_ID`.
+- App private key as a protected Worker secret `GITHUB_APP_PRIVATE_KEY`.
+- Setup URL `https://xuq-central-command-center.xuq-official.workers.dev/api/github/installations/callback`.
+- Read-only organization and repository metadata permissions only.
+
+The existing `PROVIDER_CREDENTIAL_ENCRYPTION_KEY` must also be explicitly approved and configured before installation references can be stored. No App credentials or encryption secrets are configured by this development work. The GitHub provider remains at adapter-contract status until the real installation and owner-session discovery test passes.
