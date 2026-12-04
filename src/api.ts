@@ -189,6 +189,20 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       }
     }
 
+    const parentGraph = new Map<string, string>();
+    for (const link of parentLinks) {
+      const parentId = importedIds.get(link.parentId);
+      if (parentId && parentId !== link.id) parentGraph.set(link.id, parentId);
+    }
+    for (const startId of parentGraph.keys()) {
+      const visited = new Set<string>();
+      let currentId: string | undefined = startId;
+      while (currentId && parentGraph.has(currentId)) {
+        if (visited.has(currentId)) return json({ error: "Backup contains a circular workspace hierarchy." }, 400);
+        visited.add(currentId);
+        currentId = parentGraph.get(currentId);
+      }
+    }
     for (let i = 0; i < statements.length; i += 90) {
       await env.DB.batch(statements.slice(i, i + 90));
     }
