@@ -56,7 +56,7 @@ test("AI Workforce service stores descriptive agent metadata only and never exec
 test("AI Workforce API exposes owner-scoped registry and task assignment without execution routes", async () => {
   const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
   const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
-  const app = await readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8");
+  const browserSource = await readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8");
   assert.match(api, /path === "\/api\/agents"/);
   assert.match(api, /listAgents\(env, ownerId\)/);
   assert.match(api, /createAgent\(env, ownerId, ownerId/);
@@ -66,9 +66,9 @@ test("AI Workforce API exposes owner-scoped registry and task assignment without
   assert.match(html, /AI Workforce/);
   assert.match(html, /id="workforce-section"/);
   assert.match(html, /id="agent-dialog"/);
-  assert.match(app, /data-task-assignment/);
-  assert.match(app, /data-create-task-assignment/);
-  assert.match(app, /Propose assignment/);
-  assert.match(app, /No agent execution was started/);
+  assert.match(browserSource, /data-task-assignment/);
+  assert.match(browserSource, /data-create-task-assignment/);
+  assert.match(browserSource, /Propose assignment/);
+  assert.match(browserSource, /No agent execution was started/);
   assert.doesNotMatch(api, /executeAgent|dispatchAgent|invokeModel|runInference/);
 });
