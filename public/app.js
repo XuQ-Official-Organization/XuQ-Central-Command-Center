@@ -16,7 +16,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], view: "all", query: "", category: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed() };
+const state = { projects: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed() };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -96,7 +96,8 @@ const render = () => {
       if (state.view === "favorites" && !item.favorite) return false;
       if (state.view === "recent" && !state.recent.includes(item.id)) return false;
       if (state.category && item.category !== state.category) return false;
-      return !q || [item.title, item.url, item.category, item.description].join(" ").toLowerCase().includes(q);
+      if (state.environment && (item.environment || "other") !== state.environment) return false;
+      return !q || [item.title, item.url, item.category, item.environment, item.provider, item.description].join(" ").toLowerCase().includes(q);
     });
     if (state.view === "all" ? (projectMatch || matchingShortcuts) : matchingShortcuts) matches.add(project.id);
   }
@@ -126,8 +127,9 @@ const render = () => {
       if (state.view === "favorites" && !item.favorite) return false;
       if (state.view === "recent" && !state.recent.includes(item.id)) return false;
       if (state.category && item.category !== state.category) return false;
-      return !q || [item.title,item.url,item.category,item.description].join(" ").toLowerCase().includes(q);
-    }).map((s) => '<div class="shortcut" data-shortcut="'+escapeHtml(s.id)+'"><a class="shortcut-main" href="'+escapeHtml(s.url)+'" target="_blank" rel="noopener noreferrer"><span class="shortcut-title">'+escapeHtml(s.title)+'</span><span class="shortcut-meta">'+escapeHtml(s.category)+' · '+escapeHtml(s.description || new URL(s.url).hostname)+'</span></a><button class="mini-button shortcut-star '+(s.favorite?"on":"")+'" aria-label="'+(s.favorite?"Remove from favorites":"Add to favorites")+'" title="Favorite">'+(s.favorite?"★":"☆")+'</button><button class="mini-button move-shortcut-up" aria-label="Move shortcut up" title="Move up">↑</button><button class="mini-button move-shortcut-down" aria-label="Move shortcut down" title="Move down">↓</button><button class="mini-button edit-shortcut" aria-label="Edit shortcut" title="Edit">✎</button><button class="shortcut-delete" aria-label="Delete shortcut" title="Delete">×</button></div>').join("");
+      if (state.environment && (item.environment || "other") !== state.environment) return false;
+      return !q || [item.title,item.url,item.category,item.environment,item.provider,item.description].join(" ").toLowerCase().includes(q);
+    }).map((s) => '<div class="shortcut" data-shortcut="'+escapeHtml(s.id)+'"><a class="shortcut-main" href="'+escapeHtml(s.url)+'" target="_blank" rel="noopener noreferrer"><span class="shortcut-title">'+escapeHtml(s.title)+'</span><span class="shortcut-meta">'+escapeHtml(s.category)+' · '+escapeHtml(s.environment || "other")+(s.provider?" · "+escapeHtml(s.provider):"")+' · '+escapeHtml(s.description || new URL(s.url).hostname)+'</span></a><button class="mini-button shortcut-star '+(s.favorite?"on":"")+'" aria-label="'+(s.favorite?"Remove from favorites":"Add to favorites")+'" title="Favorite">'+(s.favorite?"★":"☆")+'</button><button class="mini-button move-shortcut-up" aria-label="Move shortcut up" title="Move up">↑</button><button class="mini-button move-shortcut-down" aria-label="Move shortcut down" title="Move down">↓</button><button class="mini-button edit-shortcut" aria-label="Edit shortcut" title="Edit">✎</button><button class="shortcut-delete" aria-label="Delete shortcut" title="Delete">×</button></div>').join("");
     const parent = project.parent_id ? projectById.get(project.parent_id) : null;
     const card = '<article class="project-card" data-project="'+escapeHtml(project.id)+'" data-depth="'+depth+'" style="--tree-depth:'+depth+'"><div class="project-head"><div class="project-icon">'+escapeHtml(project.icon || "◇")+'</div><div class="project-info"><div class="project-labels"><span class="project-kind">'+escapeHtml(({business:"BUSINESS",project:"PROJECT",system:"SYSTEM"})[project.kind] || "PROJECT")+'</span><span class="project-status status-'+escapeHtml(project.status || "active")+'">'+escapeHtml(project.status || "active")+'</span>'+(parent?'<span class="project-parent">↳ '+escapeHtml(parent.name)+'</span>':'')+(children.length?'<span class="project-parent">'+children.length+' sub-workspaces</span>':'')+'</div><h3>'+escapeHtml(project.name)+'</h3><p>'+escapeHtml(project.description)+'</p></div><div class="card-actions">'+(children.length?'<button class="mini-button collapse-project" title="Expand or collapse descendants" aria-label="'+(collapsed?"Expand":"Collapse")+' child workspaces" aria-expanded="'+(!collapsed)+'">'+(collapsed?"＋":"−")+'</button>':'')+'<button class="mini-button move-project-up" title="Move project up" aria-label="Move project up">↑</button><button class="mini-button move-project-down" title="Move project down" aria-label="Move project down">↓</button><button class="mini-button edit-project" title="Edit project" aria-label="Edit '+escapeHtml(project.name)+'">✎</button><button class="mini-button delete-project" title="Delete project" aria-label="Delete project">×</button></div></div>'+(collapsed?'':'<div class="project-body">'+(project.notes?'<p class="project-note">'+escapeHtml(project.notes)+'</p>':'')+'<div class="shortcut-list">'+shortcuts+'</div><button class="add-shortcut">＋ Add shortcut</button></div>')+'</article>';
     const nested = !collapsed && children.length ? '<div class="project-children" role="group">'+children.map((child) => renderNode(child, depth + 1)).join("")+'</div>' : '';
@@ -147,6 +149,7 @@ const reorder = async (items, currentId, direction, endpoint) => {
 };
 $("#search").addEventListener("input", (event) => { state.query = event.target.value; render(); });
 $("#category-filter").addEventListener("change", (event) => { state.category = event.target.value; render(); });
+$("#environment-filter").addEventListener("change", (event) => { state.environment = event.target.value; render(); });
 $("#refresh-operations").addEventListener("click", loadOperations);
 $("#kind-filter").addEventListener("change", (event) => { state.kind = event.target.value; render(); });
 $("#status-filter").addEventListener("change", (event) => { state.status = event.target.value; render(); });
@@ -224,7 +227,7 @@ grid.addEventListener("click", async (event) => {
         const form=$("#shortcut-form"), select=form.elements.project_id; form.reset();
         select.innerHTML=state.projects.map((p)=>'<option value="'+escapeHtml(p.id)+'">'+escapeHtml(p.name)+'</option>').join("");
         select.value=project.id; form.elements.title.value=shortcut.title; form.elements.url.value=shortcut.url;
-        form.elements.category.value=shortcut.category; form.elements.description.value=shortcut.description || "";
+        form.elements.category.value=shortcut.category; form.elements.description.value=shortcut.description || ""; form.elements.environment.value=shortcut.environment || "other"; form.elements.provider.value=shortcut.provider || "";
         form.dataset.mode="edit"; form.dataset.id=shortcut.id; $("#shortcut-dialog-title").textContent="Edit shortcut"; shortcutDialog.showModal();
       } else if (button.classList.contains("shortcut-star")) {
         await api("/api/shortcuts/"+shortcut.id,{method:"PATCH",body:JSON.stringify({favorite:!shortcut.favorite})}); await load();
