@@ -30,7 +30,8 @@ test("provider sync and audit APIs are owner-scoped and do not return audit deta
   assert.match(api, /path === "\/api\/audit-events"/);
   assert.match(api, /FROM audit_events WHERE owner_id = \?/);
   assert.match(api, /LIMIT 50/);
-  assert.doesNotMatch(api, /SELECT[^\n]*details_json/);
+  const auditRead = api.slice(api.indexOf('if (request.method === "GET" && path === "/api/audit-events")'), api.indexOf('if (request.method === "GET" && path === "/api/operations")'));
+  assert.doesNotMatch(auditRead, /details_json/);
 });
 
 
