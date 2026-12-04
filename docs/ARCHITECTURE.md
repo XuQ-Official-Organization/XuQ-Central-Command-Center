@@ -4,7 +4,7 @@
 
 **XûQ Central Command Center** is the private command space for the XûQ ecosystem. It organizes destinations, links, and personal project metadata; it does not replace the administration consoles of connected projects.
 
-The official product identity is independent of the retained internal Cloudflare Worker slug, `xuq-nexus`.
+The official product identity is independent of the retained internal Cloudflare Worker slug, `xuq-central-command-center`.
 
 ## Runtime
 

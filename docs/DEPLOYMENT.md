@@ -5,11 +5,11 @@
 
 ## Production architecture
 
-- Application: https://xuq-nexus.xuq-official.workers.dev
+- Application: https://xuq-central-command-center.xuq-official.workers.dev
 - Official product name: XûQ Central Command Center
-- Cloudflare Worker: `xuq-nexus` (retained internal deployment slug)
+- Cloudflare Worker: `xuq-central-command-center` (retained internal deployment slug)
 - Bundled UI: HTML, CSS, and browser JavaScript uploaded as Worker text modules.
-- Cloudflare D1: `xuq-nexus-db` (APAC)
+- Cloudflare D1: `xuq-central-command-center-db` (APAC)
 - Cloudflare Access: self-hosted application protecting the entire Worker hostname
 - GitHub Actions: typecheck, tests, dependency audit, secret scanning, and Wrangler dry-run build. It does not deploy to Cloudflare.
 
@@ -47,7 +47,7 @@ The merged release passed:
 
 The production Worker was uploaded from the successful GitHub Actions build artifact. Upload metadata explicitly retained the existing Access and D1 bindings.
 
-## Final owner smoke test
+## Naming and rollback notes\n\n- Permanent account-level Workers.dev subdomain: `xuq-official` (the requested `xuq` subdomain is unavailable).\n- Production hostname: `xuq-central-command-center.xuq-official.workers.dev`.\n- Previous Worker `xuq-nexus` and D1 database `xuq-nexus-db` are retained temporarily for rollback; do not delete until owner smoke tests and data parity checks pass.\n- Access protection must cover the production hostname and remain owner-only.\n\n## Final owner smoke test
 
 1. Open the production URL in the owner's browser.
 2. Complete Cloudflare Access email verification using the configured owner identity. Never share the one-time code or credentials in chat.
