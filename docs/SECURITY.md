@@ -43,3 +43,12 @@
 - All non-read actions require a time-limited, unused approval bound to the exact owner, actor, action, and target. A generic or stale approval is not sufficient.
 - Staging writes, production writes, external execution, and paid AI each have independent default-disabled gates in addition to explicit approval.
 - The policy module is implemented and unit-tested, but no provider mutation route is enabled yet. Persistent approval storage, one-time consumption, and enforcement at every future action endpoint remain release gates.
+
+
+## Persistent approval lifecycle
+
+- Approval requests are bound to an owner, requester, exact action, target type, target ID, risk level, and environment.
+- Only the authenticated owner may approve or reject a pending request. Approved requests are time-limited.
+- The database preserves approval history in append-only events and blocks changes to the identity of an approval request.
+- An approval can be consumed only once. The execution service must use the conditional update as a replay guard immediately before running an approved action; if consumption fails, the action must not execute.
+- The D1 schema and service foundation are implemented, but approval APIs, the Approval Center UI, and enforcement at every future mutation endpoint are still pending.
