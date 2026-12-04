@@ -8,6 +8,8 @@ export interface Env {
   /** GitHub App credentials; configure only as Worker secrets after owner approval. */
   GITHUB_APP_ID?: string;
   GITHUB_APP_PRIVATE_KEY?: string;
+  /** GitHub App slug used to construct the owner-authorized installation URL. */
+  GITHUB_APP_SLUG?: string;
 }
 
 export interface Project {
