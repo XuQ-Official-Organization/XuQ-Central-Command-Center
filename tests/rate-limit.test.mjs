@@ -36,3 +36,33 @@ test("all state-changing API requests fail closed when the owner-scoped limiter 
   assert.match(api, /rate-limit service is unavailable until migration 0023 is applied/);
   assert.match(api, /if \(!\["GET", "HEAD", "OPTIONS"\]\.includes\(request\.method\)\)/);
 });
+
+
+test("rate-limit service enforces the boundary independently per owner and minute", async () => {
+  const source = await readFile(new URL("../src/security/rate-limit.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const module = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+  const buckets = new Map();
+  const env = { DB: { prepare: () => ({ bind: (owner, route, window) => ({
+    first: async () => {
+      const key = [owner, route, window].join(":");
+      const count = (buckets.get(key) || 0) + 1;
+      buckets.set(key, count);
+      return { request_count: count };
+    }
+  }) }) } };
+  const now = 1_800_000_000_000;
+  let decision;
+  for (let i = 0; i < 8; i++) decision = await module.enforceApiRateLimit(env, "owner-a", "/api/provider/credential", now);
+  assert.equal(decision.allowed, true);
+  assert.equal(decision.remaining, 0);
+  decision = await module.enforceApiRateLimit(env, "owner-a", "/api/provider/credential", now);
+  assert.equal(decision.allowed, false);
+  assert.equal(decision.retryAfterSeconds >= 1 && decision.retryAfterSeconds <= 60, true);
+  decision = await module.enforceApiRateLimit(env, "owner-b", "/api/provider/credential", now);
+  assert.equal(decision.allowed, true);
+  decision = await module.enforceApiRateLimit(env, "owner-a", "/api/provider/credential", now + 60_000);
+  assert.equal(decision.allowed, true);
+});
