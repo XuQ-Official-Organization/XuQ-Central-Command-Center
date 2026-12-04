@@ -484,6 +484,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       const code = error instanceof Error ? error.message : "";
       const messages: Record<string, string> = {
         ai_provider_connection_not_found: "AI provider connection not found.",
+        ai_provider_credential_not_required: "Cloudflare Workers AI uses a Worker binding and does not accept an API key here.",
         ai_provider_credential_invalid: "Credential must contain 1–16,384 bytes."
       };
       return json({ error: messages[code] ?? "The encrypted AI provider credential could not be stored." }, 400);
