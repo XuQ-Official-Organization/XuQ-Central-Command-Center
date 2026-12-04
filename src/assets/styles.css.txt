@@ -382,3 +382,8 @@ dialog [hidden]{display:none!important}
 .task-event small{font-size:9px}
 .task-heading-actions .secondary-button{white-space:nowrap}
 @media(max-width:700px){.task-section{padding-top:20px}.task-heading-actions{width:100%}.task-heading-actions .task-status-filter{flex:1}.task-card{grid-template-columns:1fr}.task-card-actions{justify-content:space-between}.task-card-actions label{flex:1}.task-card-actions select{width:100%}.task-summary{flex-direction:column}}
+
+.task-dependency-add{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-top:8px;border-top:1px solid var(--line)}
+.task-dependency-add select{min-width:190px;max-width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);color:var(--text);font-size:10px}
+.task-dependency-list{display:grid;gap:7px}
+@media(max-width:560px){.task-dependency-add select{flex:1;min-width:0}.task-dependency-add button{width:100%}}
