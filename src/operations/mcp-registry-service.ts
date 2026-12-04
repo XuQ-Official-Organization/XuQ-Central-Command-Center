@@ -176,12 +176,17 @@ export async function updateMCPServerReview(
   const status = input.status;
   if (!["unreviewed", "reviewed", "trusted"].includes(String(trustLevel))) throw new Error("mcp_trust_invalid");
   if (!["configured", "disabled", "revoked"].includes(String(status))) throw new Error("mcp_status_invalid");
-  const result = await env.DB.prepare(
+  const update = env.DB.prepare(
     "UPDATE mcp_servers SET trust_level = ?, status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status <> 'revoked'"
-  ).bind(trustLevel, status, serverId, ownerId).run();
-  if (!result.meta.changes) return false;
-  await appendEvent(env, ownerId, actorId, "mcp.server.review_updated", serverId, null, {
-    trust_level: trustLevel, status
+  ).bind(trustLevel, status, serverId, ownerId);
+  const statements = [update];
+  if (status === "revoked") {
+    statements.push(env.DB.prepare("DELETE FROM mcp_server_credentials WHERE owner_id = ? AND server_id = ?").bind(ownerId, serverId));
+  }
+  const results = await env.DB.batch(statements);
+  if (!results[0]?.meta.changes) return false;
+  await appendEvent(env, ownerId, actorId, status === "revoked" ? "mcp.server.revoked" : "mcp.server.review_updated", serverId, null, {
+    trust_level: trustLevel, status, credential_removed: status === "revoked"
   });
   return true;
 }
