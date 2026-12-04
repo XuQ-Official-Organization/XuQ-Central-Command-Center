@@ -20,8 +20,3 @@ BEGIN
   SELECT RAISE(ABORT, 'GitHub installation state identity is immutable');
 END;
 
-CREATE TRIGGER IF NOT EXISTS github_installation_states_no_delete
-BEFORE DELETE ON github_installation_states
-BEGIN
-  SELECT RAISE(ABORT, 'GitHub installation state history is retained');
-END;
