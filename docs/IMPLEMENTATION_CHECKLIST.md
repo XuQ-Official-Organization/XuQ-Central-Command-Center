@@ -70,8 +70,15 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Integrations view displays provider catalog, account connection state, resource inventory, sync state, and recent audit summaries.
 - [x] Global search filters provider, connection, resource, sync, and audit inventory entries.
 - [x] Browser JavaScript and CSS source modules remain synchronized with served public assets.
-- [x] CI typecheck, all 41 automated tests, browser syntax, whitespace validation, Worker build, dependency audit, and secret scanning passed for the current PR head.
+- [x] CI typecheck, all 45 automated tests, browser syntax, whitespace validation, Worker build, dependency audit, and secret scanning passed for the current PR head.
 - [ ] Owner-session browser verification of the Integrations view and mobile inventory layout.
+- [x] Server-side AES-256-GCM credential vault primitives use a fresh 96-bit IV, authenticated owner/connection context, and a 128-bit authentication tag.
+- [x] Credential payload size is bounded; invalid keys, records, and authentication failures return generic errors without exposing payloads.
+- [x] D1 migration 0005 stores ciphertext, IV, algorithm, and key version only; owner-linkage and credential-reference triggers are defined.
+- [x] Credential store/delete service operations are owner-scoped and append redacted audit summaries without logging credential payloads.
+- [x] Credential encryption key is defined as an optional Worker-only secret binding and is absent from browser assets and API responses.
+- [ ] Configure the Worker encryption secret only after explicit owner approval; no secret has been created or changed.
+- [ ] Exercise encrypted credential round-trip and key-rotation procedures in an approved non-production environment.
 - [ ] Secure provider authorization and encrypted credential storage.
 - [ ] Live read-only discovery adapters and paginated synchronization jobs for GitHub, Cloudflare, Supabase, and Vercel.
 - [ ] Provider-specific resource detail and central operations actions, guarded by capability and risk policy.
