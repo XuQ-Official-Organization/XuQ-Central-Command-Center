@@ -201,7 +201,7 @@ const renderTasks = () => {
     const openAssignment = state.agentAssignments.find((item) => item.task_id === task.id && ["proposed","accepted"].includes(item.status));
     const assignedAgent = openAssignment ? state.agents.find((item) => item.id === openAssignment.agent_id) : null;
     const assignmentLabel = openAssignment ? (assignedAgent?.display_name || openAssignment.agent_name || "Agent") + " · " + openAssignment.status : "Unassigned";
-    return '<article class="task-card" data-task-id="'+escapeHtml(task.id)+'"><div class="task-card-main"><div class="task-card-top"><span class="task-priority priority-'+escapeHtml(task.priority)+'">'+escapeHtml(task.priority.toUpperCase())+'</span><span class="task-created">'+escapeHtml(new Date(task.created_at).toLocaleDateString())+'</span></div><h3>'+escapeHtml(task.title)+'</h3>'+(task.description?'<p>'+escapeHtml(task.description)+'</p>':'')+'<div class="task-meta"><span>'+escapeHtml(workspace?.name || "Unassigned workspace")+'</span><span>'+escapeHtml(due)+'</span><span>Assigned: '+escapeHtml(assignmentLabel)+'</span></div></div><div class="task-card-actions"><label><span>STATUS</span><select data-task-status="'+escapeHtml(task.id)+'">'+options+'</select></label><button class="mini-button" type="button" data-task-assignment="'+escapeHtml(task.id)+'">Assignment</button><button class="mini-button" type="button" data-task-events="'+escapeHtml(task.id)+'">Activity</button><button class="mini-button" type="button" data-task-dependencies="'+escapeHtml(task.id)+'">Dependencies</button></div><div class="task-event-panel" data-task-event-panel="'+escapeHtml(task.id)+'" hidden></div></article>';
+    return '<article class="task-card" data-task-id="'+escapeHtml(task.id)+'"><div class="task-card-main"><div class="task-card-top"><span class="task-priority priority-'+escapeHtml(task.priority)+'">'+escapeHtml(task.priority.toUpperCase())+'</span><span class="task-created">'+escapeHtml(new Date(task.created_at).toLocaleDateString())+'</span></div><h3>'+escapeHtml(task.title)+'</h3>'+(task.description?'<p>'+escapeHtml(task.description)+'</p>':'')+'<div class="task-meta"><span>'+escapeHtml(workspace?.name || "Unassigned workspace")+'</span><span>'+escapeHtml(due)+'</span><span>Assigned: '+escapeHtml(assignmentLabel)+'</span></div></div><div class="task-card-actions"><label><span>STATUS</span><select data-task-status="'+escapeHtml(task.id)+'">'+options+'</select></label><button class="mini-button" type="button" data-task-assignment="'+escapeHtml(task.id)+'">Assignment</button><button class="mini-button" type="button" data-task-runs="'+escapeHtml(task.id)+'">Runs</button><button class="mini-button" type="button" data-task-events="'+escapeHtml(task.id)+'">Activity</button><button class="mini-button" type="button" data-task-dependencies="'+escapeHtml(task.id)+'">Dependencies</button></div><div class="task-event-panel" data-task-event-panel="'+escapeHtml(task.id)+'" hidden></div></article>';
   }).join("") : '<div class="integration-empty">No tasks match this view. Create a task to start the central work register.</div>';
 };
 const loadTasks = async () => {
@@ -750,6 +750,30 @@ $("#task-list").addEventListener("change", async (event) => {
     if (previous) select.value = previous;
   } finally { select.disabled = false; }
 });
+
+const TASK_RUN_NEXT_STATUSES = {
+  queued: ["queued", "running", "cancelled"],
+  running: ["running", "succeeded", "failed", "cancelled"],
+  succeeded: ["succeeded"],
+  failed: ["failed"],
+  cancelled: ["cancelled"]
+};
+const showTaskRuns = async (taskId, panel) => {
+  panel.hidden = false;
+  panel.dataset.panelType = "runs";
+  panel.innerHTML = '<div class="loading">Loading run history…</div>';
+  try {
+    const result = await api("/api/tasks/" + encodeURIComponent(taskId) + "/runs");
+    const runs = result.runs || [];
+    panel.innerHTML = '<div class="task-run-heading"><strong>Manual run records</strong><button class="mini-button" type="button" data-create-manual-run="'+escapeHtml(taskId)+'">＋ Record manual run</button></div>' +
+      (runs.length ? runs.map((run) => {
+        const options = (TASK_RUN_NEXT_STATUSES[run.status] || [run.status]).map((value) =>
+          '<option value="'+value+'" '+(value===run.status?"selected":"")+'>'+escapeHtml(value.toUpperCase())+'</option>'
+        ).join("");
+        return '<div class="task-run-row"><div><strong>'+escapeHtml(run.status.toUpperCase())+'</strong><small>'+escapeHtml(run.execution_mode)+' · '+escapeHtml(run.created_at)+'</small>'+(run.result_summary?'<small>'+escapeHtml(run.result_summary)+'</small>':'')+'</div><label><span>STATUS</span><select data-run-status="'+escapeHtml(run.id)+'">'+options+'</select></label><button class="mini-button" type="button" data-save-run-status="'+escapeHtml(run.id)+'">Update</button></div>';
+      }).join("") : '<div class="integration-empty">No run records yet. Recording a manual run does not execute an agent, automation, or external service.</div>');
+  } catch (error) { panel.textContent = error.message; }
+};
 const showTaskAssignment = (taskId, panel) => {
   panel.hidden = false;
   const assignment = state.agentAssignments.find((item) => item.task_id === taskId && ["proposed","accepted"].includes(item.status));
@@ -779,6 +803,44 @@ const showTaskDependencies = async (taskId, panel) => {
   } catch (error) { panel.textContent = error.message; }
 };
 $("#task-list").addEventListener("click", async (event) => {
+  const createManualRun = event.target.closest("[data-create-manual-run]");
+  if (createManualRun) {
+    createManualRun.disabled = true;
+    try {
+      await api("/api/tasks/" + encodeURIComponent(createManualRun.dataset.createManualRun) + "/runs", {
+        method: "POST", body: JSON.stringify({ execution_mode: "manual" })
+      });
+      const panel = taskPanelFor(createManualRun.dataset.createManualRun);
+      if (panel) await showTaskRuns(createManualRun.dataset.createManualRun, panel);
+    } catch (error) { $("#tasks-notice").textContent = error.message; }
+    finally { createManualRun.disabled = false; }
+    return;
+  }
+  const saveRunStatus = event.target.closest("[data-save-run-status]");
+  if (saveRunStatus) {
+    const panel = saveRunStatus.closest("[data-task-event-panel]");
+    const select = panel?.querySelector('[data-run-status="'+CSS.escape(saveRunStatus.dataset.saveRunStatus)+'"]');
+    if (!select?.value) return;
+    saveRunStatus.disabled = true;
+    try {
+      await api("/api/task-runs/" + encodeURIComponent(saveRunStatus.dataset.saveRunStatus), {
+        method: "PATCH", body: JSON.stringify({ status: select.value })
+      });
+      const taskCard = saveRunStatus.closest("[data-task-id]");
+      if (taskCard) await showTaskRuns(taskCard.dataset.taskId, panel);
+    } catch (error) { $("#tasks-notice").textContent = error.message; }
+    finally { saveRunStatus.disabled = false; }
+    return;
+  }
+  const runButton = event.target.closest("[data-task-runs]");
+  if (runButton) {
+    const taskId = runButton.dataset.taskRuns;
+    const panel = taskPanelFor(taskId);
+    if (!panel) return;
+    if (!panel.hidden && panel.dataset.panelType === "runs") { panel.hidden = true; return; }
+    await showTaskRuns(taskId, panel);
+    return;
+  }
   const createAssignment = event.target.closest("[data-create-task-assignment]");
   if (createAssignment) {
     const taskId = createAssignment.dataset.createTaskAssignment;
