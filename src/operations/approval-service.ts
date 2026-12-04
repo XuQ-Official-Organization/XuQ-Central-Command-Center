@@ -33,7 +33,9 @@ export async function createActionApproval(env: Env, input: CreateApprovalInput)
   const action = clean(input.action, 120);
   const targetType = clean(input.targetType, 100);
   const targetId = clean(input.targetId, 240);
-  if (!ownerId || !requesterId || !action || !targetType || !targetId ||\n      !["reversible", "sensitive", "production", "destructive", "external_execution", "paid_ai"].includes(input.riskLevel) ||\n      !["production", "staging", "development", "other"].includes(input.environment)) {
+  if (!ownerId || !requesterId || !action || !targetType || !targetId ||
+      !["reversible", "sensitive", "production", "destructive", "external_execution", "paid_ai"].includes(input.riskLevel) ||
+      !["production", "staging", "development", "other"].includes(input.environment)) {
     throw new Error("approval_request_invalid");
   }
   const now = input.now ?? Date.now();
