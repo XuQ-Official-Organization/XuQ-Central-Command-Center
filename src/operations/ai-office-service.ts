@@ -75,8 +75,9 @@ export async function updateAIOfficeStatus(
   if (!current) return null;
   if (status !== current.status && !AIOFFICE_STATUS_TRANSITIONS[current.status].includes(status)) throw new Error("ai_office_status_transition_invalid");
   if (status !== current.status) {
-    await env.DB.prepare("UPDATE ai_offices SET status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?")
+    const changed = await env.DB.prepare("UPDATE ai_offices SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?")
       .bind(status, officeId, ownerId, current.status).run();
+    if ((changed.meta?.changes ?? 0) !== 1) throw new Error("ai_office_status_conflict");
     await appendOfficeEvent(env, ownerId, officeId, actorId, "ai_office.status.changed", { from: current.status, to: status });
   }
   return await env.DB.prepare("SELECT * FROM ai_offices WHERE id = ? AND owner_id = ?")
@@ -129,8 +130,9 @@ export async function updateAIOfficeMemberStatus(
   if (!current) return null;
   if (status !== current.status && !AIOFFICE_MEMBERSHIP_TRANSITIONS[current.status].includes(status)) throw new Error("ai_office_membership_transition_invalid");
   if (status !== current.status) {
-    await env.DB.prepare("UPDATE ai_office_memberships SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?")
+    const changed = await env.DB.prepare("UPDATE ai_office_memberships SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?")
       .bind(status, membershipId, ownerId, current.status).run();
+    if ((changed.meta?.changes ?? 0) !== 1) throw new Error("ai_office_membership_conflict");
     await appendOfficeEvent(env, ownerId, current.office_id, actorId, "ai_office.member.status.changed", { membership_id: membershipId, agent_id: current.agent_id, from: current.status, to: status });
   }
   return await env.DB.prepare("SELECT * FROM ai_office_memberships WHERE id = ? AND owner_id = ?")
@@ -218,8 +220,9 @@ export async function updateAIOfficeHandoffStatus(
   if (!current) return null;
   if (status !== current.status && !AIOFFICE_HANDOFF_TRANSITIONS[current.status].includes(status)) throw new Error("ai_office_handoff_transition_invalid");
   if (status !== current.status) {
-    await env.DB.prepare("UPDATE ai_office_handoffs SET status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?")
+    const changed = await env.DB.prepare("UPDATE ai_office_handoffs SET status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?")
       .bind(status, actorId, handoffId, ownerId, current.status).run();
+    if ((changed.meta?.changes ?? 0) !== 1) throw new Error("ai_office_handoff_conflict");
   }
   return await env.DB.prepare(
     "SELECT h.*, s.name AS source_office_name, t.name AS target_office_name, task.title AS task_title FROM ai_office_handoffs h JOIN ai_offices s ON s.id = h.source_office_id JOIN ai_offices t ON t.id = h.target_office_id JOIN tasks task ON task.id = h.task_id WHERE h.id = ? AND h.owner_id = ?"
