@@ -5,3 +5,15 @@ export function isSameOriginJson(request: Request, url: URL): boolean {
   return origin === url.origin &&
     /^application\/json(?:\s*;|\s*$)/i.test(contentType.trim());
 }
+
+/** Bound every state-changing JSON body before route-specific parsing. */
+export async function hasBoundedJsonBody(request: Request, maxBytes = 1_048_576): Promise<boolean> {
+  const declared = request.headers.get("Content-Length");
+  if (declared !== null) {
+    if (!/^\d+$/.test(declared)) return false;
+    const length = Number(declared);
+    if (!Number.isSafeInteger(length) || length > maxBytes) return false;
+  }
+  const body = await request.clone().arrayBuffer();
+  return body.byteLength <= maxBytes;
+}
