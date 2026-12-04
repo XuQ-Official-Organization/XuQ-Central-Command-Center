@@ -433,3 +433,15 @@ dialog [hidden]{display:none!important}
 .knowledge-version p,.knowledge-version pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted);font-size:10px;line-height:1.55}
 .knowledge-version pre{max-height:260px;overflow:auto}
 @media(max-width:700px){.knowledge-section{padding-top:20px}.knowledge-list{grid-template-columns:1fr}.knowledge-card-actions label{margin-left:0}.knowledge-card-actions label select{width:100%}}
+
+/* Task run history */
+.task-run-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+.task-run-heading strong{font-size:10px;letter-spacing:.6px;text-transform:uppercase}
+.task-run-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.task-run-row>div{display:grid;gap:4px;min-width:0}
+.task-run-row>div strong{font-size:10px}
+.task-run-row small{font-size:9px;color:var(--muted);overflow-wrap:anywhere}
+.task-run-row label{display:grid;gap:4px}
+.task-run-row label span{font-size:8px;color:var(--muted);letter-spacing:.7px}
+.task-run-row select{padding:6px;border:1px solid var(--line);border-radius:5px;background:var(--panel-2);color:var(--text);font-size:9px}
+@media(max-width:600px){.task-run-row{grid-template-columns:minmax(0,1fr) auto}.task-run-row>.mini-button{grid-column:2;justify-self:end}}
