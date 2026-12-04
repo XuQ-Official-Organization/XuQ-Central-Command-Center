@@ -44,7 +44,13 @@ export const ASSIGNMENT_TRANSITIONS: Record<AssignmentStatus, readonly Assignmen
   completed: []
 };
 
-export const AGENT_STATUS_TRANSITIONS: Record<AgentStatus, readonly AgentStatus[]> = {\n  draft: ["available", "paused", "archived"],\n  available: ["paused", "archived"],\n  paused: ["available", "archived"],\n  archived: []\n};\nexport const canTransitionAgentStatus = (from: AgentStatus, to: AgentStatus): boolean => from === to || AGENT_STATUS_TRANSITIONS[from].includes(to);\nexport const canTransitionAssignmentStatus = (from: AssignmentStatus, to: AssignmentStatus): boolean => from === to || ASSIGNMENT_TRANSITIONS[from].includes(to);\n\nconst appendAgentEvent = async (
+export const AGENT_STATUS_TRANSITIONS: Record<AgentStatus, readonly AgentStatus[]> = {
+  draft: ["available", "paused", "archived"],\n  available: ["paused", "archived"],\n  paused: ["available", "archived"],\n  archived: []
+};
+export const canTransitionAgentStatus = (from: AgentStatus, to: AgentStatus): boolean => from === to || AGENT_STATUS_TRANSITIONS[from].includes(to);
+export const canTransitionAssignmentStatus = (from: AssignmentStatus, to: AssignmentStatus): boolean => from === to || ASSIGNMENT_TRANSITIONS[from].includes(to);
+
+const appendAgentEvent = async (
   env: Env, ownerId: string, actorId: string, agentId: string,
   eventType: string, details: Record<string, unknown>, taskId: string | null = null, assignmentId: string | null = null
 ): Promise<void> => {
