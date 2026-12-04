@@ -1,5 +1,5 @@
 import type { Env } from "../types";
-import { encryptProviderCredential } from "../integrations/credential-vault";
+import { encryptMCPServerCredential } from "../integrations/credential-vault";
 
 export type MCPTransport = "streamable_http" | "sse";
 export type MCPToolRisk = "read" | "write" | "sensitive" | "external_execution" | "paid_ai";
@@ -109,7 +109,7 @@ export async function storeMCPServerCredential(
     "SELECT id FROM mcp_servers WHERE id = ? AND owner_id = ? AND status <> 'revoked'"
   ).bind(serverId, ownerId).first<{ id: string }>();
   if (!server) throw new Error("mcp_server_not_found");
-  const encrypted = await encryptProviderCredential(env, ownerId, serverId, value);
+  const encrypted = await encryptMCPServerCredential(env, ownerId, serverId, value);
   const id = crypto.randomUUID();
   await env.DB.prepare(
     "INSERT INTO mcp_server_credentials (id, owner_id, server_id, ciphertext_b64, iv_b64, algorithm, key_version) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(owner_id, server_id) DO UPDATE SET ciphertext_b64 = excluded.ciphertext_b64, iv_b64 = excluded.iv_b64, algorithm = excluded.algorithm, key_version = excluded.key_version, updated_at = CURRENT_TIMESTAMP"
