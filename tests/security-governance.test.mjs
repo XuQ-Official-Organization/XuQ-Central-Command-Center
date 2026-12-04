@@ -36,7 +36,7 @@ test("Shared action execution gate and approval service bind approvals to exact 
   ]);
   for (const field of ["ownerId", "actorId", "approvalId", "action", "targetId", "approverId"]) assert.ok(gate.includes(field));
   assert.ok(gate.includes("consumeApproval"));
-  assert.ok(gate.includes("approval_already_consumed"));
+  assert.ok(gate.includes("consumedAt"));
   assert.ok(policy.includes("approval_expired"));
   assert.ok(policy.includes("production_writes_disabled"));
   assert.ok(policy.includes("external_execution_disabled"));
@@ -46,8 +46,12 @@ test("Shared action execution gate and approval service bind approvals to exact 
 });
 
 test("Security-sensitive API surfaces remain owner-derived and no provider or MCP execution route is exposed", async () => {
-  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
-  assert.ok(api.includes("const ownerId = identity.sub"));
+  const [api, worker] = await Promise.all([
+    readFile(new URL("../src/api.ts", import.meta.url), "utf8"),
+    readFile(new URL("../src/index.ts", import.meta.url), "utf8")
+  ]);
+  assert.ok(worker.includes("handleApi(request, env, identity.sub)"));
+  assert.ok(api.includes("handleApi(request: Request, env: Env, ownerId: string)"));
   assert.ok(api.includes("createAIProviderConnection(env, ownerId, ownerId"));
   assert.ok(api.includes("storeMCPServerCredential(env, ownerId, ownerId"));
   assert.ok(api.includes("planAutomationRun(env, ownerId, ownerId"));
