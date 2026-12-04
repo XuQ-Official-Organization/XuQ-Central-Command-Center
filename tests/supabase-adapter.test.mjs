@@ -57,7 +57,7 @@ test("Supabase adapter checks organization health and normalizes paginated proje
     calls.push({ url: String(url), init });
     if (String(url).endsWith("/organizations/xuq-org")) return response({ id: "org-1", slug: "xuq-org", name: "XûQ" });
     return response(Array.from({ length: 50 }, (_, i) => ({
-      ref: ("a" + String(i).padStart(19, "0")).slice(0, 20),
+      ref: ("abcdefghijklmnopqrst"),
       name: "Project " + i, organization_slug: "xuq-org", region: "ap-southeast-1",
       status: "ACTIVE_HEALTHY", database: { version: "17.6", postgres_engine: "postgres" },
       service_role_key: "must-not-leak"
