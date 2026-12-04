@@ -32,7 +32,7 @@
 - Workers.dev subdomain remains enabled; Preview URLs remain disabled.
 - Owner-only Cloudflare Access policy remains in place.
 - Worker observability and invocation logs remain enabled.
-- No production database migration or data rewrite was performed.
+- Migrations 0002 and 0003 were applied to production; existing project and shortcut rows were not rewritten.
 
 ## Portfolio expansion production release
 
@@ -62,9 +62,9 @@ The owner explicitly chose direct production rollout without a staging environme
 
 1. Complete owner-authenticated browser smoke tests: Access login, dashboard load, hierarchy CRUD, resource CRUD, backup export/import, and Android layout.
 2. Review live Worker logs after the owner smoke test.
-3. Obtain a successful secret-scan run. The paid-license Gitleaks action was replaced in the main-branch workflow with a pinned open-source CLI, but recent GitHub Actions security workflow runs still fail without exposing job-level results. No successful scan is being claimed.
+3. Complete owner-authenticated browser smoke tests and review live Worker logs after those checks.
 
-The application is deployed to production, but the release is not marked fully verified until the owner-session and security checks pass.
+The application is deployed to production. Automated CI, dependency audit, build, and Gitleaks checks are passing. The release is not marked fully verified until owner-session browser smoke tests and live Worker log review pass.
 ## Automated release checks
 
 The merged release passed:
@@ -72,10 +72,10 @@ The merged release passed:
 - Browser JavaScript syntax validation.
 - Static bundle synchronization and official branding regression tests.
 - Dependency audit.
-- Gitleaks secret scanning.
+- Gitleaks secret scanning with pinned `ghcr.io/gitleaks/gitleaks:v8.30.1` container (both Dependency audit and Secret scanning jobs passed on the current main workflow).
 - Wrangler production dry-run build and artifact upload.
 
-The production Worker was uploaded from the successful GitHub Actions build artifact. Upload metadata explicitly retained the existing Access and D1 bindings.
+The production Worker was uploaded from the successful GitHub Actions build artifact. Upload metadata explicitly retained the existing Access and D1 bindings.\n\nLatest verification commit: `f5f0982f35056a62193d664bec93c78a49128bad`; CI, security workflow, and production build artifact all passed.
 
 ## Final owner smoke test
 
