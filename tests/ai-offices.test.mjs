@@ -47,14 +47,14 @@ test("AI Office lifecycle transitions are explicit and terminal states cannot be
 
 test("AI Office service uses owner-scoped lookups and canonical resource references without duplicating work", async () => {
   const source = await readFile(new URL("../src/operations/ai-office-service.ts", import.meta.url), "utf8");
-  assert.match(source, /WHERE owner_id = \\?/);
-  assert.match(source, /FROM tasks WHERE id = \\? AND owner_id = \\?/);
-  assert.match(source, /FROM knowledge_documents WHERE id = \\? AND owner_id = \\?/);
-  assert.match(source, /FROM orchestration_plans WHERE id = \\? AND owner_id = \\?/);
+  assert.match(source, /WHERE owner_id = \?/);
+  assert.match(source, /FROM tasks WHERE id = \? AND owner_id = \?/);
+  assert.match(source, /FROM knowledge_documents WHERE id = \? AND owner_id = \?/);
+  assert.match(source, /FROM orchestration_plans WHERE id = \? AND owner_id = \?/);
   assert.match(source, /INSERT INTO ai_office_resources/);
   assert.match(source, /INSERT INTO ai_office_handoffs/);
-  assert.match(source, /updated_by = \\?/);
-  assert.doesNotMatch(source, /dispatchAgent|executeAgent|invokeModel|runInference|fetch\\(/);
+  assert.match(source, /updated_by = \?/);
+  assert.doesNotMatch(source, /dispatchAgent|executeAgent|invokeModel|runInference|fetch\(/);
 });
 
 test("AI Office API exposes owner-scoped directory, membership, resources, events, and handoffs", async () => {
@@ -84,7 +84,7 @@ test("AI Offices workspace provides mobile forms and canonical record links with
   assert.ok(html.includes('id="ai-office-handoff-form"'));
   assert.ok(app.includes("loadAIOffices"));
   assert.ok(app.includes("/api/ai-office-handoffs"));
-  assert.ok(app.includes("No agent was dispatched"));
+  assert.ok(app.includes("no agent was dispatched"));
   assert.equal(app, appSource);
   assert.ok(styles.includes(".ai-office-form"));
   assert.equal(styles, styleSource);
