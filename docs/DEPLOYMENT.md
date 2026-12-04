@@ -35,19 +35,26 @@
 - Worker observability and invocation logs remain enabled.
 - No production database migration or data rewrite was performed.
 
-## Pending portfolio expansion release gates
+## Portfolio expansion production migration
 
-The open portfolio expansion PR #16 adds migrations 0002 (workspace hierarchy) and 0003 (resource environment/provider metadata). These migrations are source-only and have **not** been applied to staging or production. The currently deployed production schema remains unchanged.
+The owner explicitly chose direct production rollout without a staging environment on 2026-12-04.
 
-Before rollout:
-1. Obtain explicit approval to create/use a disposable staging database and apply migrations there.
-2. Verify migration compatibility, workspace hierarchy CRUD, resource metadata CRUD, backup round-trip, and owner isolation in staging.
-3. Review and resolve the separate Gitleaks workflow blocker in PR #15.
-4. Obtain explicit production migration and deployment approval.
-5. After an approved merge, allow the main-branch build workflow to refresh .generated Worker assets, then verify the exact release artifact before deployment.
+- Production D1 database: `xuq-central-command-center-db`.
+- Migrations `0002_business_hierarchy.sql` and `0003_resource_metadata.sql` were applied directly to production on 2026-12-04.
+- The `d1_migrations` table now records `0001_init.sql`, `0002_business_hierarchy.sql`, and `0003_resource_metadata.sql`.
+- Post-migration verification confirmed the expected workspace and shortcut columns and indexes. Existing data counts remained 8 projects and 0 shortcuts.
+- A pre-migration D1 export completed in Cloudflare and returned a Time Travel bookmark for the pre-change database state. The signed SQL export URL is temporary; it was not downloaded into the repository or attached as a local backup file.
+- The migration only adds columns and indexes; it does not rewrite existing workspace or shortcut records.
 
-No production deployment or database write is authorized by this document. Browser-session smoke tests must be completed by the owner after release.
+**The Worker application code has not yet been updated to the portfolio expansion build.** The production Worker still serves the previously deployed version. The portfolio expansion PR #16 remains open and unmerged.
 
+Remaining release gates:
+1. Resolve the base-branch Gitleaks workflow license blocker (PR #15); the current secret scan fails before scanning begins.
+2. Complete a safe production Worker version upload that preserves the existing Cloudflare Access and D1 bindings.
+3. Verify authenticated browser behavior, workspace hierarchy CRUD, resource metadata CRUD, backup round-trip, and Android layout.
+4. Confirm production release status and perform post-deployment Worker log review.
+
+No staging environment was created. No production Worker code upload was performed in this cycle.
 ## Automated release checks
 
 The merged release passed:
