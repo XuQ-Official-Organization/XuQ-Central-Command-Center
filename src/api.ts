@@ -14,6 +14,7 @@ import { assignAgentToTask, createAgent, listAgentAssignments, listAgentEvents, 
 import type { AgentOperatingMode, AgentType, AgentStatus, AssignmentStatus } from "./operations/agent-service";
 import { createKnowledgeDocument, getKnowledgeDocument, listKnowledgeDocuments, listKnowledgeEvents, listKnowledgeVersions, updateKnowledgeDocument } from "./operations/knowledge-service";
 import { getAnalyticsOverview } from "./operations/analytics-service";
+import { captureAnalyticsSnapshot, listAnalyticsSnapshots } from "./operations/analytics-snapshot-service";
 import { getMonitoringOverview } from "./operations/monitoring-service";
 import { evaluateMonitoringIncidents, listMonitoringIncidents, listMonitoringIncidentEvents, updateMonitoringIncident } from "./operations/monitoring-incident-service";
 import type { MonitoringIncidentStatus } from "./operations/monitoring-incident-service";
@@ -339,6 +340,25 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       return json({ monitoring: await getMonitoringOverview(env, ownerId) });
     } catch {
       return json({ error: "Monitoring data is not available until the required module migrations are applied." }, 503);
+    }
+  }
+
+  if (request.method === "GET" && path === "/api/analytics/snapshots") {
+    try {
+      return json({ snapshots: await listAnalyticsSnapshots(env, ownerId) });
+    } catch {
+      return json({ error: "Analytics snapshot storage is unavailable until migration 0014 is applied." }, 503);
+    }
+  }
+
+  if (request.method === "POST" && path === "/api/analytics/snapshots") {
+    try {
+      return json({ snapshot: await captureAnalyticsSnapshot(env, ownerId) }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      return json({ error: code === "analytics_snapshot_too_large"
+        ? "The current analytics report is too large to snapshot."
+        : "Analytics snapshot could not be recorded. Confirm migration 0014 is available." }, 503);
     }
   }
 
