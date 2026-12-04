@@ -161,9 +161,10 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     const state = btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(state));
     const stateHash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-    await env.DB.prepare(
-      "INSERT INTO github_installation_states (state_hash, owner_id, expires_at) VALUES (?, ?, datetime('now', '+10 minutes'))"
-    ).bind(stateHash, ownerId).run();
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM github_installation_states WHERE expires_at < datetime('now', '-1 day') OR consumed_at < datetime('now', '-1 day')"),
+      env.DB.prepare("INSERT INTO github_installation_states (state_hash, owner_id, expires_at) VALUES (?, ?, datetime('now', '+10 minutes'))").bind(stateHash, ownerId)
+    ]);
     const installationUrl = "https://github.com/apps/" + encodeURIComponent(slug) +
       "/installations/new?state=" + encodeURIComponent(state);
     return json({ installation_url: installationUrl, expires_in_seconds: 600 });
