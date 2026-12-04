@@ -10,7 +10,7 @@ test("Task templates and comments migration enforces owner boundaries and append
   assert.match(sql, /task_comments_owner_insert/);
   assert.match(sql, /task_comments_no_update/);
   assert.match(sql, /task_comments_no_delete/);
-  assert.match(sql, /task_comments_no_delete[\\s\\S]*?WHEN EXISTS \\(SELECT 1 FROM tasks t WHERE t.id = OLD.task_id\\)/);
+  assert.match(sql, /task_comments_no_delete[\s\S]*?WHEN EXISTS \(SELECT 1 FROM tasks t WHERE t.id = OLD.task_id\)/);
   assert.match(sql, /CHECK\(length\(body\) BETWEEN 1 AND 2000\)/);
   // ON DELETE SET NULL must be allowed to detach a template from its deleted source task.
   assert.match(sql, /created_from_task_id IS NOT NULL[\s\S]*?COALESCE\(NEW\.created_from_task_id/);
