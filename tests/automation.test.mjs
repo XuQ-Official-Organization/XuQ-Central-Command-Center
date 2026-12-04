@@ -60,6 +60,20 @@ test("Automation planner bounds steps and maps write, provider, MCP, and paid-AI
   assert.doesNotMatch(source, /fetch\(|dispatchAgent|executeWorkflow|runAutomation/);
 });
 
+test("Automation steps validate owner-scoped canonical Task, Agent, and Orchestrator references", async () => {
+  const source = await readFile(new URL("../src/operations/automation-service.ts", import.meta.url), "utf8");
+  assert.match(source, /"orchestrator\.plan": "internal_write"/);
+  assert.match(source, /validateAutomationReferences/);
+  assert.match(source, /SELECT id FROM tasks WHERE id = \? AND owner_id = \?/);
+  assert.match(source, /SELECT id FROM agent_profiles WHERE id = \? AND owner_id = \? AND status = 'available'/);
+  assert.match(source, /SELECT id FROM orchestration_plans WHERE id = \? AND owner_id = \? AND status IN \('draft','ready'\)/);
+  assert.match(source, /automation_task_not_found/);
+  assert.match(source, /automation_agent_not_available/);
+  assert.match(source, /automation_plan_not_found/);
+  assert.match(source, /await validateAutomationReferences\(env, ownerId, steps\)/);
+  assert.doesNotMatch(source, /createTask\(|updateTask\(|assignAgentToTask\(|createOrchestrationPlan\(/);
+});
+
 test("Automation APIs expose workflow definition, disabled triggers, dry-run plans, and cancellation only", async () => {
   const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
   for (const route of ["/api/automations", "automationRunsMatch", "automationStatusMatch", "automationTriggersMatch", "automationRunStepsMatch", "automationRunCancelMatch"]) {
