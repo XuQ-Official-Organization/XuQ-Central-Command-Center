@@ -409,3 +409,27 @@ dialog [hidden]{display:none!important}
 .agent-card-actions select,.assignment-status-label select{padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);color:var(--text);font-size:10px}
 .assignment-status-label{min-width:125px}
 @media(max-width:700px){.agent-directory{grid-template-columns:1fr}.workforce-section{padding-top:20px}.workforce-boundary{align-items:flex-start;flex-direction:column;gap:5px}}
+
+/* Knowledge library */
+.knowledge-section{padding:28px 0 64px}
+.knowledge-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.knowledge-card{min-width:0;padding:16px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.knowledge-card-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.knowledge-type{font-size:8px;letter-spacing:1px;color:var(--muted);font-weight:800}
+.knowledge-card h3{margin:12px 0 6px;font-size:15px;overflow-wrap:anywhere}
+.knowledge-card p{color:var(--muted);font-size:10px;line-height:1.55}
+.knowledge-tags{display:flex;gap:5px;flex-wrap:wrap;margin:10px 0}
+.knowledge-tags span{padding:4px 7px;border:1px solid var(--line);border-radius:4px;color:var(--muted);font-size:9px}
+.knowledge-card-footer{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:9px}
+.knowledge-source-link{color:var(--accent);text-decoration:none}
+.knowledge-source-link:hover{text-decoration:underline}
+.knowledge-card-actions{display:flex;gap:7px;align-items:flex-end;flex-wrap:wrap;margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}
+.knowledge-card-actions label{display:grid;gap:5px;margin-left:auto}
+.knowledge-card-actions label span{font-size:8px;letter-spacing:1px;color:var(--muted);font-weight:700}
+.knowledge-card-actions select{padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);color:var(--text);font-size:10px}
+.knowledge-version-panel{grid-column:1/-1;display:grid;gap:8px;padding-top:10px}
+.knowledge-version{padding:9px;border:1px solid var(--line);border-radius:6px}
+.knowledge-version summary{cursor:pointer;color:var(--text);font-size:10px}
+.knowledge-version p,.knowledge-version pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted);font-size:10px;line-height:1.55}
+.knowledge-version pre{max-height:260px;overflow:auto}
+@media(max-width:700px){.knowledge-section{padding-top:20px}.knowledge-list{grid-template-columns:1fr}.knowledge-card-actions label{margin-left:0}.knowledge-card-actions label select{width:100%}}
