@@ -15,6 +15,8 @@ import type { AgentOperatingMode, AgentType, AgentStatus, AssignmentStatus } fro
 import { createKnowledgeDocument, getKnowledgeDocument, listKnowledgeDocuments, listKnowledgeEvents, listKnowledgeVersions, updateKnowledgeDocument } from "./operations/knowledge-service";
 import { getAnalyticsOverview } from "./operations/analytics-service";
 import { getMonitoringOverview } from "./operations/monitoring-service";
+import { evaluateMonitoringIncidents, listMonitoringIncidents, listMonitoringIncidentEvents, updateMonitoringIncident } from "./operations/monitoring-incident-service";
+import type { MonitoringIncidentStatus } from "./operations/monitoring-incident-service";
 import { createOrchestrationPlan, listOrchestrationEvents, listOrchestrationPlans, updateOrchestrationPlanStatus } from "./operations/orchestration-service";
 import type { OrchestrationStatus } from "./operations/orchestration-service";
 import type { KnowledgeSourceType, KnowledgeStatus } from "./operations/knowledge-service";
@@ -285,6 +287,50 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         task_due_date_invalid: "The due date is invalid."
       };
       return json({ error: messages[code] ?? "The task could not be updated." }, code === "task_workspace_not_found" ? 404 : 400);
+    }
+  }
+
+  if (request.method === "GET" && path === "/api/monitoring/incidents") {
+    try {
+      return json({ incidents: await listMonitoringIncidents(env, ownerId) });
+    } catch {
+      return json({ error: "Monitoring incident storage is unavailable until migration 0013 is applied." }, 503);
+    }
+  }
+
+  if (request.method === "POST" && path === "/api/monitoring/evaluate") {
+    try {
+      const result = await evaluateMonitoringIncidents(env, ownerId, ownerId);
+      return json(result);
+    } catch {
+      return json({ error: "Monitoring evaluation could not be recorded. Confirm migration 0013 is available." }, 503);
+    }
+  }
+
+  const monitoringIncidentEventsMatch = path.match(/^\/api\/monitoring\/incidents\/([\w-]+)\/events$/);
+  if (monitoringIncidentEventsMatch && request.method === "GET") {
+    const incident = await env.DB.prepare("SELECT id FROM monitoring_incidents WHERE id = ? AND owner_id = ?")
+      .bind(monitoringIncidentEventsMatch[1], ownerId).first<{ id: string }>();
+    if (!incident) return json({ error: "Monitoring incident not found." }, 404);
+    return json({ events: await listMonitoringIncidentEvents(env, ownerId, incident.id) });
+  }
+
+  const monitoringIncidentMatch = path.match(/^\/api\/monitoring\/incidents\/([\w-]+)$/);
+  if (monitoringIncidentMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid incident status is required." }, 400);
+    try {
+      const incident = await updateMonitoringIncident(env, ownerId, ownerId,
+        monitoringIncidentMatch[1], cleanText(body.status, 20) as MonitoringIncidentStatus);
+      return incident ? json({ incident }) : json({ error: "Monitoring incident not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        monitoring_incident_status_invalid: "Choose a valid incident status.",
+        monitoring_incident_transition_invalid: "That incident status transition is not allowed.",
+        monitoring_incident_status_conflict: "The incident changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The incident could not be updated." }, 400);
     }
   }
 
