@@ -186,3 +186,23 @@ dialog textarea{resize:vertical}
 .filter-control{display:flex;align-items:center;gap:8px;color:var(--muted);font:9px var(--mono);letter-spacing:.08em}
 .filter-control select{min-height:38px;max-width:160px;padding:0 10px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--text);font:11px var(--sans)}
 @media(max-width:760px){.filter-control{width:100%;justify-content:space-between}.filter-control select{flex:1;max-width:none}}
+
+
+/* Recursive workspace hierarchy */
+.project-tree-node { min-width: 0; }
+.project-children {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0 0 18px;
+  padding-left: 16px;
+  border-left: 1px solid var(--line, rgba(255,255,255,.12));
+}
+.project-children > .project-tree-node > .project-card {
+  box-shadow: inset 2px 0 0 rgba(201,240,106,.22);
+}
+.project-card[data-depth="1"] { --tree-depth: 1; }
+.project-card[data-depth="2"] { --tree-depth: 2; }
+.project-card[data-depth="3"] { --tree-depth: 3; }
+@media (max-width: 640px) {
+  .project-children { margin-left: 8px; padding-left: 10px; gap: 9px; }
+}
