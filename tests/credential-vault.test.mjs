@@ -20,8 +20,9 @@ test("credential vault uses AES-256-GCM, random IVs, and owner-bound authenticat
   const vault = await readFile(new URL("../src/integrations/credential-vault.ts", import.meta.url), "utf8");
   assert.match(vault, /name: "AES-GCM"/);
   assert.match(vault, /crypto\.getRandomValues\(new Uint8Array\(12\)\)/);
-  assert.match(vault, /additionalData: associatedData\(ownerId, connectionId\)/);
-  assert.match(vault, /"xuq-central-command-center"[\s\S]*"provider-credential"[\s\S]*ownerId[\s\S]*connectionId/);
+  assert.match(vault, /additionalData: associatedData\(ownerId, connectionId, scope\)/);
+  assert.match(vault, /"xuq-central-command-center"[\s\S]*scope[\s\S]*ownerId[\s\S]*connectionId/);
+  assert.match(vault, /scope = "provider-credential"/);
   assert.match(vault, /tagLength: 128/);
   assert.match(vault, /MAX_CREDENTIAL_BYTES = 16_384/);
   assert.doesNotMatch(vault, /console\.(log|info|warn|error)/);
