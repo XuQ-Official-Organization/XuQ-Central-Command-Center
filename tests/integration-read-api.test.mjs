@@ -68,3 +68,14 @@ test("global search filters provider, connection, resource, sync, and audit inve
   assert.match(app, /#resource-inventory/);
   assert.match(html, /Search projects, providers, resources, and links/);
 });
+
+
+test("provider inventory omits raw metadata JSON and rejects unsafe provider URLs", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  assert.match(api, /const safeProviderUrl/);
+  assert.match(api, /parsed\.protocol !== "https:"/);
+  assert.match(api, /parsed\.username \|\| parsed\.password/);
+  assert.match(api, /canonical_url: safeProviderUrl\(row\.canonical_url\)/);
+  assert.doesNotMatch(api, /metadata_json/);
+  assert.match(api, /Math\.min\(Math\.max\(offsetValue, 0\), 10000\)/);
+});
