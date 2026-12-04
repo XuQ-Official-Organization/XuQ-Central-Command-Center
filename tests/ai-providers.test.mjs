@@ -16,6 +16,10 @@ test("AI Provider schema keeps paid AI, model execution, and budgets disabled at
   assert.match(sql, /ai_provider_connections_identity_immutable/);
   assert.match(sql, /ai_provider_credentials_owner_insert/);
   assert.match(sql, /ai_provider_credentials_clear_ref/);
+  assert.match(sql, /ai_model_profiles_identity_immutable/);
+  assert.match(sql, /ai_model_profiles_owner_update/);
+  assert.match(sql, /ai_routing_profiles_definition_immutable/);
+  assert.match(sql, /ai_routing_profiles_owner_update/);
   assert.match(sql, /ai_model_profiles_owner_insert/);
   assert.match(sql, /ai_routing_profiles_owner_insert/);
   assert.match(sql, /ai_routing_profiles_fallback_owner_insert/);
