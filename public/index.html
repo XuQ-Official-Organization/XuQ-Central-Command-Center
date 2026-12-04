@@ -80,6 +80,14 @@
         </div>
       </section>
 
+      <section class="operations-section" aria-labelledby="operations-title">
+        <div class="operations-heading"><div><span class="section-kicker">SYSTEM OVERSIGHT</span><h2 id="operations-title">Operations Center</h2><p>Live application, database, portfolio, and hierarchy integrity checks.</p></div><button id="refresh-operations" class="secondary-button" type="button">↻ Refresh checks</button></div>
+        <div id="operations-panel" class="operations-panel" aria-live="polite">
+          <div class="operation-status"><span class="operation-indicator pending"></span><div><strong>Checking workspace services</strong><small>Waiting for the first diagnostics response.</small></div></div>
+        </div>
+        <p id="operations-checked" class="operations-checked">Diagnostics have not run yet.</p>
+      </section>
+
       <section class="projects-section">
         <div class="section-toolbar">
           <div><span class="section-kicker">YOUR ECOSYSTEM</span><h2 id="section-title">All projects</h2><p id="section-subtitle">A structured view of everything you are building.</p></div>
