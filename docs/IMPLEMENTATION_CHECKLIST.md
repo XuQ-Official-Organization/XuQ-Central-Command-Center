@@ -85,7 +85,10 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Cloudflare API token verification checks active token status and returns only bounded account metadata.
 - [x] Cloudflare connection UI masks token input, verifies accessible accounts, and keeps the token only in transient page memory until connection or dialog close.
 - [x] Shared same-origin JSON guard runs before all state-changing API route handling, including workspace CRUD, backup import, approvals, and provider actions.
-- [x] Shared request guard enforces a streaming 1 MiB body cap and rejects invalid/oversized Content-Length declarations before route-specific parsing.\n- [x] Strict guard behavior is unit-tested for exact Origin matching, JSON media type parameters, missing/cross-origin Origin, and JSONP/malformed media-type rejection.\n- [x] All state-changing JSON bodies are bounded to 1 MiB before route processing; tests verify size rejection and that the request body remains available to the route handler.\n- [x] Provider endpoints that parse request bodies use bounded JSON parsing; body-size enforcement remains route-specific.
+- [x] Shared request guard enforces a streaming 1 MiB body cap and rejects invalid/oversized Content-Length declarations before route-specific parsing.
+- [x] Strict guard behavior is unit-tested for exact Origin matching, JSON media type parameters, missing/cross-origin Origin, and JSONP/malformed media-type rejection.
+- [x] All state-changing JSON bodies are bounded to 1 MiB before route processing; tests verify size rejection and that the request body remains available to the route handler.
+- [x] Provider endpoints that parse request bodies use bounded JSON parsing; body-size enforcement remains route-specific.
 - [x] Cloudflare credentials are encrypted by the Worker vault; connection responses and inventory APIs do not return token material.
 - [x] Cloudflare read-only discovery normalizes Workers and D1 metadata, uses bounded pagination, resumes partial sync cursors, and upserts inventory idempotently.
 - [x] Cloudflare discovery rejects malformed, zero, and out-of-range cursors before making provider requests.
