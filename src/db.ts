@@ -37,7 +37,7 @@ export async function listProjects(env: Env, ownerId: string): Promise<Project[]
     "SELECT id, name, description, notes, icon, color, kind, parent_id, status, sort_order, created_at, updated_at FROM projects WHERE owner_id = ? ORDER BY sort_order, name"
   ).bind(ownerId).all<Project>();
   const shortcuts = await env.DB.prepare(
-    "SELECT s.id, s.project_id, s.title, s.url, s.category, s.description, s.favorite, s.sort_order, s.created_at, s.updated_at FROM shortcuts s JOIN projects p ON p.id = s.project_id WHERE p.owner_id = ? ORDER BY s.sort_order, s.title"
+    "SELECT s.id, s.project_id, s.title, s.url, s.category, s.description, s.environment, s.provider, s.favorite, s.sort_order, s.created_at, s.updated_at FROM shortcuts s JOIN projects p ON p.id = s.project_id WHERE p.owner_id = ? ORDER BY s.sort_order, s.title"
   ).bind(ownerId).all<Shortcut>();
   const byProject = new Map<string, Shortcut[]>();
   for (const shortcut of shortcuts.results) {
