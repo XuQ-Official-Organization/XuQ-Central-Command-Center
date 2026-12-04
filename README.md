@@ -2,9 +2,9 @@
 
 **Clarity. Connection. Control.**
 
-XûQ Central Command Center is the unified operations workspace for the XûQ ecosystem. Its long-term purpose is to provide one secure place to organize and manage organizations, businesses, projects, websites, applications, systems, infrastructure, connected providers, and operational workflows.
+XûQ Central Command Center is the central portfolio and navigation workspace for the XûQ ecosystem. It gives the owner one place to organize business/project/system references, find repositories and service consoles, open connected resources, and view verified provider inventory and operational status.
 
-The Command Center is not intended to be only a collection of shortcuts. It will combine native workspace capabilities with provider integrations and capability-gated operations. Connected providers remain the source of truth for their own resources; the Command Center supplies the shared inventory, visibility, coordination, and approved workflows.
+The Command Center is not a second implementation of every connected product. Each project remains authoritative for its own business workflows and data. The Command Center owns the ecosystem-level portfolio directory, resource links, provider connection metadata, read-only inventory, and its own access/security boundary.
 
 ## Production
 
@@ -22,16 +22,15 @@ The official identity is **XûQ Central Command Center**. The permanent producti
 
 ## Product scope
 
-The complete target workspace includes:
+The Command Center's own scope is:
 
-- Organization and business portfolio management.
-- Projects, websites, applications, and systems inventory.
-- GitHub, Cloudflare, Supabase, Vercel, and extensible provider integrations.
-- AI workforce, Central Agent, Orchestrator, Task Engine, and AI Offices.
-- Messenger, Knowledge, Automation, AI Providers, and MCP integrations.
-- Analytics, Monitoring, Administration, and Security.
-- Centralized approval, audit, access control, and operational policy.
-- Responsive desktop and Android-friendly experience.
+- Ecosystem-level business, project, website, application, and system portfolio directory.
+- Resource links, favorites, recent destinations, search, hierarchy, and lifecycle metadata.
+- GitHub, Cloudflare, Supabase, Vercel, and future provider connections for authorized read-only inventory and status.
+- Shared resource inventory, connection health, synchronization status, and concise operational diagnostics.
+- Owner-only access, safe backup/restore, auditability, and responsive Android-friendly navigation.
+
+**Explicit ownership boundary:** AI Workforce, Central Agent, Orchestrator, Task Engine, AI Offices, Messenger, Knowledge, Automation, AI Providers, MCP, Analytics, Monitoring, Administration, and the AI Operations Security domain belong to the separate `auXQent-AI-Office` repository. The Command Center may list that application as a project and link to its verified workspace, but must not duplicate its internal modules, workflows, or records. Its organization/project portfolio is an ecosystem directory, not a replacement for the AI Office's internal organization and project management.
 
 The production baseline currently includes the workspace portfolio, nested business/project/system hierarchy, project and resource shortcuts, favorites, search, backup/restore, and Operations Center diagnostics.
 
