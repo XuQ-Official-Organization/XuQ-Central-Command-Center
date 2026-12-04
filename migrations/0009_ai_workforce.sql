@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS agent_assignments (
   agent_id TEXT NOT NULL REFERENCES agent_profiles(id) ON DELETE CASCADE,
   status TEXT NOT NULL DEFAULT 'proposed' CHECK(status IN ('proposed','accepted','declined','cancelled','completed')),
   assigned_by TEXT NOT NULL,
+  updated_by TEXT NOT NULL,
   notes TEXT NOT NULL DEFAULT '' CHECK(length(notes) <= 1000),
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -153,7 +154,7 @@ CREATE TRIGGER IF NOT EXISTS agent_assignment_event_on_insert
 AFTER INSERT ON agent_assignments
 BEGIN
   INSERT INTO agent_events (id, owner_id, agent_id, task_id, assignment_id, actor_id, event_type, details_json)
-  VALUES (lower(hex(randomblob(16))), NEW.owner_id, NEW.agent_id, NEW.task_id, NEW.id, NEW.assigned_by, 'agent.assignment.proposed', '{"status":"proposed"}');
+  VALUES (lower(hex(randomblob(16))), NEW.owner_id, NEW.agent_id, NEW.task_id, NEW.id, NEW.updated_by, 'agent.assignment.proposed', '{"status":"proposed"}');
 END;
 
 CREATE TRIGGER IF NOT EXISTS agent_assignment_event_on_update
@@ -162,7 +163,7 @@ WHEN NEW.status <> OLD.status
 BEGIN
   INSERT INTO agent_events (id, owner_id, agent_id, task_id, assignment_id, actor_id, event_type, details_json)
   VALUES (
-    lower(hex(randomblob(16))), NEW.owner_id, NEW.agent_id, NEW.task_id, NEW.id, NEW.assigned_by,
+    lower(hex(randomblob(16))), NEW.owner_id, NEW.agent_id, NEW.task_id, NEW.id, NEW.updated_by,
     'agent.assignment.status.changed',
     '{"from":"' || OLD.status || '","to":"' || NEW.status || '"}'
   );
@@ -173,6 +174,6 @@ AFTER UPDATE OF status ON tasks
 WHEN NEW.status IN ('completed','cancelled') AND NEW.status <> OLD.status
 BEGIN
   UPDATE agent_assignments
-  SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP
+  SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP, updated_by = 'system'
   WHERE owner_id = NEW.owner_id AND task_id = NEW.id AND status IN ('proposed','accepted');
 END;
