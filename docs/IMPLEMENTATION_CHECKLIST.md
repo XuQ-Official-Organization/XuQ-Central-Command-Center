@@ -246,12 +246,16 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 
 ## MCP
 - [x] Define owner-scoped MCP server, credential, tool metadata, trust, health, transport, and disabled execution policy tables with database integrity guards.
-- [ ] Implement authenticated server registration, endpoint validation against private/reserved address ranges, capability/scope review, and health checks.
-- [ ] Implement secure connection setup, credential storage, tool discovery, schema validation, and revocation.
-- [ ] Enforce tool allowlists, argument validation, data-boundary checks, audit logging, and risk classification.
-- [ ] Route every tool invocation through central policy and exact-target one-time approval consumption.
-- [ ] Add sandboxed integration tests and explicit denial tests for unapproved or over-scoped tools.
-- [ ] Keep external MCP execution disabled until explicit owner approval and security review.
+- [x] Implement owner-scoped server registration, HTTPS endpoint validation, local/private IPv4 and IPv6 destination rejection, explicit scope metadata, and lifecycle review APIs.
+- [x] Implement server credential encryption with an MCP-specific AES-GCM authenticated context, owner/server binding, redacted audit events, credential rotation, and revocation.
+- [x] Implement manually supplied tool metadata registration, bounded JSON object schemas, risk classification, disabled-by-default tool records, and read-only schema preview.
+- [x] Align the existing Android-responsive MCP registry interface with authenticated server, credential, review, tool metadata, and preview APIs.
+- [x] Ensure server revocation removes stored credentials; all server/tool records remain non-executable.
+- [ ] Implement remote health checks and protocol-level tool discovery only after a dedicated SSRF-safe outbound networking design and explicit approval.
+- [ ] Enforce tool allowlists, runtime argument validation, data-boundary checks, and risk classification at a future execution boundary.
+- [ ] Route every future tool invocation through central policy and exact-target one-time approval consumption.
+- [ ] Add sandboxed protocol integration tests and explicit denial tests for unapproved or over-scoped tools.
+- [ ] Keep external MCP execution disabled until explicit owner approval and independent security review.
 
 ## Administration
 - [ ] Implement owner/account profile, workspace preferences, notification preferences, and configuration management.
