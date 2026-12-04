@@ -15,14 +15,13 @@
 
 ## Current production release
 
-- Release date: 2026-12-02.
-- GitHub PR: [#8 — Redesign XûQ Central Command Center](https://github.com/elianssotero/XuQ-Official-Command-Center/pull/8), merged.
-- Main release commit: `7ae37e3ed01f8a86bd95e6ef750ee079e7f6f6fc`.
-- Production Worker version: `ac63021c-2b45-4e79-8f1d-9ca62b0d9779`.
-- Cloudflare deployment ID: `41206bb9-943e-410d-92f8-c3b16223a0c4`.
+- Release date: 2026-12-04.
+- Application source commit: `b3db125fa699e4d402cb3ed74f4bc8c49a873a33` (portfolio expansion merged to `main`).
+- Production Worker version: `cd65fa84-8a1c-4fa8-a04b-e661bfb97098` (version 3).
+- Cloudflare deployment ID: `976715c1-cb71-4f77-b9ee-b188b2c8bf55`.
 - Traffic allocation: 100%.
-- Deployment message: `Release XûQ Central Command Center redesign`.
-
+- Deployment message: `Deploy XûQ Central Command Center portfolio expansion`.
+- Production application code is now the portfolio expansion build.
 ## Verified production resources
 
 - D1 database and migration retained; `projects` and `shortcuts` tables were previously verified.
@@ -35,26 +34,37 @@
 - Worker observability and invocation logs remain enabled.
 - No production database migration or data rewrite was performed.
 
-## Portfolio expansion production migration
+## Portfolio expansion production release
 
 The owner explicitly chose direct production rollout without a staging environment on 2026-12-04.
 
 - Production D1 database: `xuq-central-command-center-db`.
 - Migrations `0002_business_hierarchy.sql` and `0003_resource_metadata.sql` were applied directly to production on 2026-12-04.
-- The `d1_migrations` table now records `0001_init.sql`, `0002_business_hierarchy.sql`, and `0003_resource_metadata.sql`.
-- Post-migration verification confirmed the expected workspace and shortcut columns and indexes. Existing data counts remained 8 projects and 0 shortcuts.
-- A pre-migration D1 export completed in Cloudflare and returned a Time Travel bookmark for the pre-change database state. The signed SQL export URL is temporary; it was not downloaded into the repository or attached as a local backup file.
-- The migration only adds columns and indexes; it does not rewrite existing workspace or shortcut records.
+- The `d1_migrations` table records `0001_init.sql`, `0002_business_hierarchy.sql`, and `0003_resource_metadata.sql`.
+- Verified workspace columns: `kind`, `parent_id`, and `status`.
+- Verified resource columns: `environment` and `provider`.
+- Verified indexes: `idx_projects_parent` and `idx_shortcuts_environment`.
+- Existing records remained 8 projects and 0 shortcuts. The 8 existing projects retain the default `project / active` state.
+- `PRAGMA foreign_key_check` returned no violations; owner-scoped parent integrity check returned zero invalid parents.
+- A pre-migration D1 export completed and returned a Time Travel bookmark. The export was not downloaded as a separate backup file; do not describe it as a locally stored backup.
+- No staging environment was created, per the owner's direction.
 
-**The Worker application code has not yet been updated to the portfolio expansion build.** The production Worker still serves the previously deployed version. The portfolio expansion PR #16 remains open and unmerged.
+### Worker rollout
 
-Remaining release gates:
-1. Resolve the base-branch Gitleaks workflow license blocker (PR #15); the current secret scan fails before scanning begins.
-2. Complete a safe production Worker version upload that preserves the existing Cloudflare Access and D1 bindings.
-3. Verify authenticated browser behavior, workspace hierarchy CRUD, resource metadata CRUD, backup round-trip, and Android layout.
-4. Confirm production release status and perform post-deployment Worker log review.
+- Uploaded version 3 from the successful build artifact generated from commit `b3db125fa699e4d402cb3ed74f4bc8c49a873a33`.
+- Created a production deployment routing 100% of traffic to version `cd65fa84-8a1c-4fa8-a04b-e661bfb97098`.
+- Explicitly preserved the existing `ACCESS_AUD`, `ACCESS_TEAM_DOMAIN`, `APP_NAME`, and D1 `DB` bindings.
+- Verified the deployment record, runtime compatibility date/flags, D1 binding ID, and observability configuration through the Cloudflare API.
+- `wrangler.toml` now records the account ID and `keep_vars = true` so future Wrangler deployments preserve dashboard-managed variables.
+- The one-time GitHub deployment workflow was removed after its preflight correctly detected that the repository does not contain a `CLOUDFLARE_API_TOKEN` secret. The approved deployment was completed directly through the connected Cloudflare account; no repository secret was created or changed.
 
-No staging environment was created. No production Worker code upload was performed in this cycle.
+### Remaining verification gates
+
+1. Complete owner-authenticated browser smoke tests: Access login, dashboard load, hierarchy CRUD, resource CRUD, backup export/import, and Android layout.
+2. Review live Worker logs after the owner smoke test.
+3. Obtain a successful secret-scan run. The paid-license Gitleaks action was replaced in the main-branch workflow with a pinned open-source CLI, but recent GitHub Actions security workflow runs still fail without exposing job-level results. No successful scan is being claimed.
+
+The application is deployed to production, but the release is not marked fully verified until the owner-session and security checks pass.
 ## Automated release checks
 
 The merged release passed:
