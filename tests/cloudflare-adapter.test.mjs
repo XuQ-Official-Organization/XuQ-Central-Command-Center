@@ -145,7 +145,7 @@ test("Cloudflare integration routes require same-origin JSON and never expose pr
   assert.match(api, /upstream_token_revoked: false/);
   assert.match(api, /deleteProviderCredential\(env, ownerId, connection\.id\)/);
   assert.match(app, /data-disconnect-connection/);
-  assert.match(app, /does NOT revoke the token at Cloudflare/);
+  assert.match(app, /does NOT revoke the token at the provider/);
   assert.match(html, /type="password"/);
   assert.match(app, /state\.pendingProviderToken/);
   assert.doesNotMatch(app, /localStorage\.setItem\([^\n]*token/i);
