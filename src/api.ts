@@ -33,10 +33,13 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     const body = await request.json() as Record<string, unknown>;
     const name = cleanText(body.name, 80);
     if (!name) return json({ error: "Project name is required." }, 400);
+    const kind = ["business", "project", "system"].includes(String(body.kind)) ? String(body.kind) : "project";
+    const parentId = cleanText(body.parent_id, 80) || null;
+    if (parentId && !(await ownsProject(env, ownerId, parentId))) return json({ error: "Choose a parent in your workspace." }, 400);
     const id = crypto.randomUUID();
     await env.DB.prepare(
-      "INSERT INTO projects (id, owner_id, name, description, notes, icon, color, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE((SELECT MAX(sort_order) + 1 FROM projects WHERE owner_id = ?), 0))"
-    ).bind(id, ownerId, name, cleanText(body.description, 240), cleanText(body.notes, 2000), cleanText(body.icon, 8) || "◇", cleanColor(body.color), ownerId).run();
+      "INSERT INTO projects (id, owner_id, name, description, notes, icon, color, kind, parent_id, status, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', COALESCE((SELECT MAX(sort_order) + 1 FROM projects WHERE owner_id = ?), 0))"
+    ).bind(id, ownerId, name, cleanText(body.description, 240), cleanText(body.notes, 2000), cleanText(body.icon, 8) || "◇", cleanColor(body.color), kind, parentId, ownerId).run();
     return json({ id }, 201);
   }
 
@@ -52,10 +55,19 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     const notes = cleanText(body.notes ?? current.notes, 2000);
     const icon = cleanText(body.icon ?? current.icon, 8) || "◇";
     const color = body.color === undefined ? current.color : cleanColor(body.color);
+    const kind = body.kind === undefined ? current.kind : ["business", "project", "system"].includes(String(body.kind)) ? String(body.kind) : current.kind;
+    const parentId = body.parent_id === undefined ? current.parent_id : cleanText(body.parent_id, 80) || null;
+    if (parentId === id) return json({ error: "A project cannot be its own parent." }, 400);
+    if (parentId && !(await ownsProject(env, ownerId, parentId))) return json({ error: "Choose a parent in your workspace." }, 400);
+    if (parentId) {
+      const descendants = await env.DB.prepare("WITH RECURSIVE tree(id) AS (SELECT id FROM projects WHERE parent_id = ? AND owner_id = ? UNION ALL SELECT p.id FROM projects p JOIN tree t ON p.parent_id = t.id WHERE p.owner_id = ?) SELECT id FROM tree").bind(id, ownerId, ownerId).all<{id:string}>();
+      if (descendants.results.some((row) => row.id === parentId)) return json({ error: "Moving this item would create a hierarchy loop." }, 400);
+    }
+    const status = body.status === undefined ? current.status : ["active", "paused", "archived"].includes(String(body.status)) ? String(body.status) : current.status;
     const sortOrder = body.sort_order === undefined ? current.sort_order : Number.isFinite(Number(body.sort_order)) ? Math.trunc(Number(body.sort_order)) : current.sort_order;
     await env.DB.prepare(
-      "UPDATE projects SET name = ?, description = ?, notes = ?, icon = ?, color = ?, sort_order = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
-    ).bind(name, description, notes, icon, color, sortOrder, id, ownerId).run();
+      "UPDATE projects SET name = ?, description = ?, notes = ?, icon = ?, color = ?, kind = ?, parent_id = ?, status = ?, sort_order = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
+    ).bind(name, description, notes, icon, color, kind, parentId, status, sortOrder, id, ownerId).run();
     return json({ ok: true });
   }
   if (projectMatch && request.method === "DELETE") {
@@ -143,10 +155,12 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       const id = crypto.randomUUID();
       const projectOrder = Number(project.sort_order);
       statements.push(env.DB.prepare(
-        "INSERT INTO projects (id, owner_id, name, description, notes, icon, color, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO projects (id, owner_id, name, description, notes, icon, color, kind, parent_id, status, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)"
       ).bind(
         id, ownerId, name, cleanText(project.description, 240), cleanText(project.notes, 2000),
         cleanText(project.icon, 8) || "◇", cleanColor(project.color),
+        ["business", "project", "system"].includes(String(project.kind)) ? String(project.kind) : "project",
+        ["active", "paused", "archived"].includes(String(project.status)) ? String(project.status) : "active",
         Number.isSafeInteger(projectOrder) ? projectOrder : projectIndex
       ));
       importedProjects += 1;
