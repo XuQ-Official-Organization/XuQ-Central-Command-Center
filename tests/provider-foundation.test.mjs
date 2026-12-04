@@ -58,3 +58,23 @@ test("provider inventory and synchronization rows enforce matching owner relatio
   assert.match(sql, /resource inventory owner mismatch/);
   assert.match(sql, /provider sync owner mismatch/);
 });
+
+
+test("provider catalog lists only resource types implemented by each read-only adapter", async () => {
+  const registry = await readFile(new URL("../src/integrations/registry.ts", import.meta.url), "utf8");
+  const expected = {
+    github: ["organization", "repository"],
+    cloudflare: ["worker", "d1_database"],
+    supabase: ["organization", "project"],
+    vercel: ["team", "user", "project"]
+  };
+  for (const [provider, resourceTypes] of Object.entries(expected)) {
+    const block = registry.match(new RegExp('key: "' + provider + '",[\\s\\S]*?resourceTypes: \\[(.*?)\\]'));
+    assert.ok(block, provider + " provider catalog entry must exist");
+    assert.deepEqual(
+      [...block[1].matchAll(/"([^"]+)"/g)].map((match) => match[1]),
+      resourceTypes,
+      provider + " catalog must not advertise unsupported resource types"
+    );
+  }
+});
