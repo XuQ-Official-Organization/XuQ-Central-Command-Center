@@ -471,7 +471,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     }
   }
 
-  const mcpCredentialMatch = path.match(/^\/api\/mcp(?:-servers|\/servers)\/([\w-]+)\/credential$/);
+  const mcpCredentialMatch = path.match(/^\/api\/mcp-servers\/([\w-]+)\/credential$/) || path.match(/^\/api\/mcp\/servers\/([\w-]+)\/credential$/);
   if (mcpCredentialMatch && request.method === "PUT") {
     const body = await readSmallJson(request, 24_000);
     if (!body || typeof body.credential !== "string") return json({ error: "A valid MCP credential is required." }, 400);
@@ -518,7 +518,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       : json({ error: "MCP server not found." }, 404);
   }
 
-  const mcpToolsMatch = path.match(/^\/api\/mcp(?:-servers|\/servers)\/([\w-]+)\/tools$/);
+  const mcpToolsMatch = path.match(/^\/api\/mcp-servers\/([\w-]+)\/tools$/) || path.match(/^\/api\/mcp\/servers\/([\w-]+)\/tools$/);
   if (mcpToolsMatch && request.method === "POST") {
     const body = await readSmallJson(request, 40_000);
     if (!body) return json({ error: "Valid MCP tool metadata is required." }, 400);
