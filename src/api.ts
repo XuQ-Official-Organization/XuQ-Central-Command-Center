@@ -5,6 +5,7 @@ import { deleteProviderCredential, loadProviderCredential, storeProviderCredenti
 import { createCloudflareAdapter, verifyCloudflareToken } from "./integrations/cloudflare-adapter";
 import { createGitHubAdapter } from "./integrations/github-adapter";
 import { createGitHubInstallationToken, fetchGitHubInstallation } from "./integrations/github-app-auth";
+import { createSupabaseAdapter, verifySupabaseToken } from "./integrations/supabase-adapter";
 import { createActionApproval, decideActionApproval } from "./operations/approval-service";
 
 const json = (data: unknown, status = 200): Response =>
@@ -67,7 +68,17 @@ const providerError = (error: unknown): string => {
     github_connection_invalid: "The GitHub connection is invalid.",
     github_authorization_failed: "GitHub authorization must be renewed.",
     github_resource_type_unsupported: "This GitHub resource type is not supported yet.",
-    github_cursor_invalid: "The GitHub discovery cursor is invalid."
+    github_cursor_invalid: "The GitHub discovery cursor is invalid.",
+    supabase_token_invalid: "The Supabase access token format is invalid.",
+    supabase_authorization_failed: "Supabase rejected this token or its permissions.",
+    supabase_request_failed: "Supabase could not complete the request.",
+    supabase_response_invalid: "Supabase returned an unexpected response.",
+    supabase_provider_unavailable: "Supabase is temporarily unavailable.",
+    supabase_resource_not_found: "The Supabase organization or project was not found.",
+    supabase_connection_invalid: "The Supabase connection is invalid.",
+    supabase_cursor_invalid: "The Supabase discovery cursor is invalid.",
+    supabase_resource_type_unsupported: "This Supabase resource type is not supported yet.",
+    supabase_credential_unavailable: "The encrypted Supabase credential is unavailable."
   } as Record<string, string>)[code] ?? "The provider request could not be completed.";
 };
 
@@ -236,10 +247,14 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   if (request.method === "POST" && path === "/api/provider-connections/verify") {
     if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
     const body = await readSmallJson(request);
-    if (!body || body.provider_key !== "cloudflare") return json({ error: "Choose a supported provider." }, 400);
+    if (!body || !["cloudflare", "supabase"].includes(String(body.provider_key))) return json({ error: "Choose a supported provider." }, 400);
     try {
-      const verified = await verifyCloudflareToken(body.token);
-      return json({ verified: true, accounts: verified.accounts });
+      if (body.provider_key === "cloudflare") {
+        const verified = await verifyCloudflareToken(body.token);
+        return json({ verified: true, accounts: verified.accounts });
+      }
+      const verified = await verifySupabaseToken(body.token);
+      return json({ verified: true, accounts: verified.organizations.map((org) => ({ id: org.slug, name: org.name })) });
     } catch (error) {
       return json({ error: providerError(error) }, 400);
     }
@@ -248,40 +263,50 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   if (request.method === "POST" && path === "/api/provider-connections") {
     if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
     const body = await readSmallJson(request);
-    if (!body || body.provider_key !== "cloudflare") return json({ error: "Choose a supported provider." }, 400);
+    if (!body || !["cloudflare", "supabase"].includes(String(body.provider_key))) return json({ error: "Choose a supported provider." }, 400);
+    const providerKey = body.provider_key as "cloudflare" | "supabase";
     const token = typeof body.token === "string" ? body.token.trim() : "";
     const accountId = cleanText(body.external_account_id, 128);
-    if (!accountId) return json({ error: "Select a Cloudflare account." }, 400);
-    let verified;
-    try { verified = await verifyCloudflareToken(token); }
-    catch (error) { return json({ error: providerError(error) }, 400); }
-    const account = verified.accounts.find((item) => item.id === accountId);
-    if (!account) return json({ error: "The selected account is not accessible with this token." }, 403);
+    if (!accountId) return json({ error: "Select an account or organization." }, 400);
+    let displayName = "";
+    try {
+      if (providerKey === "cloudflare") {
+        const verified = await verifyCloudflareToken(token);
+        const account = verified.accounts.find((item) => item.id === accountId);
+        if (!account) return json({ error: "The selected account is not accessible with this token." }, 403);
+        displayName = account.name;
+      } else {
+        const verified = await verifySupabaseToken(token);
+        const organization = verified.organizations.find((item) => item.slug === accountId);
+        if (!organization) return json({ error: "The selected organization is not accessible with this token." }, 403);
+        displayName = organization.name;
+      }
+    } catch (error) { return json({ error: providerError(error) }, 400); }
 
     const existing = await env.DB.prepare(
-      "SELECT id FROM provider_connections WHERE owner_id = ? AND provider_key = 'cloudflare' AND external_account_id = ?"
-    ).bind(ownerId, account.id).first<{ id: string }>();
+      "SELECT id FROM provider_connections WHERE owner_id = ? AND provider_key = ? AND external_account_id = ?"
+    ).bind(ownerId, providerKey, accountId).first<{ id: string }>();
     const connectionId = existing?.id ?? crypto.randomUUID();
     if (!existing) {
       await env.DB.prepare(
-        "INSERT INTO provider_connections (id, owner_id, provider_key, display_name, external_account_id, status, scopes_json) VALUES (?, ?, 'cloudflare', ?, ?, 'pending', '[]')"
-      ).bind(connectionId, ownerId, account.name, account.id).run();
+        "INSERT INTO provider_connections (id, owner_id, provider_key, display_name, external_account_id, status, scopes_json) VALUES (?, ?, ?, ?, ?, 'pending', '[]')"
+      ).bind(connectionId, ownerId, providerKey, displayName, accountId).run();
     }
     try {
       await storeProviderCredential(env, ownerId, connectionId, JSON.stringify({ apiToken: token }));
       await env.DB.batch([
         env.DB.prepare(
           "UPDATE provider_connections SET display_name = ?, status = 'connected', last_checked_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
-        ).bind(account.name, connectionId, ownerId),
+        ).bind(displayName, connectionId, ownerId),
         env.DB.prepare(
           "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-        ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.connection.connect", "provider_connection", connectionId, "cloudflare", "succeeded", JSON.stringify({ account_id: account.id, token_verification: "active" }))
+        ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.connection.connect", "provider_connection", connectionId, providerKey, "succeeded", JSON.stringify({ external_account_id: accountId, credential_storage: "encrypted", access_mode: "read_only" }))
       ]);
     } catch {
       if (!existing) await env.DB.prepare("DELETE FROM provider_connections WHERE id = ? AND owner_id = ?").bind(connectionId, ownerId).run();
       return json({ error: "The encrypted credential could not be saved. Check the vault configuration." }, 503);
     }
-    return json({ connection: { id: connectionId, provider_key: "cloudflare", display_name: account.name, external_account_id: account.id, status: "connected" } }, 201);
+    return json({ connection: { id: connectionId, provider_key: providerKey, display_name: displayName, external_account_id: accountId, status: "connected" } }, 201);
   }
 
   const disconnectMatch = path.match(/^\/api\/provider-connections\/([\w-]+)$/);
@@ -332,6 +357,13 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
           return (await createGitHubInstallationToken(env, installationId)).token;
         } catch { return null; }
       }, getProviderDefinition("github")!);
+      health = await adapter.checkHealth(context);
+    } else if (connection.provider_key === "supabase") {
+      const adapter = createSupabaseAdapter(async (ctx) => {
+        const payload = await loadProviderCredential(env, ownerId, ctx.connectionId);
+        if (!payload) return null;
+        try { return String((JSON.parse(payload) as { apiToken?: unknown }).apiToken ?? "") || null; } catch { return null; }
+      }, getProviderDefinition("supabase")!);
       health = await adapter.checkHealth(context);
     } else return json({ error: "This provider health check is not available yet." }, 501);
     await env.DB.batch([
@@ -387,6 +419,17 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
           return (await createGitHubInstallationToken(env, installationId)).token;
         } catch { return null; }
       }, getProviderDefinition("github")!);
+      page = await adapter.discoverResources(context, requestedType, effectiveCursor);
+    } else if (connection.provider_key === "supabase" && ["organization", "project"].includes(requestedType)) {
+      const previous = cursor === null ? await env.DB.prepare(
+        "SELECT cursor, status FROM provider_sync_state WHERE owner_id = ? AND connection_id = ? AND resource_type = ?"
+      ).bind(ownerId, connection.id, requestedType).first<{ cursor: string | null; status: string }>() : null;
+      const effectiveCursor = previous?.status === "partial" && previous.cursor ? previous.cursor : cursor;
+      const adapter = createSupabaseAdapter(async (ctx) => {
+        const payload = await loadProviderCredential(env, ownerId, ctx.connectionId);
+        if (!payload) return null;
+        try { return String((JSON.parse(payload) as { apiToken?: unknown }).apiToken ?? "") || null; } catch { return null; }
+      }, getProviderDefinition("supabase")!);
       page = await adapter.discoverResources(context, requestedType, effectiveCursor);
     } else return json({ error: "This provider resource type is not supported yet." }, 400);
 
