@@ -21,7 +21,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare" };
+const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare" };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -678,11 +678,15 @@ const loadAutomation = async () => {
   try {
     const result = await api("/api/automations");
     state.automationWorkflows = result.workflows || [];
-    const runEntries = await Promise.all(state.automationWorkflows.map(async (workflow) => {
-      const runs = await api("/api/automations/" + encodeURIComponent(workflow.id) + "/runs");
-      return [workflow.id, runs.runs || []];
+    const workflowEntries = await Promise.all(state.automationWorkflows.map(async (workflow) => {
+      const [runs, versions] = await Promise.all([
+        api("/api/automations/" + encodeURIComponent(workflow.id) + "/runs"),
+        api("/api/automations/" + encodeURIComponent(workflow.id) + "/versions")
+      ]);
+      return [workflow.id, { runs: runs.runs || [], versions: versions.versions || [] }];
     }));
-    state.automationRuns = Object.fromEntries(runEntries);
+    state.automationRuns = Object.fromEntries(workflowEntries.map(([id, data]) => [id, data.runs]));
+    state.automationVersions = Object.fromEntries(workflowEntries.map(([id, data]) => [id, data.versions]));
     const runs = Object.values(state.automationRuns).flat();
     $("#automation-summary").innerHTML = [
       ["WORKFLOWS", state.automationWorkflows.length],
@@ -696,10 +700,12 @@ const loadAutomation = async () => {
       const steps = Array.isArray(definition.steps) ? definition.steps : [];
       const statusOptions = ["draft","ready","paused","archived"].map((value)=>'<option value="'+value+'" '+(workflow.status===value?"selected":"")+'>'+value.toUpperCase()+'</option>').join("");
       const workflowRuns = state.automationRuns[workflow.id] || [];
+      const versions = state.automationVersions[workflow.id] || [];
+      const versionRows = versions.map((version)=>'<div class="automation-version-row"><strong>Version '+escapeHtml(version.version_number)+'</strong><small>'+escapeHtml(version.definition_hash)+' · '+escapeHtml(version.created_at)+'</small></div>').join("");
       const runRows = workflowRuns.length ? workflowRuns.map((run)=>
         '<article class="automation-run"><div><strong>Dry-run plan · '+escapeHtml(run.status.toUpperCase())+'</strong><small>Version '+escapeHtml(run.version_number)+' · '+escapeHtml(run.step_count)+' steps · '+escapeHtml(run.created_at)+'</small><small>'+(Number(run.requires_approval)===1?"Approval required before any future execution.":"Read-only plan; no action executed.")+'</small></div><div class="automation-run-actions"><button class="mini-button" type="button" data-inspect-automation-run="'+escapeHtml(run.id)+'">Inspect</button>'+(run.status==="planned"?'<button class="mini-button" type="button" data-cancel-automation-run="'+escapeHtml(run.id)+'">Cancel</button>':'')+'</div><div class="automation-run-steps" data-automation-run-steps="'+escapeHtml(run.id)+'" hidden></div></article>'
       ).join("") : '<div class="integration-empty">No dry-run plans recorded.</div>';
-      return '<article class="automation-workflow-card" data-automation-card="'+escapeHtml(workflow.id)+'"><div class="automation-workflow-heading"><div><span class="agent-type">VERSION '+escapeHtml(workflow.current_version)+'</span><h3>'+escapeHtml(workflow.name)+'</h3><p>'+escapeHtml(workflow.description || "No description provided.")+'</p></div><span class="integration-state state-'+escapeHtml(workflow.status)+'">'+escapeHtml(workflow.status.toUpperCase())+'</span></div><div class="automation-step-list">'+steps.map((step,index)=>'<div class="automation-step"><span>'+(index+1)+'</span><div><strong>'+escapeHtml(step.action_type)+'</strong><small>'+escapeHtml(step.risk_level)+' · '+escapeHtml(step.timeout_ms)+' ms · '+escapeHtml(step.retry_limit)+' retries</small></div><span class="integration-state '+(step.risk_level==="read"?"state-connected":"state-blocked")+'">'+(step.risk_level==="read"?"PLAN":"BLOCKED")+'</span></div>').join("")+'</div><div class="automation-workflow-controls"><label><span>WORKFLOW STATUS</span><select data-automation-status="'+escapeHtml(workflow.id)+'">'+statusOptions+'</select></label><button class="mini-button" type="button" data-plan-automation="'+escapeHtml(workflow.id)+'" '+(workflow.status!=="ready"?"disabled":"") +'>Create dry-run plan</button></div><form class="automation-trigger-form" data-automation-trigger-form="'+escapeHtml(workflow.id)+'"><select name="trigger_type"><option value="manual">Manual trigger</option><option value="schedule">Schedule trigger</option><option value="event">Event trigger</option></select><input name="config_json" maxlength="2000" value="{}" aria-label="Trigger configuration JSON"><button class="mini-button" type="submit">Add disabled trigger</button></form><div class="automation-runs"><strong>Run history</strong>'+runRows+'</div></article>';
+      return '<article class="automation-workflow-card" data-automation-card="'+escapeHtml(workflow.id)+'"><div class="automation-workflow-heading"><div><span class="agent-type">VERSION '+escapeHtml(workflow.current_version)+'</span><h3>'+escapeHtml(workflow.name)+'</h3><p>'+escapeHtml(workflow.description || "No description provided.")+'</p></div><span class="integration-state state-'+escapeHtml(workflow.status)+'">'+escapeHtml(workflow.status.toUpperCase())+'</span></div><div class="automation-step-list">'+steps.map((step,index)=>'<div class="automation-step"><span>'+(index+1)+'</span><div><strong>'+escapeHtml(step.action_type)+'</strong><small>'+escapeHtml(step.risk_level)+' · '+escapeHtml(step.timeout_ms)+' ms · '+escapeHtml(step.retry_limit)+' retries</small></div><span class="integration-state '+(step.risk_level==="read"?"state-connected":"state-blocked")+'">'+(step.risk_level==="read"?"PLAN":"BLOCKED")+'</span></div>').join("")+'</div><div class="automation-workflow-controls"><label><span>WORKFLOW STATUS</span><select data-automation-status="'+escapeHtml(workflow.id)+'">'+statusOptions+'</select></label><button class="mini-button" type="button" data-plan-automation="'+escapeHtml(workflow.id)+'" '+(workflow.status!=="ready"?"disabled":"") +'>Create dry-run plan</button></div><details class="automation-version-history"><summary>Version history ('+versions.length+')</summary><div class="automation-version-list">'+versionRows+'</div></details><details class="automation-version-editor"><summary>Create immutable next version</summary><form class="automation-version-form" data-automation-version-form="'+escapeHtml(workflow.id)+'"><textarea name="steps_json" rows="8" spellcheck="false">'+escapeHtml(JSON.stringify(steps,null,2))+'</textarea><button class="mini-button" type="submit" '+(!["draft","paused"].includes(workflow.status)?"disabled":"")+'>Save next version</button><small>Only draft or paused workflows can receive a new version.</small></form></details><form class="automation-trigger-form" data-automation-trigger-form="'+escapeHtml(workflow.id)+'"><select name="trigger_type"><option value="manual">Manual trigger</option><option value="schedule">Schedule trigger</option><option value="event">Event trigger</option></select><input name="config_json" maxlength="2000" value="{}" aria-label="Trigger configuration JSON"><button class="mini-button" type="submit">Add disabled trigger</button></form><div class="automation-runs"><strong>Run history</strong>'+runRows+'</div></article>';
     }).join("") : '<div class="integration-empty">No automation workflows defined. Save a workflow to begin versioned planning.</div>';
     filterAutomation();
     notice.textContent = "";
@@ -1064,6 +1070,25 @@ $("#automation-workflows").addEventListener("change", async (event) => {
     await loadAutomation();
   } catch (error) { $("#automation-notice").textContent = error.message; await loadAutomation(); }
   finally { select.disabled = false; }
+});
+$("#automation-workflows").addEventListener("submit", async (event) => {
+  const form = event.target.closest("[data-automation-version-form]");
+  if (!form) return;
+  event.preventDefault();
+  let steps;
+  try { steps = JSON.parse(form.elements.steps_json.value); }
+  catch { $("#automation-notice").textContent = "Version steps must be valid JSON."; return; }
+  if (!Array.isArray(steps)) { $("#automation-notice").textContent = "Version steps must be a JSON array."; return; }
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    await api("/api/automations/"+encodeURIComponent(form.dataset.automationVersionForm)+"/versions", {
+      method: "POST", body: JSON.stringify({ steps })
+    });
+    $("#automation-notice").textContent = "Immutable workflow version created. Existing run plans remain unchanged.";
+    await loadAutomation();
+  } catch (error) { $("#automation-notice").textContent = error.message; }
+  finally { button.disabled = false; }
 });
 $("#automation-workflows").addEventListener("submit", async (event) => {
   const form = event.target.closest("[data-automation-trigger-form]");
