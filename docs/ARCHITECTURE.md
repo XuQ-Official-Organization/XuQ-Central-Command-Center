@@ -13,7 +13,7 @@ The Cloudflare Worker, D1 database, package, and user-facing product all follow 
 3. The Worker API uses the JWT subject as the data owner key.
 4. D1 stores typed workspaces (businesses, projects/websites, and systems), parent-child relationships, lifecycle status, and shortcuts. Parent deletion detaches child workspaces; project deletion cascades its own shortcuts.
 5. The HTML, CSS, and browser JavaScript are imported as text modules and bundled into the Worker. The interface reuses the existing shortcut/resource registry rather than introducing a second website directory; categories distinguish websites, admin consoles, repositories, hosting, and custom destinations. The Worker serves them with explicit content types and security headers.
-6. The browser interface is self-contained and uses the existing Cloudflare Access session; it does not load third-party runtime scripts or external stylesheets.
+6. The browser interface is self-contained and uses the existing Cloudflare Access session; it does not load third-party runtime scripts or external stylesheets. The portfolio dashboard derives composition and lifecycle summaries from the canonical workspace list; workspace type, status, text search, favorites, recent links, and resource category filters compose without introducing duplicate registries.
 
 ## API
 
