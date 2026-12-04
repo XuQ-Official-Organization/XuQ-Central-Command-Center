@@ -271,7 +271,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 
 ## Security and governance
 - [x] Complete a development threat model covering authentication, authorization, tenant isolation, providers, AI execution, MCP, automation, and data retention gaps.
-- [x] Implement and unit-test the shared action-policy and one-time approval execution gate with exact owner/actor/action/target binding, expiry, and replay-safe conditional consumption.
+- [x] Implement and unit-test the shared action-policy and one-time approval execution gate with exact owner/actor/action/target binding, expiry, and replay-safe conditional consumption. Direct behavioral tests cover read bypass, missing/mismatched/expired approvals, successful consumption, and replay/concurrency denial (186 tests pass).
 - [ ] Integrate the shared gate into every future sensitive mutation and execution boundary; no provider, AI, or MCP execution route is enabled today.
 - [ ] Verify concurrent approval-consumption races and end-to-end denial at each real side-effect boundary before enabling any such operation.
 - [x] Add owner-scoped atomic D1 mutation rate limiting with separate credential, approval, Administration, MCP, and Task policies; return HTTP 429 with Retry-After and fail closed if migration 0023 is unavailable.
