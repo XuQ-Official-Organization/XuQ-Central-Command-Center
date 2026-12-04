@@ -81,7 +81,7 @@ export function evaluateActionPolicy(input: ActionPolicyInput): ActionPolicyDeci
   if (input.environment === "staging" && !input.flags.stagingWritesEnabled) {
     return deny("staging_writes_disabled");
   }
-  if (input.environment === "production" && !input.flags.productionWritesEnabled) {
+  if ((input.environment === "production" || input.risk === "production") && !input.flags.productionWritesEnabled) {
     return deny("production_writes_disabled");
   }
   if (input.risk === "external_execution" && !input.flags.externalExecutionEnabled) {
