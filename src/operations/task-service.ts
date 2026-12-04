@@ -1,0 +1,162 @@
+import type { Env } from "../types";
+import { ownsProject } from "../db";
+
+export type TaskStatus = "inbox" | "ready" | "in_progress" | "blocked" | "completed" | "cancelled";
+export type TaskPriority = "low" | "normal" | "high" | "urgent";
+
+export interface TaskRecord {
+  id: string;
+  owner_id: string;
+  workspace_id: string | null;
+  title: string;
+  description: string;
+  status: TaskStatus;
+  priority: TaskPriority;
+  assigned_agent_id: string | null;
+  due_at: string | null;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+}
+
+export interface CreateTaskInput {
+  title: string;
+  description?: string;
+  priority?: TaskPriority;
+  workspaceId?: string | null;
+  dueAt?: string | null;
+}
+
+export interface UpdateTaskInput {
+  title?: string;
+  description?: string;
+  priority?: TaskPriority;
+  status?: TaskStatus;
+  workspaceId?: string | null;
+  dueAt?: string | null;
+}
+
+const STATUSES = new Set<TaskStatus>(["inbox", "ready", "in_progress", "blocked", "completed", "cancelled"]);
+const PRIORITIES = new Set<TaskPriority>(["low", "normal", "high", "urgent"]);
+const TRANSITIONS: Record<TaskStatus, readonly TaskStatus[]> = {
+  inbox: ["ready", "in_progress", "cancelled"],
+  ready: ["inbox", "in_progress", "blocked", "cancelled"],
+  in_progress: ["ready", "blocked", "completed", "cancelled"],
+  blocked: ["ready", "in_progress", "cancelled"],
+  completed: ["ready"],
+  cancelled: ["inbox"]
+};
+
+const appendEvent = async (
+  env: Env, ownerId: string, actorId: string, taskId: string, eventType: string, details: Record<string, unknown>
+): Promise<void> => {
+  await env.DB.prepare(
+    "INSERT INTO task_events (id, owner_id, task_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?)"
+  ).bind(crypto.randomUUID(), ownerId, taskId, actorId, eventType, JSON.stringify(details)).run();
+};
+
+export async function listTasks(
+  env: Env, ownerId: string, status?: TaskStatus | null, limit = 100
+): Promise<TaskRecord[]> {
+  const safeLimit = Math.max(1, Math.min(100, Math.trunc(limit)));
+  if (status && !STATUSES.has(status)) throw new Error("task_status_invalid");
+  const query = status
+    ? "SELECT * FROM tasks WHERE owner_id = ? AND status = ? ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END, sort_order, updated_at DESC LIMIT ?"
+    : "SELECT * FROM tasks WHERE owner_id = ? ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END, sort_order, updated_at DESC LIMIT ?";
+  const result = status
+    ? await env.DB.prepare(query).bind(ownerId, status, safeLimit).all<TaskRecord>()
+    : await env.DB.prepare(query).bind(ownerId, safeLimit).all<TaskRecord>();
+  return result.results;
+}
+
+export async function createTask(
+  env: Env, ownerId: string, actorId: string, input: CreateTaskInput
+): Promise<TaskRecord> {
+  const title = input.title.trim();
+  const description = (input.description ?? "").trim();
+  const priority = input.priority ?? "normal";
+  const workspaceId = input.workspaceId ?? null;
+  const dueAt = input.dueAt ?? null;
+  if (title.length < 1 || title.length > 120) throw new Error("task_title_invalid");
+  if (description.length > 4000) throw new Error("task_description_invalid");
+  if (!PRIORITIES.has(priority)) throw new Error("task_priority_invalid");
+  if (workspaceId && !(await ownsProject(env, ownerId, workspaceId))) throw new Error("task_workspace_not_found");
+  if (dueAt && (!Number.isFinite(Date.parse(dueAt)) || new Date(dueAt).toISOString() !== dueAt)) throw new Error("task_due_date_invalid");
+  const id = crypto.randomUUID();
+  await env.DB.prepare(
+    "INSERT INTO tasks (id, owner_id, workspace_id, title, description, status, priority, due_at) VALUES (?, ?, ?, ?, ?, 'inbox', ?, ?)"
+  ).bind(id, ownerId, workspaceId, title, description, priority, dueAt).run();
+  await appendEvent(env, ownerId, actorId, id, "task.created", { status: "inbox", priority, workspace_id: workspaceId });
+  const task = await env.DB.prepare("SELECT * FROM tasks WHERE id = ? AND owner_id = ?")
+    .bind(id, ownerId).first<TaskRecord>();
+  if (!task) throw new Error("task_create_failed");
+  return task;
+}
+
+export async function updateTask(
+  env: Env, ownerId: string, actorId: string, taskId: string, input: UpdateTaskInput
+): Promise<TaskRecord | null> {
+  const current = await env.DB.prepare("SELECT * FROM tasks WHERE id = ? AND owner_id = ?")
+    .bind(taskId, ownerId).first<TaskRecord>();
+  if (!current) return null;
+  const nextStatus = input.status ?? current.status;
+  const nextPriority = input.priority ?? current.priority;
+  if (!STATUSES.has(nextStatus)) throw new Error("task_status_invalid");
+  if (!PRIORITIES.has(nextPriority)) throw new Error("task_priority_invalid");
+  if (nextStatus !== current.status && !TRANSITIONS[current.status].includes(nextStatus)) throw new Error("task_transition_invalid");
+  const title = input.title === undefined ? current.title : input.title.trim();
+  const description = input.description === undefined ? current.description : input.description.trim();
+  const workspaceId = input.workspaceId === undefined ? current.workspace_id : input.workspaceId;
+  const dueAt = input.dueAt === undefined ? current.due_at : input.dueAt;
+  if (title.length < 1 || title.length > 120) throw new Error("task_title_invalid");
+  if (description.length > 4000) throw new Error("task_description_invalid");
+  if (workspaceId && !(await ownsProject(env, ownerId, workspaceId))) throw new Error("task_workspace_not_found");
+  if (dueAt && (!Number.isFinite(Date.parse(dueAt)) || new Date(dueAt).toISOString() !== dueAt)) throw new Error("task_due_date_invalid");
+  const completedAt = nextStatus === "completed" ? (current.completed_at ?? new Date().toISOString()) : null;
+  await env.DB.prepare(
+    "UPDATE tasks SET workspace_id = ?, title = ?, description = ?, status = ?, priority = ?, due_at = ?, completed_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
+  ).bind(workspaceId, title, description, nextStatus, nextPriority, dueAt, completedAt, taskId, ownerId).run();
+  const changed: Record<string, unknown> = {};
+  if (title !== current.title) changed.title = true;
+  if (description !== current.description) changed.description = true;
+  if (nextStatus !== current.status) changed.status = { from: current.status, to: nextStatus };
+  if (nextPriority !== current.priority) changed.priority = { from: current.priority, to: nextPriority };
+  if (workspaceId !== current.workspace_id) changed.workspace_id = workspaceId;
+  if (dueAt !== current.due_at) changed.due_at = dueAt;
+  if (Object.keys(changed).length) await appendEvent(env, ownerId, actorId, taskId, "task.updated", changed);
+  return await env.DB.prepare("SELECT * FROM tasks WHERE id = ? AND owner_id = ?")
+    .bind(taskId, ownerId).first<TaskRecord>();
+}
+
+export async function addTaskDependency(
+  env: Env, ownerId: string, actorId: string, taskId: string, dependsOnTaskId: string
+): Promise<void> {
+  if (taskId === dependsOnTaskId) throw new Error("task_dependency_cycle");
+  const [task, blocker] = await Promise.all([
+    env.DB.prepare("SELECT id FROM tasks WHERE id = ? AND owner_id = ?").bind(taskId, ownerId).first<{ id: string }>(),
+    env.DB.prepare("SELECT id FROM tasks WHERE id = ? AND owner_id = ?").bind(dependsOnTaskId, ownerId).first<{ id: string }>()
+  ]);
+  if (!task || !blocker) throw new Error("task_not_found");
+  const cycle = await env.DB.prepare(
+    "WITH RECURSIVE reachable(id) AS (SELECT depends_on_task_id FROM task_dependencies WHERE owner_id = ? AND task_id = ? UNION SELECT d.depends_on_task_id FROM task_dependencies d JOIN reachable r ON d.task_id = r.id WHERE d.owner_id = ?) SELECT 1 AS found FROM reachable WHERE id = ? LIMIT 1"
+  ).bind(ownerId, dependsOnTaskId, ownerId, taskId).first<{ found: number }>();
+  if (cycle) throw new Error("task_dependency_cycle");
+  await env.DB.prepare(
+    "INSERT OR IGNORE INTO task_dependencies (id, owner_id, task_id, depends_on_task_id) VALUES (?, ?, ?, ?)"
+  ).bind(crypto.randomUUID(), ownerId, taskId, dependsOnTaskId).run();
+  await appendEvent(env, ownerId, actorId, taskId, "task.dependency.added", { depends_on_task_id: dependsOnTaskId });
+}
+
+export async function listTaskEvents(
+  env: Env, ownerId: string, taskId: string
+): Promise<Array<Record<string, unknown>>> {
+  const result = await env.DB.prepare(
+    "SELECT e.id, e.task_id, e.actor_id, e.event_type, e.details_json, e.created_at FROM task_events e JOIN tasks t ON t.id = e.task_id WHERE e.owner_id = ? AND e.task_id = ? AND t.owner_id = ? ORDER BY e.created_at DESC, e.id DESC LIMIT 100"
+  ).bind(ownerId, taskId, ownerId).all<Record<string, unknown>>();
+  return result.results.map((row) => {
+    let details: unknown = {};
+    try { details = JSON.parse(String(row.details_json ?? "{}")); } catch { details = {}; }
+    return { id: row.id, task_id: row.task_id, actor_id: row.actor_id, event_type: row.event_type, details, created_at: row.created_at };
+  });
+}
