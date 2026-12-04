@@ -71,3 +71,18 @@ test("resource registry can be filtered by destination category", async () => {
   assert.match(app, /state\.category/);
   assert.match(app, /item\.category !== state\.category/);
 });
+
+test("workspace browser renders recursive nested trees and ancestor paths for matches", async () => {
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /childrenByParent/);
+  assert.match(app, /const renderNode = \(project, depth = 0\)/);
+  assert.match(app, /project-children/);
+  assert.match(app, /aria-expanded=/);
+  assert.match(app, /while \(parentId && projectById\.has\(parentId\)/);
+});
+
+test("compiled browser asset remains identical to its source module", async () => {
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  const asset = await readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8");
+  assert.equal(asset, app);
+});
