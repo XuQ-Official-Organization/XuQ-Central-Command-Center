@@ -124,7 +124,18 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [ ] Wire approval retrieval, policy evaluation, and atomic consumption into every sensitive provider mutation and external/internal execution path. Routine owner-scoped workspace metadata CRUD remains separately protected by Access, CSRF, ownership, validation, and audit controls.
 - [ ] Route every future provider/internal mutation through the central action-policy gate; no provider mutation endpoint is enabled yet.
 - [ ] Provider-specific resource detail and central operations actions, guarded by capability and risk policy.
-- [ ] Apply migrations 0004, 0005, and 0006 to production only after explicit owner approval, Worker secret readiness review, and release review.
+- [ ] Apply migrations 0004 through 0008 to production only after explicit owner approval, Worker secret readiness review, and release review.
+
+## Task Engine foundation
+- [x] D1 migration 0008 defines owner-scoped tasks, dependencies, task-run records, and append-only task events.
+- [x] Database triggers enforce workspace, dependency, event, and task-run owner integrity; task events reject update and delete operations.
+- [x] Task service implements owner-scoped create/list/update, bounded fields, status-transition policy, dependency cycle detection, and append-only activity events.
+- [x] Authenticated Task Engine APIs expose task list/create/update, dependency creation, and task activity history.
+- [x] Task Engine UI provides a dedicated navigation view, task creation, workspace association, priority, due date, status transitions, search, and activity history.
+- [x] Task Engine automated tests cover schema constraints, owner integrity, status transitions, API wiring, and no implicit execution.
+- [ ] Dependency management UI, richer filters, task templates, comments, and cross-module linking.
+- [ ] Agent assignment and execution-run lifecycle; the current task module does not execute agents or automations.
+- [ ] Apply migration 0008 to production only after explicit owner approval and release review.
 
 ## Cloudflare production
 - [x] Production D1 database `xuq-central-command-center-db` created in APAC.
