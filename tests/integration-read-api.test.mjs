@@ -114,7 +114,7 @@ test("all state-changing API routes share a same-origin JSON CSRF boundary", asy
   assert.ok(guard >= 0, "global write guard must exist");
   assert.ok(ownerInitialization > guard, "guard must run before route handling and owner initialization");
   const guardSource = await readFile(new URL("../src/security/request-guards.ts", import.meta.url), "utf8");
-  assert.match(api, /import \{ isSameOriginJson \} from "\.\/security\/request-guards"/);
+  assert.match(api, /import \\{ hasBoundedJsonBody, isSameOriginJson \\} from "\\.\\/security\\/request-guards"/);
   assert.match(guardSource, /origin === url\.origin/);
   assert.ok(guardSource.includes("application") && guardSource.includes("json"));
   for (const route of [
