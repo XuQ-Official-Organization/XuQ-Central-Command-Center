@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS ai_office_handoffs (
   target_office_id TEXT NOT NULL REFERENCES ai_offices(id) ON DELETE CASCADE,
   task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE RESTRICT,
   requested_by TEXT NOT NULL,
+  updated_by TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'proposed' CHECK(status IN ('proposed','accepted','declined','cancelled','completed')),
   notes TEXT NOT NULL DEFAULT '' CHECK(length(notes) <= 2000),
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -161,7 +162,7 @@ AFTER UPDATE OF status ON ai_office_handoffs
 WHEN NEW.status <> OLD.status
 BEGIN
   INSERT INTO ai_office_events (id, owner_id, office_id, actor_id, event_type, details_json)
-  VALUES (lower(hex(randomblob(16))), NEW.owner_id, NEW.source_office_id, NEW.requested_by, 'ai_office.handoff.status.changed',
+  VALUES (lower(hex(randomblob(16))), NEW.owner_id, NEW.source_office_id, NEW.updated_by, 'ai_office.handoff.status.changed',
     json_object('handoff_id', NEW.id, 'from', OLD.status, 'to', NEW.status));
   INSERT INTO ai_office_events (id, owner_id, office_id, actor_id, event_type, details_json)
   VALUES (lower(hex(randomblob(16))), NEW.owner_id, NEW.target_office_id, NEW.requested_by, 'ai_office.handoff.status.changed',
