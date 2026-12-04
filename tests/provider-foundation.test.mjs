@@ -35,7 +35,7 @@ test("provider adapters use a common normalized discovery contract", async () =>
   assert.match(contract, /discoverResources/);
   assert.match(contract, /nextCursor/);
   assert.match(contract, /credentialRef: string \| null/);
-  assert.match(contract, /Mutating[\\s\\S]*central authorization/);
+  assert.match(contract, /Mutating[\s\S]*central authorization/);
 });
 
 test("provider catalog is extensible and does not claim unimplemented integrations are live", async () => {
