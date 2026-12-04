@@ -270,7 +270,8 @@ The platform is not complete until:
 - [x] Orchestrator planning composes existing Task Engine records, validates dependency order and external blockers, and tracks readiness/completion without duplicating tasks.
 - [ ] Orchestrator agent dispatch, automation execution, and provider actions remain disabled until central policy and one-time approval consumption are enforced.
 - [ ] Automation owns workflow definitions and execution schedules.
-- [ ] Monitoring owns health checks, alerts, incidents, and diagnostics.
+- [x] Monitoring provides owner-scoped health diagnostics for provider connections/syncs, failed task runs, overdue tasks, and failed audit actions.
+- [ ] Persisted incidents, alert routing, notification channels, and scheduled health probes.
 - [x] Analytics consumes owner-scoped Task Engine, AI Workforce, Knowledge, Orchestrator, and provider inventory read models without duplicating operational records.
 - [ ] Historical trend snapshots, custom reports, exports, and scheduled analytics.
 - [x] Knowledge document library foundation provides owner-scoped documents, immutable versions, HTTPS references, publication lifecycle, and append-only events.
