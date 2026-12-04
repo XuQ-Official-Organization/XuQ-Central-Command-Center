@@ -277,7 +277,7 @@ __name(handleApi, "handleApi");
 
 // src/index.ts
 import indexHtml from "./41f02eb62f0bb4f589f971ea7965fbef5479caaa-index.html";
-import appJs from "./f187c55ce0d5012f333d2c8a55dfca010941c5ab-app.js.txt";
+import appJs from "./1e9587f49ea905dd800f724202a106c917a63e4b-app.js.txt";
 import stylesCss from "./35c356c4d9a5a8abb482941f6541429211dbcd93-styles.css.txt";
 var securityHeaders = {
   "X-Content-Type-Options": "nosniff",
