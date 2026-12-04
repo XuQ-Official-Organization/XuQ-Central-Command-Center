@@ -15,10 +15,13 @@ test("browser interface uses the official product identity", async () => {
   const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
   const workerConfig = await readFile(new URL("../wrangler.toml", import.meta.url), "utf8");
   const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
   assert.match(html, /<title>XûQ Central Command Center<\/title>/);
   assert.match(html, /XûQ Central Command Center/);
   assert.match(workerConfig, /APP_NAME = "XûQ Central Command Center"/);
   assert.match(api, /XûQ Central Command Center/);
+  assert.match(app, /xuq-central-command-center-backup\\.json/);
+  assert.doesNotMatch(app, /xuq-official-command-center-backup\\.json/);
   assert.doesNotMatch(html, /XûQ Nexus|NEXUS/);
 });
 
