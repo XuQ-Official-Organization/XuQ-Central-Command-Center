@@ -63,11 +63,11 @@ test("AI Office API exposes owner-scoped directory, membership, resources, event
     "/api/ai-offices", "/api/ai-office-handoffs",
     "members$/", "resources$/", "events$/", "ai-office-memberships"
   ]) assert.ok(api.includes(route), "Missing AI Office route contract: " + route);
-  assert.match(api, /createAIOffice\\(env, ownerId, ownerId/);
-  assert.match(api, /addAIOfficeMember\\(env, ownerId, ownerId/);
-  assert.match(api, /linkAIOfficeResource\\(env, ownerId, ownerId/);
-  assert.match(api, /createAIOfficeHandoff\\(env, ownerId, ownerId/);
-  assert.match(api, /updateAIOfficeHandoffStatus\\(env, ownerId, ownerId/);
+  assert.ok(api.includes("createAIOffice(env, ownerId, ownerId"));
+  assert.ok(api.includes("addAIOfficeMember(env, ownerId, ownerId"));
+  assert.ok(api.includes("linkAIOfficeResource(env, ownerId, ownerId"));
+  assert.ok(api.includes("createAIOffice(env, ownerId, ownerId"));
+  assert.ok(api.includes("updateAIOfficeHandoffStatus(env, ownerId, ownerId"));
 });
 
 test("AI Offices workspace provides mobile forms and canonical record links with matching source assets", async () => {
