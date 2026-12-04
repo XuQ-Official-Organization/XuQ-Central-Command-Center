@@ -221,9 +221,13 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Define owner-scoped workflow templates, immutable versions, disabled trigger metadata, and dry-run run history.
 - [x] Implement bounded workflow-step planning with 1–25 steps, 100–120,000 ms timeouts, 0–3 retries, idempotency, and cancellation.
 - [x] Store step conditions and typed risk classifications in immutable run-plan snapshots; only read steps are marked planned.
-- [ ] Evaluate deterministic conditions and connect task/orchestration steps to canonical records without duplicate work.
+- [x] Validate task-update targets, available agent assignments, and Orchestrator plan references against owner-scoped canonical records when workflows and versions are saved and when plans are created; no duplicate task, agent, or plan records are created.
+- [ ] Evaluate deterministic conditions and connect approved task/orchestration steps to canonical execution services without duplicate work.
 - [ ] Require central risk-policy evaluation and exact-target one-time approval before any provider mutation or external execution.
 - [ ] Add schedule reliability, missed-run recovery, notifications, and operational observability.
+- [x] Expose owner-scoped workflow, immutable version-history, dry-run planning, run-step inspection, trigger-metadata, status, and cancellation APIs.
+- [x] Add responsive Automation workflow editor, version history, dry-run run history, and explicit disabled-execution boundary messaging.
+- [x] Validate Automation references against canonical Task Engine, AI Workforce, and Orchestrator records without creating duplicate records.
 - [x] Enforce disabled triggers and dry-run-only execution mode at the database layer; no workflow action is executed.
 
 ## AI Providers
