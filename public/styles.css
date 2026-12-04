@@ -292,3 +292,49 @@ dialog textarea{resize:vertical}
   .operation-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .operation-metrics > div:last-child { grid-column:1/-1; }
 }
+
+[hidden]{display:none!important}
+.integrations-section{margin:0 0 4rem;padding:0 0 1rem}
+.integrations-heading,.integration-block-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:1rem}
+.integrations-heading{margin:2.5rem 0 1.5rem}
+.integrations-heading h2{margin:.45rem 0;font-size:clamp(1.5rem,3vw,2.1rem);letter-spacing:-.04em}
+.integrations-heading p,.integration-block-heading p{margin:.35rem 0 0;color:var(--muted);line-height:1.6}
+.integration-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.8rem;margin:1.5rem 0 2rem}
+.integration-summary-card,.provider-card,.integration-list,.integration-table-wrap{background:var(--panel);border:1px solid var(--line);border-radius:14px}
+.integration-summary-card{padding:1rem}
+.integration-summary-card span{display:block;color:var(--muted);font:600 .65rem var(--mono);letter-spacing:.08em}
+.integration-summary-card strong{display:block;margin-top:.6rem;font-size:1.7rem}
+.integration-block{margin:2rem 0}
+.integration-block-heading{margin-bottom:.9rem}
+.integration-block-heading h3{margin:0;font-size:1.05rem}
+.integration-count{color:var(--muted);font:600 .7rem var(--mono)}
+.provider-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.8rem}
+.provider-card{padding:1rem;min-width:0}
+.provider-card-top{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+.provider-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--panel-raised);color:var(--accent);font-weight:800}
+.provider-card h4{margin:1rem 0 .4rem;font-size:1rem}
+.provider-card p{min-height:3.5em;margin:0;color:var(--muted);font-size:.78rem;line-height:1.55}
+.provider-card-meta{display:flex;justify-content:space-between;gap:.5rem;margin-top:1rem;padding-top:.8rem;border-top:1px solid var(--line);color:var(--muted);font: .65rem var(--mono)}
+.integration-list{overflow:hidden}
+.integration-row{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.9rem 1rem;border-bottom:1px solid var(--line-soft)}
+.integration-row:last-child{border-bottom:0}
+.integration-row strong,.integration-row small,.integration-table td strong,.integration-table td small{display:block}
+.integration-row small,.integration-table td small{margin-top:.25rem;color:var(--muted);font-size:.72rem;overflow-wrap:anywhere}
+.integration-state{display:inline-flex;align-items:center;white-space:nowrap;padding:.3rem .5rem;border:1px solid var(--line);border-radius:999px;color:var(--muted);font:600 .6rem var(--mono);letter-spacing:.04em}
+.state-catalog{color:var(--warm)}
+.state-connected,.state-healthy,.state-succeeded{color:var(--accent);border-color:#657d37}
+.state-degraded,.state-partial,.state-attention,.state-needs_reauthorization{color:#e4c47c}
+.state-disconnected,.state-down,.state-failed,.state-denied{color:var(--danger)}
+.integration-empty,.loading{padding:1.25rem;color:var(--muted);font-size:.82rem;line-height:1.6}
+.integration-table-wrap{overflow-x:auto}
+.integration-table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}
+.integration-table th{padding:.8rem .9rem;color:var(--muted);font:600 .62rem var(--mono);letter-spacing:.06em}
+.integration-table td{padding:.9rem;border-top:1px solid var(--line-soft);font-size:.78rem}
+.integration-table td a{color:var(--accent);font-size:.72rem;text-decoration:none}
+.integration-table td a:hover{text-decoration:underline}
+#load-more-resources{margin-top:1rem}
+.integration-columns{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+.integration-columns .integration-block{min-width:0}
+@media(max-width:1050px){.provider-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.integration-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.integrations-heading{align-items:flex-start;flex-direction:column}.provider-grid{grid-template-columns:1fr 1fr}.integration-columns{grid-template-columns:1fr}.integration-row{align-items:flex-start}.integration-table{min-width:780px}}
+@media(max-width:420px){.provider-grid{grid-template-columns:1fr}.integration-summary{gap:.5rem}.integration-summary-card{padding:.8rem}}
