@@ -125,3 +125,21 @@ BEFORE DELETE ON task_events
 BEGIN
   SELECT RAISE(ABORT, 'task events are append-only');
 END;
+
+CREATE TRIGGER IF NOT EXISTS task_runs_owner_insert
+BEFORE INSERT ON task_runs
+WHEN NOT EXISTS (
+  SELECT 1 FROM tasks t WHERE t.id = NEW.task_id AND t.owner_id = NEW.owner_id
+)
+BEGIN
+  SELECT RAISE(ABORT, 'task run owner mismatch');
+END;
+
+CREATE TRIGGER IF NOT EXISTS task_runs_owner_update
+BEFORE UPDATE OF owner_id, task_id ON task_runs
+WHEN NOT EXISTS (
+  SELECT 1 FROM tasks t WHERE t.id = NEW.task_id AND t.owner_id = NEW.owner_id
+)
+BEGIN
+  SELECT RAISE(ABORT, 'task run owner mismatch');
+END;
