@@ -16,7 +16,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], view: "all", query: "", recent: safeRecent(), collapsed: safeCollapsed() };
+const state = { projects: [], view: "all", query: "", category: "", recent: safeRecent(), collapsed: safeCollapsed() };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -57,6 +57,7 @@ const render = () => {
   const projects = state.projects.map((project) => ({ ...project, shortcuts: (project.shortcuts || []).filter((item) => {
     if (state.view === "favorites" && !item.favorite) return false;
     if (state.view === "recent" && !state.recent.includes(item.id)) return false;
+    if (state.category && item.category !== state.category) return false;
     return !q || [item.title,item.url,item.category,item.description].join(" ").toLowerCase().includes(q);
   }) })).filter((project) => {
     const projectMatch = !q || [project.name,project.description,project.notes,project.kind,project.status].join(" ").toLowerCase().includes(q);
@@ -87,6 +88,7 @@ const reorder = async (items, currentId, direction, endpoint) => {
   await load();
 };
 $("#search").addEventListener("input", (event) => { state.query = event.target.value; render(); });
+$("#category-filter").addEventListener("change", (event) => { state.category = event.target.value; render(); });
 document.querySelectorAll("[data-view]").forEach((button) => button.addEventListener("click", () => setView(button.dataset.view)));
 $("#theme-toggle").addEventListener("click", () => {
   document.body.classList.toggle("light");
