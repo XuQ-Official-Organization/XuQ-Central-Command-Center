@@ -8,6 +8,8 @@ import { createGitHubInstallationToken, fetchGitHubInstallation } from "./integr
 import { createSupabaseAdapter, verifySupabaseToken } from "./integrations/supabase-adapter";
 import { createVercelAdapter, verifyVercelToken } from "./integrations/vercel-adapter";
 import { createActionApproval, decideActionApproval } from "./operations/approval-service";
+import { addTaskDependency, createTask, listTaskEvents, listTasks, updateTask } from "./operations/task-service";
+import type { TaskPriority, TaskStatus } from "./operations/task-service";
 import { hasBoundedJsonBody, isSameOriginJson } from "./security/request-guards";
 
 const json = (data: unknown, status = 200): Response =>
@@ -103,6 +105,115 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     if (!(await hasBoundedJsonBody(request))) return json({ error: "The request body is invalid or exceeds the 1 MiB limit." }, 413);
   }
   await ensureOwnerData(env, ownerId);
+
+  if (path === "/api/tasks" && request.method === "GET") {
+    try {
+      const status = url.searchParams.get("status") as TaskStatus | null;
+      const tasks = await listTasks(env, ownerId, status, Number(url.searchParams.get("limit") ?? 100));
+      return json({ tasks });
+    } catch {
+      return json({ error: "The task status or list limit is invalid." }, 400);
+    }
+  }
+
+  if (path === "/api/tasks" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid task request is required." }, 400);
+    const priority = cleanText(body.priority, 20) as TaskPriority;
+    const workspaceId = body.workspace_id === null || body.workspace_id === "" ? null : cleanText(body.workspace_id, 128);
+    const dueValue = body.due_at === null || body.due_at === "" ? null : cleanText(body.due_at, 40);
+    let dueAt: string | null = null;
+    if (dueValue) {
+      const timestamp = Date.parse(dueValue);
+      if (!Number.isFinite(timestamp)) return json({ error: "The due date is invalid." }, 400);
+      dueAt = new Date(timestamp).toISOString();
+    }
+    try {
+      const task = await createTask(env, ownerId, ownerId, {
+        title: cleanText(body.title, 121),
+        description: cleanText(body.description, 4001),
+        priority: priority || "normal",
+        workspaceId,
+        dueAt
+      });
+      return json({ task }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        task_title_invalid: "Task title must contain 1–120 characters.",
+        task_description_invalid: "Task description must be 4,000 characters or fewer.",
+        task_priority_invalid: "Choose a valid task priority.",
+        task_workspace_not_found: "The selected workspace does not exist in this account.",
+        task_due_date_invalid: "The due date is invalid."
+      };
+      return json({ error: messages[code] ?? "The task could not be created." }, code === "task_workspace_not_found" ? 404 : 400);
+    }
+  }
+
+  const taskEventsMatch = path.match(/^\/api\/tasks\/([\w-]+)\/events$/);
+  if (taskEventsMatch && request.method === "GET") {
+    const task = await env.DB.prepare("SELECT id FROM tasks WHERE id = ? AND owner_id = ?")
+      .bind(taskEventsMatch[1], ownerId).first<{ id: string }>();
+    if (!task) return json({ error: "Task not found." }, 404);
+    return json({ events: await listTaskEvents(env, ownerId, task.id) });
+  }
+
+  const taskDependenciesMatch = path.match(/^\/api\/tasks\/([\w-]+)\/dependencies$/);
+  if (taskDependenciesMatch && request.method === "POST") {
+    const body = await readSmallJson(request);
+    const dependsOnTaskId = cleanText(body?.depends_on_task_id, 128);
+    if (!dependsOnTaskId) return json({ error: "Choose a task dependency." }, 400);
+    try {
+      await addTaskDependency(env, ownerId, ownerId, taskDependenciesMatch[1], dependsOnTaskId);
+      return json({ added: true }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        task_dependency_cycle: "This dependency would create a task cycle.",
+        task_not_found: "One or both tasks were not found in this account."
+      };
+      return json({ error: messages[code] ?? "The dependency could not be added." }, 400);
+    }
+  }
+
+  const taskMatch = path.match(/^\/api\/tasks\/([\w-]+)$/);
+  if (taskMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid task update is required." }, 400);
+    const input: {
+      title?: string; description?: string; priority?: TaskPriority; status?: TaskStatus;
+      workspaceId?: string | null; dueAt?: string | null;
+    } = {};
+    if ("title" in body) input.title = cleanText(body.title, 121);
+    if ("description" in body) input.description = cleanText(body.description, 4001);
+    if ("priority" in body) input.priority = cleanText(body.priority, 20) as TaskPriority;
+    if ("status" in body) input.status = cleanText(body.status, 30) as TaskStatus;
+    if ("workspace_id" in body) input.workspaceId = body.workspace_id === null || body.workspace_id === "" ? null : cleanText(body.workspace_id, 128);
+    if ("due_at" in body) {
+      const dueValue = body.due_at === null || body.due_at === "" ? null : cleanText(body.due_at, 40);
+      if (dueValue) {
+        const timestamp = Date.parse(dueValue);
+        if (!Number.isFinite(timestamp)) return json({ error: "The due date is invalid." }, 400);
+        input.dueAt = new Date(timestamp).toISOString();
+      } else input.dueAt = null;
+    }
+    try {
+      const task = await updateTask(env, ownerId, ownerId, taskMatch[1], input);
+      return task ? json({ task }) : json({ error: "Task not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        task_title_invalid: "Task title must contain 1–120 characters.",
+        task_description_invalid: "Task description must be 4,000 characters or fewer.",
+        task_priority_invalid: "Choose a valid task priority.",
+        task_status_invalid: "Choose a valid task status.",
+        task_transition_invalid: "That task status transition is not allowed.",
+        task_workspace_not_found: "The selected workspace does not exist in this account.",
+        task_due_date_invalid: "The due date is invalid."
+      };
+      return json({ error: messages[code] ?? "The task could not be updated." }, code === "task_workspace_not_found" ? 404 : 400);
+    }
+  }
 
   if (request.method === "GET" && path === "/api/providers") {
     return json({ providers: listProviderDefinitions() });
