@@ -83,3 +83,24 @@ test("provider inventory omits raw metadata JSON and rejects unsafe provider URL
   assert.doesNotMatch(api, /SELECT[^\n]*r\.metadata_json/);
   assert.match(api, /Math\.min\(Math\.max\(offsetValue, 0\), 10000\)/);
 });
+
+
+test("Supabase connection routes use same-origin checks and the encrypted credential vault", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(api, /verifySupabaseToken\(body\.token\)/);
+  assert.match(api, /createSupabaseAdapter/);
+  assert.match(api, /storeProviderCredential\(env, ownerId, connectionId, JSON\.stringify\(\{ apiToken: token \}\)\)/);
+  assert.match(api, /\["cloudflare", "github", "supabase"\]\.includes\(connection\.provider_key\)/);
+  assert.match(app, /data-connect-provider="supabase"/);
+  assert.match(app, /data-discover="project"/);
+  assert.match(app, /pendingProviderToken/);
+  assert.doesNotMatch(app, /localStorage\.setItem\([^\n]*pendingProviderToken/);
+});
+
+test("Supabase adapter remains read-only and excludes secret project metadata", async () => {
+  const adapter = await readFile(new URL("../src/integrations/supabase-adapter.ts", import.meta.url), "utf8");
+  assert.match(adapter, /method: "GET"/);
+  assert.match(adapter, /capabilities: \["read", "inspect"\]/);
+  assert.doesNotMatch(adapter, /POST|PATCH|DELETE|service_role|api_key|password/i);
+});
