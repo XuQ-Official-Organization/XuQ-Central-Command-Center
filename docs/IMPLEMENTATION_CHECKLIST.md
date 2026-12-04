@@ -70,7 +70,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Integrations view displays provider catalog, account connection state, resource inventory, sync state, and recent audit summaries.
 - [x] Global search filters provider, connection, resource, sync, and audit inventory entries.
 - [x] Browser JavaScript and CSS source modules remain synchronized with served public assets.
-- [x] CI typecheck, all 64 automated tests, browser syntax, whitespace validation, Worker build, dependency audit, and secret scanning passed for the current PR head.
+- [x] CI typecheck, all 66 automated tests, browser syntax, whitespace validation, Worker build, dependency audit, and secret scanning passed for the current PR head.
 - [x] Cloudflare adapter implements the provider-neutral contract for health checks and read-only resource discovery.
 - [x] Cloudflare API token verification checks active token status and returns only bounded account metadata.
 - [x] Cloudflare connection UI masks token input, verifies accessible accounts, and keeps the token only in transient page memory until connection or dialog close.
@@ -99,7 +99,8 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] D1 migration 0006 defines owner-scoped approval requests and append-only approval event history.
 - [x] Database triggers enforce immutable approval identity, valid approval state transitions, and append-only event history.
 - [x] Approval service creates bounded requests, restricts decisions to the authenticated owner, retrieves exact-match unconsumed approvals, and consumes them with a conditional replay-safe update.
-- [ ] Expose approval request, review, and history APIs plus an Approval Center UI.
+- [x] Owner-scoped approval request, review, and history APIs are exposed with same-origin protections.
+- [x] Approval Center UI is available on desktop and Android with request creation, pending review, approve/reject actions, and append-only history display.
 - [ ] Wire approval retrieval, policy evaluation, and atomic consumption into every provider/internal mutation execution path.
 - [ ] Persist approval requests and one-time approval consumption with owner-scoped database constraints and append-only audit events.
 - [ ] Route every future provider/internal mutation through the central action-policy gate; no provider mutation endpoint is enabled yet.
