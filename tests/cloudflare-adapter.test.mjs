@@ -122,3 +122,30 @@ test("Cloudflare integration routes require same-origin JSON and never expose pr
   assert.doesNotMatch(app, /localStorage\.setItem\([^\n]*token/i);
   assert.match(html, /id="provider-connect-dialog"/);
 });
+
+
+test("Cloudflare adapter implements provider-neutral health and discovery contracts", async () => {
+  const adapterModule = await loadAdapter();
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (String(url).endsWith("/user/tokens/verify")) return response({ success: true, result: { id: "token-id", status: "active" } });
+    return response({ success: true, result: [{ id: "worker-contract" }], result_info: { page: 1, total_pages: 1 } });
+  };
+  try {
+    const adapter = adapterModule.createCloudflareAdapter(async () => "E".repeat(32));
+    const context = {
+      ownerId: "owner-1",
+      connectionId: "connection-1",
+      providerKey: "cloudflare",
+      externalAccountId: "account_123",
+      grantedScopes: [],
+      credentialRef: "opaque-ref"
+    };
+    assert.equal(adapter.definition.key, "cloudflare");
+    assert.equal(adapter.definition.implementationStatus, "read_only");
+    assert.equal((await adapter.checkHealth(context)).status, "connected");
+    const page = await adapter.discoverResources(context, "worker", null);
+    assert.equal(page.resources[0].externalResourceId, "worker-contract");
+    assert.equal(page.complete, true);
+  } finally { globalThis.fetch = originalFetch; }
+});
