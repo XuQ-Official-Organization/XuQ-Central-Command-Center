@@ -187,10 +187,25 @@ const TASK_NEXT_STATUSES = {
 const renderTasks = () => {
   const query = state.query.trim().toLowerCase();
   const status = $("#task-status-filter").value;
-  const rows = state.tasks.filter((task) =>
-    (!status || task.status === status) &&
-    (!query || [task.title, task.description, task.priority, task.status, task.workspace_name].join(" ").toLowerCase().includes(query))
-  );
+  const priority = $("#task-priority-filter").value;
+  const dueFilter = $("#task-due-filter").value;
+  const assignmentFilter = $("#task-assignment-filter").value;
+  const workspaceFilter = $("#task-workspace-filter").value;
+  const now = Date.now();
+  const rows = state.tasks.filter((task) => {
+    const assignment = state.agentAssignments.find((item) => item.task_id === task.id && ["proposed","accepted"].includes(item.status));
+    const assigned = Boolean(assignment);
+    const dueTime = task.due_at ? Date.parse(task.due_at) : null;
+    const overdue = dueTime !== null && Number.isFinite(dueTime) && dueTime < now && !["completed","cancelled"].includes(task.status);
+    const dueMatches = !dueFilter || (dueFilter === "none" && dueTime === null) ||
+      (dueFilter === "overdue" && overdue) || (dueFilter === "upcoming" && dueTime !== null && Number.isFinite(dueTime) && dueTime >= now);
+    return (!status || task.status === status) &&
+      (!priority || task.priority === priority) &&
+      dueMatches &&
+      (!assignmentFilter || (assignmentFilter === "assigned" ? assigned : !assigned)) &&
+      (!workspaceFilter || task.workspace_id === workspaceFilter) &&
+      (!query || [task.title, task.description, task.priority, task.status, task.workspace_name].join(" ").toLowerCase().includes(query));
+  });
   $("#task-count").textContent = rows.length + (rows.length === 1 ? " task" : " tasks");
   $("#task-list").innerHTML = rows.length ? rows.map((task) => {
     const workspace = state.projects.find((item) => item.id === task.workspace_id);
@@ -218,6 +233,12 @@ const loadTasks = async () => {
       api("/api/tasks?limit=100"), api("/api/agents"), api("/api/agent-assignments"), api("/api/task-templates")
     ]);
     state.tasks = result.tasks || [];
+    const workspaceFilter = $("#task-workspace-filter");
+    const selectedWorkspace = workspaceFilter.value;
+    workspaceFilter.innerHTML = '<option value="">All workspaces</option>' + state.projects.map((project) =>
+      '<option value="'+escapeHtml(project.id)+'">'+escapeHtml(project.name)+'</option>'
+    ).join("");
+    workspaceFilter.value = selectedWorkspace;
     state.taskTemplates = templates.templates || [];
     renderTaskTemplates();
     state.agents = agents.agents || [];
@@ -1003,6 +1024,7 @@ $("#refresh-admin").addEventListener("click", loadAdmin);
 $("#refresh-knowledge").addEventListener("click", loadKnowledge);
 $("#knowledge-status-filter").addEventListener("change", loadKnowledge);
 $("#task-status-filter").addEventListener("change", renderTasks);
+for (const selector of ["#task-priority-filter", "#task-due-filter", "#task-assignment-filter", "#task-workspace-filter"]) $(selector).addEventListener("change", renderTasks);
 $("#new-approval-request").addEventListener("click", () => { $("#approval-request-form").reset(); approvalDialog.showModal(); });
 $("#approval-request-form").addEventListener("submit", async (event) => {
   event.preventDefault();
