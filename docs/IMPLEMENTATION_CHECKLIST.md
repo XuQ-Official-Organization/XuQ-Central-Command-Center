@@ -61,7 +61,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Provider-neutral D1 tables for provider connections, resource inventory, synchronization state, and append-only audit events are defined in migration 0004.
 - [x] Database triggers reject resource/workspace/connection and synchronization/connection owner mismatches.
 - [x] Provider adapter and normalized resource discovery contracts are defined without exposing credentials to browser code.
-- [x] Cloudflare is marked `read_only` with its verified API-token adapter; GitHub is marked `adapter_contract` while its installation flow and read-only runtime wiring await live owner verification; Supabase and Vercel remain `catalog_only`.
+- [x] Cloudflare and Supabase are marked `read_only` with server-side encrypted API-token adapters; GitHub is marked `adapter_contract` pending live App setup and owner-session verification; Vercel remains `catalog_only`.
 - [x] Authenticated read APIs expose provider catalog, owner-scoped connection metadata, resource inventory, sync state, and audit event summaries.
 - [x] Resource inventory API supports owner-scoped filters and bounded pagination.
 - [x] Connection and audit read APIs omit credential references and sensitive audit detail payloads.
@@ -102,9 +102,13 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [ ] Configure the Worker encryption secret only after explicit owner approval; no secret has been created or changed.
 - [ ] Exercise encrypted credential round-trip and key-rotation procedures in an approved non-production environment.
 - [~] GitHub App authorization and read-only discovery code is implemented; live setup and owner-session verification remain pending.
-- [ ] Implement Supabase authorization and read-only discovery.
+- [x] Supabase Management API PAT verification uses the official organizations endpoint and returns bounded organization metadata only.
+- [x] Supabase adapter implements owner-scoped health checks and read-only organization/project discovery with bounded offset pagination and safe normalized metadata.
+- [x] Supabase credentials use the existing server-side AES-256-GCM vault; connect, health check, discovery, and local disconnect are wired through owner-scoped routes.
+- [x] Integrations view exposes Supabase connection and organization/project discovery controls.
+- [ ] Verify a real Supabase PAT with only Organizations Read and Organization Projects Read permissions after explicit owner approval of the vault secret and D1 migrations.
 - [ ] Implement Vercel authorization and read-only discovery.
-- [ ] Live read-only discovery adapters and paginated synchronization jobs for GitHub, Supabase, and Vercel.
+- [ ] Complete live GitHub and Supabase owner-session verification; implement Vercel OAuth and read-only discovery; then verify scheduled synchronization and pagination against real connected accounts.
 - [x] Pure central action-policy engine validates owner isolation, active connection, granted capability, action/target-bound approval, approval expiry, and one-time approval consumption state.
 - [x] Independent hard gates exist for staging writes, production writes, external execution, and paid AI; each non-read action still requires explicit approval.
 - [x] D1 migration 0006 defines owner-scoped approval requests and append-only approval event history.
