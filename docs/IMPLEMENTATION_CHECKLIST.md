@@ -84,7 +84,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Cloudflare adapter implements the provider-neutral contract for health checks and read-only resource discovery.
 - [x] Cloudflare API token verification checks active token status and returns only bounded account metadata.
 - [x] Cloudflare connection UI masks token input, verifies accessible accounts, and keeps the token only in transient page memory until connection or dialog close.
-- [x] Same-origin JSON routes enforce request-origin and bounded-body checks before provider connection or discovery actions.
+- [x] Shared same-origin JSON guard runs before all state-changing API route handling, including workspace CRUD, backup import, approvals, and provider actions.\n- [x] Strict guard behavior is unit-tested for exact Origin matching, JSON media type parameters, missing/cross-origin Origin, and JSONP/malformed media-type rejection.\n- [x] Provider endpoints that parse request bodies use bounded JSON parsing; body-size enforcement remains route-specific.
 - [x] Cloudflare credentials are encrypted by the Worker vault; connection responses and inventory APIs do not return token material.
 - [x] Cloudflare read-only discovery normalizes Workers and D1 metadata, uses bounded pagination, resumes partial sync cursors, and upserts inventory idempotently.
 - [x] Cloudflare discovery rejects malformed, zero, and out-of-range cursors before making provider requests.
@@ -116,7 +116,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Approval service creates bounded requests, restricts decisions to the authenticated owner, retrieves exact-match unconsumed approvals, and consumes them with a conditional replay-safe update.
 - [x] Owner-scoped approval request, review, and history APIs are exposed with same-origin protections.
 - [x] Approval Center UI is available on desktop and Android with request creation, pending review, approve/reject actions, and append-only history display.
-- [ ] Wire approval retrieval, policy evaluation, and atomic consumption into every provider/internal mutation execution path.
+- [ ] Wire approval retrieval, policy evaluation, and atomic consumption into every sensitive provider mutation and external/internal execution path. Routine owner-scoped workspace metadata CRUD remains separately protected by Access, CSRF, ownership, validation, and audit controls.
 - [ ] Route every future provider/internal mutation through the central action-policy gate; no provider mutation endpoint is enabled yet.
 - [ ] Provider-specific resource detail and central operations actions, guarded by capability and risk policy.
 - [ ] Apply migrations 0004, 0005, and 0006 to production only after explicit owner approval, Worker secret readiness review, and release review.
