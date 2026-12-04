@@ -26,6 +26,7 @@
         <button class="nav-item" data-view="workforce"><span class="nav-icon">✦</span><span>AI Workforce</span></button>
         <button class="nav-item" data-view="orchestrator"><span class="nav-icon">⌘</span><span>Orchestrator</span></button>
         <button class="nav-item" data-view="analytics"><span class="nav-icon">▥</span><span>Analytics</span></button>
+        <button class="nav-item" data-view="monitoring"><span class="nav-icon">◉</span><span>Monitoring</span></button>
         <button class="nav-item" data-view="knowledge"><span class="nav-icon">▤</span><span>Knowledge</span></button>
         <button class="nav-item" data-view="integrations"><span class="nav-icon">⌘</span><span>Integrations</span></button>
         <button class="nav-item" data-view="approvals"><span class="nav-icon">✓</span><span>Approvals</span></button>
@@ -179,6 +180,26 @@
         </div>
         <div id="analytics-breakdowns" class="analytics-breakdowns"><div class="loading">Loading cross-module metrics…</div></div>
         <p id="analytics-generated" class="field-help"></p>
+      </section>
+
+      <section id="monitoring-section" class="monitoring-section" hidden aria-labelledby="monitoring-title">
+        <div class="integrations-heading">
+          <div><span class="section-kicker">OPERATIONAL HEALTH &amp; INCIDENT SIGNALS</span><h2 id="monitoring-title">Monitoring</h2><p>Owner-scoped diagnostics for provider connections, synchronization, task runs, overdue work, and recent audit failures.</p></div>
+          <button id="refresh-monitoring" class="secondary-button" type="button">↻ Refresh</button>
+        </div>
+        <div id="monitoring-notice" class="notice" role="status" aria-live="polite"></div>
+        <div id="monitoring-status" class="monitoring-status state-catalog"><strong>—</strong><span>Waiting for diagnostics</span></div>
+        <div id="monitoring-checks" class="integration-summary">
+          <div class="integration-summary-card"><span>PROVIDER ISSUES</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>FAILED SYNCS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>FAILED RUNS · 24H</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>OVERDUE TASKS</span><strong>—</strong></div>
+        </div>
+        <section class="integration-block" aria-labelledby="monitoring-issues-title">
+          <div class="integration-block-heading"><div><h3 id="monitoring-issues-title">Health signals</h3><p>Summaries only; sensitive provider error payloads are not exposed.</p></div></div>
+          <div id="monitoring-issues" class="monitoring-issues"><div class="loading">Loading diagnostics…</div></div>
+        </section>
+        <p id="monitoring-generated" class="field-help"></p>
       </section>
 
       <section id="integrations-section" class="integrations-section" hidden aria-labelledby="integrations-title">
