@@ -26,6 +26,7 @@
         <button class="nav-item" data-view="workforce"><span class="nav-icon">✦</span><span>AI Workforce</span></button>
         <button class="nav-item" data-view="central-agent"><span class="nav-icon">◎</span><span>Central Agent</span></button>
         <button class="nav-item" data-view="ai-offices"><span class="nav-icon">▧</span><span>AI Offices</span></button>
+        <button class="nav-item" data-view="messenger"><span class="nav-icon">✉</span><span>Messenger</span></button>
         <button class="nav-item" data-view="orchestrator"><span class="nav-icon">⌘</span><span>Orchestrator</span></button>
         <button class="nav-item" data-view="analytics"><span class="nav-icon">▥</span><span>Analytics</span></button>
         <button class="nav-item" data-view="monitoring"><span class="nav-icon">◉</span><span>Monitoring</span></button>
@@ -61,6 +62,7 @@
           <button id="add-agent" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New agent</span></button>
           <button id="add-central-agent-intake" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New intake</span></button>
           <button id="add-ai-office" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New office</span></button>
+          <button id="add-conversation" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New conversation</span></button>
           <button id="add-orchestration-plan" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New plan</span></button>
           <button id="add-knowledge" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New document</span></button>
         </div>
@@ -213,6 +215,36 @@
             <button class="primary-button" type="submit">Propose handoff</button>
           </form>
           <div id="ai-office-handoffs" class="integration-list"><div class="loading">Loading office handoffs…</div></div>
+        </section>
+      </section>
+
+      <section id="messenger-section" class="messenger-section" hidden aria-labelledby="messenger-title">
+        <div class="integrations-heading">
+          <div><span class="section-kicker">OWNER-SCOPED INTERNAL COMMUNICATION</span><h2 id="messenger-title">Messenger</h2><p>Keep project and operational conversations connected to canonical tasks, offices, and orchestration plans.</p></div>
+          <button id="refresh-messenger" class="secondary-button" type="button">↻ Refresh</button>
+        </div>
+        <div id="messenger-notice" class="notice" role="status" aria-live="polite"></div>
+        <div class="workforce-boundary"><strong>Internal messaging · No external delivery</strong><span>Messages are stored in this workspace. Agent participants are directory references only; no agent sends messages or runs automatically. External email, SMS, and push notifications are not enabled.</span></div>
+        <div class="messenger-layout">
+          <aside class="messenger-inbox"><div class="integration-block-heading"><div><h3>Conversations</h3><p id="messenger-count">0 conversations</p></div></div><div id="conversation-list" class="conversation-list"><div class="loading">Loading conversations…</div></div></aside>
+          <section class="messenger-thread" aria-label="Conversation thread">
+            <div id="messenger-empty" class="integration-empty">Select a conversation or create a new one.</div>
+            <div id="messenger-thread-content" hidden>
+              <div class="messenger-thread-heading"><div><strong id="messenger-thread-title"></strong><small id="messenger-thread-context"></small></div><button id="messenger-archive" class="mini-button" type="button">Archive</button></div>
+              <div id="messenger-messages" class="messenger-messages" aria-live="polite"></div>
+              <form id="messenger-message-form" class="messenger-message-form"><label class="sr-only" for="messenger-message-body">Write a message</label><textarea id="messenger-message-body" name="body" maxlength="8000" rows="2" required placeholder="Write a message…"></textarea><button class="primary-button" type="submit">Send</button></form>
+            </div>
+          </section>
+        </div>
+        <section class="integration-block" aria-labelledby="messenger-create-title">
+          <div class="integration-block-heading"><div><h3 id="messenger-create-title">Create conversation</h3><p>Optionally attach a canonical task, office, or orchestration plan and invite agent profiles as non-executing participants.</p></div></div>
+          <form id="messenger-create-form" class="messenger-create-form">
+            <label>Conversation title<input name="title" maxlength="160" required placeholder="e.g. Website launch coordination"></label>
+            <label>Context type<select name="context_type"><option value="">No linked context</option><option value="task">Task</option><option value="ai_office">AI Office</option><option value="orchestration_plan">Orchestration plan</option></select></label>
+            <label>Context record<select name="context_id"><option value="">Choose a context record</option></select></label>
+            <label>Agent participants<select name="agent_ids" multiple size="4"></select></label>
+            <button class="primary-button" type="submit">＋ Create conversation</button>
+          </form>
         </section>
       </section>
 
