@@ -1,12 +1,12 @@
-name = "xuq-nexus"
+name = "xuq-central-command-center"
 main = "src/index.ts"
 compatibility_date = "2026-12-02"
 compatibility_flags = ["nodejs_compat"]
 
 [[d1_databases]]
 binding = "DB"
-database_name = "xuq-nexus-db"
-database_id = "54f6869e-79aa-4ff1-804f-5381102a3070"
+database_name = "xuq-central-command-center-db"
+database_id = "8d5cead5-8016-4aa5-94de-b2d0ec0a75cd"
 migrations_dir = "migrations"
 
 [vars]
