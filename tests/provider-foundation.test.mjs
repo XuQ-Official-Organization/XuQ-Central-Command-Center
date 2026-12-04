@@ -43,6 +43,7 @@ test("provider catalog is extensible and does not claim unimplemented integratio
   for (const provider of ["github", "cloudflare", "supabase", "vercel"]) assert.match(registry, new RegExp('key: "' + provider + '"'));
   assert.match(registry, /key: "github",[\s\S]*?implementationStatus: "read_only"/);
   assert.match(registry, /key: "supabase",[\s\S]*?implementationStatus: "read_only"/);
+  assert.match(registry, /key: "vercel",[\s\S]*?implementationStatus: "read_only"/);
   assert.match(registry, /listProviderDefinitions/);
   assert.match(registry, /getProviderDefinition/);
 });
