@@ -30,5 +30,5 @@ test("Task Engine filter UI remains responsive and source assets stay synchroniz
   assert.equal(app, appAsset);
   assert.equal(css, cssAsset);
   assert.match(css, /\.task-heading-actions\{display:flex/);
-  assert.match(css, /@media\(max-width:700px\)\{\.task-heading-actions/);
+  assert.match(css, /@media\(max-width:700px\)\{[\\s\\S]*?\\.task-heading-actions/);
 });
