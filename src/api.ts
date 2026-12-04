@@ -2,7 +2,7 @@ import { ensureOwnerData, listProjects, ownsProject } from "./db";
 import type { Env, Project } from "./types";
 import { listProviderDefinitions } from "./integrations/registry";
 import { loadProviderCredential, storeProviderCredential } from "./integrations/credential-vault";
-import { discoverCloudflareResources, verifyCloudflareToken } from "./integrations/cloudflare-adapter";
+import { createCloudflareAdapter, verifyCloudflareToken } from "./integrations/cloudflare-adapter";
 
 const json = (data: unknown, status = 200): Response =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -137,8 +137,8 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     let cursor = body?.cursor === null || body?.cursor === undefined ? null : cleanText(body.cursor, 20);
     if (!resourceType) return json({ error: "Choose Workers or D1 databases." }, 400);
     const connection = await env.DB.prepare(
-      "SELECT id, provider_key, external_account_id FROM provider_connections WHERE id = ? AND owner_id = ? AND status = 'connected'"
-    ).bind(discoverMatch[1], ownerId).first<{ id: string; provider_key: string; external_account_id: string }>();
+      "SELECT id, provider_key, external_account_id, credential_ref FROM provider_connections WHERE id = ? AND owner_id = ? AND status = 'connected'"
+    ).bind(discoverMatch[1], ownerId).first<{ id: string; provider_key: string; external_account_id: string; credential_ref: string | null }>();
     if (!connection || connection.provider_key !== "cloudflare") return json({ error: "Cloudflare connection not found." }, 404);
     if (cursor === null) {
       const previous = await env.DB.prepare(
@@ -146,14 +146,23 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       ).bind(ownerId, connection.id, resourceType).first<{ cursor: string | null; status: string }>();
       if (previous?.status === "partial" && previous.cursor) cursor = previous.cursor;
     }
-    const credentialPayload = await loadProviderCredential(env, ownerId, connection.id);
-    if (!credentialPayload) return json({ error: "Encrypted provider credential is unavailable." }, 409);
-    let token = "";
-    try { token = String((JSON.parse(credentialPayload) as { apiToken?: unknown }).apiToken ?? ""); }
-    catch { return json({ error: "Encrypted provider credential is invalid." }, 409); }
+    const adapter = createCloudflareAdapter(async (context) => {
+      const payload = await loadProviderCredential(env, ownerId, context.connectionId);
+      if (!payload) return null;
+      try { return String((JSON.parse(payload) as { apiToken?: unknown }).apiToken ?? "") || null; }
+      catch { return null; }
+    });
+    const context = {
+      ownerId,
+      connectionId: connection.id,
+      providerKey: connection.provider_key,
+      externalAccountId: connection.external_account_id,
+      grantedScopes: [] as string[],
+      credentialRef: connection.credential_ref
+    };
 
     try {
-      const page = await discoverCloudflareResources(token, connection.external_account_id, resourceType, cursor);
+      const page = await adapter.discoverResources(context, resourceType, cursor);
       const statements: D1PreparedStatement[] = page.resources.map((resource) => env.DB.prepare(
         "INSERT INTO resource_inventory (id, owner_id, connection_id, provider_key, resource_type, external_resource_id, display_name, description, canonical_url, environment, lifecycle, status, capabilities_json, metadata_json, last_synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, CURRENT_TIMESTAMP) ON CONFLICT(owner_id, connection_id, provider_key, resource_type, external_resource_id) WHERE connection_id IS NOT NULL DO UPDATE SET display_name = excluded.display_name, description = excluded.description, canonical_url = excluded.canonical_url, environment = excluded.environment, status = excluded.status, capabilities_json = excluded.capabilities_json, metadata_json = excluded.metadata_json, last_synced_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP"
       ).bind(crypto.randomUUID(), ownerId, connection.id, resource.providerKey, resource.resourceType, resource.externalResourceId, resource.displayName, resource.description, resource.canonicalUrl, resource.environment, resource.status, JSON.stringify(resource.capabilities), JSON.stringify(resource.metadata)));
