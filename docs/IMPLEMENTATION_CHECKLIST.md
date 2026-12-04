@@ -76,7 +76,11 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] GitHub App JWT signing supports RS256 and both PKCS#8 and GitHub's PKCS#1 private-key PEM formats; JWT lifetime and clock skew are bounded.
 - [x] GitHub App installation-token minting uses the short-lived App JWT, validates installation IDs and token responses, and returns token material only to trusted Worker callers.
 - [x] GitHub App authentication tests verify JWT signatures, private-key formats, token endpoint requests, and safe failure handling.
-- [ ] Complete GitHub App installation callback/state validation, encrypted installation-ID connection lifecycle, token refresh/renewal integration, and server-side adapter wiring before changing the provider catalog status from `catalog_only`.
+- [x] GitHub App installation start/callback flow binds a ten-minute one-time state to the authenticated owner; only verified installations of the configured App and Organization accounts are accepted.
+- [x] GitHub installation IDs are stored only inside the encrypted credential vault; short-lived installation tokens are minted on demand and kept in Worker memory.
+- [x] GitHub read-only health checks and organization/repository discovery are wired through the owner-scoped provider connection routes.
+- [x] GitHub connect, health-check, organization/repository discovery, and local disconnect controls are available in the Integrations view.
+- [ ] Configure GitHub App slug, App ID, private key, Setup URL, minimum read-only permissions, D1 migrations 0004–0007, and the Worker encryption secret only after explicit owner approval; then verify a real owner installation end to end.
 - [x] Cloudflare adapter implements the provider-neutral contract for health checks and read-only resource discovery.
 - [x] Cloudflare API token verification checks active token status and returns only bounded account metadata.
 - [x] Cloudflare connection UI masks token input, verifies accessible accounts, and keeps the token only in transient page memory until connection or dialog close.
@@ -97,7 +101,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Credential encryption key is defined as an optional Worker-only secret binding and is absent from browser assets and API responses.
 - [ ] Configure the Worker encryption secret only after explicit owner approval; no secret has been created or changed.
 - [ ] Exercise encrypted credential round-trip and key-rotation procedures in an approved non-production environment.
-- [ ] Implement GitHub App authorization and read-only discovery.
+- [~] GitHub App authorization and read-only discovery code is implemented; live setup and owner-session verification remain pending.
 - [ ] Implement Supabase authorization and read-only discovery.
 - [ ] Implement Vercel authorization and read-only discovery.
 - [ ] Live read-only discovery adapters and paginated synchronization jobs for GitHub, Supabase, and Vercel.
