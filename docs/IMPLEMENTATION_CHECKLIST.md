@@ -5,7 +5,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 ## Scope boundary — release blocker
 
 - [x] Command Center ownership is defined as the ecosystem portfolio directory, resource navigation, provider connection metadata, read-only provider inventory, connection health, and diagnostics for the Command Center itself.
-- [x] The separate `XuQ-Official-Organization/auXQent-AI-Office` repository is the owner of AI Workforce, Central Agent, Orchestrator, Task Engine, AI Offices, Messenger, Knowledge, Automation, AI Providers, MCP, AI Operations Analytics, Monitoring, Administration, and AI Operations Security.
+- [x] `XuQ-Official-Organization/auXQent-AI-Office` is a separate peer AI Operations workspace with its own implementation and runtime. The Command Center retains its existing implementations of overlapping modules; neither repository is to have features or migrations removed merely to force exclusive ownership. Data ownership, side-effect authority, and cross-app navigation must be reconciled per domain before any integration.
 - [x] Provider catalog entries now list only resource types implemented by their read-only adapters: GitHub organization/repository; Cloudflare Worker/D1; Supabase organization/project; Vercel team/user/project.
 - [x] Preserve all existing Command Center AI Operations module implementations and migrations; no feature is to be deleted solely because AI Office has an equivalent.
 - [ ] Reconcile overlapping modules by documenting distinct responsibilities, data ownership, integration boundaries, and navigation; avoid accidental duplicate writes or execution.
