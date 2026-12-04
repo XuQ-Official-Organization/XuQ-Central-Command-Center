@@ -39,7 +39,7 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
     assert.ok(migrationTables.includes("provider_connections"));
     assert.ok(migrationTables.includes("action_approvals"));
     assert.ok(migrationTables.includes("tasks"));
-    assert.ok(migrationTables.includes("ai_provider_configs"));
+    assert.ok(migrationTables.includes("ai_provider_connections"));
     assert.ok(migrationTables.includes("mcp_servers"));
     assert.ok(migrationTables.includes("automation_workflows"));
     assert.ok(migrationTables.includes("api_rate_limits"));
