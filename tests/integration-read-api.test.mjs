@@ -57,6 +57,8 @@ test("integration inventory only opens validated HTTPS provider links and labels
   assert.match(app, /rel="noopener noreferrer"/);
   assert.match(app, /CATALOG ONLY/);
   assert.match(app, /Connect a supported provider to begin read-only resource discovery/);
+  assert.match(app, /Connect Supabase/);
+  assert.match(app, /Discover Projects/);
   assert.match(css, /grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
 });
 
