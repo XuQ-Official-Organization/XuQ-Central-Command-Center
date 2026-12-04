@@ -49,3 +49,22 @@ test("Task Engine service is owner-scoped and records auditable events without a
   assert.match(service, /listTaskEvents/);
   assert.doesNotMatch(service, /fetch\(|dispatchAgent|executeTask|runWorkflow/);
 });
+
+
+test("Task Engine API and UI are owner-scoped, auditable, and do not execute tasks", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const app = await readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8");
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  assert.match(api, /path === "\/api\/tasks"/);
+  assert.match(api, /listTasks\(env, ownerId/);
+  assert.match(api, /createTask\(env, ownerId, ownerId/);
+  assert.match(api, /updateTask\(env, ownerId, ownerId/);
+  assert.match(api, /addTaskDependency\(env, ownerId, ownerId/);
+  assert.match(api, /WHERE id = \? AND owner_id = \?/);
+  assert.match(app, /data-view="tasks"/);
+  assert.match(app, /api\("\/api\/tasks/);
+  assert.match(app, /Task Engine/);
+  assert.match(html, /id="task-section"/);
+  assert.match(html, /id="task-dialog"/);
+  assert.doesNotMatch(api, /executeTask|dispatchAgent|runAutomation/);
+});
