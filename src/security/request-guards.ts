@@ -14,6 +14,21 @@ export async function hasBoundedJsonBody(request: Request, maxBytes = 1_048_576)
     const length = Number(declared);
     if (!Number.isSafeInteger(length) || length > maxBytes) return false;
   }
-  const body = await request.clone().arrayBuffer();
-  return body.byteLength <= maxBytes;
+  if (!request.body) return true;
+  const reader = request.clone().body?.getReader();
+  if (!reader) return true;
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return true;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel("request_body_too_large");
+        return false;
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
 }
