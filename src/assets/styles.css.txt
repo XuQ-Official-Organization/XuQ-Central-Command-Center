@@ -182,3 +182,7 @@ dialog textarea{resize:vertical}
 .collapse-project{font-size:16px;font-weight:700}
 .project-card[data-depth="1"] .project-head{padding-left:14px}
 @media(max-width:760px){.project-card[data-depth="1"]{margin-left:10px}.project-labels{gap:4px}.project-parent{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+
+.filter-control{display:flex;align-items:center;gap:8px;color:var(--muted);font:9px var(--mono);letter-spacing:.08em}
+.filter-control select{min-height:38px;max-width:160px;padding:0 10px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--text);font:11px var(--sans)}
+@media(max-width:760px){.filter-control{width:100%;justify-content:space-between}.filter-control select{flex:1;max-width:none}}
