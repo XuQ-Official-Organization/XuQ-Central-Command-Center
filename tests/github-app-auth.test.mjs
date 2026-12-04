@@ -96,3 +96,50 @@ test("installation token minting rejects invalid IDs, provider failures, and mal
   await assert.rejects(() => createGitHubInstallationToken(env, "123", async () => new Response("{}", { status: 403 }), 1_800_000_000_000), /github_installation_authorization_failed/);
   await assert.rejects(() => createGitHubInstallationToken(env, "123", async () => new Response(JSON.stringify({ token: "x", expires_at: "invalid" }), { status: 201 }), 1_800_000_000_000), /github_installation_response_invalid/);
 });
+
+
+test("GitHub installation verification confirms App identity and organization account", async () => {
+  const { fetchGitHubInstallation } = await loadAuth();
+  const { pair, pkcs8Pem } = await makeKeys();
+  const env = { GITHUB_APP_ID: "123456", GITHUB_APP_PRIVATE_KEY: pkcs8Pem };
+  let request;
+  const result = await fetchGitHubInstallation(env, "987654", async (url, init) => {
+    request = { url: String(url), init };
+    return new Response(JSON.stringify({
+      id: 987654, app_id: 123456,
+      account: { id: 7654321, login: "XUQ-Official-Organization", type: "Organization" }
+    }), { status: 200, headers: { "Content-Type": "application/json" } });
+  });
+  assert.equal(request.url, "https://api.github.com/app/installations/987654");
+  assert.equal(request.init.method, "GET");
+  assert.match(request.init.headers.Authorization, /^Bearer /);
+  assert.deepEqual(result, {
+    id: "987654", appId: "123456", accountId: "7654321",
+    accountLogin: "XUQ-Official-Organization", accountType: "Organization"
+  });
+  const jwt = request.init.headers.Authorization.slice(7);
+  const [header, payload, signature] = jwt.split(".");
+  assert.equal(await crypto.subtle.verify(
+    { name: "RSASSA-PKCS1-v1_5" }, pair.publicKey,
+    Buffer.from(signature.replace(/-/g, "+").replace(/_/g, "/"), "base64"),
+    new TextEncoder().encode(header + "." + payload)
+  ), true);
+});
+
+test("GitHub installation verification rejects another App and personal-account installations", async () => {
+  const { fetchGitHubInstallation } = await loadAuth();
+  const { pkcs8Pem } = await makeKeys();
+  const env = { GITHUB_APP_ID: "123456", GITHUB_APP_PRIVATE_KEY: pkcs8Pem };
+  await assert.rejects(() => fetchGitHubInstallation(env, "987654", async () =>
+    new Response(JSON.stringify({
+      id: 987654, app_id: 999999,
+      account: { id: 7654321, login: "XUQ-Official-Organization", type: "Organization" }
+    }), { status: 200 })
+  ), /github_installation_response_invalid/);
+  await assert.rejects(() => fetchGitHubInstallation(env, "987654", async () =>
+    new Response(JSON.stringify({
+      id: 987654, app_id: 123456,
+      account: { id: 7654321, login: "some-user", type: "User" }
+    }), { status: 200 })
+  ), /github_installation_response_invalid/);
+});
