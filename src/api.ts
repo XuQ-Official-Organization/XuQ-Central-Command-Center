@@ -27,6 +27,8 @@ import { getCentralAgentContext, getCentralAgentProfile, listCentralAgentIntakes
 import { addAIOfficeMember, createAIOffice, createAIOfficeHandoff, listAIOfficeEvents, listAIOfficeMembers, listAIOfficeResources, listAIOffices, listAIOfficeHandoffs, linkAIOfficeResource, updateAIOfficeHandoffStatus, updateAIOfficeMemberStatus, updateAIOfficeStatus } from "./operations/ai-office-service";
 import type { AIOfficeHandoffStatus, AIOfficeMembershipStatus, AIOfficeResourceType, AIOfficeRole, AIOfficeStatus } from "./operations/ai-office-service";
 import { createConversation, listConversations, listConversationEvents, listConversationMessages, markConversationRead, sendConversationMessage, updateConversationStatus } from "./operations/messenger-service";
+import { cancelAutomationRun, createAutomationTrigger, createAutomationWorkflow, listAutomationRunSteps, listAutomationRuns, listAutomationWorkflows, planAutomationRun, updateAutomationWorkflowStatus } from "./operations/automation-service";
+import type { AutomationStepInput, AutomationTriggerType, AutomationWorkflowStatus } from "./operations/automation-service";
 import type { ConversationContextType, ConversationStatus } from "./operations/messenger-service";
 
 const json = (data: unknown, status = 200): Response =>
@@ -438,6 +440,124 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       return json({ analytics: await getAnalyticsOverview(env, ownerId) });
     } catch {
       return json({ error: "Analytics data is not available until the required module migrations are applied." }, 503);
+    }
+  }
+
+  if (request.method === "GET" && path === "/api/automations") {
+    return json({ workflows: await listAutomationWorkflows(env, ownerId) });
+  }
+
+  if (request.method === "POST" && path === "/api/automations") {
+    const body = await readSmallJson(request, 60_000);
+    if (!body) return json({ error: "A valid automation workflow is required." }, 400);
+    const steps = Array.isArray(body.steps) ? body.steps.filter((step): step is AutomationStepInput =>
+      Boolean(step) && typeof step === "object" && !Array.isArray(step)) : [];
+    try {
+      const workflow = await createAutomationWorkflow(env, ownerId, ownerId, {
+        name: cleanText(body.name, 121),
+        description: cleanText(body.description, 2001),
+        steps
+      });
+      return json({ workflow }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        automation_name_invalid: "Workflow name must contain 1–120 characters.",
+        automation_description_invalid: "Workflow description must be 2,000 characters or fewer.",
+        automation_steps_invalid: "A workflow must contain 1–25 steps.",
+        automation_action_invalid: "One or more steps use an unsupported action type.",
+        automation_step_payload_invalid: "A step payload or condition exceeds its size limit.",
+        automation_timeout_invalid: "Step timeout must be 100–120,000 milliseconds.",
+        automation_retry_invalid: "Step retry limit must be 0–3."
+      };
+      return json({ error: messages[code] ?? "The automation workflow could not be created." }, 400);
+    }
+  }
+
+  const automationRunsMatch = path.match(/^\/api\/automations\/([\w-]+)\/runs$/);
+  if (automationRunsMatch && request.method === "GET") {
+    const workflow = await env.DB.prepare("SELECT id FROM automation_workflows WHERE id = ? AND owner_id = ?")
+      .bind(automationRunsMatch[1], ownerId).first<{ id: string }>();
+    if (!workflow) return json({ error: "Automation workflow not found." }, 404);
+    return json({ runs: await listAutomationRuns(env, ownerId, workflow.id) });
+  }
+  if (automationRunsMatch && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid dry-run planning request is required." }, 400);
+    try {
+      const run = await planAutomationRun(env, ownerId, ownerId, automationRunsMatch[1], cleanText(body.idempotency_key, 129));
+      return json({ run }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        automation_idempotency_invalid: "A valid idempotency key is required.",
+        automation_idempotency_conflict: "This idempotency key was already used for another workflow.",
+        automation_workflow_not_found: "Automation workflow not found.",
+        automation_workflow_not_ready: "Only ready workflows can be planned.",
+        automation_definition_invalid: "The saved workflow definition is invalid.",
+        automation_steps_invalid: "The saved workflow must contain 1–25 valid steps.",
+        automation_action_invalid: "The workflow contains an unsupported action.",
+        automation_step_payload_invalid: "A step payload or condition exceeds its size limit.",
+        automation_timeout_invalid: "Step timeout must be 100–120,000 milliseconds.",
+        automation_retry_invalid: "Step retry limit must be 0–3."
+      };
+      return json({ error: messages[code] ?? "The dry-run plan could not be created." }, 400);
+    }
+  }
+
+  const automationStatusMatch = path.match(/^\/api\/automations\/([\w-]+)$/);
+  if (automationStatusMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid workflow status is required." }, 400);
+    try {
+      const workflow = await updateAutomationWorkflowStatus(env, ownerId, ownerId, automationStatusMatch[1], cleanText(body.status, 20) as AutomationWorkflowStatus);
+      return workflow ? json({ workflow }) : json({ error: "Automation workflow not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        automation_status_invalid: "Choose a valid workflow status.",
+        automation_status_transition_invalid: "That workflow status transition is not allowed.",
+        automation_status_conflict: "The workflow changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The workflow status could not be updated." }, 400);
+    }
+  }
+
+  const automationTriggersMatch = path.match(/^\/api\/automations\/([\w-]+)\/triggers$/);
+  if (automationTriggersMatch && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid disabled trigger definition is required." }, 400);
+    try {
+      const trigger = await createAutomationTrigger(env, ownerId, ownerId, automationTriggersMatch[1],
+        cleanText(body.trigger_type, 20) as AutomationTriggerType,
+        body.config && typeof body.config === "object" && !Array.isArray(body.config) ? body.config as Record<string, unknown> : {});
+      return json({ trigger }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        automation_trigger_invalid: "Choose manual, schedule, or event trigger type.",
+        automation_trigger_config_invalid: "Trigger configuration must be 2,000 characters or fewer.",
+        automation_workflow_not_found: "Automation workflow not found."
+      };
+      return json({ error: messages[code] ?? "The disabled trigger could not be recorded." }, 400);
+    }
+  }
+
+  const automationRunStepsMatch = path.match(/^\/api\/automation-runs\/([\w-]+)\/steps$/);
+  if (automationRunStepsMatch && request.method === "GET") {
+    const run = await env.DB.prepare("SELECT id FROM automation_runs WHERE id = ? AND owner_id = ?")
+      .bind(automationRunStepsMatch[1], ownerId).first<{ id: string }>();
+    if (!run) return json({ error: "Automation run not found." }, 404);
+    return json({ steps: await listAutomationRunSteps(env, ownerId, run.id) });
+  }
+
+  const automationRunCancelMatch = path.match(/^\/api\/automation-runs\/([\w-]+)\/cancel$/);
+  if (automationRunCancelMatch && request.method === "POST") {
+    try {
+      const run = await cancelAutomationRun(env, ownerId, ownerId, automationRunCancelMatch[1]);
+      return run ? json({ run }) : json({ error: "Automation run not found." }, 404);
+    } catch {
+      return json({ error: "The automation run changed in another request. Refresh and try again." }, 409);
     }
   }
 
