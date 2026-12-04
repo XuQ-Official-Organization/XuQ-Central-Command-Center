@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS messages (
   id TEXT PRIMARY KEY,
   owner_id TEXT NOT NULL,
   conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
-  sender_type TEXT NOT NULL CHECK(sender_type IN ('owner','system')),
+  sender_type TEXT NOT NULL CHECK(sender_type IN ('owner','agent')),
   sender_id TEXT NOT NULL,
   body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 8000),
   reply_to_id TEXT REFERENCES messages(id) ON DELETE SET NULL,
@@ -97,6 +97,17 @@ WHEN NOT EXISTS (
 )
 BEGIN
   SELECT RAISE(ABORT, 'message sender is not an active conversation participant');
+END;
+
+CREATE TRIGGER IF NOT EXISTS messages_reply_owner_insert
+BEFORE INSERT ON messages
+WHEN NEW.reply_to_id IS NOT NULL AND NOT EXISTS (
+  SELECT 1 FROM messages parent
+  WHERE parent.id = NEW.reply_to_id AND parent.owner_id = NEW.owner_id
+    AND parent.conversation_id = NEW.conversation_id
+)
+BEGIN
+  SELECT RAISE(ABORT, 'message reply target owner mismatch');
 END;
 
 CREATE TRIGGER IF NOT EXISTS messages_no_update
