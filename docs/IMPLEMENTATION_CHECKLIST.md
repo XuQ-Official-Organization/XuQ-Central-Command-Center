@@ -78,6 +78,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Cloudflare credentials are encrypted by the Worker vault; connection responses and inventory APIs do not return token material.
 - [x] Cloudflare read-only discovery normalizes Workers and D1 metadata, uses bounded pagination, resumes partial sync cursors, and upserts inventory idempotently.
 - [x] Cloudflare connection health checks and discovery operations append redacted audit summaries.
+- [x] Cloudflare disconnect removes the locally encrypted credential, preserves the connection record as disconnected, and records that upstream token revocation was not performed.
 - [ ] Activate Cloudflare connection storage only after migration 0005 and the Worker encryption secret are approved and configured.
 - [ ] Verify a real Cloudflare account connection and Workers/D1 discovery using an owner-controlled test account and approved non-production setup.
 - [ ] Owner-session browser verification of the Integrations view and mobile inventory layout.
