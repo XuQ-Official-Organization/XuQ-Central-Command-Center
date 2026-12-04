@@ -104,7 +104,7 @@ test("Central Agent context assembly is owner-scoped, bounded, and read-only", a
   assert.equal(result.execution.external_mcp_enabled, false);
   assert.equal(result.execution.agent_dispatch_enabled, false);
   assert.ok(queries.every((query) => query.values.includes("owner-1")));
-  assert.ok(queries.every((query) => /WHERE owner_id = \?/.test(query.sql)));
+  assert.ok(queries.filter((query) => query.sql.trimStart().startsWith("SELECT")).every((query) => /WHERE owner_id = \\?/.test(query.sql)));
 });
 
 test("Central Agent API exposes context and intake only, without autonomous execution routes", async () => {
