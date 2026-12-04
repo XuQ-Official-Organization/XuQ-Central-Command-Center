@@ -55,9 +55,12 @@ test("MCP registry service encrypts credentials and records metadata without con
   assert.match(service, /safeEndpoint/);
   assert.match(service, /url\.protocol !== "https:"/);
   assert.match(service, /host === "localhost"/);
+  assert.match(service, /privateIPv6/);
+  assert.match(service, /mcp-server-credential/);
   assert.match(service, /encryptMCPServerCredential\(env, ownerId, serverId, value\)/);
   assert.match(service, /mcp\.server\.credential_stored/);
   assert.match(service, /mcp\.server\.revoked/);
+  assert.match(service, /DELETE FROM mcp_server_credentials WHERE owner_id = \? AND server_id = \?/);
   assert.match(service, /execution_allowed: false/);
   assert.doesNotMatch(service, /fetch\(/);
   assert.match(vault, /AES-256-GCM/);
@@ -65,7 +68,9 @@ test("MCP registry service encrypts credentials and records metadata without con
   assert.match(vault, /encryptMCPServerCredential/);
   assert.match(vault, /decryptMCPServerCredential/);
   assert.match(api, /path === "\/api\/mcp"/);
-  assert.match(api, /path === "\/api\/mcp-servers"/);
+  assert.match(api, /"\/api\/mcp\/servers"/);
+  assert.match(api, /mcpReviewMatch/);
+  assert.match(api, /mcpToolPreviewMatch/);
   assert.match(api, /\/api\/mcp-servers\/\(\[\\\\w-\]\+\)\/credential/);
   assert.match(api, /\/api\/mcp-servers\/\(\[\\\\w-\]\+\)\/tools/);
   assert.match(api, /execution_enabled: false/);
