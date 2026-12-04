@@ -445,3 +445,23 @@ dialog [hidden]{display:none!important}
 .task-run-row label span{font-size:8px;color:var(--muted);letter-spacing:.7px}
 .task-run-row select{padding:6px;border:1px solid var(--line);border-radius:5px;background:var(--panel-2);color:var(--text);font-size:9px}
 @media(max-width:600px){.task-run-row{grid-template-columns:minmax(0,1fr) auto}.task-run-row>.mini-button{grid-column:2;justify-self:end}}
+
+/* Orchestrator planning */
+.orchestrator-section{padding:28px 0 64px}
+.orchestration-plans{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.orchestration-card{min-width:0;padding:16px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.orchestration-card h3{margin:12px 0 5px;font-size:15px;overflow-wrap:anywhere}
+.orchestration-card p{margin:8px 0;color:var(--muted);font-size:10px;line-height:1.5}
+.orchestration-steps{list-style:none;margin:14px 0;padding:0;display:grid;gap:8px}
+.orchestration-steps li{display:flex;align-items:center;gap:9px;min-width:0}
+.orchestration-steps li>div{display:grid;gap:3px;min-width:0}
+.orchestration-steps li strong{font-size:10px;overflow-wrap:anywhere}
+.orchestration-steps li small{font-size:9px;color:var(--muted);text-transform:capitalize}
+.orchestration-position{display:grid;place-items:center;flex:0 0 22px;width:22px;height:22px;border:1px solid var(--line);border-radius:50%;font-size:9px;color:var(--muted)}
+.orchestration-actions{display:flex;justify-content:flex-end;padding-top:10px;border-top:1px solid var(--line)}
+.orchestration-actions label{display:grid;gap:5px}
+.orchestration-actions label span{font-size:8px;letter-spacing:1px;color:var(--muted);font-weight:700}
+.orchestration-actions select{padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);color:var(--text);font-size:10px}
+.field-help{font-size:10px;color:var(--muted);line-height:1.5}
+#orchestration-task-select{min-height:150px}
+@media(max-width:700px){.orchestration-plans{grid-template-columns:1fr}.orchestrator-section{padding-top:20px}}
