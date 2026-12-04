@@ -119,7 +119,7 @@ async function handleApi(request, env, ownerId) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
   if (request.method === "GET" && path === "/api/health") {
-    return json({ ok: true, app: env.APP_NAME ?? "X\xFBQ Official Command Center" });
+    return json({ ok: true, app: env.APP_NAME ?? "X\xFBQ Central Command Center" });
   }
   await ensureOwnerData(env, ownerId);
   if (request.method === "GET" && path === "/api/projects") {
@@ -276,7 +276,7 @@ async function handleApi(request, env, ownerId) {
 __name(handleApi, "handleApi");
 
 // src/index.ts
-import indexHtml from "./65bac536f28cab018c341a1031cfa4e500a8b413-index.html";
+import indexHtml from "./414147162430f71cfced908297376a9e03b71d76-index.html";
 import appJs from "./0a3d365d2daef6f17d2f14d2dfe39edf848fc51b-app.js.txt";
 import stylesCss from "./35c356c4d9a5a8abb482941f6541429211dbcd93-styles.css.txt";
 var securityHeaders = {
