@@ -109,8 +109,8 @@ test("Central Agent context assembly is owner-scoped, bounded, and read-only", a
 
 test("Central Agent API exposes context and intake only, without autonomous execution routes", async () => {
   const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
-  assert.match(api, /\\/api\\/central-agent\\/overview/);
-  assert.match(api, /\\/api\\/central-agent\\/intakes/);
+  assert.ok(api.includes("/api/central-agent/overview"));
+  assert.ok(api.includes("/api/central-agent/intakes"));
   assert.match(api, /submitCentralAgentIntake/);
   assert.doesNotMatch(api, /executeCentralAgent|dispatchCentralAgent|invokeCentralAgentModel/);
 });
