@@ -31,7 +31,7 @@ export interface KnowledgeInput {
 export const KNOWLEDGE_STATUSES = new Set<KnowledgeStatus>(["draft", "published", "archived"]);
 export const KNOWLEDGE_SOURCE_TYPES = new Set<KnowledgeSourceType>(["note", "link"]);
 
-const validateSourceUrl = (value: string | null): string | null => {
+export const validateKnowledgeSourceUrl = (value: string | null): string | null => {
   if (!value) return null;
   if (value.length > 2048) throw new Error("knowledge_source_url_invalid");
   let url: URL;
@@ -107,7 +107,7 @@ export async function createKnowledgeDocument(
   const description = (input.description ?? "").trim();
   const content = input.content ?? "";
   const sourceType = input.sourceType ?? "note";
-  const sourceUrl = validateSourceUrl(input.sourceUrl ?? null);
+  const sourceUrl = validateKnowledgeSourceUrl(input.sourceUrl ?? null);
   const tagsJson = JSON.stringify(normalizeTags(input.tags));
   if (title.length < 1 || title.length > 160) throw new Error("knowledge_title_invalid");
   if (description.length > 2000) throw new Error("knowledge_description_invalid");
