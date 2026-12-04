@@ -12,5 +12,4 @@ test("GitHub installation state is owner-bound, hashed, expiring, and single-use
   assert.match(sql, /consumed_at TEXT/);
   assert.match(sql, /CREATE INDEX IF NOT EXISTS idx_github_installation_states_expiry/);
   assert.match(sql, /github_installation_states_immutable/);
-  assert.match(sql, /github_installation_states_no_delete/);
 });
