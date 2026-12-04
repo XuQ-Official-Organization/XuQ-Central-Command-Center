@@ -21,12 +21,13 @@ const toArrayBuffer = (bytes: Uint8Array): ArrayBuffer => {
 };
 
 const decodeBase64Url = (value: string): Uint8Array => {
-  if (!/^[A-Za-z0-9_-]{43}$/.test(value)) throw new Error("Credential vault key is invalid.");
+  if (!value || !/^[A-Za-z0-9_-]+$/.test(value) || value.length % 4 === 1) {
+    throw new Error("Credential encoding is invalid.");
+  }
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
-  const binary = atob(normalized + "=");
-  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
-  if (bytes.byteLength !== 32) throw new Error("Credential vault key is invalid.");
-  return bytes;
+  const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
+  const binary = atob(padded);
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
 };
 
 const encodeBase64Url = (bytes: Uint8Array): string => {
@@ -39,6 +40,7 @@ const loadVaultKey = async (env: Env, usage: KeyUsage[]): Promise<CryptoKey> => 
   const encoded = env.PROVIDER_CREDENTIAL_ENCRYPTION_KEY?.trim();
   if (!encoded) throw new Error("Provider credential vault is not configured.");
   const raw = decodeBase64Url(encoded);
+  if (raw.byteLength !== 32) throw new Error("Credential vault key is invalid.");
   return crypto.subtle.importKey("raw", toArrayBuffer(raw), { name: "AES-GCM" }, false, usage);
 };
 
