@@ -6,6 +6,7 @@ import { createCloudflareAdapter, verifyCloudflareToken } from "./integrations/c
 import { createGitHubAdapter } from "./integrations/github-adapter";
 import { createGitHubInstallationToken, fetchGitHubInstallation } from "./integrations/github-app-auth";
 import { createSupabaseAdapter, verifySupabaseToken } from "./integrations/supabase-adapter";
+import { createVercelAdapter, verifyVercelToken } from "./integrations/vercel-adapter";
 import { createActionApproval, decideActionApproval } from "./operations/approval-service";
 import { hasBoundedJsonBody, isSameOriginJson } from "./security/request-guards";
 
@@ -75,7 +76,17 @@ const providerError = (error: unknown): string => {
     supabase_connection_invalid: "The Supabase connection is invalid.",
     supabase_cursor_invalid: "The Supabase discovery cursor is invalid.",
     supabase_resource_type_unsupported: "This Supabase resource type is not supported yet.",
-    supabase_credential_unavailable: "The encrypted Supabase credential is unavailable."
+    supabase_credential_unavailable: "The encrypted Supabase credential is unavailable.",
+    vercel_token_invalid: "The Vercel access token format is invalid.",
+    vercel_authorization_failed: "Vercel rejected this token or its permissions.",
+    vercel_request_failed: "Vercel could not complete the request.",
+    vercel_response_invalid: "Vercel returned an unexpected response.",
+    vercel_provider_unavailable: "Vercel is temporarily unavailable.",
+    vercel_resource_not_found: "The Vercel account or resource was not found.",
+    vercel_connection_invalid: "The Vercel connection is invalid.",
+    vercel_cursor_invalid: "The Vercel discovery cursor is invalid.",
+    vercel_resource_type_unsupported: "This Vercel resource type is not supported yet.",
+    vercel_credential_unavailable: "The encrypted Vercel credential is unavailable."
   } as Record<string, string>)[code] ?? "The provider request could not be completed.";
 };
 
@@ -250,14 +261,18 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   if (request.method === "POST" && path === "/api/provider-connections/verify") {
     if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
     const body = await readSmallJson(request);
-    if (!body || !["cloudflare", "supabase"].includes(String(body.provider_key))) return json({ error: "Choose a supported provider." }, 400);
+    if (!body || !["cloudflare", "supabase", "vercel"].includes(String(body.provider_key))) return json({ error: "Choose a supported provider." }, 400);
     try {
       if (body.provider_key === "cloudflare") {
         const verified = await verifyCloudflareToken(body.token);
         return json({ verified: true, accounts: verified.accounts });
       }
-      const verified = await verifySupabaseToken(body.token);
-      return json({ verified: true, accounts: verified.organizations.map((org) => ({ id: org.slug, name: org.name })) });
+      if (body.provider_key === "supabase") {
+        const verified = await verifySupabaseToken(body.token);
+        return json({ verified: true, accounts: verified.organizations.map((org) => ({ id: org.slug, name: org.name })) });
+      }
+      const verified = await verifyVercelToken(body.token);
+      return json({ verified: true, accounts: verified.accounts.map((account) => ({ id: account.id, name: account.name })) });
     } catch (error) {
       return json({ error: providerError(error) }, 400);
     }
@@ -267,7 +282,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
     const body = await readSmallJson(request);
     if (!body || !["cloudflare", "supabase"].includes(String(body.provider_key))) return json({ error: "Choose a supported provider." }, 400);
-    const providerKey = body.provider_key as "cloudflare" | "supabase";
+    const providerKey = body.provider_key as "cloudflare" | "supabase" | "vercel";
     const token = typeof body.token === "string" ? body.token.trim() : "";
     const accountId = cleanText(body.external_account_id, 128);
     if (!accountId) return json({ error: "Select an account or organization." }, 400);
@@ -278,11 +293,16 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         const account = verified.accounts.find((item) => item.id === accountId);
         if (!account) return json({ error: "The selected account is not accessible with this token." }, 403);
         displayName = account.name;
-      } else {
+      } else if (providerKey === "supabase") {
         const verified = await verifySupabaseToken(token);
         const organization = verified.organizations.find((item) => item.slug === accountId);
         if (!organization) return json({ error: "The selected organization is not accessible with this token." }, 403);
         displayName = organization.name;
+      } else {
+        const verified = await verifyVercelToken(token);
+        const account = verified.accounts.find((item) => item.id === accountId);
+        if (!account) return json({ error: "The selected Vercel account is not accessible with this token." }, 403);
+        displayName = account.name;
       }
     } catch (error) { return json({ error: providerError(error) }, 400); }
 
@@ -318,7 +338,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     const connection = await env.DB.prepare(
       "SELECT id, provider_key FROM provider_connections WHERE id = ? AND owner_id = ?"
     ).bind(disconnectMatch[1], ownerId).first<{ id: string; provider_key: string }>();
-    if (!connection || !["cloudflare", "github", "supabase"].includes(connection.provider_key)) return json({ error: "Provider connection not found." }, 404);
+    if (!connection || !["cloudflare", "github", "supabase", "vercel"].includes(connection.provider_key)) return json({ error: "Provider connection not found." }, 404);
     await deleteProviderCredential(env, ownerId, connection.id);
     await env.DB.batch([
       env.DB.prepare(
@@ -367,6 +387,13 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         if (!payload) return null;
         try { return String((JSON.parse(payload) as { apiToken?: unknown }).apiToken ?? "") || null; } catch { return null; }
       }, getProviderDefinition("supabase")!);
+      health = await adapter.checkHealth(context);
+    } else if (connection.provider_key === "vercel") {
+      const adapter = createVercelAdapter(async (ctx) => {
+        const payload = await loadProviderCredential(env, ownerId, ctx.connectionId);
+        if (!payload) return null;
+        try { return String((JSON.parse(payload) as { apiToken?: unknown }).apiToken ?? "") || null; } catch { return null; }
+      }, getProviderDefinition("vercel")!);
       health = await adapter.checkHealth(context);
     } else return json({ error: "This provider health check is not available yet." }, 501);
     await env.DB.batch([
@@ -433,6 +460,17 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         if (!payload) return null;
         try { return String((JSON.parse(payload) as { apiToken?: unknown }).apiToken ?? "") || null; } catch { return null; }
       }, getProviderDefinition("supabase")!);
+      page = await adapter.discoverResources(context, requestedType, effectiveCursor);
+    } else if (connection.provider_key === "vercel" && ["team", "user", "project"].includes(requestedType)) {
+      const previous = cursor === null ? await env.DB.prepare(
+        "SELECT cursor, status FROM provider_sync_state WHERE owner_id = ? AND connection_id = ? AND resource_type = ?"
+      ).bind(ownerId, connection.id, requestedType).first<{ cursor: string | null; status: string }>() : null;
+      const effectiveCursor = previous?.status === "partial" && previous.cursor ? previous.cursor : cursor;
+      const adapter = createVercelAdapter(async (ctx) => {
+        const payload = await loadProviderCredential(env, ownerId, ctx.connectionId);
+        if (!payload) return null;
+        try { return String((JSON.parse(payload) as { apiToken?: unknown }).apiToken ?? "") || null; } catch { return null; }
+      }, getProviderDefinition("vercel")!);
       page = await adapter.discoverResources(context, requestedType, effectiveCursor);
     } else return json({ error: "This provider resource type is not supported yet." }, 400);
 
