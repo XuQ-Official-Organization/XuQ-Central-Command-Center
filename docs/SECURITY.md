@@ -42,7 +42,7 @@
 - The gate requires matching owner identity, a connected provider account, and the exact required capability.
 - All non-read actions require a time-limited, unused approval bound to the exact owner, actor, action, and target. A generic or stale approval is not sufficient.
 - Staging writes, production writes, external execution, and paid AI each have independent default-disabled gates in addition to explicit approval.
-- The policy module is implemented and unit-tested, but no provider mutation route is enabled yet. Persistent approval storage, one-time consumption, and enforcement at every future action endpoint remain release gates.
+- The policy module and shared execution gate are implemented and unit-tested. The gate loads the exact owner/actor/action/target approval, evaluates independent feature flags, and conditionally consumes the approval before returning an allowed decision. No provider mutation route is enabled yet; every future sensitive mutation/execution endpoint must call this gate and stop unless it returns `allowed: true`.
 
 
 ## Persistent approval lifecycle
