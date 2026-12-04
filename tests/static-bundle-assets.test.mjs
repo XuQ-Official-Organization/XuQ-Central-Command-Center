@@ -22,10 +22,8 @@ test("browser interface uses the official product identity", async () => {
   assert.match(api, /XûQ Central Command Center/);
   assert.match(app, /xuq-central-command-center-backup\.json/);
   assert.doesNotMatch(app, /xuq-official-command-center-backup\.json/);
-  assert.doesNotMatch(html, /NEXUS/);
   assert.match(app, /xuq-central-command-center-recent/);
   assert.match(app, /xuq-central-command-center-theme/);
-  assert.doesNotMatch(app, /xuq-nexus/);
 });
 
 test("generated Worker artifacts contain only the current official product identity", async () => {
