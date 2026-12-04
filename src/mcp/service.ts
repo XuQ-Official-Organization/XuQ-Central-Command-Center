@@ -7,7 +7,7 @@ export type MCPServerStatus = "configured" | "disabled" | "revoked";
 export type MCPToolRisk = "read" | "write" | "sensitive" | "external_execution" | "paid_ai";
 const ALLOWED_SCOPES = new Set(["tools:list", "tools:read", "resources:read", "prompts:read", "tasks:read", "knowledge:read", "files:read", "network:connect"]);
 
-const isPrivateOrLocalHost = (hostname: string): boolean => {
+export const isPrivateOrLocalHost = (hostname: string): boolean => {
   const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
   if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".test") || host.endsWith(".example") || host.endsWith(".invalid")) return true;
   if (host.includes(":")) return true;
