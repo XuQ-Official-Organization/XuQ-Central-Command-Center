@@ -24,6 +24,7 @@
         <button class="nav-item" data-view="recent"><span class="nav-icon">↺</span><span>Recently opened</span></button>
         <button class="nav-item" data-view="tasks"><span class="nav-icon">☷</span><span>Task Engine</span></button>
         <button class="nav-item" data-view="workforce"><span class="nav-icon">✦</span><span>AI Workforce</span></button>
+        <button class="nav-item" data-view="central-agent"><span class="nav-icon">◎</span><span>Central Agent</span></button>
         <button class="nav-item" data-view="orchestrator"><span class="nav-icon">⌘</span><span>Orchestrator</span></button>
         <button class="nav-item" data-view="analytics"><span class="nav-icon">▥</span><span>Analytics</span></button>
         <button class="nav-item" data-view="monitoring"><span class="nav-icon">◉</span><span>Monitoring</span></button>
@@ -57,6 +58,7 @@
           <button id="add-project" class="primary-button"><span class="plus">＋</span><span>New project</span></button>
           <button id="add-task" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New task</span></button>
           <button id="add-agent" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New agent</span></button>
+          <button id="add-central-agent-intake" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New intake</span></button>
           <button id="add-orchestration-plan" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New plan</span></button>
           <button id="add-knowledge" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New document</span></button>
         </div>
@@ -138,6 +140,38 @@
         <section class="integration-block" aria-labelledby="agent-events-title">
           <div class="integration-block-heading"><div><h3 id="agent-events-title">Workforce activity</h3><p>Append-only agent and assignment events.</p></div></div>
           <div id="agent-events" class="integration-list"><div class="loading">Loading workforce activity…</div></div>
+        </section>
+      </section>
+
+      <section id="central-agent-section" class="central-agent-section" hidden aria-labelledby="central-agent-title">
+        <div class="integrations-heading">
+          <div><span class="section-kicker">OWNER-BOUND OPERATIONS COORDINATION</span><h2 id="central-agent-title">Central Agent</h2><p>One control point for task intake and cross-module context. It prepares work and organizes information; it does not autonomously execute agents or external actions.</p></div>
+          <button id="refresh-central-agent" class="secondary-button" type="button">↻ Refresh</button>
+        </div>
+        <div id="central-agent-notice" class="notice" role="status" aria-live="polite"></div>
+        <div class="workforce-boundary"><strong>Manual operating mode · Execution disabled</strong><span>Central Agent can create canonical tasks and read authorized workspace context. Agent dispatch, automation execution, provider actions, paid AI, and external MCP remain disabled.</span></div>
+        <div id="central-agent-summary" class="integration-summary">
+          <div class="integration-summary-card"><span>OPEN TASKS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>AVAILABLE AGENTS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>PUBLISHED KNOWLEDGE</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>ACTIVE PLANS</span><strong>—</strong></div>
+        </div>
+        <section class="integration-block" aria-labelledby="central-agent-intake-title">
+          <div class="integration-block-heading"><div><h3 id="central-agent-intake-title">Task intake</h3><p>Submit a request once. It becomes a canonical inbox task and is visible in Task Engine.</p></div></div>
+          <form id="central-agent-intake-form" class="central-agent-intake-form">
+            <label>Task title<input name="title" maxlength="120" required placeholder="What needs to be done?"></label>
+            <label>Request details<textarea name="request_text" maxlength="4000" rows="4" required placeholder="Describe the desired outcome, context, and constraints."></textarea></label>
+            <label>Priority<select name="priority"><option value="normal">Normal</option><option value="low">Low</option><option value="high">High</option><option value="urgent">Urgent</option></select></label>
+            <button class="primary-button" type="submit">＋ Accept as Task</button>
+          </form>
+        </section>
+        <section class="integration-block" aria-labelledby="central-agent-context-title">
+          <div class="integration-block-heading"><div><h3 id="central-agent-context-title">Workspace context</h3><p>Read-only summaries from canonical modules; no duplicate project or task records are created.</p></div></div>
+          <div id="central-agent-context" class="central-agent-context"><div class="loading">Loading authorized workspace context…</div></div>
+        </section>
+        <section class="integration-block" aria-labelledby="central-agent-intakes-title">
+          <div class="integration-block-heading"><div><h3 id="central-agent-intakes-title">Recent intakes</h3><p>Requests accepted into the Task Engine with their linked task status.</p></div></div>
+          <div id="central-agent-intakes" class="integration-list"><div class="loading">Loading intake history…</div></div>
         </section>
       </section>
 
