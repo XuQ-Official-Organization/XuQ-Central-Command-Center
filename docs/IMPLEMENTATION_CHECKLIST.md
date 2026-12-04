@@ -57,6 +57,25 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Production deployment explicitly preserved ACCESS_AUD, ACCESS_TEAM_DOMAIN, APP_NAME, and D1 DB bindings.
 - [x] Wrangler config records the account ID and keep_vars=true for future dashboard-variable preservation.
 
+## Unified provider integration foundation
+- [x] Provider-neutral D1 tables for provider connections, resource inventory, synchronization state, and append-only audit events are defined in migration 0004.
+- [x] Database triggers reject resource/workspace/connection and synchronization/connection owner mismatches.
+- [x] Provider adapter and normalized resource discovery contracts are defined without exposing credentials to browser code.
+- [x] GitHub, Cloudflare, Supabase, and Vercel provider catalog entries are explicitly marked `catalog_only` until real authorization and discovery adapters are implemented.
+- [x] Authenticated read APIs expose provider catalog, owner-scoped connection metadata, resource inventory, sync state, and audit event summaries.
+- [x] Resource inventory API supports owner-scoped filters and bounded pagination.
+- [x] Connection and audit read APIs omit credential references and sensitive audit detail payloads.
+- [x] Desktop and Android navigation expose the Integrations view.
+- [x] Integrations view displays provider catalog, account connection state, resource inventory, sync state, and recent audit summaries.
+- [x] Global search filters provider, connection, resource, sync, and audit inventory entries.
+- [x] Browser JavaScript and CSS source modules remain synchronized with served public assets.
+- [x] CI typecheck, all 40 automated tests, browser syntax, whitespace validation, Worker build, dependency audit, and secret scanning passed for the current PR head.
+- [ ] Owner-session browser verification of the Integrations view and mobile inventory layout.
+- [ ] Secure provider authorization and encrypted credential storage.
+- [ ] Live read-only discovery adapters and paginated synchronization jobs for GitHub, Cloudflare, Supabase, and Vercel.
+- [ ] Provider-specific resource detail and central operations actions, guarded by capability and risk policy.
+- [ ] Apply migration 0004 to production only after explicit owner approval and release review.
+
 ## Cloudflare production
 - [x] Production D1 database `xuq-central-command-center-db` created in APAC.
 - [x] Production D1 migration applied; `projects` and `shortcuts` tables verified.
