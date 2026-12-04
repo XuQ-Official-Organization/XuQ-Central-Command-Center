@@ -21,7 +21,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare" };
+const state = { projects: [], tasks: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare" };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -175,17 +175,59 @@ const filterIntegrations = () => {
   const tableRows = $("#resource-inventory").querySelectorAll("tbody tr");
   for (const row of tableRows) row.hidden = Boolean(query) && !row.textContent.toLowerCase().includes(query);
 };
+const TASK_STATUS_LABELS = { inbox: "Inbox", ready: "Ready", in_progress: "In progress", blocked: "Blocked", completed: "Completed", cancelled: "Cancelled" };
+const TASK_NEXT_STATUSES = {
+  inbox: ["inbox", "ready", "in_progress", "cancelled"],
+  ready: ["ready", "inbox", "in_progress", "blocked", "cancelled"],
+  in_progress: ["in_progress", "ready", "blocked", "completed", "cancelled"],
+  blocked: ["blocked", "ready", "in_progress", "cancelled"],
+  completed: ["completed", "ready"],
+  cancelled: ["cancelled", "inbox"]
+};
+const renderTasks = () => {
+  const query = state.query.trim().toLowerCase();
+  const status = $("#task-status-filter").value;
+  const rows = state.tasks.filter((task) =>
+    (!status || task.status === status) &&
+    (!query || [task.title, task.description, task.priority, task.status, task.workspace_name].join(" ").toLowerCase().includes(query))
+  );
+  $("#task-count").textContent = rows.length + (rows.length === 1 ? " task" : " tasks");
+  $("#task-list").innerHTML = rows.length ? rows.map((task) => {
+    const workspace = state.projects.find((item) => item.id === task.workspace_id);
+    const options = (TASK_NEXT_STATUSES[task.status] || [task.status]).map((value) =>
+      '<option value="'+value+'" '+(value===task.status?"selected":"")+'>'+escapeHtml(TASK_STATUS_LABELS[value] || value)+'</option>'
+    ).join("");
+    const due = task.due_at ? new Date(task.due_at).toLocaleDateString() : "No due date";
+    return '<article class="task-card" data-task-id="'+escapeHtml(task.id)+'"><div class="task-card-main"><div class="task-card-top"><span class="task-priority priority-'+escapeHtml(task.priority)+'">'+escapeHtml(task.priority.toUpperCase())+'</span><span class="task-created">'+escapeHtml(new Date(task.created_at).toLocaleDateString())+'</span></div><h3>'+escapeHtml(task.title)+'</h3>'+(task.description?'<p>'+escapeHtml(task.description)+'</p>':'')+'<div class="task-meta"><span>'+escapeHtml(workspace?.name || "Unassigned workspace")+'</span><span>'+escapeHtml(due)+'</span></div></div><div class="task-card-actions"><label><span>STATUS</span><select data-task-status="'+escapeHtml(task.id)+'">'+options+'</select></label><button class="mini-button" type="button" data-task-events="'+escapeHtml(task.id)+'">Activity</button></div><div class="task-event-panel" data-task-event-panel="'+escapeHtml(task.id)+'" hidden></div></article>';
+  }).join("") : '<div class="integration-empty">No tasks match this view. Create a task to start the central work register.</div>';
+};
+const loadTasks = async () => {
+  const notice = $("#tasks-notice");
+  try {
+    const result = await api("/api/tasks?limit=100");
+    state.tasks = result.tasks || [];
+    renderTasks();
+    notice.textContent = "";
+  } catch (error) {
+    notice.textContent = error.message + " If migration 0008 has not been approved and applied, the Task Engine database is not available yet.";
+    $("#task-list").innerHTML = '<div class="integration-empty">Task Engine is not available until its database migration is applied.</div>';
+  }
+};
 const setView = (view) => {
   state.view = view;
   document.querySelectorAll("[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === view));
   const integrations = view === "integrations";
   const approvals = view === "approvals";
-  $(".projects-section").hidden = integrations || approvals;
+  const tasks = view === "tasks";
+  $(".projects-section").hidden = integrations || approvals || tasks;
   $("#integrations-section").hidden = !integrations;
   $("#approvals-section").hidden = !approvals;
-  $("#add-project").hidden = integrations || approvals;
+  $("#task-section").hidden = !tasks;
+  $("#add-project").hidden = integrations || approvals || tasks;
+  $("#add-task").hidden = !tasks;
   if (integrations) { loadIntegrations(); return; }
   if (approvals) { loadApprovals(); return; }
+  if (tasks) { loadTasks(); return; }
   render();
 };
 const render = () => {
@@ -260,12 +302,14 @@ const reorder = async (items, currentId, direction, endpoint) => {
   await Promise.all(ordered.map((item,order)=>api(endpoint(item.id),{method:"PATCH",body:JSON.stringify({sort_order:order})})));
   await load();
 };
-$("#search").addEventListener("input", (event) => { state.query = event.target.value; if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else render(); });
+$("#search").addEventListener("input", (event) => { state.query = event.target.value; if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else render(); });
 $("#category-filter").addEventListener("change", (event) => { state.category = event.target.value; render(); });
 $("#environment-filter").addEventListener("change", (event) => { state.environment = event.target.value; render(); });
 $("#refresh-operations").addEventListener("click", loadOperations);
 $("#refresh-integrations").addEventListener("click", () => { state._resourceRows = null; state.resourceOffset = 0; loadIntegrations(); });
 $("#refresh-approvals").addEventListener("click", loadApprovals);
+$("#refresh-tasks").addEventListener("click", loadTasks);
+$("#task-status-filter").addEventListener("change", renderTasks);
 $("#new-approval-request").addEventListener("click", () => { $("#approval-request-form").reset(); approvalDialog.showModal(); });
 $("#approval-request-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -429,8 +473,8 @@ const now = new Date();
 $("#year").textContent = now.getFullYear();
 $("#today-label").textContent = new Intl.DateTimeFormat(undefined,{weekday:"short",month:"short",day:"numeric"}).format(now).toUpperCase();
 $("#hero-date").textContent = new Intl.DateTimeFormat(undefined,{month:"long",year:"numeric"}).format(now).toUpperCase();
-const projectDialog = $("#project-dialog"), shortcutDialog = $("#shortcut-dialog"), providerDialog = $("#provider-connect-dialog"), approvalDialog = $("#approval-request-dialog");
-document.querySelectorAll(".close-dialog").forEach((button) => button.addEventListener("click", () => { projectDialog.close(); shortcutDialog.close(); providerDialog?.close(); approvalDialog?.close(); }));
+const projectDialog = $("#project-dialog"), shortcutDialog = $("#shortcut-dialog"), providerDialog = $("#provider-connect-dialog"), approvalDialog = $("#approval-request-dialog"), taskDialog = $("#task-dialog");
+document.querySelectorAll(".close-dialog").forEach((button) => button.addEventListener("click", () => { projectDialog.close(); shortcutDialog.close(); providerDialog?.close(); approvalDialog?.close(); taskDialog?.close(); }));
 const refreshParentOptions = (selected = "", exclude = "") => {
   const select=$("#project-form").elements.parent_id;
   const blocked = new Set(exclude ? [exclude] : []);
@@ -448,6 +492,57 @@ const refreshParentOptions = (selected = "", exclude = "") => {
   select.value=selected || "";
 };
 $("#add-project").addEventListener("click", () => { $("#project-form").reset(); refreshParentOptions(); $("#project-dialog-title").textContent="Add project"; $("#project-form").dataset.mode="create"; delete $("#project-form").dataset.id; projectDialog.showModal(); });
+$("#add-task").addEventListener("click", () => {
+  $("#task-form").reset();
+  $("#task-workspace").innerHTML = '<option value="">Unassigned workspace</option>' + state.projects.map((item) => '<option value="'+escapeHtml(item.id)+'">'+escapeHtml(item.name)+'</option>').join("");
+  taskDialog.showModal();
+});
+$("#task-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const dueAt = data.due_at ? new Date(data.due_at + "T00:00:00").toISOString() : null;
+  try {
+    await api("/api/tasks", { method: "POST", body: JSON.stringify({
+      title: data.title, description: data.description, priority: data.priority,
+      workspace_id: data.workspace_id || null, due_at: dueAt
+    })});
+    taskDialog.close();
+    form.reset();
+    await loadTasks();
+  } catch (error) { $("#tasks-notice").textContent = error.message; }
+});
+$("#task-list").addEventListener("change", async (event) => {
+  const select = event.target.closest("[data-task-status]");
+  if (!select) return;
+  const taskId = select.dataset.taskStatus;
+  const previous = state.tasks.find((item) => item.id === taskId)?.status;
+  select.disabled = true;
+  try {
+    await api("/api/tasks/" + encodeURIComponent(taskId), { method: "PATCH", body: JSON.stringify({ status: select.value }) });
+    await loadTasks();
+  } catch (error) {
+    $("#tasks-notice").textContent = error.message;
+    if (previous) select.value = previous;
+  } finally { select.disabled = false; }
+});
+$("#task-list").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-task-events]");
+  if (!button) return;
+  const taskId = button.dataset.taskEvents;
+  const panel = $("#task-list").querySelector('[data-task-event-panel="'+CSS.escape(taskId)+'"]');
+  if (!panel) return;
+  if (!panel.hidden) { panel.hidden = true; return; }
+  panel.hidden = false;
+  panel.innerHTML = '<div class="loading">Loading task activity…</div>';
+  try {
+    const result = await api("/api/tasks/" + encodeURIComponent(taskId) + "/events");
+    panel.innerHTML = result.events?.length ? result.events.map((item) =>
+      '<div class="task-event"><strong>'+escapeHtml(item.event_type)+'</strong><small>'+escapeHtml(item.created_at)+'</small></div>'
+    ).join("") : '<div class="integration-empty">No task activity recorded.</div>';
+  } catch (error) { panel.textContent = error.message; }
+});
+
 $("#project-form").addEventListener("submit", async (event) => {
   event.preventDefault(); const form = new FormData(event.currentTarget);
   try {
