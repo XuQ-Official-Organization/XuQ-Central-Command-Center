@@ -122,7 +122,7 @@ Provider-specific code belongs inside adapter packages. Core portfolio, navigati
 1. **GitHub:** organization and repository discovery; private/public visibility; repository metadata; branches, issues and pull-request summaries where authorized.
 2. **Cloudflare:** account and resource discovery for Workers, D1, R2, DNS and deployments, limited to granted scopes.
 3. **Supabase:** project discovery and safe metadata for database, Auth, Storage and Edge Functions. Never expose service-role or secret keys to the browser.
-4. **Vercel:** project, domain and deployment inventory.
+4. **Vercel:** team/personal-account and project inventory are read-only through API-token authorization. OAuth refresh lifecycle, domains, and deployment inventory remain future implementation work.
 5. Additional providers through the same adapter contract.
 
 An adapter is not considered complete merely because its connection succeeds. It must pass discovery, pagination, deduplication, permissions, error handling, refresh, disconnect and test coverage.
