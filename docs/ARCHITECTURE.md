@@ -17,7 +17,8 @@ The Cloudflare Worker, D1 database, package, and user-facing product all follow 
 
 ## API
 
-- `GET /api/health` — authenticated health check.
+- `GET /api/health` — authenticated application health check.
+- `GET /api/operations` — authenticated, owner-scoped D1 connectivity, portfolio totals, ownership-boundary, and hierarchy-cycle diagnostics.
 - `GET /api/projects` — projects with their shortcuts; seeds the starter project list on first use.
 - `POST /api/projects`, `PATCH /api/projects/:id`, `DELETE /api/projects/:id`; project records support `kind`, `parent_id`, and `status`.
 - `POST /api/shortcuts`, `PATCH /api/shortcuts/:id`, `DELETE /api/shortcuts/:id`.
