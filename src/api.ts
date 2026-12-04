@@ -75,8 +75,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     const resources = items.results.map((row) => ({
       ...row,
       canonical_url: safeProviderUrl(row.canonical_url),
-      capabilities: (() => { try { const value = JSON.parse(String(row.capabilities_json ?? "[]")); return Array.isArray(value) ? value.filter((item) => typeof item === "string").slice(0, 100) : []; } catch { return []; } })(),
-      metadata: (() => { try { const value = JSON.parse(String(row.metadata_json ?? "{}")); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } })()
+      capabilities: (() => { try { const value = JSON.parse(String(row.capabilities_json ?? "[]")); return Array.isArray(value) ? value.filter((item) => typeof item === "string").slice(0, 100) : []; } catch { return []; } })()
     }));
     return json({ resources, total: count?.total ?? 0, limit, offset, next_offset: offset + resources.length < (count?.total ?? 0) ? offset + resources.length : null });
   }
