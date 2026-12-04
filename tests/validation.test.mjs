@@ -101,3 +101,12 @@ test("portfolio supports workspace kind and lifecycle filters", async () => {
   assert.match(app, /state\.status/);
   assert.match(app, /workspaceAllowed/);
 });
+
+test("overview reports workspace composition and lifecycle totals", async () => {
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  for (const id of ["count-businesses", "count-workspaces", "count-systems", "count-active", "count-paused", "count-archived"]) {
+    assert.match(html, new RegExp('id="' + id + '"'));
+    assert.match(app, new RegExp("#" + id));
+  }
+});
