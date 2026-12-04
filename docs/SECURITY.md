@@ -72,3 +72,8 @@ Supabase uses a Personal Access Token (PAT) sent only from the browser to the pr
 For least privilege, use a scoped token with only **Organizations: Read** and **Organization Projects: Read** permissions for the intended organization. Do not use a legacy full-access PAT. The adapter currently performs only GET requests to list organization metadata and projects. It does not access database contents, API keys, secrets, logs, or execute SQL.
 
 Disconnect deletes the locally encrypted PAT and marks the connection disconnected; it does not revoke the PAT upstream. Revoke the token separately in Supabase if it should no longer be valid.
+
+
+## Vercel read-only integration
+
+The current Vercel adapter accepts a Vercel access token only through the protected same-origin Worker API, verifies the authenticated user and accessible teams, and stores the token only through the AES-256-GCM credential vault. The adapter uses GET requests only for user, team, and project inventory. It returns normalized metadata and read/inspect capabilities; it does not create deployments, change projects, read environment-variable values, or perform provider mutations. The current flow uses a manually supplied access token; OAuth authorization-code exchange, refresh-token rotation, and provider-side revocation are not implemented. Use a read-only token with the narrowest available scope. No token or encryption secret has been configured by this change.
