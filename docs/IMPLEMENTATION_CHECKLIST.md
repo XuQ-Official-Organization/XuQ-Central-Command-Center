@@ -70,7 +70,16 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Integrations view displays provider catalog, account connection state, resource inventory, sync state, and recent audit summaries.
 - [x] Global search filters provider, connection, resource, sync, and audit inventory entries.
 - [x] Browser JavaScript and CSS source modules remain synchronized with served public assets.
-- [x] CI typecheck, all 46 automated tests, browser syntax, whitespace validation, Worker build, dependency audit, and secret scanning passed for the current PR head.
+- [x] CI typecheck, all 52 automated tests, browser syntax, whitespace validation, Worker build, dependency audit, and secret scanning passed for the current PR head.
+- [x] Cloudflare adapter implements the provider-neutral contract for health checks and read-only resource discovery.
+- [x] Cloudflare API token verification checks active token status and returns only bounded account metadata.
+- [x] Cloudflare connection UI masks token input, verifies accessible accounts, and keeps the token only in transient page memory until connection or dialog close.
+- [x] Same-origin JSON routes enforce request-origin and bounded-body checks before provider connection or discovery actions.
+- [x] Cloudflare credentials are encrypted by the Worker vault; connection responses and inventory APIs do not return token material.
+- [x] Cloudflare read-only discovery normalizes Workers and D1 metadata, uses bounded pagination, resumes partial sync cursors, and upserts inventory idempotently.
+- [x] Cloudflare connection health checks and discovery operations append redacted audit summaries.
+- [ ] Activate Cloudflare connection storage only after migration 0005 and the Worker encryption secret are approved and configured.
+- [ ] Verify a real Cloudflare account connection and Workers/D1 discovery using an owner-controlled test account and approved non-production setup.
 - [ ] Owner-session browser verification of the Integrations view and mobile inventory layout.
 - [x] Server-side AES-256-GCM credential vault primitives use a fresh 96-bit IV, authenticated owner/connection context, and a 128-bit authentication tag.
 - [x] Credential payload size is bounded; invalid keys, records, and authentication failures return generic errors without exposing payloads.
@@ -80,8 +89,10 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Credential encryption key is defined as an optional Worker-only secret binding and is absent from browser assets and API responses.
 - [ ] Configure the Worker encryption secret only after explicit owner approval; no secret has been created or changed.
 - [ ] Exercise encrypted credential round-trip and key-rotation procedures in an approved non-production environment.
-- [ ] Secure provider authorization and encrypted credential storage.
-- [ ] Live read-only discovery adapters and paginated synchronization jobs for GitHub, Cloudflare, Supabase, and Vercel.
+- [ ] Implement GitHub App authorization and read-only discovery.
+- [ ] Implement Supabase authorization and read-only discovery.
+- [ ] Implement Vercel authorization and read-only discovery.
+- [ ] Live read-only discovery adapters and paginated synchronization jobs for GitHub, Supabase, and Vercel.
 - [ ] Provider-specific resource detail and central operations actions, guarded by capability and risk policy.
 - [ ] Apply migration 0004 to production only after explicit owner approval and release review.
 
