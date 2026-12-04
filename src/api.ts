@@ -172,7 +172,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
 
   if (request.method === "GET" && path === "/api/github/installations/callback") {
     const state = cleanText(url.searchParams.get("state"), 128);
-    const installationId = cleanText(url.searchParams.get("installation_id"), 20);
+    const installationId = url.searchParams.get("installation_id") ?? "";
     const setupAction = cleanText(url.searchParams.get("setup_action"), 20);
     const failure = (): Response => Response.redirect(new URL("/?github_install=failed", url.origin), 303);
     if (!/^[A-Za-z0-9_-]{40,64}$/.test(state) || !["install", "update", "cancel"].includes(setupAction)) return failure();
