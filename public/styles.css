@@ -264,3 +264,31 @@ dialog textarea{resize:vertical}
   .breakdown-group { padding: 12px; }
   .breakdown-values { gap: 8px 14px; }
 }
+
+
+/* Operations Center */
+.operations-section { margin: 0 0 44px; }
+.operations-heading { display:flex; justify-content:space-between; align-items:flex-end; gap:16px; margin-bottom:15px; }
+.operations-heading h2 { margin:5px 0 4px; }
+.operations-heading p { margin:0; color:var(--muted); font-size:12px; }
+.operations-panel { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1px; overflow:hidden; border:1px solid var(--line); border-radius:10px; background:var(--line); }
+.operation-status { min-width:0; display:flex; align-items:center; gap:10px; padding:15px; background:var(--panel); }
+.operation-status > div { min-width:0; flex:1; }
+.operation-status strong { display:block; color:var(--text); font-size:12px; }
+.operation-status small { display:block; margin-top:4px; color:var(--muted); font-size:10px; overflow-wrap:anywhere; }
+.operation-indicator { flex:0 0 8px; width:8px; height:8px; border-radius:50%; background:var(--muted); }
+.operation-indicator.good { background:#65c995; box-shadow:0 0 0 3px rgba(101,201,149,.12); }
+.operation-indicator.attention { background:#e5ad55; box-shadow:0 0 0 3px rgba(229,173,85,.12); }
+.operation-indicator.pending { background:var(--muted); }
+.operation-state { color:var(--muted); font:9px var(--mono); letter-spacing:.05em; }
+.operation-metrics { grid-column:1/-1; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:1px; background:var(--line); }
+.operation-metrics > div { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:12px 15px; background:var(--panel); }
+.operation-metrics span { color:var(--muted); font-size:10px; }
+.operation-metrics strong { color:var(--text); font:600 15px var(--mono); }
+.operations-checked { margin:8px 0 0; color:var(--muted); font-size:10px; text-align:right; }
+@media (max-width:760px) {
+  .operations-heading { align-items:flex-start; flex-direction:column; }
+  .operations-panel { grid-template-columns:1fr; }
+  .operation-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .operation-metrics > div:last-child { grid-column:1/-1; }
+}
