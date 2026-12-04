@@ -199,10 +199,13 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Define the Central Agent's owner-scoped identity and immutable manual-only operating boundaries.
 - [x] Implement bounded, idempotent task intake that atomically creates canonical Task Engine tasks and append-only intake events.
 - [x] Assemble owner-scoped read-only context from Task Engine, AI Workforce, published Knowledge, and Orchestrator records.
-- [ ] Define delegation contracts, office-level responsibility boundaries, and policy-aware handoff records.
-- [ ] Implement AI Office workspaces with explicit responsibilities, membership, shared resources, and cross-office coordination.
-- [x] Connect Central Agent context and task intake to canonical Task Engine, Knowledge, Workforce, and Orchestrator records without duplication.
-- [ ] Add policy-aware delegation, audit events, failure recovery, budgets, and human approval checkpoints.
+- [x] Implement owner-scoped AI Office workspaces with explicit responsibilities, immutable manual-only mode, and lifecycle controls.
+- [x] Implement office membership invitations, activation, removal, and re-invitation with validated lifecycle transitions.
+- [x] Link canonical Task Engine, Knowledge, and Orchestrator records to offices without duplicating underlying resources.
+- [x] Implement cross-office task handoffs with owner checks, status transitions, and append-only activity in both offices.
+- [x] Connect Central Agent and AI Offices to canonical Task Engine, Knowledge, Workforce, and Orchestrator records without duplication.
+- [ ] Define policy-aware agent delegation contracts and office-level approval checkpoints.
+- [ ] Add failure recovery, budgets, notification routing, and cross-office escalation policies.
 - [ ] Keep autonomous execution disabled until provider authorization, central policy enforcement, and one-time approval consumption are verified.
 
 ## Messenger
