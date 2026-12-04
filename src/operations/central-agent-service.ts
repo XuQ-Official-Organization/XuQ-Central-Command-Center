@@ -112,20 +112,28 @@ export async function submitCentralAgentIntake(
   const eventId = crypto.randomUUID();
   const taskEventId = crypto.randomUUID();
   const now = new Date().toISOString();
-  await env.DB.batch([
-    env.DB.prepare(
-      "INSERT INTO tasks (id, owner_id, workspace_id, title, description, status, priority) VALUES (?, ?, NULL, ?, ?, 'inbox', ?)"
-    ).bind(taskId, ownerId, title, requestText, priority),
-    env.DB.prepare(
-      "INSERT INTO task_events (id, owner_id, task_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, 'task.created', ?)"
-    ).bind(taskEventId, ownerId, taskId, actorId, JSON.stringify({ status: "inbox", priority, source: "central_agent_intake" })),
-    env.DB.prepare(
-      "INSERT INTO central_agent_intakes (id, owner_id, submitted_by, request_text, task_id, idempotency_key) VALUES (?, ?, ?, ?, ?, ?)"
-    ).bind(intakeId, ownerId, actorId, requestText, taskId, key),
-    env.DB.prepare(
-      "INSERT INTO central_agent_events (id, owner_id, intake_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, 'central_agent.intake.accepted', ?)"
-    ).bind(eventId, ownerId, intakeId, actorId, JSON.stringify({ task_id: taskId, priority }))
-  ]);
+  try {
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO tasks (id, owner_id, workspace_id, title, description, status, priority) VALUES (?, ?, NULL, ?, ?, 'inbox', ?)"
+      ).bind(taskId, ownerId, title, requestText, priority),
+      env.DB.prepare(
+        "INSERT INTO task_events (id, owner_id, task_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, 'task.created', ?)"
+      ).bind(taskEventId, ownerId, taskId, actorId, JSON.stringify({ status: "inbox", priority, source: "central_agent_intake" })),
+      env.DB.prepare(
+        "INSERT INTO central_agent_intakes (id, owner_id, submitted_by, request_text, task_id, idempotency_key) VALUES (?, ?, ?, ?, ?, ?)"
+      ).bind(intakeId, ownerId, actorId, requestText, taskId, key),
+      env.DB.prepare(
+        "INSERT INTO central_agent_events (id, owner_id, intake_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, 'central_agent.intake.accepted', ?)"
+      ).bind(eventId, ownerId, intakeId, actorId, JSON.stringify({ task_id: taskId, priority }))
+    ]);
+  } catch {
+    const raced = await env.DB.prepare(
+      "SELECT i.id, i.request_text, i.status, i.created_at, t.id AS task_id, t.title AS task_title FROM central_agent_intakes i LEFT JOIN tasks t ON t.id = i.task_id AND t.owner_id = i.owner_id WHERE i.owner_id = ? AND i.idempotency_key = ?"
+    ).bind(ownerId, key).first<Record<string, unknown>>();
+    if (raced) return raced;
+    throw new Error("central_agent_intake_create_failed");
+  }
   const intake = await env.DB.prepare(
     "SELECT i.id, i.request_text, i.status, i.created_at, t.id AS task_id, t.title AS task_title, t.status AS task_status, t.priority AS task_priority FROM central_agent_intakes i JOIN tasks t ON t.id = i.task_id AND t.owner_id = i.owner_id WHERE i.id = ? AND i.owner_id = ?"
   ).bind(intakeId, ownerId).first<Record<string, unknown>>();
