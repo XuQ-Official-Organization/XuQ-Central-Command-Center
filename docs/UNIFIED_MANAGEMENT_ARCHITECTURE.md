@@ -261,7 +261,7 @@ The platform is not complete until:
 - [ ] Live owner-session verification for every provider and real-account pagination/rate-limit testing.
 
 ### Operations and workforce
-- [x] Task Engine foundation provides the sole owner-scoped task register, status/priority transitions, workspace association, dependencies, and append-only activity history.\n- [ ] Complete dependency-management UI, task templates/comments, agent assignment, and execution-run lifecycle; no agent or automation execution is enabled.
+- [x] Task Engine foundation provides the sole owner-scoped task register, status/priority transitions, workspace association, dependencies, and append-only activity history.\n- [x] Task dependency UI lists blockers and adds dependencies with cycle prevention.\n- [ ] Task templates/comments, agent assignment, and execution-run lifecycle; no agent or automation execution is enabled.
 - [ ] AI Workforce assignments consume Task Engine APIs.
 - [ ] Orchestrator coordinates work without duplicating task records.
 - [ ] Automation owns workflow definitions and execution schedules.
