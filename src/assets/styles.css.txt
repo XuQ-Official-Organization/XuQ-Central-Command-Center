@@ -463,7 +463,19 @@ dialog [hidden]{display:none!important}
 .orchestration-actions label span{font-size:8px;letter-spacing:1px;color:var(--muted);font-weight:700}
 .orchestration-actions select{padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);color:var(--text);font-size:10px}
 .field-help{font-size:10px;color:var(--muted);line-height:1.5}
-#orchestration-task-select{min-height:150px}
+.orchestration-task-field{border:1px solid var(--line);border-radius:7px;padding:12px;min-width:0}
+.orchestration-task-field legend{padding:0 6px;font-size:10px;font-weight:700}
+.orchestration-task-picker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-height:220px;overflow:auto}
+.orchestration-task-choice{display:flex;align-items:center;gap:8px;padding:9px;border:1px solid var(--line);border-radius:6px;min-width:0}
+.orchestration-task-choice input{flex:0 0 auto}
+.orchestration-task-choice span{display:grid;gap:3px;min-width:0}
+.orchestration-task-choice strong{font-size:10px;overflow-wrap:anywhere}
+.orchestration-task-choice small{font-size:9px;color:var(--muted);text-transform:capitalize}
+.orchestration-selected-tasks{display:grid;gap:7px;margin:12px 0 0;padding:0;list-style:none}
+.orchestration-selected-tasks li{display:flex;align-items:center;gap:7px;padding:7px;border:1px solid var(--line);border-radius:6px;min-width:0}
+.orchestration-selected-tasks li strong{flex:1;min-width:0;font-size:10px;overflow-wrap:anywhere}
+.orchestration-selected-tasks .mini-button{min-width:28px;padding:5px}
+.orchestration-selected-tasks .mini-button:disabled{opacity:.35;cursor:not-allowed}
 @media(max-width:700px){.orchestration-plans{grid-template-columns:1fr}.orchestrator-section{padding-top:20px}}
 
 /* Cross-module Analytics */
