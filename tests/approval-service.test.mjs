@@ -137,3 +137,30 @@ test("approval migration enforces immutable identity, valid transitions and appe
   assert.match(sql, /action_approval_events_no_delete/);
   assert.match(sql, /status = 'consumed' AND consumed_at IS NOT NULL AND consumed_by IS NOT NULL/);
 });
+
+
+test("Approval Center APIs are owner-scoped and decisions are limited to the authenticated owner", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  assert.match(api, /path === "\/api\/approvals"/);
+  assert.match(api, /FROM action_approvals WHERE owner_id = \?/);
+  assert.match(api, /FROM action_approval_events WHERE owner_id = \?/);
+  assert.match(api, /requesterId: ownerId/);
+  assert.match(api, /approverId: ownerId/);
+  assert.match(api, /approvalDecisionMatch/);
+  assert.match(api, /isSameOriginJson\(request, url\)/);
+});
+
+test("Approval Center is available on desktop and Android and clearly separates approval from execution", async () => {
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  const css = await readFile(new URL("../public/styles.css", import.meta.url), "utf8");
+  assert.match(html, /data-view="approvals"/);
+  assert.match(html, /id="approvals-section"/);
+  assert.match(html, /id="approval-request-dialog"/);
+  assert.match(html, /Approval does not execute the action/);
+  assert.match(app, /api\("\/api\/approvals"\)/);
+  assert.match(app, /api\("\/api\/approval-events"\)/);
+  assert.match(app, /data-approval-decision/);
+  assert.match(app, /loadApprovals\(\)/);
+  assert.match(css, /grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
+});
