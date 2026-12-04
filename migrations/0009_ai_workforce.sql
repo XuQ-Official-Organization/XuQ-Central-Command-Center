@@ -50,6 +50,21 @@ CREATE TABLE IF NOT EXISTS agent_events (
 CREATE INDEX IF NOT EXISTS idx_agent_events_owner_agent_time
   ON agent_events(owner_id, agent_id, created_at DESC);
 
+CREATE TRIGGER IF NOT EXISTS agent_profiles_identity_immutable
+BEFORE UPDATE OF id, owner_id ON agent_profiles
+WHEN NEW.id <> OLD.id OR NEW.owner_id <> OLD.owner_id
+BEGIN
+  SELECT RAISE(ABORT, 'agent profile identity is immutable');
+END;
+
+CREATE TRIGGER IF NOT EXISTS agent_assignments_identity_immutable
+BEFORE UPDATE OF id, owner_id, task_id, agent_id, assigned_by ON agent_assignments
+WHEN NEW.id <> OLD.id OR NEW.owner_id <> OLD.owner_id OR NEW.task_id <> OLD.task_id
+  OR NEW.agent_id <> OLD.agent_id OR NEW.assigned_by <> OLD.assigned_by
+BEGIN
+  SELECT RAISE(ABORT, 'agent assignment identity is immutable');
+END;
+
 CREATE TRIGGER IF NOT EXISTS agent_profiles_owner_insert
 BEFORE INSERT ON agent_profiles
 WHEN NEW.owner_id IS NULL OR length(NEW.owner_id) = 0
