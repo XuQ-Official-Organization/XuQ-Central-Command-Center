@@ -65,6 +65,14 @@ The owner explicitly chose direct production rollout without a staging environme
 2. Review live Worker logs after the owner smoke test.
 
 The application is deployed to production. Automated CI, dependency audit, build, and Gitleaks checks are passing. The release is not marked fully verified until owner-session browser smoke tests and live Worker log review pass.
+## Active development branch (not production)
+
+Draft PR #17, [Define provider-independent unified management architecture](https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/17), is being developed on `feat/unified-management-architecture`.
+
+The branch includes provider-neutral inventory foundations, Cloudflare read-only connection/discovery, a GitHub read-only adapter foundation, encrypted credential-vault code, central action policy, and Approval Center foundations. These changes are not merged or deployed. Migrations 0004, 0005, and 0006 have not been applied to production, and the Worker encryption secret has not been configured.
+
+The branch's latest verified commit and workflow results must be checked on the pull request before release review. Successful branch checks do not mean the changes are live in production.
+
 ## Automated release checks
 
 The merged release passed:
