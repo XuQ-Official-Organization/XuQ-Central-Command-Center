@@ -2,8 +2,8 @@
 
 ## Repository
 
-- Repository: `elianssotero/XuQ-Official-Command-Center`
-- Product name: XûQ Nexus
+- Repository: `XuQ-Official-Organization/XuQ-Central-Command-Center`
+- Product name: XûQ Central Command Center
 - Default branch: `main`
 - GitHub Actions: CI and repository security workflows
 
