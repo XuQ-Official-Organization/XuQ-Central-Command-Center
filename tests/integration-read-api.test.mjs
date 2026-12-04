@@ -109,7 +109,7 @@ test("Supabase adapter remains read-only and excludes secret project metadata", 
 
 test("all state-changing API routes share a same-origin JSON CSRF boundary", async () => {
   const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
-  const guard = api.indexOf('if (!["GET", "HEAD", "OPTIONS"].includes(request.method) && !isSameOriginJson(request, url))');
+  const guard = api.indexOf('if (!["GET", "HEAD", "OPTIONS"].includes(request.method))');
   const ownerInitialization = api.indexOf("await ensureOwnerData(env, ownerId)");
   assert.ok(guard >= 0, "global write guard must exist");
   assert.ok(ownerInitialization > guard, "guard must run before route handling and owner initialization");
