@@ -7,7 +7,7 @@ import { createGitHubAdapter } from "./integrations/github-adapter";
 import { createGitHubInstallationToken, fetchGitHubInstallation } from "./integrations/github-app-auth";
 import { createSupabaseAdapter, verifySupabaseToken } from "./integrations/supabase-adapter";
 import { createActionApproval, decideActionApproval } from "./operations/approval-service";
-import { isSameOriginJson } from "./security/request-guards";
+import { hasBoundedJsonBody, isSameOriginJson } from "./security/request-guards";
 
 const json = (data: unknown, status = 200): Response =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
