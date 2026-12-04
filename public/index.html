@@ -22,7 +22,8 @@
         <button class="nav-item active" data-view="all"><span class="nav-icon">▦</span><span>All projects</span><span class="nav-count" id="nav-project-count">—</span></button>
         <button class="nav-item" data-view="favorites"><span class="nav-icon">☆</span><span>Favorites</span></button>
         <button class="nav-item" data-view="recent"><span class="nav-icon">↺</span><span>Recently opened</span></button>
-        <button class="nav-item" data-view="integrations"><span class="nav-icon">⌘</span><span>Integrations</span><span class="nav-count">NEW</span></button>
+        <button class="nav-item" data-view="integrations"><span class="nav-icon">⌘</span><span>Integrations</span></button>
+        <button class="nav-item" data-view="approvals"><span class="nav-icon">✓</span><span>Approvals</span></button>
       </nav>
       <div class="side-divider"></div>
       <div class="side-caption quick-caption">PINNED SHORTCUTS</div>
@@ -139,6 +140,45 @@
         </form>
       </dialog>
 
+      <section id="approvals-section" class="approvals-section" hidden aria-labelledby="approvals-title">
+        <div class="integrations-heading">
+          <div><span class="section-kicker">ACTION GOVERNANCE</span><h2 id="approvals-title">Approval Center</h2><p>Review exact action requests, targets, risk levels and expiry. Approval does not execute the action.</p></div>
+          <div class="approval-heading-actions"><button id="refresh-approvals" class="secondary-button" type="button">↻ Refresh</button><button id="new-approval-request" class="primary-button" type="button">＋ New request</button></div>
+        </div>
+        <div id="approvals-notice" class="notice" role="status" aria-live="polite"></div>
+        <div id="approval-summary" class="integration-summary">
+          <div class="integration-summary-card"><span>PENDING</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>APPROVED</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>CONSUMED</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>RECENT EVENTS</span><strong>—</strong></div>
+        </div>
+        <section class="integration-block">
+          <div class="integration-block-heading"><div><h3>Action requests</h3><p>Every approval is bound to one actor, action and target.</p></div></div>
+          <div id="approval-list" class="integration-list"><div class="loading">Loading approval requests…</div></div>
+        </section>
+        <section class="integration-block">
+          <div class="integration-block-heading"><div><h3>Approval history</h3><p>Append-only request, decision and consumption events.</p></div></div>
+          <div id="approval-events" class="integration-list"><div class="loading">Loading approval history…</div></div>
+        </section>
+      </section>
+
+      <dialog id="approval-request-dialog" aria-labelledby="approval-request-title">
+        <div class="dialog-head">
+          <div><div class="eyebrow">EXPLICIT ACTION APPROVAL</div><h2 id="approval-request-title">New approval request</h2><p class="dialog-intro">This creates a review record only. It does not run a deployment, database change, paid AI call, or external execution.</p></div>
+          <button class="icon-button close-dialog" type="button" aria-label="Close dialog">×</button>
+        </div>
+        <form id="approval-request-form">
+          <label>Action identifier<input name="action" required maxlength="120" placeholder="e.g. worker.deploy"></label>
+          <label>Target type<input name="target_type" required maxlength="100" placeholder="e.g. worker"></label>
+          <label>Target ID<input name="target_id" required maxlength="240" placeholder="Exact resource identifier"></label>
+          <label>Provider (optional)<input name="provider_key" maxlength="64" placeholder="e.g. cloudflare"></label>
+          <label>Risk level<select name="risk_level" required><option value="reversible">Reversible</option><option value="sensitive">Sensitive</option><option value="production">Production</option><option value="destructive">Destructive</option><option value="external_execution">External execution</option><option value="paid_ai">Paid AI</option></select></label>
+          <label>Environment<select name="environment" required><option value="development">Development</option><option value="staging">Staging</option><option value="production">Production</option><option value="other">Other</option></select></label>
+          <label>Justification<textarea name="justification" maxlength="500" rows="3" placeholder="Why is this action needed?"></textarea></label>
+          <div class="dialog-actions"><button class="secondary-button close-dialog" type="button">Cancel</button><button class="primary-button" type="submit">Create request</button></div>
+        </form>
+      </dialog>
+
       <section class="projects-section">
         <div class="section-toolbar">
           <div><span class="section-kicker">YOUR ECOSYSTEM</span><h2 id="section-title">All projects</h2><p id="section-subtitle">A structured view of everything you are building.</p></div>
@@ -164,6 +204,7 @@
     <button class="mobile-nav-item" data-view="favorites"><span>☆</span><small>Favorites</small></button>
     <button class="mobile-nav-item" data-view="recent"><span>↺</span><small>Recent</small></button>
     <button class="mobile-nav-item" data-view="integrations"><span>⌘</span><small>Integrations</small></button>
+    <button class="mobile-nav-item" data-view="approvals"><span>✓</span><small>Approvals</small></button>
   </nav>
 
   <dialog id="project-dialog"><form method="dialog" id="project-form">
