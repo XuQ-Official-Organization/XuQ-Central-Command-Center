@@ -110,6 +110,20 @@ BEGIN
   SELECT RAISE(ABORT, 'MCP credential owner mismatch');
 END;
 
+CREATE TRIGGER IF NOT EXISTS mcp_server_credentials_identity_immutable
+BEFORE UPDATE OF id, owner_id, server_id ON mcp_server_credentials
+WHEN NEW.id <> OLD.id OR NEW.owner_id <> OLD.owner_id OR NEW.server_id <> OLD.server_id
+BEGIN
+  SELECT RAISE(ABORT, 'MCP credential identity is immutable');
+END;
+
+CREATE TRIGGER IF NOT EXISTS mcp_server_credentials_owner_update
+BEFORE UPDATE OF owner_id, server_id ON mcp_server_credentials
+WHEN NOT EXISTS (SELECT 1 FROM mcp_servers s WHERE s.id = NEW.server_id AND s.owner_id = NEW.owner_id)
+BEGIN
+  SELECT RAISE(ABORT, 'MCP credential owner mismatch');
+END;
+
 CREATE TRIGGER IF NOT EXISTS mcp_server_credentials_clear_ref
 AFTER DELETE ON mcp_server_credentials
 BEGIN
@@ -133,7 +147,10 @@ END;
 CREATE TRIGGER IF NOT EXISTS mcp_events_owner_insert
 BEFORE INSERT ON mcp_events
 WHEN (NEW.server_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM mcp_servers s WHERE s.id = NEW.server_id AND s.owner_id = NEW.owner_id))
-  OR (NEW.tool_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM mcp_tools t WHERE t.id = NEW.tool_id AND t.owner_id = NEW.owner_id))
+  OR (NEW.tool_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM mcp_tools t WHERE t.id = NEW.tool_id AND t.owner_id = NEW.owner_id
+      AND (NEW.server_id IS NULL OR t.server_id = NEW.server_id)
+  ))
 BEGIN
   SELECT RAISE(ABORT, 'MCP event owner mismatch');
 END;
