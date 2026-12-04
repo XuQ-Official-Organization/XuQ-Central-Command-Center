@@ -167,3 +167,22 @@ test("new owner starter portfolio is collision-safe and hierarchically seeded", 
   assert.match(db, /"auxqent".*"aûXQént".*"system".*"xuq"/);
   assert.match(db, /parentKey \? ids\.get\(parentKey\) : null/);
 });
+
+test("resource registry stores and filters environment and provider metadata", async () => {
+  const migration = await readFile(new URL("../migrations/0003_resource_metadata.sql", import.meta.url), "utf8");
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const db = await readFile(new URL("../src/db.ts", import.meta.url), "utf8");
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(migration, /environment TEXT NOT NULL DEFAULT 'other'/);
+  assert.match(migration, /provider TEXT NOT NULL DEFAULT ''/);
+  assert.match(api, /body\.environment/);
+  assert.match(api, /cleanText\(body\.provider, 80\)/);
+  assert.match(api, /shortcut\.provider, 80/);
+  assert.match(db, /s\.environment, s\.provider/);
+  assert.match(html, /id="environment-filter"/);
+  assert.match(html, /name="environment"/);
+  assert.match(html, /name="provider"/);
+  assert.match(app, /state\.environment/);
+  assert.match(app, /s\.provider/);
+});
