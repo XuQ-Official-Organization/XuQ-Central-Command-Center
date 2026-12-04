@@ -26,5 +26,5 @@ test("Monitoring API and UI provide read-only health status, safe issue summarie
   assert.match(html, /id="refresh-monitoring"/);
   assert.match(app, /api\("\/api\/monitoring\/overview"\)/);
   assert.match(app, /filterMonitoring/);
-  assert.match(app, /sensitive provider error payloads are not exposed/);
+  assert.match(html, /sensitive provider error payloads are not exposed/);
 });
