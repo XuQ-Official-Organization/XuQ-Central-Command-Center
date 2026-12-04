@@ -27,6 +27,7 @@
         <button class="nav-item" data-view="central-agent"><span class="nav-icon">◎</span><span>Central Agent</span></button>
         <button class="nav-item" data-view="ai-offices"><span class="nav-icon">▧</span><span>AI Offices</span></button>
         <button class="nav-item" data-view="messenger"><span class="nav-icon">✉</span><span>Messenger</span></button>
+        <button class="nav-item" data-view="automation"><span class="nav-icon">⟳</span><span>Automation</span></button>
         <button class="nav-item" data-view="orchestrator"><span class="nav-icon">⌘</span><span>Orchestrator</span></button>
         <button class="nav-item" data-view="analytics"><span class="nav-icon">▥</span><span>Analytics</span></button>
         <button class="nav-item" data-view="monitoring"><span class="nav-icon">◉</span><span>Monitoring</span></button>
@@ -63,6 +64,7 @@
           <button id="add-central-agent-intake" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New intake</span></button>
           <button id="add-ai-office" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New office</span></button>
           <button id="add-conversation" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New conversation</span></button>
+          <button id="add-automation" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New workflow</span></button>
           <button id="add-orchestration-plan" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New plan</span></button>
           <button id="add-knowledge" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New document</span></button>
         </div>
@@ -245,6 +247,43 @@
             <label>Agent participants<select name="agent_ids" multiple size="4"></select></label>
             <button class="primary-button" type="submit">＋ Create conversation</button>
           </form>
+        </section>
+      </section>
+
+      <section id="automation-section" class="automation-section" hidden aria-labelledby="automation-title">
+        <div class="integrations-heading">
+          <div><span class="section-kicker">VERSIONED WORKFLOW PLANNING</span><h2 id="automation-title">Automation</h2><p>Define bounded workflow steps, validate conditions, and create auditable dry-run plans connected to canonical modules.</p></div>
+          <button id="refresh-automation" class="secondary-button" type="button">↻ Refresh</button>
+        </div>
+        <div id="automation-notice" class="notice" role="status" aria-live="polite"></div>
+        <div class="workforce-boundary"><strong>Execution disabled · Triggers disabled</strong><span>Workflows can be versioned and planned only. All write, provider, MCP, and paid-AI steps are blocked in plans. Schedules and event triggers are stored disabled. No worker, agent, or external service is invoked.</span></div>
+        <div id="automation-summary" class="integration-summary">
+          <div class="integration-summary-card"><span>WORKFLOWS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>READY</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>DRY-RUN PLANS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>APPROVAL-BLOCKED</span><strong>—</strong></div>
+        </div>
+        <section class="integration-block" aria-labelledby="automation-create-title">
+          <div class="integration-block-heading"><div><h3 id="automation-create-title">Define workflow</h3><p>Steps are declarative records. They are not executed by saving or planning.</p></div></div>
+          <form id="automation-form" class="automation-form">
+            <label>Workflow name<input name="name" maxlength="120" required placeholder="e.g. Weekly project review"></label>
+            <label>Description<textarea name="description" maxlength="2000" rows="2" placeholder="Describe the intended workflow outcome."></textarea></label>
+            <label class="automation-steps-label">Workflow steps · JSON<textarea name="steps_json" rows="9" required spellcheck="false">[
+  {
+    "action_type": "knowledge.read",
+    "payload": {},
+    "condition": {},
+    "timeout_ms": 30000,
+    "retry_limit": 0
+  }
+]</textarea></label>
+            <p class="field-help">Supported planned actions: task.create, task.update, agent.assign, approval.request, knowledge.read, provider.read, provider.write, mcp.call, ai.invoke_paid. Only read steps are marked planned; all write/external/paid steps are blocked.</p>
+            <button class="primary-button" type="submit">＋ Save workflow</button>
+          </form>
+        </section>
+        <section class="integration-block" aria-labelledby="automation-directory-title">
+          <div class="integration-block-heading"><div><h3 id="automation-directory-title">Workflow directory</h3><p>Version history is immutable. Mark a workflow ready to create a dry-run plan.</p></div></div>
+          <div id="automation-workflows" class="automation-workflows"><div class="loading">Loading workflows…</div></div>
         </section>
       </section>
 
