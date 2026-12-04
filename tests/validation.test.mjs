@@ -157,3 +157,13 @@ test("repository secret scanning uses the pinned open-source CLI without a paid 
   assert.match(workflow, /gitleaks" git --redact --verbose/);
   assert.doesNotMatch(workflow, /gitleaks\/gitleaks-action/);
 });
+
+test("new owner starter portfolio is collision-safe and hierarchically seeded", async () => {
+  const db = await readFile(new URL("../src/db.ts", import.meta.url), "utf8");
+  assert.match(db, /ownerScopedSeedId/);
+  assert.match(db, /crypto\.subtle\.digest\("SHA-256"/);
+  assert.match(db, /INSERT OR IGNORE INTO projects/);
+  assert.match(db, /"checkmaitrex".*"CheckmaîtréX".*"business".*"xuq"/);
+  assert.match(db, /"auxqent".*"aûXQént".*"system".*"xuq"/);
+  assert.match(db, /parentKey \? ids\.get\(parentKey\) : null/);
+});
