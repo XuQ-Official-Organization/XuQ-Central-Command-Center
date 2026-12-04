@@ -8,6 +8,8 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Premium dark visual system with accessible contrast, responsive layouts, and a light theme.
 - [x] Desktop navigation and Android-friendly mobile navigation.
 - [x] Workspace overview metrics for projects, shortcuts, favorites, and recent activity.
+- [x] Portfolio composition and lifecycle counts derived from the canonical workspace records.
+- [x] Workspace type and lifecycle filters work alongside search, favorites, recent links, and resource categories.
 - [x] Pinned shortcuts populated from favorites.
 - [x] Keyboard search shortcuts and clear workspace hierarchy.
 - [x] UI source modules synchronized and protected by regression tests.
