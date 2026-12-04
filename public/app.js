@@ -15,7 +15,7 @@ const safeRecent = () => {
   try { const value = JSON.parse(readMigratedPreference("recent") || "[]"); return Array.isArray(value) ? value.filter((item) => typeof item === "string") : []; }
   catch { return []; }
 };
-const state = { projects: [], view: "all", query: "", recent: safeRecent() };
+const state = { projects: [], view: "all", query: "", recent: safeRecent(), collapsed: JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}") };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -58,16 +58,21 @@ const render = () => {
     if (state.view === "recent" && !state.recent.includes(item.id)) return false;
     return !q || [item.title,item.url,item.category,item.description].join(" ").toLowerCase().includes(q);
   }) })).filter((project) => {
-    const projectMatch = !q || [project.name,project.description,project.notes].join(" ").toLowerCase().includes(q);
+    const projectMatch = !q || [project.name,project.description,project.notes,project.kind,project.status].join(" ").toLowerCase().includes(q);
     if (state.view === "favorites" || state.view === "recent") return project.shortcuts.length > 0;
-    return projectMatch || project.shortcuts.length > 0;
+    return projectMatch || project.shortcuts.length > 0 || state.projects.some((child) => child.parent_id === project.id && (!q || [child.name,child.description].join(" ").toLowerCase().includes(q)));
   });
   $("#section-title").textContent = ({all:"All projects",favorites:"Favorites",recent:"Recently opened"})[state.view];
   $("#section-subtitle").textContent = ({all:"A structured view of everything you are building.",favorites:"The destinations you have marked as important.",recent:"Pick up where you left off."})[state.view];
   const pinned = state.projects.flatMap((project) => (project.shortcuts || []).filter((shortcut) => shortcut.favorite).map((shortcut) => ({...shortcut, projectName:project.name}))).slice(0,6);
   $("#quick-links").innerHTML = pinned.length ? pinned.map((shortcut) => '<a class="quick-link" href="'+escapeHtml(shortcut.url)+'" target="_blank" rel="noopener noreferrer" title="'+escapeHtml(shortcut.projectName)+'">'+escapeHtml(shortcut.title)+'</a>').join("") : '<span class="quick-empty">Mark a shortcut as a favorite to pin it here.</span>';
   if (!projects.length) { grid.innerHTML = '<div class="empty">No matching projects or shortcuts yet.<br>Add a project, save a favorite, or adjust your search.</div>'; return; }
-  grid.innerHTML = projects.map((project) => '<article class="project-card" data-project="'+escapeHtml(project.id)+'"><div class="project-head"><div class="project-icon">'+escapeHtml(project.icon || "◇")+'</div><div class="project-info"><h3>'+escapeHtml(project.name)+'</h3><p>'+escapeHtml(project.description)+'</p></div><div class="card-actions"><button class="mini-button move-project-up" title="Move project up" aria-label="Move project up">↑</button><button class="mini-button move-project-down" title="Move project down" aria-label="Move project down">↓</button><button class="mini-button edit-project" title="Edit project" aria-label="Edit '+escapeHtml(project.name)+'">✎</button><button class="mini-button delete-project" title="Delete project" aria-label="Delete project">×</button></div></div>'+(project.notes?'<p class="project-note">'+escapeHtml(project.notes)+'</p>':'')+'<div class="shortcut-list">'+project.shortcuts.map((s) => '<div class="shortcut" data-shortcut="'+escapeHtml(s.id)+'"><a class="shortcut-main" href="'+escapeHtml(s.url)+'" target="_blank" rel="noopener noreferrer"><span class="shortcut-title">'+escapeHtml(s.title)+'</span><span class="shortcut-meta">'+escapeHtml(s.category)+' · '+escapeHtml(s.description || new URL(s.url).hostname)+'</span></a><button class="mini-button shortcut-star '+(s.favorite?"on":"")+'" aria-label="'+(s.favorite?"Remove from favorites":"Add to favorites")+'" title="Favorite">'+(s.favorite?"★":"☆")+'</button><button class="mini-button move-shortcut-up" aria-label="Move shortcut up" title="Move up">↑</button><button class="mini-button move-shortcut-down" aria-label="Move shortcut down" title="Move down">↓</button><button class="mini-button edit-shortcut" aria-label="Edit shortcut" title="Edit">✎</button><button class="shortcut-delete" aria-label="Delete shortcut" title="Delete">×</button></div>').join("")+'</div><button class="add-shortcut">＋ Add shortcut</button></article>').join("");
+  const projectById = new Map(state.projects.map((item) => [item.id, item]));
+  grid.innerHTML = projects.map((project) => {
+    const parent = project.parent_id ? projectById.get(project.parent_id) : null;
+    const collapsed = Boolean(state.collapsed[project.id]);
+    const depth = parent ? 1 : 0;
+    return '<article class="project-card" data-project="'+escapeHtml(project.id)+'" data-depth="'+depth+'"><div class="project-head"><div class="project-icon">'+escapeHtml(project.icon || "◇")+'</div><div class="project-info"><div class="project-labels"><span class="project-kind">'+escapeHtml(({business:"BUSINESS",project:"PROJECT",system:"SYSTEM"})[project.kind] || "PROJECT")+'</span><span class="project-status status-'+escapeHtml(project.status || "active")+'">'+escapeHtml(project.status || "active")+'</span>'+(parent?'<span class="project-parent">↳ '+escapeHtml(parent.name)+'</span>':'')+'</div><h3>'+escapeHtml(project.name)+'</h3><p>'+escapeHtml(project.description)+'</p></div><div class="card-actions"><button class="mini-button collapse-project" title="Expand or collapse" aria-label="Expand or collapse project">'+(collapsed?"＋":"−")+'</button><button class="mini-button move-project-up" title="Move project up" aria-label="Move project up">↑</button><button class="mini-button move-project-down" title="Move project down" aria-label="Move project down">↓</button><button class="mini-button edit-project" title="Edit project" aria-label="Edit '+escapeHtml(project.name)+'">✎</button><button class="mini-button delete-project" title="Delete project" aria-label="Delete project">×</button></div></div>'+(project.notes?'<p class="project-note">'+escapeHtml(project.notes)+'</p>':'')+'<div class="shortcut-list">'+project.shortcuts.map((s) => '<div class="shortcut" data-shortcut="'+escapeHtml(s.id)+'"><a class="shortcut-main" href="'+escapeHtml(s.url)+'" target="_blank" rel="noopener noreferrer"><span class="shortcut-title">'+escapeHtml(s.title)+'</span><span class="shortcut-meta">'+escapeHtml(s.category)+' · '+escapeHtml(s.description || new URL(s.url).hostname)+'</span></a><button class="mini-button shortcut-star '+(s.favorite?"on":"")+'" aria-label="'+(s.favorite?"Remove from favorites":"Add to favorites")+'" title="Favorite">'+(s.favorite?"★":"☆")+'</button><button class="mini-button move-shortcut-up" aria-label="Move shortcut up" title="Move up">↑</button><button class="mini-button move-shortcut-down" aria-label="Move shortcut down" title="Move down">↓</button><button class="mini-button edit-shortcut" aria-label="Edit shortcut" title="Edit">✎</button><button class="shortcut-delete" aria-label="Delete shortcut" title="Delete">×</button></div>').join("")+'</div><button class="add-shortcut">＋ Add shortcut</button></div>')+'</article>'; }).join("");
 };
 const reorder = async (items, currentId, direction, endpoint) => {
   const ordered = [...items].sort((a,b)=>a.sort_order-b.sort_order);
@@ -91,7 +96,8 @@ $("#today-label").textContent = new Intl.DateTimeFormat(undefined,{weekday:"shor
 $("#hero-date").textContent = new Intl.DateTimeFormat(undefined,{month:"long",year:"numeric"}).format(now).toUpperCase();
 const projectDialog = $("#project-dialog"), shortcutDialog = $("#shortcut-dialog");
 document.querySelectorAll(".close-dialog").forEach((button) => button.addEventListener("click", () => { projectDialog.close(); shortcutDialog.close(); }));
-$("#add-project").addEventListener("click", () => { $("#project-form").reset(); $("#project-dialog-title").textContent="Add project"; $("#project-form").dataset.mode="create"; delete $("#project-form").dataset.id; projectDialog.showModal(); });
+const refreshParentOptions = (selected = "", exclude = "") => { const select=$("#project-form").elements.parent_id; select.innerHTML='<option value="">Top-level workspace</option>'+state.projects.filter((p)=>p.id!==exclude).map((p)=>'<option value="'+escapeHtml(p.id)+'">'+escapeHtml(p.name)+' (' + escapeHtml(p.kind) + ')</option>').join(""); select.value=selected || ""; };
+$("#add-project").addEventListener("click", () => { $("#project-form").reset(); refreshParentOptions(); $("#project-dialog-title").textContent="Add project"; $("#project-form").dataset.mode="create"; delete $("#project-form").dataset.id; projectDialog.showModal(); });
 $("#project-form").addEventListener("submit", async (event) => {
   event.preventDefault(); const form = new FormData(event.currentTarget);
   try {
@@ -115,7 +121,8 @@ grid.addEventListener("click", async (event) => {
   const card=button.closest("[data-project]"); if (!card) return;
   const project=state.projects.find((item)=>item.id===card.dataset.project);
   try {
-    if (button.classList.contains("move-project-up") || button.classList.contains("move-project-down")) {
+    if (button.classList.contains("collapse-project")) { state.collapsed[project.id]=!state.collapsed[project.id]; localStorage.setItem("xuq-central-command-center-collapsed",JSON.stringify(state.collapsed)); render(); }
+    else if (button.classList.contains("move-project-up") || button.classList.contains("move-project-down")) {
       await reorder(state.projects,project.id,button.classList.contains("move-project-up")?-1:1,(id)=>"/api/projects/"+id);
     } else if (button.classList.contains("add-shortcut")) {
       const form=$("#shortcut-form"), select=form.elements.project_id;
@@ -123,7 +130,7 @@ grid.addEventListener("click", async (event) => {
       select.value=project.id; form.dataset.mode="create"; delete form.dataset.id;
       $("#shortcut-dialog-title").textContent="Add shortcut"; shortcutDialog.showModal();
     } else if (button.classList.contains("edit-project")) {
-      const form=$("#project-form"); form.reset(); form.elements.name.value=project.name; form.elements.description.value=project.description; form.elements.notes.value=project.notes || ""; form.elements.icon.value=project.icon; form.dataset.mode="edit"; form.dataset.id=project.id; $("#project-dialog-title").textContent="Edit project"; projectDialog.showModal();
+      const form=$("#project-form"); form.reset(); form.elements.name.value=project.name; form.elements.description.value=project.description; form.elements.notes.value=project.notes || ""; form.elements.icon.value=project.icon; form.elements.kind.value=project.kind || "project"; form.elements.status.value=project.status || "active"; refreshParentOptions(project.parent_id || "", project.id); form.dataset.mode="edit"; form.dataset.id=project.id; $("#project-dialog-title").textContent="Edit project"; projectDialog.showModal();
     } else if (button.classList.contains("delete-project")) {
       if (confirm("Delete this project and all its shortcuts?")) { await api("/api/projects/"+project.id,{method:"DELETE"}); await load(); }
     } else {
