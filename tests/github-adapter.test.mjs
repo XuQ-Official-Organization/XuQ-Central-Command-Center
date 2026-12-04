@@ -96,7 +96,7 @@ test("GitHub adapter maps authorization and provider failures to safe health sta
   assert.equal((await missing.checkHealth(context)).messageCode, "credential_unavailable");
 });
 
-test("GitHub provider catalog does not claim a live connection until authorization lifecycle is complete", async () => {
+test("GitHub provider catalog reports read-only adapter while live owner authorization remains pending", async () => {
   const registry = await readFile(new URL("../src/integrations/registry.ts", import.meta.url), "utf8");
   assert.match(registry, /key: "github"[\s\S]*?implementationStatus: "catalog_only"/);
   const adapter = await readFile(new URL("../src/integrations/github-adapter.ts", import.meta.url), "utf8");
