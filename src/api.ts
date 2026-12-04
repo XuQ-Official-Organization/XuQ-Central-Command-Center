@@ -88,6 +88,11 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   if (request.method === "GET" && path === "/api/health") {
     return json({ ok: true, app: env.APP_NAME ?? "XûQ Central Command Center" });
   }
+
+  // Apply one CSRF boundary to every state-changing API route, including workspace and backup operations.
+  if (!["GET", "HEAD", "OPTIONS"].includes(request.method) && !isSameOriginJson(request, url)) {
+    return json({ error: "Same-origin JSON requests are required." }, 403);
+  }
   await ensureOwnerData(env, ownerId);
 
   if (request.method === "GET" && path === "/api/providers") {
