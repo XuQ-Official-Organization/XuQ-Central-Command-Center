@@ -11,7 +11,7 @@ const PROVIDERS: readonly ProviderDefinition[] = [
     description: "Source control, organizations, repositories, issues and pull requests.",
     resourceTypes: ["organization", "repository", "branch", "issue", "pull_request", "workflow"],
     connectionMode: "installation",
-    implementationStatus: "adapter_contract"
+    implementationStatus: "read_only"
   },
   {
     key: "cloudflare",
