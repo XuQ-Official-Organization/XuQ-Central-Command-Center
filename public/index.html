@@ -169,7 +169,7 @@
       <section id="analytics-section" class="analytics-section" hidden aria-labelledby="analytics-title">
         <div class="integrations-heading">
           <div><span class="section-kicker">CROSS-MODULE READ MODEL</span><h2 id="analytics-title">Analytics</h2><p>Owner-scoped operational metrics aggregated from the canonical Task Engine, AI Workforce, Knowledge, Orchestrator, and provider inventory records.</p></div>
-          <button id="refresh-analytics" class="secondary-button" type="button">↻ Refresh</button>
+          <div class="analytics-actions"><button id="capture-analytics-snapshot" class="primary-button" type="button">Capture snapshot</button><button id="refresh-analytics" class="secondary-button" type="button">↻ Refresh</button></div>
         </div>
         <div id="analytics-notice" class="notice" role="status" aria-live="polite"></div>
         <div id="analytics-summary" class="integration-summary">
@@ -179,6 +179,7 @@
           <div class="integration-summary-card"><span>ACTIVITY · 7 DAYS</span><strong>—</strong></div>
         </div>
         <div id="analytics-breakdowns" class="analytics-breakdowns"><div class="loading">Loading cross-module metrics…</div></div>
+        <section class="integration-block" aria-labelledby="analytics-history-title"><div class="integration-block-heading"><div><h3 id="analytics-history-title">Historical snapshots</h3><p>Immutable, owner-scoped point-in-time metrics. Capture snapshots to build trend history.</p></div></div><div id="analytics-history" class="analytics-history"><div class="loading">Loading snapshot history…</div></div></section>
         <p id="analytics-generated" class="field-help"></p>
       </section>
 
