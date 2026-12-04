@@ -23,6 +23,7 @@
         <button class="nav-item" data-view="favorites"><span class="nav-icon">☆</span><span>Favorites</span></button>
         <button class="nav-item" data-view="recent"><span class="nav-icon">↺</span><span>Recently opened</span></button>
         <button class="nav-item" data-view="tasks"><span class="nav-icon">☷</span><span>Task Engine</span></button>
+        <button class="nav-item" data-view="workforce"><span class="nav-icon">✦</span><span>AI Workforce</span></button>
         <button class="nav-item" data-view="integrations"><span class="nav-icon">⌘</span><span>Integrations</span></button>
         <button class="nav-item" data-view="approvals"><span class="nav-icon">✓</span><span>Approvals</span></button>
       </nav>
@@ -51,6 +52,7 @@
           <button id="theme-toggle" class="icon-button" aria-label="Switch color theme" title="Switch color theme"><span aria-hidden="true">◐</span></button>
           <button id="add-project" class="primary-button"><span class="plus">＋</span><span>New project</span></button>
           <button id="add-task" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New task</span></button>
+          <button id="add-agent" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New agent</span></button>
         </div>
       </header>
 
@@ -102,6 +104,33 @@
         <div id="task-list" class="task-list"><div class="loading">Loading tasks…</div></div>
       </section>
 
+      <section id="workforce-section" class="workforce-section" hidden aria-labelledby="workforce-title">
+        <div class="integrations-heading">
+          <div><span class="section-kicker">AGENT DIRECTORY &amp; ASSIGNMENTS</span><h2 id="workforce-title">AI Workforce</h2><p>Register agent profiles, capabilities, and task assignments. This module does not activate models or execute agents.</p></div>
+          <button id="refresh-workforce" class="secondary-button" type="button">↻ Refresh</button>
+        </div>
+        <div id="workforce-notice" class="notice" role="status" aria-live="polite"></div>
+        <div class="workforce-boundary"><strong>Execution disabled</strong><span>Agent profiles and assignments are organizational records only. No model calls, paid AI, or automated execution are enabled.</span></div>
+        <div class="integration-summary" id="workforce-summary">
+          <div class="integration-summary-card"><span>AGENTS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>AVAILABLE</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>OPEN ASSIGNMENTS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>RECENT EVENTS</span><strong>—</strong></div>
+        </div>
+        <section class="integration-block" aria-labelledby="agent-directory-title">
+          <div class="integration-block-heading"><div><h3 id="agent-directory-title">Agent directory</h3><p>Roles, capabilities, provider metadata, and operating boundaries.</p></div></div>
+          <div id="agent-directory" class="agent-directory"><div class="loading">Loading agent profiles…</div></div>
+        </section>
+        <section class="integration-block" aria-labelledby="agent-assignments-title">
+          <div class="integration-block-heading"><div><h3 id="agent-assignments-title">Task assignments</h3><p>Proposed and accepted assignments linked to the Task Engine.</p></div></div>
+          <div id="agent-assignments" class="integration-list"><div class="loading">Loading assignments…</div></div>
+        </section>
+        <section class="integration-block" aria-labelledby="agent-events-title">
+          <div class="integration-block-heading"><div><h3 id="agent-events-title">Workforce activity</h3><p>Append-only agent and assignment events.</p></div></div>
+          <div id="agent-events" class="integration-list"><div class="loading">Loading workforce activity…</div></div>
+        </section>
+      </section>
+
       <section id="integrations-section" class="integrations-section" hidden aria-labelledby="integrations-title">
         <div class="integrations-heading">
           <div><span class="section-kicker">CONNECTED OPERATIONS</span><h2 id="integrations-title">Integrations &amp; resources</h2><p>One inventory for provider accounts, managed resources, synchronization and operational history.</p></div>
@@ -133,6 +162,25 @@
         </section>
         <p id="integrations-checked" class="operations-checked">Inventory has not been checked yet.</p>
       </section>
+
+      <dialog id="agent-dialog" aria-labelledby="agent-dialog-title">
+        <div class="dialog-head"><div><div class="eyebrow">AI WORKFORCE</div><h2 id="agent-dialog-title">Register agent</h2><p class="dialog-intro">Create a descriptive agent profile. Registration does not connect a provider, enable a model, or execute work.</p></div><button class="icon-button close-dialog" type="button" aria-label="Close dialog">×</button></div>
+        <form id="agent-form">
+          <label>Agent name<input name="display_name" required maxlength="100" autocomplete="off" placeholder="e.g. Research Analyst"></label>
+          <label>Role<input name="role" required maxlength="80" placeholder="e.g. Research and synthesis"></label>
+          <label>Description<textarea name="description" rows="3" maxlength="2000" placeholder="Responsibilities and boundaries"></textarea></label>
+          <div class="form-grid">
+            <label>Agent type<select name="agent_type"><option value="ai">AI agent profile</option><option value="human">Human collaborator</option><option value="system">System service</option></select></label>
+            <label>Operating mode<select name="operating_mode"><option value="manual_only">Manual only</option><option value="approval_required">Approval required</option></select></label>
+          </div>
+          <div class="form-grid">
+            <label>Provider key (optional)<input name="provider_key" maxlength="40" placeholder="Not connected"></label>
+            <label>Model key (optional)<input name="model_key" maxlength="100" placeholder="Metadata only"></label>
+          </div>
+          <label>Capabilities (comma-separated)<input name="capabilities" maxlength="1000" placeholder="research, planning, documentation"></label>
+          <div class="dialog-actions"><button class="secondary-button close-dialog" type="button">Cancel</button><button class="primary-button" type="submit">Save agent profile</button></div>
+        </form>
+      </dialog>
 
       <dialog id="task-dialog" aria-labelledby="task-dialog-title">
         <div class="dialog-head"><div><div class="eyebrow">TASK ENGINE</div><h2 id="task-dialog-title">Create task</h2><p class="dialog-intro">Add a task to the central register. This does not start an agent or automation run.</p></div><button class="icon-button close-dialog" type="button" aria-label="Close dialog">×</button></div>
