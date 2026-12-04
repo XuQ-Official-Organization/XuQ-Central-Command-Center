@@ -272,6 +272,8 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [ ] Complete a threat model covering authentication, authorization, tenant isolation, providers, AI execution, MCP, and data retention.
 - [ ] Add centralized authorization checks and enforce the action-policy gate at every sensitive mutation and execution boundary.
 - [ ] Verify atomic, replay-safe approval consumption, exact target binding, expiry, and denial behavior under concurrency.
+- [x] Add owner-scoped atomic D1 mutation rate limiting with separate credential, approval, Administration, MCP, and Task policies; return HTTP 429 with Retry-After and fail closed if migration 0023 is unavailable.
+- [x] Add rate-limit regression tests for owner/window scoping, route policies, retention cleanup, and fail-closed API enforcement.
 - [ ] Add security regression tests for IDOR, CSRF, SSRF, injection, secret disclosure, rate limiting, and abuse cases.
 - [ ] Review dependency and supply-chain risks, secret scanning, CSP, security headers, and production access boundaries.
 - [ ] Define audit retention, incident response, backup/restore recovery, and security-event monitoring.
