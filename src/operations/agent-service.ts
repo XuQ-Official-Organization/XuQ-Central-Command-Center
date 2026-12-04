@@ -137,10 +137,11 @@ export async function assignAgentToTask(
   env: Env, ownerId: string, actorId: string, taskId: string, agentId: string, notes = ""
 ): Promise<Record<string, unknown>> {
   const [task, agent] = await Promise.all([
-    env.DB.prepare("SELECT id FROM tasks WHERE id = ? AND owner_id = ?").bind(taskId, ownerId).first<{ id: string }>(),
+    env.DB.prepare("SELECT id, status FROM tasks WHERE id = ? AND owner_id = ?").bind(taskId, ownerId).first<{ id: string; status: string }>(),
     env.DB.prepare("SELECT id, status FROM agent_profiles WHERE id = ? AND owner_id = ?").bind(agentId, ownerId).first<{ id: string; status: AgentStatus }>()
   ]);
   if (!task || !agent) throw new Error("agent_assignment_target_not_found");
+  if (task.status === "completed" || task.status === "cancelled") throw new Error("agent_assignment_task_terminal");
   if (agent.status !== "available") throw new Error("agent_not_available");
   const open = await env.DB.prepare(
     "SELECT id FROM agent_assignments WHERE owner_id = ? AND task_id = ? AND status IN ('proposed','accepted')"
