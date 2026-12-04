@@ -49,6 +49,23 @@ const updateOverview = () => {
   $("#count-paused").textContent = count((item) => item.status === "paused");
   $("#count-archived").textContent = count((item) => item.status === "archived");
 };
+const loadOperations = async () => {
+  const panel = $("#operations-panel");
+  try {
+    const data = await api("/api/operations");
+    const service = (label, status, detail) => '<div class="operation-status"><span class="operation-indicator '+(status==="operational"||status==="healthy"?"good":"attention")+'"></span><div><strong>'+escapeHtml(label)+'</strong><small>'+escapeHtml(detail)+'</small></div><span class="operation-state">'+escapeHtml(status.toUpperCase())+'</span></div>';
+    panel.innerHTML = [
+      service("Application", data.application.status, data.application.name),
+      service("D1 database", data.database.status, "Authenticated database connectivity"),
+      service("Workspace integrity", data.integrity.status, data.integrity.ownership_violations+" ownership violations · "+data.integrity.hierarchy_cycles+" hierarchy cycles"),
+      '<div class="operation-metrics"><div><span>Workspaces</span><strong>'+escapeHtml(data.portfolio.workspaces)+'</strong></div><div><span>Resources</span><strong>'+escapeHtml(data.portfolio.shortcuts)+'</strong></div><div><span>Active</span><strong>'+escapeHtml(data.portfolio.active)+'</strong></div><div><span>Paused</span><strong>'+escapeHtml(data.portfolio.paused)+'</strong></div><div><span>Archived</span><strong>'+escapeHtml(data.portfolio.archived)+'</strong></div></div>'
+    ].join("");
+    $("#operations-checked").textContent = "Last checked: "+new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"short"}).format(new Date(data.checked_at));
+  } catch (error) {
+    panel.innerHTML = '<div class="operation-status"><span class="operation-indicator attention"></span><div><strong>Diagnostics unavailable</strong><small>'+escapeHtml(error.message)+'</small></div><span class="operation-state">UNKNOWN</span></div>';
+    $("#operations-checked").textContent = "The checks could not be completed.";
+  }
+};
 const load = async () => {
   try { const data = await api("/api/projects"); state.projects = data.projects || []; render(); }
   catch (error) { grid.innerHTML = '<div class="empty">Your private workspace could not be loaded. Confirm Cloudflare Access is active, then reload.</div>'; showNotice(error.message); }
@@ -222,3 +239,4 @@ document.addEventListener("keydown",(event)=>{
   if(event.key==="/"&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){event.preventDefault();$("#search").focus();}
 });
 load();
+loadOperations();
