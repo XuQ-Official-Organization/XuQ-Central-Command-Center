@@ -70,7 +70,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Integrations view displays provider catalog, account connection state, resource inventory, sync state, and recent audit summaries.
 - [x] Global search filters provider, connection, resource, sync, and audit inventory entries.
 - [x] Browser JavaScript and CSS source modules remain synchronized with served public assets.
-- [x] CI typecheck, all 52 automated tests, browser syntax, whitespace validation, Worker build, dependency audit, and secret scanning passed for the current PR head.
+- [x] CI typecheck, all 53 automated tests, browser syntax, whitespace validation, Worker build, dependency audit, and secret scanning passed for the current PR head.
 - [x] Cloudflare adapter implements the provider-neutral contract for health checks and read-only resource discovery.
 - [x] Cloudflare API token verification checks active token status and returns only bounded account metadata.
 - [x] Cloudflare connection UI masks token input, verifies accessible accounts, and keeps the token only in transient page memory until connection or dialog close.
