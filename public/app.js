@@ -16,7 +16,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, resourceOffset: 0 };
+const state = { projects: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, resourceOffset: 0, pendingCloudflareToken: "" };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -96,10 +96,12 @@ const loadIntegrations = async (append = false) => {
     ].map(([label,value])=>'<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
     renderIntegrationRows($("#provider-catalog"),state.integrationData.providers,"No providers are registered.",(provider)=>{
       const count=state.integrationData.connections.filter((item)=>item.provider_key===provider.key).length;
-      return '<article class="provider-card"><div class="provider-card-top"><span class="provider-mark">'+escapeHtml(provider.name.slice(0,1))+'</span><span class="integration-state state-catalog">CATALOG ONLY</span></div><h4>'+escapeHtml(provider.name)+'</h4><p>'+escapeHtml(provider.description)+'</p><div class="provider-card-meta"><span>'+escapeHtml(provider.resourceTypes.length)+' resource types</span><span>'+escapeHtml(count)+' accounts</span></div></article>';
+      const isCloudflare=provider.key==="cloudflare";
+      const status=provider.implementationStatus==="read_only"?"READ ONLY":"CATALOG ONLY";
+      return '<article class="provider-card"><div class="provider-card-top"><span class="provider-mark">'+escapeHtml(provider.name.slice(0,1))+'</span><span class="integration-state state-catalog">'+status+'</span></div><h4>'+escapeHtml(provider.name)+'</h4><p>'+escapeHtml(provider.description)+'</p><div class="provider-card-meta"><span>'+escapeHtml(provider.resourceTypes.length)+' resource types</span><span>'+escapeHtml(count)+' accounts</span></div>'+(isCloudflare?'<button class="secondary-button provider-connect-button" type="button" data-connect-provider="cloudflare">Connect Cloudflare</button>':'')+'</article>';
     });
     renderIntegrationRows($("#provider-connections"),state.integrationData.connections,"No provider accounts are connected yet. Provider authorization is not enabled in this release.",(item)=>
-      '<article class="integration-row"><div><strong>'+escapeHtml(item.display_name)+'</strong><small>'+escapeHtml(item.provider_key)+' · '+escapeHtml(item.external_account_id)+'</small></div><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(item.status.replaceAll("_"," ").toUpperCase())+'</span></article>'
+      '<article class="integration-row"><div><strong>'+escapeHtml(item.display_name)+'</strong><small>'+escapeHtml(item.provider_key)+' · '+escapeHtml(item.external_account_id)+'</small>'+(item.provider_key==="cloudflare"&&item.status==="connected"?'<div class="provider-discovery-actions"><button class="mini-button" type="button" data-discover="worker" data-connection="'+escapeHtml(item.id)+'">Discover Workers</button><button class="mini-button" type="button" data-discover="d1_database" data-connection="'+escapeHtml(item.id)+'">Discover D1</button></div>':'')+'</div><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(item.status.replaceAll("_"," ").toUpperCase())+'</span></article>'
     );
     $("#resource-total").textContent=state.integrationData.total+" resources";
     const resourceRows=state.integrationData.resources.map((item)=>{
@@ -219,6 +221,80 @@ $("#category-filter").addEventListener("change", (event) => { state.category = e
 $("#environment-filter").addEventListener("change", (event) => { state.environment = event.target.value; render(); });
 $("#refresh-operations").addEventListener("click", loadOperations);
 $("#refresh-integrations").addEventListener("click", () => { state._resourceRows = null; state.resourceOffset = 0; loadIntegrations(); });
+$("#provider-catalog").addEventListener("click", (event) => {
+  const button=event.target.closest("[data-connect-provider]");
+  if (!button || button.dataset.connectProvider!=="cloudflare") return;
+  $("#cloudflare-connect-form").reset();
+  $("#cloudflare-account-field").hidden=true;
+  $("#cloudflare-connect-submit").disabled=true;
+  $("#cloudflare-connect-status").textContent="Enter a Cloudflare API token, then verify it to load accessible accounts.";
+  state.pendingCloudflareToken="";
+  providerDialog.showModal();
+});
+$("#cloudflare-verify-token").addEventListener("click", async () => {
+  const token=$("#cloudflare-api-token").value.trim();
+  const status=$("#cloudflare-connect-status");
+  const verifyButton=$("#cloudflare-verify-token");
+  verifyButton.disabled=true;
+  status.textContent="Verifying token and loading accessible accounts…";
+  try {
+    const result=await api("/api/provider-connections/verify",{method:"POST",body:JSON.stringify({provider_key:"cloudflare",token})});
+    if (!result.accounts?.length) throw new Error("This token has no accessible Cloudflare accounts.");
+    state.pendingCloudflareToken=token;
+    $("#cloudflare-account").innerHTML=result.accounts.map((account)=>'<option value="'+escapeHtml(account.id)+'">'+escapeHtml(account.name)+' · '+escapeHtml(account.id)+'</option>').join("");
+    $("#cloudflare-account-field").hidden=false;
+    $("#cloudflare-connect-submit").disabled=false;
+    status.textContent="Token verified. Choose the account to connect. The token is held only in this page's memory until you connect or close this dialog.";
+  } catch(error) {
+    state.pendingCloudflareToken="";
+    $("#cloudflare-account-field").hidden=true;
+    $("#cloudflare-connect-submit").disabled=true;
+    status.textContent=error.message;
+  } finally { verifyButton.disabled=false; }
+});
+$("#cloudflare-connect-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!state.pendingCloudflareToken) return;
+  const submit=$("#cloudflare-connect-submit");
+  submit.disabled=true;
+  $("#cloudflare-connect-status").textContent="Saving encrypted provider credentials…";
+  try {
+    await api("/api/provider-connections",{method:"POST",body:JSON.stringify({provider_key:"cloudflare",token:state.pendingCloudflareToken,external_account_id:$("#cloudflare-account").value})});
+    state.pendingCloudflareToken="";
+    $("#cloudflare-api-token").value="";
+    providerDialog.close();
+    showNotice("Cloudflare account connected. Discover its Workers and D1 databases from the provider account row.");
+    await loadIntegrations();
+  } catch(error) {
+    $("#cloudflare-connect-status").textContent=error.message;
+  } finally { submit.disabled=false; }
+});
+providerDialog.addEventListener("close", () => {
+  state.pendingCloudflareToken="";
+  $("#cloudflare-api-token").value="";
+  $("#cloudflare-account").innerHTML="";
+  $("#cloudflare-account-field").hidden=true;
+  $("#cloudflare-connect-submit").disabled=true;
+});
+$("#provider-connections").addEventListener("click", async (event) => {
+  const button=event.target.closest("[data-discover]");
+  if (!button) return;
+  const connectionId=button.dataset.connection, resourceType=button.dataset.discover;
+  button.disabled=true;
+  const original=button.textContent;
+  button.textContent="Discovering…";
+  try {
+    let cursor=null, discovered=0, complete=false, pages=0;
+    while (!complete && pages<10) {
+      const result=await api("/api/provider-connections/"+encodeURIComponent(connectionId)+"/discover",{method:"POST",body:JSON.stringify({resource_type:resourceType,cursor})});
+      discovered+=result.discovered||0; cursor=result.next_cursor; complete=Boolean(result.complete); pages++;
+    }
+    showNotice("Cloudflare discovery completed: "+discovered+" "+(resourceType==="worker"?"Workers":"D1 databases")+" found across "+pages+" page(s).");
+    await loadIntegrations();
+  } catch(error) { showNotice(error.message); }
+  finally { button.disabled=false; button.textContent=original; }
+});
+
 $("#load-more-resources").addEventListener("click", () => loadIntegrations(true));
 $("#kind-filter").addEventListener("change", (event) => { state.kind = event.target.value; render(); });
 $("#status-filter").addEventListener("change", (event) => { state.status = event.target.value; render(); });
@@ -232,8 +308,8 @@ const now = new Date();
 $("#year").textContent = now.getFullYear();
 $("#today-label").textContent = new Intl.DateTimeFormat(undefined,{weekday:"short",month:"short",day:"numeric"}).format(now).toUpperCase();
 $("#hero-date").textContent = new Intl.DateTimeFormat(undefined,{month:"long",year:"numeric"}).format(now).toUpperCase();
-const projectDialog = $("#project-dialog"), shortcutDialog = $("#shortcut-dialog");
-document.querySelectorAll(".close-dialog").forEach((button) => button.addEventListener("click", () => { projectDialog.close(); shortcutDialog.close(); }));
+const projectDialog = $("#project-dialog"), shortcutDialog = $("#shortcut-dialog"), providerDialog = $("#provider-connect-dialog");
+document.querySelectorAll(".close-dialog").forEach((button) => button.addEventListener("click", () => { projectDialog.close(); shortcutDialog.close(); providerDialog?.close(); }));
 const refreshParentOptions = (selected = "", exclude = "") => {
   const select=$("#project-form").elements.parent_id;
   const blocked = new Set(exclude ? [exclude] : []);
