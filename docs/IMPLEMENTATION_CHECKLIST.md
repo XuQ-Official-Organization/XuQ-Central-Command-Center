@@ -124,7 +124,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [ ] Wire approval retrieval, policy evaluation, and atomic consumption into every sensitive provider mutation and external/internal execution path. Routine owner-scoped workspace metadata CRUD remains separately protected by Access, CSRF, ownership, validation, and audit controls.
 - [ ] Route every future provider/internal mutation through the central action-policy gate; no provider mutation endpoint is enabled yet.
 - [ ] Provider-specific resource detail and central operations actions, guarded by capability and risk policy.
-- [ ] Apply migrations 0004 through 0011 to production only after explicit owner approval, Worker secret readiness review, and release review.
+- [ ] Apply migrations 0004 through 0012 to production only after explicit owner approval, Worker secret readiness review, and release review.
 
 ## Task Engine foundation
 - [x] D1 migration 0008 defines owner-scoped tasks, dependencies, task-run records, and append-only task events.
@@ -158,6 +158,17 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Automated tests cover schema constraints, status transitions, HTTPS validation, owner-scoped APIs, and no automatic source fetching.
 - [ ] Full-text indexing, collections, semantic retrieval, and approved provider-backed knowledge ingestion.
 - [ ] Apply migration 0010 to production only after explicit owner approval and release review.
+
+## Orchestrator planning foundation
+- [x] D1 migration 0012 defines owner-scoped orchestration plans, ordered references to existing tasks, and append-only plan events.
+- [x] Database triggers enforce owner integrity, immutable plan/step identity, append-only event history, and valid plan status transitions.
+- [x] Orchestrator service composes existing Task Engine tasks without creating duplicate task records.
+- [x] Readiness validation checks internal dependency order and requires external blockers to be completed.
+- [x] Completion requires every task in the plan to be completed.
+- [x] Authenticated APIs expose plan listing, creation, status changes, and event history.
+- [x] Responsive Orchestrator UI supports ordered task selection, plan review, and lifecycle controls.
+- [ ] Agent dispatch, automation execution, provider actions, and approval-gated orchestration remain disabled.
+- [ ] Apply migration 0012 to production only after explicit owner approval and release review.
 
 ## Cloudflare production
 - [x] Production D1 database `xuq-central-command-center-db` created in APAC.
