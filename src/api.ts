@@ -14,6 +14,14 @@ const validUrl = (value: string): boolean => {
     return parsed.protocol === "https:" || parsed.protocol === "http:";
   } catch { return false; }
 };
+const safeProviderUrl = (value: unknown): string | null => {
+  const raw = cleanText(value, 2048);
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password) return null;
+    return parsed.toString();
+  } catch { return null; }
+};
 
 const cleanColor = (value: unknown): string =>
   /^#[0-9a-fA-F]{6}$/.test(String(value ?? "")) ? String(value) : "#8b7cf6";
@@ -44,7 +52,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     const limitValue = Number(url.searchParams.get("limit") ?? 50);
     const offsetValue = Number(url.searchParams.get("offset") ?? 0);
     const limit = Number.isSafeInteger(limitValue) ? Math.min(Math.max(limitValue, 1), 100) : 50;
-    const offset = Number.isSafeInteger(offsetValue) ? Math.max(offsetValue, 0) : 0;
+    const offset = Number.isSafeInteger(offsetValue) ? Math.min(Math.max(offsetValue, 0), 10000) : 0;
     const filters: string[] = ["r.owner_id = ?"];
     const values: Array<string | number> = [ownerId];
     for (const [parameter, column, max] of [
@@ -60,12 +68,13 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     const where = filters.join(" AND ");
     const [items, count] = await Promise.all([
       env.DB.prepare(
-        "SELECT r.id, r.workspace_id, p.name AS workspace_name, r.connection_id, r.provider_key, r.resource_type, r.external_resource_id, r.display_name, r.description, r.canonical_url, r.environment, r.lifecycle, r.status, r.capabilities_json, r.metadata_json, r.last_synced_at, r.updated_at FROM resource_inventory r LEFT JOIN projects p ON p.id = r.workspace_id AND p.owner_id = r.owner_id WHERE " + where + " ORDER BY r.updated_at DESC, r.id LIMIT ? OFFSET ?"
+        "SELECT r.id, r.workspace_id, p.name AS workspace_name, r.connection_id, r.provider_key, r.resource_type, r.external_resource_id, r.display_name, r.description, r.canonical_url, r.environment, r.lifecycle, r.status, r.capabilities_json, r.last_synced_at, r.updated_at FROM resource_inventory r LEFT JOIN projects p ON p.id = r.workspace_id AND p.owner_id = r.owner_id WHERE " + where + " ORDER BY r.updated_at DESC, r.id LIMIT ? OFFSET ?"
       ).bind(...values, limit, offset).all<Record<string, unknown>>(),
       env.DB.prepare("SELECT COUNT(*) AS total FROM resource_inventory r WHERE " + where).bind(...values).first<{ total: number }>()
     ]);
     const resources = items.results.map((row) => ({
       ...row,
+      canonical_url: safeProviderUrl(row.canonical_url),
       capabilities: (() => { try { const value = JSON.parse(String(row.capabilities_json ?? "[]")); return Array.isArray(value) ? value.filter((item) => typeof item === "string").slice(0, 100) : []; } catch { return []; } })(),
       metadata: (() => { try { const value = JSON.parse(String(row.metadata_json ?? "{}")); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } })()
     }));
