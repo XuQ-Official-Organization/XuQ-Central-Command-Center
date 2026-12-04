@@ -63,3 +63,11 @@ test("workspace form exposes type, parent, and lifecycle status", async () => {
   assert.match(app, /collapse-project/);
   assert.match(app, /xuq-central-command-center-collapsed/);
 });
+
+test("resource registry can be filtered by destination category", async () => {
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(html, /id="category-filter"/);
+  assert.match(app, /state\.category/);
+  assert.match(app, /item\.category !== state\.category/);
+});
