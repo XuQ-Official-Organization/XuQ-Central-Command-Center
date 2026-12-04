@@ -13,6 +13,7 @@ import type { TaskPriority, TaskRunStatus, TaskStatus } from "./operations/task-
 import { assignAgentToTask, createAgent, listAgentAssignments, listAgentEvents, listAgents, updateAgentAssignment, updateAgentStatus } from "./operations/agent-service";
 import type { AgentOperatingMode, AgentType, AgentStatus, AssignmentStatus } from "./operations/agent-service";
 import { createKnowledgeDocument, getKnowledgeDocument, listKnowledgeDocuments, listKnowledgeEvents, listKnowledgeVersions, updateKnowledgeDocument } from "./operations/knowledge-service";
+import { getAnalyticsOverview } from "./operations/analytics-service";
 import { createOrchestrationPlan, listOrchestrationEvents, listOrchestrationPlans, updateOrchestrationPlanStatus } from "./operations/orchestration-service";
 import type { OrchestrationStatus } from "./operations/orchestration-service";
 import type { KnowledgeSourceType, KnowledgeStatus } from "./operations/knowledge-service";
@@ -283,6 +284,14 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         task_due_date_invalid: "The due date is invalid."
       };
       return json({ error: messages[code] ?? "The task could not be updated." }, code === "task_workspace_not_found" ? 404 : 400);
+    }
+  }
+
+  if (request.method === "GET" && path === "/api/analytics/overview") {
+    try {
+      return json({ analytics: await getAnalyticsOverview(env, ownerId) });
+    } catch {
+      return json({ error: "Analytics data is not available until the required module migrations are applied." }, 503);
     }
   }
 
