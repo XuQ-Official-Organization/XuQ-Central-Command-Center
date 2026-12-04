@@ -28,6 +28,7 @@
         <button class="nav-item" data-view="ai-offices"><span class="nav-icon">▧</span><span>AI Offices</span></button>
         <button class="nav-item" data-view="messenger"><span class="nav-icon">✉</span><span>Messenger</span></button>
         <button class="nav-item" data-view="automation"><span class="nav-icon">⟳</span><span>Automation</span></button>
+        <button class="nav-item" data-view="ai-providers"><span class="nav-icon">✧</span><span>AI Providers</span></button>
         <button class="nav-item" data-view="orchestrator"><span class="nav-icon">⌘</span><span>Orchestrator</span></button>
         <button class="nav-item" data-view="analytics"><span class="nav-icon">▥</span><span>Analytics</span></button>
         <button class="nav-item" data-view="monitoring"><span class="nav-icon">◉</span><span>Monitoring</span></button>
@@ -65,6 +66,7 @@
           <button id="add-ai-office" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New office</span></button>
           <button id="add-conversation" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New conversation</span></button>
           <button id="add-automation" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New workflow</span></button>
+          <button id="add-ai-provider" class="primary-button" type="button" hidden><span class="plus">＋</span><span>Connect provider</span></button>
           <button id="add-orchestration-plan" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New plan</span></button>
           <button id="add-knowledge" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New document</span></button>
         </div>
@@ -284,6 +286,67 @@
         <section class="integration-block" aria-labelledby="automation-directory-title">
           <div class="integration-block-heading"><div><h3 id="automation-directory-title">Workflow directory</h3><p>Version history is immutable. Mark a workflow ready to create a dry-run plan.</p></div></div>
           <div id="automation-workflows" class="automation-workflows"><div class="loading">Loading workflows…</div></div>
+        </section>
+      </section>
+
+      <section id="ai-providers-section" class="ai-providers-section" hidden aria-labelledby="ai-providers-title">
+        <div class="integrations-heading">
+          <div><span class="section-kicker">MODEL CATALOG &amp; ROUTING CONFIGURATION</span><h2 id="ai-providers-title">AI Providers</h2><p>Configure provider connections, model capability metadata, and versioned routing profiles without invoking any model.</p></div>
+          <button id="refresh-ai-providers" class="secondary-button" type="button">↻ Refresh</button>
+        </div>
+        <div id="ai-providers-notice" class="notice" role="status" aria-live="polite"></div>
+        <div class="workforce-boundary"><strong>Paid AI disabled · Model execution disabled · Budget $0</strong><span>Credentials are encrypted at rest. Connections remain unverified until an approved health-check workflow exists. Model profiles and routing rules are configuration only; no inference, fallback, or paid provider request is performed.</span></div>
+        <div id="ai-providers-summary" class="integration-summary">
+          <div class="integration-summary-card"><span>PROVIDERS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>CONNECTIONS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>MODEL PROFILES</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>ROUTING PROFILES</span><strong>—</strong></div>
+        </div>
+        <section class="integration-block" aria-labelledby="ai-provider-catalog-title">
+          <div class="integration-block-heading"><div><h3 id="ai-provider-catalog-title">Provider catalog</h3><p>Provider protocols and capability families. Model identifiers are configured explicitly and are not claimed as live-discovered.</p></div></div>
+          <div id="ai-provider-catalog" class="ai-provider-catalog"><div class="loading">Loading provider catalog…</div></div>
+        </section>
+        <section class="integration-block" aria-labelledby="ai-provider-connect-title">
+          <div class="integration-block-heading"><div><h3 id="ai-provider-connect-title">Add provider connection</h3><p>Connection metadata only. No external verification or model call is performed.</p></div></div>
+          <form id="ai-provider-connection-form" class="ai-provider-form">
+            <label>Provider<select name="provider_key"><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option><option value="google">Google AI</option><option value="cloudflare_workers_ai">Cloudflare Workers AI</option></select></label>
+            <label>Connection name<input name="display_name" maxlength="120" required placeholder="e.g. Primary AI account"></label>
+            <label>Account label<input name="account_label" maxlength="160" placeholder="Optional account or workspace label"></label>
+            <label>Custom HTTPS endpoint<input name="base_url" maxlength="2048" placeholder="Optional HTTPS base URL"></label>
+            <button class="primary-button" type="submit">＋ Add connection</button>
+          </form>
+        </section>
+        <section class="integration-block" aria-labelledby="ai-provider-connections-title">
+          <div class="integration-block-heading"><div><h3 id="ai-provider-connections-title">Connections &amp; encrypted credentials</h3><p>Credential rotation replaces the encrypted value; revocation removes it. Secrets are never returned to the browser.</p></div></div>
+          <div id="ai-provider-connections" class="ai-provider-connections"><div class="loading">Loading AI provider connections…</div></div>
+        </section>
+        <section class="integration-block" aria-labelledby="ai-model-profiles-title">
+          <div class="integration-block-heading"><div><h3 id="ai-model-profiles-title">Model profiles</h3><p>Record model identifiers, context windows, and capability metadata. Profiles remain non-executable.</p></div></div>
+          <form id="ai-model-profile-form" class="ai-provider-form">
+            <label>Provider connection<select name="connection_id" required><option value="">Choose a connection</option></select></label>
+            <label>Model identifier<input name="model_key" maxlength="120" required placeholder="Provider model identifier"></label>
+            <label>Display name<input name="display_name" maxlength="120" required placeholder="Friendly model name"></label>
+            <label>Context window<input name="context_window" type="number" min="1" max="2000000" placeholder="Optional token count"></label>
+            <label>Capabilities<select name="capabilities" multiple size="4"><option value="text">Text</option><option value="structured_output">Structured output</option><option value="tool_use">Tool use</option><option value="vision">Vision</option><option value="embeddings">Embeddings</option><option value="audio">Audio</option><option value="image_generation">Image generation</option></select></label>
+            <button class="primary-button" type="submit">＋ Save model profile</button>
+          </form>
+          <div id="ai-model-profiles" class="ai-model-profiles"><div class="loading">Loading model profiles…</div></div>
+        </section>
+        <section class="integration-block" aria-labelledby="ai-routing-profiles-title">
+          <div class="integration-block-heading"><div><h3 id="ai-routing-profiles-title">Routing profiles</h3><p>Define primary and fallback model references. Preview shows configuration only and never sends a model request.</p></div></div>
+          <form id="ai-routing-profile-form" class="ai-provider-form">
+            <label>Profile name<input name="name" maxlength="120" required placeholder="e.g. Central Agent default"></label>
+            <label>Purpose<input name="purpose" maxlength="80" required placeholder="e.g. central_agent"></label>
+            <label>Primary model<select name="primary_model_profile_id" required><option value="">Choose primary model</option></select></label>
+            <label>Fallback models<select name="fallback_profile_ids" multiple size="4"></select></label>
+            <button class="primary-button" type="submit">＋ Save routing profile</button>
+          </form>
+          <div id="ai-routing-profiles" class="ai-routing-profiles"><div class="loading">Loading routing profiles…</div></div>
+          <div id="ai-routing-preview" class="ai-routing-preview" hidden></div>
+        </section>
+        <section class="integration-block" aria-labelledby="ai-provider-events-title">
+          <div class="integration-block-heading"><div><h3 id="ai-provider-events-title">Provider configuration activity</h3><p>Append-only audit of connection and credential lifecycle changes.</p></div></div>
+          <div id="ai-provider-events" class="integration-list"><div class="loading">Loading provider activity…</div></div>
         </section>
       </section>
 
