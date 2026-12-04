@@ -207,3 +207,46 @@ WHEN OLD.connection_id IS NULL OR EXISTS (SELECT 1 FROM ai_provider_connections 
 BEGIN
   SELECT RAISE(ABORT, 'AI provider events are append-only');
 END;
+
+
+CREATE TRIGGER IF NOT EXISTS ai_model_profiles_identity_immutable
+BEFORE UPDATE OF id, owner_id, connection_id, model_key, created_by, execution_enabled ON ai_model_profiles
+WHEN NEW.id <> OLD.id OR NEW.owner_id <> OLD.owner_id OR NEW.connection_id <> OLD.connection_id
+  OR NEW.model_key <> OLD.model_key OR NEW.created_by <> OLD.created_by OR NEW.execution_enabled <> 0
+BEGIN
+  SELECT RAISE(ABORT, 'AI model profile identity is immutable and execution remains disabled');
+END;
+
+CREATE TRIGGER IF NOT EXISTS ai_model_profiles_owner_update
+BEFORE UPDATE OF owner_id, connection_id ON ai_model_profiles
+WHEN NOT EXISTS (
+  SELECT 1 FROM ai_provider_connections c WHERE c.id = NEW.connection_id AND c.owner_id = NEW.owner_id
+)
+BEGIN
+  SELECT RAISE(ABORT, 'AI model profile owner mismatch');
+END;
+
+CREATE TRIGGER IF NOT EXISTS ai_routing_profiles_definition_immutable
+BEFORE UPDATE OF id, owner_id, name, purpose, primary_model_profile_id, fallback_profile_ids_json,
+  version_number, created_by, execution_enabled ON ai_routing_profiles
+WHEN NEW.id <> OLD.id OR NEW.owner_id <> OLD.owner_id OR NEW.name <> OLD.name
+  OR NEW.purpose <> OLD.purpose OR NEW.primary_model_profile_id <> OLD.primary_model_profile_id
+  OR NEW.fallback_profile_ids_json <> OLD.fallback_profile_ids_json
+  OR NEW.version_number <> OLD.version_number OR NEW.created_by <> OLD.created_by
+  OR NEW.execution_enabled <> 0
+BEGIN
+  SELECT RAISE(ABORT, 'AI routing profile versions are immutable and execution remains disabled');
+END;
+
+CREATE TRIGGER IF NOT EXISTS ai_routing_profiles_owner_update
+BEFORE UPDATE OF owner_id, primary_model_profile_id, fallback_profile_ids_json ON ai_routing_profiles
+WHEN NOT EXISTS (
+  SELECT 1 FROM ai_model_profiles m WHERE m.id = NEW.primary_model_profile_id AND m.owner_id = NEW.owner_id
+) OR EXISTS (
+  SELECT 1 FROM json_each(NEW.fallback_profile_ids_json) f
+  LEFT JOIN ai_model_profiles m ON m.id = f.value AND m.owner_id = NEW.owner_id
+  WHERE m.id IS NULL
+)
+BEGIN
+  SELECT RAISE(ABORT, 'AI routing profile owner mismatch');
+END;
