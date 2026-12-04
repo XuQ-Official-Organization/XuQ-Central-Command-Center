@@ -1,5 +1,5 @@
 import type { Env } from "../types";
-import { getMonitoringOverview, type MonitorIssue } from "./monitoring-service";
+import { getMonitoringOverview } from "./monitoring-service";
 
 export type MonitoringIncidentStatus = "open" | "acknowledged" | "resolved";
 export interface MonitoringIncident {
