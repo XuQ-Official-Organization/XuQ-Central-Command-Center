@@ -12,6 +12,15 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Keyboard search shortcuts and clear workspace hierarchy.
 - [x] UI source modules synchronized and protected by regression tests.
 
+## Expandable portfolio foundation
+- [x] Workspace records support business, project/website, and system types.
+- [x] Parent-child workspace relationships are owner-scoped and protected against self-parenting and hierarchy loops.
+- [x] Workspace lifecycle states: active, paused, archived.
+- [x] Project cards can collapse independently; hierarchy labels and status indicators are shown.
+- [x] Existing flat projects default to the `project` type and remain compatible.
+- [ ] Browser verification of hierarchy creation, editing, and mobile interaction.
+- [ ] Migration validation against a disposable staging database.
+
 ## GitHub source
 - [x] Repository metadata and product scope verified.
 - [x] Responsive application shell and project directory.
