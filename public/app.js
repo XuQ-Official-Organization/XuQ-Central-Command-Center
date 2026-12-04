@@ -160,7 +160,22 @@ $("#today-label").textContent = new Intl.DateTimeFormat(undefined,{weekday:"shor
 $("#hero-date").textContent = new Intl.DateTimeFormat(undefined,{month:"long",year:"numeric"}).format(now).toUpperCase();
 const projectDialog = $("#project-dialog"), shortcutDialog = $("#shortcut-dialog");
 document.querySelectorAll(".close-dialog").forEach((button) => button.addEventListener("click", () => { projectDialog.close(); shortcutDialog.close(); }));
-const refreshParentOptions = (selected = "", exclude = "") => { const select=$("#project-form").elements.parent_id; select.innerHTML='<option value="">Top-level workspace</option>'+state.projects.filter((p)=>p.id!==exclude).map((p)=>'<option value="'+escapeHtml(p.id)+'">'+escapeHtml(p.name)+' (' + escapeHtml(p.kind) + ')</option>').join(""); select.value=selected || ""; };
+const refreshParentOptions = (selected = "", exclude = "") => {
+  const select=$("#project-form").elements.parent_id;
+  const blocked = new Set(exclude ? [exclude] : []);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const item of state.projects) if (item.parent_id && blocked.has(item.parent_id) && !blocked.has(item.id)) { blocked.add(item.id); changed = true; }
+  }
+  const options = state.projects.filter((item)=>!blocked.has(item.id)).map((item)=>{
+    let depth=0, parentId=item.parent_id, visited=new Set([item.id]);
+    while(parentId && !visited.has(parentId)) { visited.add(parentId); depth++; parentId=state.projects.find((candidate)=>candidate.id===parentId)?.parent_id || null; }
+    return '<option value="'+escapeHtml(item.id)+'">'+('— '.repeat(Math.min(depth,5)))+escapeHtml(item.name)+' ('+escapeHtml(item.kind)+')</option>';
+  }).join("");
+  select.innerHTML='<option value="">Top-level workspace</option>'+options;
+  select.value=selected || "";
+};
 $("#add-project").addEventListener("click", () => { $("#project-form").reset(); refreshParentOptions(); $("#project-dialog-title").textContent="Add project"; $("#project-form").dataset.mode="create"; delete $("#project-form").dataset.id; projectDialog.showModal(); });
 $("#project-form").addEventListener("submit", async (event) => {
   event.preventDefault(); const form = new FormData(event.currentTarget);
@@ -196,7 +211,9 @@ grid.addEventListener("click", async (event) => {
     } else if (button.classList.contains("edit-project")) {
       const form=$("#project-form"); form.reset(); form.elements.name.value=project.name; form.elements.description.value=project.description; form.elements.notes.value=project.notes || ""; form.elements.icon.value=project.icon; form.elements.kind.value=project.kind || "project"; form.elements.status.value=project.status || "active"; refreshParentOptions(project.parent_id || "", project.id); form.dataset.mode="edit"; form.dataset.id=project.id; $("#project-dialog-title").textContent="Edit project"; projectDialog.showModal();
     } else if (button.classList.contains("delete-project")) {
-      if (confirm("Delete this project and all its shortcuts?")) { await api("/api/projects/"+project.id,{method:"DELETE"}); await load(); }
+      const children = state.projects.filter((item)=>item.parent_id===project.id);
+      if (children.length) showNotice("Move or delete the "+children.length+" direct child workspace(s) before deleting this workspace.");
+      else if (confirm("Delete this workspace and its shortcuts? This cannot be undone.")) { await api("/api/projects/"+project.id,{method:"DELETE"}); await load(); }
     } else {
       const row=button.closest("[data-shortcut]"); const shortcut=project.shortcuts.find((item)=>item.id===row.dataset.shortcut);
       if (button.classList.contains("move-shortcut-up") || button.classList.contains("move-shortcut-down")) {
