@@ -21,7 +21,8 @@ The official identity is **XûQ Central Command Center**. The permanent producti
 
 - Expandable workspace portfolio for businesses/brands, projects/websites, systems/tools, and future workspaces, with owner-scoped parent-child organization and lifecycle states.
 - Multiple categorized resources per workspace (website, admin, GitHub, Cloudflare, Vercel, Supabase, and custom links), with editing, reordering, and category filtering.
-- Global search, favorites, recently opened links, collapsible workspace cards, project ordering, and resource management.
+- Global search, favorites, recently opened links, collapsible nested workspace cards, project ordering, and resource management.
+- Portfolio composition and lifecycle dashboard with combinable workspace-type, status, and resource-category filters.
 - Personal project notes that belong only to this launchpad.
 - Backup and restore of the launchpad configuration.
 - Responsive desktop and Android-friendly interface.
