@@ -198,14 +198,21 @@ const renderTasks = () => {
       '<option value="'+value+'" '+(value===task.status?"selected":"")+'>'+escapeHtml(TASK_STATUS_LABELS[value] || value)+'</option>'
     ).join("");
     const due = task.due_at ? new Date(task.due_at).toLocaleDateString() : "No due date";
-    return '<article class="task-card" data-task-id="'+escapeHtml(task.id)+'"><div class="task-card-main"><div class="task-card-top"><span class="task-priority priority-'+escapeHtml(task.priority)+'">'+escapeHtml(task.priority.toUpperCase())+'</span><span class="task-created">'+escapeHtml(new Date(task.created_at).toLocaleDateString())+'</span></div><h3>'+escapeHtml(task.title)+'</h3>'+(task.description?'<p>'+escapeHtml(task.description)+'</p>':'')+'<div class="task-meta"><span>'+escapeHtml(workspace?.name || "Unassigned workspace")+'</span><span>'+escapeHtml(due)+'</span></div></div><div class="task-card-actions"><label><span>STATUS</span><select data-task-status="'+escapeHtml(task.id)+'">'+options+'</select></label><button class="mini-button" type="button" data-task-events="'+escapeHtml(task.id)+'">Activity</button><button class="mini-button" type="button" data-task-dependencies="'+escapeHtml(task.id)+'">Dependencies</button></div><div class="task-event-panel" data-task-event-panel="'+escapeHtml(task.id)+'" hidden></div></article>';
+    const openAssignment = state.agentAssignments.find((item) => item.task_id === task.id && ["proposed","accepted"].includes(item.status));
+    const assignedAgent = openAssignment ? state.agents.find((item) => item.id === openAssignment.agent_id) : null;
+    const assignmentLabel = openAssignment ? (assignedAgent?.display_name || openAssignment.agent_name || "Agent") + " · " + openAssignment.status : "Unassigned";
+    return '<article class="task-card" data-task-id="'+escapeHtml(task.id)+'"><div class="task-card-main"><div class="task-card-top"><span class="task-priority priority-'+escapeHtml(task.priority)+'">'+escapeHtml(task.priority.toUpperCase())+'</span><span class="task-created">'+escapeHtml(new Date(task.created_at).toLocaleDateString())+'</span></div><h3>'+escapeHtml(task.title)+'</h3>'+(task.description?'<p>'+escapeHtml(task.description)+'</p>':'')+'<div class="task-meta"><span>'+escapeHtml(workspace?.name || "Unassigned workspace")+'</span><span>'+escapeHtml(due)+'</span><span>Assigned: '+escapeHtml(assignmentLabel)+'</span></div></div><div class="task-card-actions"><label><span>STATUS</span><select data-task-status="'+escapeHtml(task.id)+'">'+options+'</select></label><button class="mini-button" type="button" data-task-assignment="'+escapeHtml(task.id)+'">Assignment</button><button class="mini-button" type="button" data-task-events="'+escapeHtml(task.id)+'">Activity</button><button class="mini-button" type="button" data-task-dependencies="'+escapeHtml(task.id)+'">Dependencies</button></div><div class="task-event-panel" data-task-event-panel="'+escapeHtml(task.id)+'" hidden></div></article>';
   }).join("") : '<div class="integration-empty">No tasks match this view. Create a task to start the central work register.</div>';
 };
 const loadTasks = async () => {
   const notice = $("#tasks-notice");
   try {
-    const result = await api("/api/tasks?limit=100");
+    const [result, agents, assignments] = await Promise.all([
+      api("/api/tasks?limit=100"), api("/api/agents"), api("/api/agent-assignments")
+    ]);
     state.tasks = result.tasks || [];
+    state.agents = agents.agents || [];
+    state.agentAssignments = assignments.assignments || [];
     renderTasks();
     notice.textContent = "";
   } catch (error) {
@@ -637,7 +644,23 @@ $("#task-list").addEventListener("change", async (event) => {
     if (previous) select.value = previous;
   } finally { select.disabled = false; }
 });
-const taskPanelFor = (taskId) => $("#task-list").querySelector('[data-task-event-panel="'+CSS.escape(taskId)+'"]');
+const showTaskAssignment = (taskId, panel) => {
+  panel.hidden = false;
+  const assignment = state.agentAssignments.find((item) => item.task_id === taskId && ["proposed","accepted"].includes(item.status));
+  if (assignment) {
+    const options = (ASSIGNMENT_NEXT_STATUSES[assignment.status] || [assignment.status]).map((value) =>
+      '<option value="'+value+'" '+(value===assignment.status?"selected":"")+'>'+escapeHtml(value.toUpperCase())+'</option>'
+    ).join("");
+    panel.dataset.panelType = "assignment";
+    panel.innerHTML = '<div class="task-event"><strong>'+escapeHtml(assignment.agent_name || "Assigned agent")+'</strong><small>'+escapeHtml(assignment.status.toUpperCase())+'</small></div><div class="task-dependency-add"><select data-task-assignment-status>'+options+'</select><button class="mini-button" type="button" data-save-task-assignment="'+escapeHtml(assignment.id)+'">Update assignment</button></div>';
+    return;
+  }
+  const available = state.agents.filter((agent) => agent.status === "available");
+  panel.dataset.panelType = "assignment";
+  panel.innerHTML = available.length
+    ? '<div class="task-dependency-add"><select data-task-agent-select><option value="">Choose an available agent</option>'+available.map((agent)=>'<option value="'+escapeHtml(agent.id)+'">'+escapeHtml(agent.display_name)+' · '+escapeHtml(agent.role)+'</option>').join("")+'</select><button class="mini-button" type="button" data-create-task-assignment="'+escapeHtml(taskId)+'">Propose assignment</button></div>'
+    : '<div class="integration-empty">No available agent profiles. Register and mark an agent available in AI Workforce first. No agent will execute automatically.</div>';
+};
 const showTaskDependencies = async (taskId, panel) => {
   panel.hidden = false;
   panel.innerHTML = '<div class="loading">Loading task dependencies…</div>';
@@ -650,6 +673,48 @@ const showTaskDependencies = async (taskId, panel) => {
   } catch (error) { panel.textContent = error.message; }
 };
 $("#task-list").addEventListener("click", async (event) => {
+  const createAssignment = event.target.closest("[data-create-task-assignment]");
+  if (createAssignment) {
+    const taskId = createAssignment.dataset.createTaskAssignment;
+    const panel = taskPanelFor(taskId);
+    const select = panel?.querySelector("[data-task-agent-select]");
+    if (!select?.value) { $("#tasks-notice").textContent = "Choose an available agent first."; return; }
+    createAssignment.disabled = true;
+    try {
+      await api("/api/tasks/" + encodeURIComponent(taskId) + "/assignment", {
+        method: "POST", body: JSON.stringify({ agent_id: select.value })
+      });
+      $("#tasks-notice").textContent = "Assignment proposed. No agent execution was started.";
+      await loadTasks();
+    } catch (error) { $("#tasks-notice").textContent = error.message; }
+    finally { createAssignment.disabled = false; }
+    return;
+  }
+  const saveAssignment = event.target.closest("[data-save-task-assignment]");
+  if (saveAssignment) {
+    const panel = saveAssignment.closest("[data-task-event-panel]");
+    const select = panel?.querySelector("[data-task-assignment-status]");
+    if (!select?.value) return;
+    saveAssignment.disabled = true;
+    try {
+      await api("/api/agent-assignments/" + encodeURIComponent(saveAssignment.dataset.saveTaskAssignment), {
+        method: "PATCH", body: JSON.stringify({ status: select.value })
+      });
+      $("#tasks-notice").textContent = "Assignment status updated. No agent execution was started.";
+      await loadTasks();
+    } catch (error) { $("#tasks-notice").textContent = error.message; }
+    finally { saveAssignment.disabled = false; }
+    return;
+  }
+  const assignmentButton = event.target.closest("[data-task-assignment]");
+  if (assignmentButton) {
+    const taskId = assignmentButton.dataset.taskAssignment;
+    const panel = taskPanelFor(taskId);
+    if (!panel) return;
+    if (!panel.hidden && panel.dataset.panelType === "assignment") { panel.hidden = true; return; }
+    showTaskAssignment(taskId, panel);
+    return;
+  }
   const dependencyAdd = event.target.closest("[data-add-dependency]");
   if (dependencyAdd) {
     const taskId = dependencyAdd.dataset.addDependency;
