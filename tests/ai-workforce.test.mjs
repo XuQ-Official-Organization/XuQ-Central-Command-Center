@@ -61,5 +61,9 @@ test("AI Workforce API exposes owner-scoped registry and task assignment without
   assert.match(html, /AI Workforce/);
   assert.match(html, /id="workforce-section"/);
   assert.match(html, /id="agent-dialog"/);
+  assert.match(app, /data-task-assignment/);
+  assert.match(app, /data-create-task-assignment/);
+  assert.match(app, /Propose assignment/);
+  assert.match(app, /No agent execution was started/);
   assert.doesNotMatch(api, /executeAgent|dispatchAgent|invokeModel|runInference/);
 });
