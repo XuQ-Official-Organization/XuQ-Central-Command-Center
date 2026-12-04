@@ -11,6 +11,9 @@ test("Administration schema defines owner-scoped profile, preferences, role perm
   assert.match(sql, /role IN \('owner','administrator','operator','viewer'\)/);
   assert.match(sql, /admin_owner_role_immutable/);
   assert.match(sql, /admin_owner_membership_no_delete/);
+  assert.match(sql, /idx_admin_single_owner_membership/);
+  assert.match(sql, /admin_audit_events_actor_owner_guard/);
+  assert.match(sql, /administrative audit actor must be an active owner-scoped member/);
   assert.match(sql, /admin_audit_events_no_update/);
   assert.match(sql, /admin_audit_events_no_delete/);
   assert.match(sql, /role permission definitions are immutable/);
