@@ -53,12 +53,12 @@ test("MCP registry service encrypts credentials and records metadata without con
     readFile(new URL("../src/integrations/credential-vault.ts", import.meta.url), "utf8")
   ]);
   assert.match(service, /isPrivateOrLocalHost/);
-  assert.match(service, /url\.protocol !== "https:"/);
+  assert.match(service, /endpoint\.protocol !== "https:"/);
   assert.match(service, /host === "localhost"/);
   assert.match(service, /fe\[89ab\]/);
   assert.match(service, /encryptMCPServerCredential/);
-  assert.match(service, /encryptMCPServerCredential\(env, ownerId, serverId, value\)/);
-  assert.match(service, /mcp\.server\.credential_stored/);
+  assert.match(service, /encryptMCPServerCredential\(env, ownerId, serverId, credential\)/);
+  assert.match(service, /mcp\.credential\.stored/);
   assert.match(service, /mcp\.server\.revoked/);
   assert.match(service, /DELETE FROM mcp_server_credentials WHERE owner_id = \? AND server_id = \?/);
   assert.match(service, /execution_allowed: false/);
