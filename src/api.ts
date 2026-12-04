@@ -281,7 +281,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   if (request.method === "POST" && path === "/api/provider-connections") {
     if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
     const body = await readSmallJson(request);
-    if (!body || !["cloudflare", "supabase"].includes(String(body.provider_key))) return json({ error: "Choose a supported provider." }, 400);
+    if (!body || !["cloudflare", "supabase", "vercel"].includes(String(body.provider_key))) return json({ error: "Choose a supported provider." }, 400);
     const providerKey = body.provider_key as "cloudflare" | "supabase" | "vercel";
     const token = typeof body.token === "string" ? body.token.trim() : "";
     const accountId = cleanText(body.external_account_id, 128);
