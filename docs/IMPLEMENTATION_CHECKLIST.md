@@ -173,6 +173,13 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [ ] Agent dispatch, automation execution, provider actions, and approval-gated orchestration remain disabled.
 - [ ] Apply migration 0012 to production only after explicit owner approval and release review.
 
+## Analytics foundation
+- [x] Owner-scoped read model aggregates canonical Task Engine, AI Workforce, Knowledge, Orchestrator, provider connection, resource inventory, and recent activity records.
+- [x] Analytics exposes task status/priority, overdue task counts, agent/knowledge/plan/run status, provider connection/resource counts, and seven-day activity totals.
+- [x] Read-only authenticated API and responsive Analytics dashboard support refresh and search without duplicating operational records.
+- [x] Automated tests verify owner-scoped source queries, read-only behavior, API wiring, and UI controls.
+- [ ] Historical trend snapshots, custom reporting, exports, and scheduled analytics remain incomplete.
+
 ## Cloudflare production
 - [x] Production D1 database `xuq-central-command-center-db` created in APAC.
 - [x] Production D1 migration applied; `projects` and `shortcuts` tables verified.
