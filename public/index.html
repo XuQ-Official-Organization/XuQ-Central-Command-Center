@@ -124,11 +124,11 @@
 
       <dialog id="provider-connect-dialog" aria-labelledby="provider-connect-title">
         <div class="dialog-head">
-          <div><div class="eyebrow">READ-ONLY PROVIDER CONNECTION</div><h2 id="provider-connect-title">Connect Cloudflare</h2><p class="dialog-intro">Your token is sent directly to the protected Worker, verified with Cloudflare, then encrypted server-side. It is not saved in browser storage.</p></div>
+          <div><div class="eyebrow">READ-ONLY PROVIDER CONNECTION</div><h2 id="provider-connect-title">Connect Cloudflare</h2><p id="cloudflare-connect-intro" class="dialog-intro">Your token is sent directly to the protected Worker, verified with Cloudflare, then encrypted server-side. It is not saved in browser storage.</p></div>
           <button class="icon-button close-dialog" type="button" aria-label="Close dialog">×</button>
         </div>
         <form id="cloudflare-connect-form">
-          <label>Cloudflare API token
+          <label><span id="provider-token-label">Cloudflare API token</span>
             <input id="cloudflare-api-token" name="token" type="password" autocomplete="off" spellcheck="false" required maxlength="4096" placeholder="Paste your Cloudflare API token">
           </label>
           <div class="dialog-actions"><button id="cloudflare-verify-token" class="secondary-button" type="button">Verify token</button></div>
