@@ -17,6 +17,12 @@ test("Task Engine schema provides owner-scoped tasks, dependencies, runs, and ap
   assert.match(sql, /task_events_no_delete/);
   assert.match(sql, /UNIQUE\(owner_id, idempotency_key\)/);
   assert.doesNotMatch(sql, /CREATE TRIGGER[^;]*(?:execute|dispatch)[\s\S]*?BEGIN/i);
+  const runSql = await readFile(new URL("../migrations/0011_task_run_lifecycle.sql", import.meta.url), "utf8");
+  assert.match(runSql, /task_runs_identity_immutable/);
+  assert.match(runSql, /task_runs_status_transition/);
+  assert.match(runSql, /task_run_events_owner_insert/);
+  assert.match(runSql, /task_run_events_no_update/);
+  assert.match(runSql, /task_run_events_no_delete/);
 });
 
 test("Task Engine status policy permits safe progress and explicit reopen transitions only", async () => {
@@ -37,6 +43,13 @@ test("Task Engine status policy permits safe progress and explicit reopen transi
   assert.equal(service.canTransitionTaskStatus("inbox", "blocked"), false);
   assert.equal(service.TASK_STATUSES.size, 6);
   assert.equal(service.TASK_PRIORITIES.size, 4);
+  assert.equal(service.canTransitionTaskRunStatus("queued", "running"), true);
+  assert.equal(service.canTransitionTaskRunStatus("queued", "cancelled"), true);
+  assert.equal(service.canTransitionTaskRunStatus("running", "succeeded"), true);
+  assert.equal(service.canTransitionTaskRunStatus("running", "failed"), true);
+  assert.equal(service.canTransitionTaskRunStatus("succeeded", "running"), false);
+  assert.equal(service.canTransitionTaskRunStatus("failed", "succeeded"), false);
+  assert.equal(service.TASK_RUN_STATUSES.size, 5);
 });
 
 test("Task Engine service is owner-scoped and records auditable events without an execution trigger", async () => {
@@ -49,6 +62,10 @@ test("Task Engine service is owner-scoped and records auditable events without a
   assert.match(service, /INSERT OR IGNORE INTO task_dependencies[\s\S]*?WITH RECURSIVE reachable/);
   assert.match(service, /listTaskDependencies/);
   assert.match(service, /listTaskEvents/);
+  assert.match(service, /createManualTaskRun/);
+  assert.match(service, /execution_mode, status, idempotency_key/);
+  assert.match(service, /task_run\.status\.changed/);
+  assert.match(service, /listTaskRunEvents/);
   assert.doesNotMatch(service, /fetch\(|dispatchAgent|executeTask|runWorkflow/);
 });
 
@@ -62,6 +79,9 @@ test("Task Engine API and UI are owner-scoped, auditable, and do not execute tas
   assert.match(api, /createTask\(env, ownerId, ownerId/);
   assert.match(api, /updateTask\(env, ownerId, ownerId/);
   assert.match(api, /addTaskDependency\(env, ownerId, ownerId/);
+  assert.match(api, /createManualTaskRun\(env, ownerId, ownerId/);
+  assert.match(api, /updateTaskRunStatus\(env, ownerId, ownerId/);
+  assert.match(api, /Agent and automation execution are disabled/);
   assert.match(api, /listTaskDependencies\(env, ownerId/);
   assert.match(api, /WHERE id = \? AND owner_id = \?/);
   assert.match(html, /data-view="tasks"/);
@@ -69,6 +89,9 @@ test("Task Engine API and UI are owner-scoped, auditable, and do not execute tas
   assert.match(app, /Task Engine/);
   assert.match(app, /data-task-dependencies/);
   assert.match(app, /data-add-dependency/);
+  assert.match(app, /data-task-runs/);
+  assert.match(app, /data-create-manual-run/);
+  assert.match(app, /Record manual run/);
   assert.match(html, /id="task-section"/);
   assert.match(html, /id="task-dialog"/);
   assert.doesNotMatch(api, /executeTask|dispatchAgent|runAutomation/);
