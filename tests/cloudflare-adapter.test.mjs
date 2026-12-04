@@ -131,9 +131,11 @@ test("Cloudflare D1 discovery normalizes database metadata and rejects unsupport
 
 test("Cloudflare integration routes require same-origin JSON and never expose provider tokens", async () => {
   const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const guard = await readFile(new URL("../src/security/request-guards.ts", import.meta.url), "utf8");
   const app = await readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8");
   const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
-  assert.match(api, /request\.headers\.get\("Origin"\) === url\.origin/);
+  assert.match(guard, /origin === url\.origin/);
+  assert.match(api, /isSameOriginJson\(request, url\)/);
   assert.match(api, /Content-Length/);
   assert.match(api, /\/api\/provider-connections\/verify/);
   assert.match(api, /storeProviderCredential\(env, ownerId, connectionId/);
