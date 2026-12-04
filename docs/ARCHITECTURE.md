@@ -11,7 +11,7 @@ The Cloudflare Worker, D1 database, package, and user-facing product all follow 
 1. Cloudflare Access protects the entire production Worker hostname and admits only the owner's identity.
 2. The Worker independently validates the Access JWT signature, issuer, expiry, and configured audience for every API request.
 3. The Worker API uses the JWT subject as the data owner key.
-4. D1 stores projects and shortcuts. Foreign-key cascade removes shortcuts when a project is deleted.
+4. D1 stores typed workspaces (businesses, projects/websites, and systems), parent-child relationships, lifecycle status, and shortcuts. Parent deletion detaches child workspaces; project deletion cascades its own shortcuts.
 5. The HTML, CSS, and browser JavaScript are imported as text modules and bundled into the Worker. The Worker serves them with explicit content types and security headers.
 6. The browser interface is self-contained and uses the existing Cloudflare Access session; it does not load third-party runtime scripts or external stylesheets.
 
@@ -19,7 +19,7 @@ The Cloudflare Worker, D1 database, package, and user-facing product all follow 
 
 - `GET /api/health` — authenticated health check.
 - `GET /api/projects` — projects with their shortcuts; seeds the starter project list on first use.
-- `POST /api/projects`, `PATCH /api/projects/:id`, `DELETE /api/projects/:id`.
+- `POST /api/projects`, `PATCH /api/projects/:id`, `DELETE /api/projects/:id`; project records support `kind`, `parent_id`, and `status`.
 - `POST /api/shortcuts`, `PATCH /api/shortcuts/:id`, `DELETE /api/shortcuts/:id`.
 - `GET /api/export`, `POST /api/import`.
 
