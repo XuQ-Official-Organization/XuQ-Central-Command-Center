@@ -119,3 +119,10 @@ Before live verification, an owner-approved GitHub App must be created/configure
 - Read-only organization and repository metadata permissions only.
 
 The existing `PROVIDER_CREDENTIAL_ENCRYPTION_KEY` must also be explicitly approved and configured before installation references can be stored. No App credentials or encryption secrets are configured by this development work. The GitHub provider remains at adapter-contract status until the real installation and owner-session discovery test passes.
+
+
+## Supabase read-only integration (Draft PR #17 only)
+
+The draft branch now includes a Supabase Management API adapter for scoped PAT verification, organization health checks, and read-only organization/project discovery. It uses only GET requests and stores the PAT only in the encrypted Worker credential vault. This integration is not live in production.
+
+For owner-approved live verification, apply migrations 0004 and 0005 only after reviewing their schema and approving the Worker secret `PROVIDER_CREDENTIAL_ENCRYPTION_KEY`. Create a scoped Supabase PAT with only Organizations Read and Organization Projects Read access for the intended organization. Do not use a legacy full-access token. Connect and verify from the authenticated Command Center browser session; then check the organization and discover projects. No database content, API keys, project secrets, or SQL access is requested by this adapter.
