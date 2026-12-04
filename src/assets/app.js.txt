@@ -145,6 +145,7 @@ const reorder = async (items, currentId, direction, endpoint) => {
 };
 $("#search").addEventListener("input", (event) => { state.query = event.target.value; render(); });
 $("#category-filter").addEventListener("change", (event) => { state.category = event.target.value; render(); });
+$("#refresh-operations").addEventListener("click", loadOperations);
 $("#kind-filter").addEventListener("change", (event) => { state.kind = event.target.value; render(); });
 $("#status-filter").addEventListener("change", (event) => { state.status = event.target.value; render(); });
 document.querySelectorAll("[data-view]").forEach((button) => button.addEventListener("click", () => setView(button.dataset.view)));
