@@ -271,7 +271,8 @@ The platform is not complete until:
 - [ ] Orchestrator agent dispatch, automation execution, and provider actions remain disabled until central policy and one-time approval consumption are enforced.
 - [ ] Automation owns workflow definitions and execution schedules.
 - [ ] Monitoring owns health checks, alerts, incidents, and diagnostics.
-- [ ] Analytics consumes domain read models without duplicating operational data.
+- [x] Analytics consumes owner-scoped Task Engine, AI Workforce, Knowledge, Orchestrator, and provider inventory read models without duplicating operational records.
+- [ ] Historical trend snapshots, custom reports, exports, and scheduled analytics.
 - [x] Knowledge document library foundation provides owner-scoped documents, immutable versions, HTTPS references, publication lifecycle, and append-only events.
 - [ ] Knowledge semantic retrieval/ingestion and Messenger integration follow the same permission and audit model.
 - [ ] AI Offices, Central Agent, AI Providers, MCP, Administration, and Security modules are implemented and integrated.
