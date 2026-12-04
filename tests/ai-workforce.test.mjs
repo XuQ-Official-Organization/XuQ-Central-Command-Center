@@ -48,7 +48,11 @@ test("AI Workforce service stores descriptive agent metadata only and never exec
   assert.match(service, /operatingMode \?\? "manual_only"/);
   assert.match(service, /agent\.created/);
   assert.match(service, /updated_by = \?/);
+  assert.match(service, /updated_by, notes/);
+  assert.match(service, /updated_by = \?, updated_at/);
+  assert.match(service, /agent_assignment_task_terminal/);
   assert.match(service, /assignAgentToTask/);
+  assert.doesNotMatch(service, /appendAgentEvent\(env, ownerId, actorId, agentId, "agent\.assignment/);
   assert.match(service, /updateAgentAssignment/);
   assert.doesNotMatch(service, /fetch\(|dispatchAgent|executeAgent|invokeModel|runInference/);
 });
