@@ -221,3 +221,46 @@ dialog textarea{resize:vertical}
   .toolbar-actions .filter-control select { width: 100%; max-width: none; }
   .toolbar-actions > .secondary-button, .toolbar-actions > .import-button { width: 100%; }
 }
+
+
+.portfolio-breakdown {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.breakdown-group {
+  min-width: 0;
+  padding: 13px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.breakdown-heading {
+  display: block;
+  color: var(--muted);
+  font: 9px var(--mono);
+  letter-spacing: .1em;
+}
+.breakdown-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px 20px;
+  margin-top: 9px;
+}
+.breakdown-values span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 10px;
+}
+.breakdown-values strong {
+  color: var(--text);
+  font: 600 13px var(--mono);
+}
+@media (max-width: 640px) {
+  .portfolio-breakdown { grid-template-columns: 1fr; gap: 8px; }
+  .breakdown-group { padding: 12px; }
+  .breakdown-values { gap: 8px 14px; }
+}
