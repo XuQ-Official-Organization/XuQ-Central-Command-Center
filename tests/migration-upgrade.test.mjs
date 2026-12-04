@@ -45,7 +45,7 @@ test("incremental upgrade preserves existing production-baseline workspace recor
       "SELECT id, project_id, title, url, category, description, favorite, environment, provider FROM shortcuts WHERE id = ?"
     ).get("baseline-shortcut");
 
-    assert.deepEqual(project, {
+    assert.deepEqual({ ...project }, {
       id: "baseline-project",
       owner_id: "owner-baseline",
       name: "Existing project",
@@ -55,7 +55,7 @@ test("incremental upgrade preserves existing production-baseline workspace recor
       status: "active",
     });
 
-    assert.deepEqual(shortcut, {
+    assert.deepEqual({ ...shortcut }, {
       id: "baseline-shortcut",
       project_id: "baseline-project",
       title: "Existing resource",
