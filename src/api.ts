@@ -3,6 +3,8 @@ import type { Env, Project } from "./types";
 import { getProviderDefinition, listProviderDefinitions } from "./integrations/registry";
 import { deleteProviderCredential, loadProviderCredential, storeProviderCredential } from "./integrations/credential-vault";
 import { createCloudflareAdapter, verifyCloudflareToken } from "./integrations/cloudflare-adapter";
+import { createGitHubAdapter } from "./integrations/github-adapter";
+import { createGitHubInstallationToken, fetchGitHubInstallation } from "./integrations/github-app-auth";
 import { createActionApproval, decideActionApproval } from "./operations/approval-service";
 
 const json = (data: unknown, status = 200): Response =>
@@ -53,7 +55,19 @@ const providerError = (error: unknown): string => {
     cloudflare_token_invalid: "The Cloudflare token format is invalid.",
     cloudflare_connection_invalid: "The Cloudflare connection is invalid.",
     cloudflare_cursor_invalid: "The discovery cursor is invalid.",
-    cloudflare_resource_type_unsupported: "This Cloudflare resource type is not supported yet."
+    cloudflare_resource_type_unsupported: "This Cloudflare resource type is not supported yet.",
+    github_app_not_configured: "GitHub App credentials are not configured on the Worker.",
+    github_app_private_key_invalid: "The GitHub App private key is invalid.",
+    github_installation_id_invalid: "The GitHub installation identifier is invalid.",
+    github_installation_authorization_failed: "GitHub could not verify this App installation.",
+    github_installation_response_invalid: "GitHub returned an unexpected installation response.",
+    github_provider_unavailable: "GitHub is temporarily unavailable.",
+    github_installation_verification_failed: "GitHub installation verification failed.",
+    github_credential_unavailable: "The encrypted GitHub installation reference is unavailable.",
+    github_connection_invalid: "The GitHub connection is invalid.",
+    github_authorization_failed: "GitHub authorization must be renewed.",
+    github_resource_type_unsupported: "This GitHub resource type is not supported yet.",
+    github_cursor_invalid: "The GitHub discovery cursor is invalid."
   } as Record<string, string>)[code] ?? "The provider request could not be completed.";
 };
 
@@ -133,6 +147,79 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     });
     if (!changed) return json({ error: "This approval is no longer pending or has expired." }, 409);
     return json({ ok: true, status: body.decision });
+  }
+
+  if (request.method === "POST" && path === "/api/github/installations/start") {
+    if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const slug = cleanText(env.GITHUB_APP_SLUG, 100);
+    if (!/^[a-z0-9-]{1,100}$/.test(slug) || !env.GITHUB_APP_ID || !env.GITHUB_APP_PRIVATE_KEY) {
+      return json({ error: "GitHub App installation is not configured on this Worker." }, 503);
+    }
+    const stateBytes = crypto.getRandomValues(new Uint8Array(32));
+    let binary = "";
+    for (const byte of stateBytes) binary += String.fromCharCode(byte);
+    const state = btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(state));
+    const stateHash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    await env.DB.prepare(
+      "INSERT INTO github_installation_states (state_hash, owner_id, expires_at) VALUES (?, ?, datetime('now', '+10 minutes'))"
+    ).bind(stateHash, ownerId).run();
+    const installationUrl = "https://github.com/apps/" + encodeURIComponent(slug) +
+      "/installations/new?state=" + encodeURIComponent(state);
+    return json({ installation_url: installationUrl, expires_in_seconds: 600 });
+  }
+
+  if (request.method === "GET" && path === "/api/github/installations/callback") {
+    const state = cleanText(url.searchParams.get("state"), 128);
+    const installationId = cleanText(url.searchParams.get("installation_id"), 20);
+    const setupAction = cleanText(url.searchParams.get("setup_action"), 20);
+    const failure = (): Response => Response.redirect(new URL("/?github_install=failed", url.origin), 303);
+    if (!/^[A-Za-z0-9_-]{40,64}$/.test(state) || !["install", "update", "cancel"].includes(setupAction)) return failure();
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(state));
+    const stateHash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    const stateRecord = await env.DB.prepare(
+      "SELECT owner_id FROM github_installation_states WHERE state_hash = ? AND consumed_at IS NULL AND expires_at > CURRENT_TIMESTAMP"
+    ).bind(stateHash).first<{ owner_id: string }>();
+    if (!stateRecord || stateRecord.owner_id !== ownerId) return failure();
+    if (setupAction === "cancel") {
+      await env.DB.prepare(
+        "UPDATE github_installation_states SET consumed_at = CURRENT_TIMESTAMP WHERE state_hash = ? AND owner_id = ? AND consumed_at IS NULL AND expires_at > CURRENT_TIMESTAMP"
+      ).bind(stateHash, ownerId).run();
+      return Response.redirect(new URL("/?github_install=cancelled", url.origin), 303);
+    }
+    if (!/^\d{1,20}$/.test(installationId) || !env.GITHUB_APP_ID || !env.GITHUB_APP_PRIVATE_KEY || !env.PROVIDER_CREDENTIAL_ENCRYPTION_KEY) return failure();
+    let installation;
+    try { installation = await fetchGitHubInstallation(env, installationId); }
+    catch { return failure(); }
+    const consumed = await env.DB.prepare(
+      "UPDATE github_installation_states SET consumed_at = CURRENT_TIMESTAMP WHERE state_hash = ? AND owner_id = ? AND consumed_at IS NULL AND expires_at > CURRENT_TIMESTAMP"
+    ).bind(stateHash, ownerId).run();
+    if (consumed.meta.changes !== 1) return failure();
+
+    const existing = await env.DB.prepare(
+      "SELECT id FROM provider_connections WHERE owner_id = ? AND provider_key = 'github' AND external_account_id = ?"
+    ).bind(ownerId, installation.accountLogin).first<{ id: string }>();
+    const connectionId = existing?.id ?? crypto.randomUUID();
+    if (!existing) {
+      await env.DB.prepare(
+        "INSERT INTO provider_connections (id, owner_id, provider_key, display_name, external_account_id, status, scopes_json) VALUES (?, ?, 'github', ?, ?, 'pending', '[]')"
+      ).bind(connectionId, installation.accountLogin, installation.accountLogin).run();
+    }
+    try {
+      await storeProviderCredential(env, ownerId, connectionId, JSON.stringify({ installationId: installation.id }));
+      await env.DB.batch([
+        env.DB.prepare(
+          "UPDATE provider_connections SET display_name = ?, status = 'connected', last_checked_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
+        ).bind(installation.accountLogin, connectionId, ownerId),
+        env.DB.prepare(
+          "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.connection.connect", "provider_connection", connectionId, "github", "succeeded", JSON.stringify({ account_type: "Organization", installation_id_verified: true, credential_storage: "encrypted" }))
+      ]);
+    } catch {
+      if (!existing) await env.DB.prepare("DELETE FROM provider_connections WHERE id = ? AND owner_id = ?").bind(connectionId, ownerId).run();
+      return failure();
+    }
+    return Response.redirect(new URL("/?github_install=connected", url.origin), 303);
   }
 
   if (request.method === "GET" && path === "/api/provider-connections") {
@@ -221,28 +308,38 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     const connection = await env.DB.prepare(
       "SELECT id, provider_key, external_account_id, credential_ref FROM provider_connections WHERE id = ? AND owner_id = ?"
     ).bind(checkConnectionMatch[1], ownerId).first<{ id: string; provider_key: string; external_account_id: string; credential_ref: string | null }>();
-    if (!connection || connection.provider_key !== "cloudflare") return json({ error: "Cloudflare connection not found." }, 404);
-    const adapter = createCloudflareAdapter(async (context) => {
-      const payload = await loadProviderCredential(env, ownerId, context.connectionId);
-      if (!payload) return null;
-      try { return String((JSON.parse(payload) as { apiToken?: unknown }).apiToken ?? "") || null; }
-      catch { return null; }
-    }, getProviderDefinition("cloudflare")!);
-    const health = await adapter.checkHealth({
-      ownerId,
-      connectionId: connection.id,
-      providerKey: connection.provider_key,
-      externalAccountId: connection.external_account_id,
-      grantedScopes: [],
+    if (!connection) return json({ error: "Provider connection not found." }, 404);
+    const context = {
+      ownerId, connectionId: connection.id, providerKey: connection.provider_key,
+      externalAccountId: connection.external_account_id, grantedScopes: [] as string[],
       credentialRef: connection.credential_ref
-    });
+    };
+    let health;
+    if (connection.provider_key === "cloudflare") {
+      const adapter = createCloudflareAdapter(async (ctx) => {
+        const payload = await loadProviderCredential(env, ownerId, ctx.connectionId);
+        if (!payload) return null;
+        try { return String((JSON.parse(payload) as { apiToken?: unknown }).apiToken ?? "") || null; } catch { return null; }
+      }, getProviderDefinition("cloudflare")!);
+      health = await adapter.checkHealth(context);
+    } else if (connection.provider_key === "github") {
+      const adapter = createGitHubAdapter(async (ctx) => {
+        const payload = await loadProviderCredential(env, ownerId, ctx.connectionId);
+        if (!payload) return null;
+        try {
+          const installationId = String((JSON.parse(payload) as { installationId?: unknown }).installationId ?? "");
+          return (await createGitHubInstallationToken(env, installationId)).token;
+        } catch { return null; }
+      }, getProviderDefinition("github")!);
+      health = await adapter.checkHealth(context);
+    } else return json({ error: "This provider health check is not available yet." }, 501);
     await env.DB.batch([
       env.DB.prepare(
         "UPDATE provider_connections SET status = ?, last_checked_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
       ).bind(health.status, health.checkedAt, connection.id, ownerId),
       env.DB.prepare(
         "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-      ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.connection.health_check", "provider_connection", connection.id, "cloudflare", health.status === "connected" ? "succeeded" : "failed", JSON.stringify({ status: health.status, message_code: health.messageCode ?? null }))
+      ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.connection.health_check", "provider_connection", connection.id, connection.provider_key, health.status === "connected" ? "succeeded" : "failed", JSON.stringify({ status: health.status, message_code: health.messageCode ?? null }))
     ]);
     return json({ status: health.status, checked_at: health.checkedAt });
   }
@@ -251,54 +348,64 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   if (discoverMatch && request.method === "POST") {
     if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
     const body = await readSmallJson(request);
-    const resourceType = body?.resource_type === "worker" || body?.resource_type === "d1_database" ? body.resource_type : "";
-    let cursor = body?.cursor === null || body?.cursor === undefined ? null : cleanText(body.cursor, 20);
-    if (!resourceType) return json({ error: "Choose Workers or D1 databases." }, 400);
+    const requestedType = cleanText(body?.resource_type, 100);
+    const cursor = body?.cursor === null || body?.cursor === undefined ? null : cleanText(body.cursor, 20);
+    if (!requestedType) return json({ error: "Choose a supported resource type." }, 400);
     const connection = await env.DB.prepare(
       "SELECT id, provider_key, external_account_id, credential_ref FROM provider_connections WHERE id = ? AND owner_id = ? AND status = 'connected'"
     ).bind(discoverMatch[1], ownerId).first<{ id: string; provider_key: string; external_account_id: string; credential_ref: string | null }>();
-    if (!connection || connection.provider_key !== "cloudflare") return json({ error: "Cloudflare connection not found." }, 404);
-    if (cursor === null) {
-      const previous = await env.DB.prepare(
-        "SELECT cursor, status FROM provider_sync_state WHERE owner_id = ? AND connection_id = ? AND resource_type = ?"
-      ).bind(ownerId, connection.id, resourceType).first<{ cursor: string | null; status: string }>();
-      if (previous?.status === "partial" && previous.cursor) cursor = previous.cursor;
-    }
-    const adapter = createCloudflareAdapter(async (context) => {
-      const payload = await loadProviderCredential(env, ownerId, context.connectionId);
-      if (!payload) return null;
-      try { return String((JSON.parse(payload) as { apiToken?: unknown }).apiToken ?? "") || null; }
-      catch { return null; }
-    }, getProviderDefinition("cloudflare")!);
+    if (!connection) return json({ error: "Connected provider account not found." }, 404);
     const context = {
-      ownerId,
-      connectionId: connection.id,
-      providerKey: connection.provider_key,
-      externalAccountId: connection.external_account_id,
-      grantedScopes: [] as string[],
+      ownerId, connectionId: connection.id, providerKey: connection.provider_key,
+      externalAccountId: connection.external_account_id, grantedScopes: [] as string[],
       credentialRef: connection.credential_ref
     };
+    let page;
+    if (connection.provider_key === "cloudflare" && ["worker", "d1_database"].includes(requestedType)) {
+      const previous = cursor === null ? await env.DB.prepare(
+        "SELECT cursor, status FROM provider_sync_state WHERE owner_id = ? AND connection_id = ? AND resource_type = ?"
+      ).bind(ownerId, connection.id, requestedType).first<{ cursor: string | null; status: string }>() : null;
+      const effectiveCursor = previous?.status === "partial" && previous.cursor ? previous.cursor : cursor;
+      const adapter = createCloudflareAdapter(async (ctx) => {
+        const payload = await loadProviderCredential(env, ownerId, ctx.connectionId);
+        if (!payload) return null;
+        try { return String((JSON.parse(payload) as { apiToken?: unknown }).apiToken ?? "") || null; } catch { return null; }
+      }, getProviderDefinition("cloudflare")!);
+      page = await adapter.discoverResources(context, requestedType, effectiveCursor);
+    } else if (connection.provider_key === "github" && ["organization", "repository"].includes(requestedType)) {
+      const previous = cursor === null ? await env.DB.prepare(
+        "SELECT cursor, status FROM provider_sync_state WHERE owner_id = ? AND connection_id = ? AND resource_type = ?"
+      ).bind(ownerId, connection.id, requestedType).first<{ cursor: string | null; status: string }>() : null;
+      const effectiveCursor = previous?.status === "partial" && previous.cursor ? previous.cursor : cursor;
+      const adapter = createGitHubAdapter(async (ctx) => {
+        const payload = await loadProviderCredential(env, ownerId, ctx.connectionId);
+        if (!payload) return null;
+        try {
+          const installationId = String((JSON.parse(payload) as { installationId?: unknown }).installationId ?? "");
+          return (await createGitHubInstallationToken(env, installationId)).token;
+        } catch { return null; }
+      }, getProviderDefinition("github")!);
+      page = await adapter.discoverResources(context, requestedType, effectiveCursor);
+    } else return json({ error: "This provider resource type is not supported yet." }, 400);
 
     try {
-      const page = await adapter.discoverResources(context, resourceType, cursor);
       const statements: D1PreparedStatement[] = page.resources.map((resource) => env.DB.prepare(
         "INSERT INTO resource_inventory (id, owner_id, connection_id, provider_key, resource_type, external_resource_id, display_name, description, canonical_url, environment, lifecycle, status, capabilities_json, metadata_json, last_synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, CURRENT_TIMESTAMP) ON CONFLICT(owner_id, connection_id, provider_key, resource_type, external_resource_id) WHERE connection_id IS NOT NULL DO UPDATE SET display_name = excluded.display_name, description = excluded.description, canonical_url = excluded.canonical_url, environment = excluded.environment, status = excluded.status, capabilities_json = excluded.capabilities_json, metadata_json = excluded.metadata_json, last_synced_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP"
       ).bind(crypto.randomUUID(), ownerId, connection.id, resource.providerKey, resource.resourceType, resource.externalResourceId, resource.displayName, resource.description, resource.canonicalUrl, resource.environment, resource.status, JSON.stringify(resource.capabilities), JSON.stringify(resource.metadata)));
-      const syncStatus = page.complete ? "succeeded" : "partial";
       statements.push(env.DB.prepare(
         "INSERT INTO provider_sync_state (id, owner_id, connection_id, resource_type, cursor, status, last_attempt_at, last_success_at, last_error_code, updated_at) VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL, CURRENT_TIMESTAMP) ON CONFLICT(owner_id, connection_id, resource_type) DO UPDATE SET cursor = excluded.cursor, status = excluded.status, last_attempt_at = CURRENT_TIMESTAMP, last_success_at = CURRENT_TIMESTAMP, last_error_code = NULL, updated_at = CURRENT_TIMESTAMP"
-      ).bind(crypto.randomUUID(), ownerId, connection.id, resourceType, page.nextCursor, syncStatus));
+      ).bind(crypto.randomUUID(), ownerId, connection.id, requestedType, page.nextCursor, page.complete ? "succeeded" : "partial"));
       statements.push(env.DB.prepare(
         "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-      ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.resource.discover", "provider_connection", connection.id, "cloudflare", "succeeded", JSON.stringify({ resource_type: resourceType, count: page.resources.length, complete: page.complete })));
+      ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.resource.discover", "provider_connection", connection.id, connection.provider_key, "succeeded", JSON.stringify({ resource_type: requestedType, count: page.resources.length, complete: page.complete })));
       await env.DB.batch(statements);
       await env.DB.prepare("UPDATE provider_connections SET last_checked_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?").bind(connection.id, ownerId).run();
-      return json({ discovered: page.resources.length, resource_type: resourceType, next_cursor: page.nextCursor, complete: page.complete });
+      return json({ discovered: page.resources.length, resource_type: requestedType, next_cursor: page.nextCursor, complete: page.complete });
     } catch (error) {
       const message = providerError(error);
       await env.DB.prepare(
         "INSERT INTO provider_sync_state (id, owner_id, connection_id, resource_type, cursor, status, last_attempt_at, last_error_code, updated_at) VALUES (?, ?, ?, ?, ?, 'failed', CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP) ON CONFLICT(owner_id, connection_id, resource_type) DO UPDATE SET status = 'failed', last_attempt_at = CURRENT_TIMESTAMP, last_error_code = excluded.last_error_code, updated_at = CURRENT_TIMESTAMP"
-      ).bind(crypto.randomUUID(), ownerId, connection.id, resourceType, cursor, "provider_request_failed").run();
+      ).bind(crypto.randomUUID(), ownerId, connection.id, requestedType, cursor, "provider_request_failed").run();
       return json({ error: message }, 502);
     }
   }
