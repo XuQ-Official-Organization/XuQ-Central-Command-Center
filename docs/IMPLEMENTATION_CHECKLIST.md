@@ -19,6 +19,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 
 ## Expandable portfolio foundation
 - [x] Workspace records support business, project/website, and system types.
+- [x] New owner accounts receive a structured XûQ / CheckmaîtréX starter hierarchy with collision-safe owner-specific IDs.
 - [x] Parent-child workspace relationships are owner-scoped and protected against self-parenting and hierarchy loops.
 - [x] Parent picker excludes the current workspace and all descendants.
 - [x] Workspace deletion is blocked until child workspaces are moved or deleted, preventing accidental hierarchy detachment.
