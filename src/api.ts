@@ -13,6 +13,8 @@ import type { TaskPriority, TaskRunStatus, TaskStatus } from "./operations/task-
 import { assignAgentToTask, createAgent, listAgentAssignments, listAgentEvents, listAgents, updateAgentAssignment, updateAgentStatus } from "./operations/agent-service";
 import type { AgentOperatingMode, AgentType, AgentStatus, AssignmentStatus } from "./operations/agent-service";
 import { createKnowledgeDocument, getKnowledgeDocument, listKnowledgeDocuments, listKnowledgeEvents, listKnowledgeVersions, updateKnowledgeDocument } from "./operations/knowledge-service";
+import { createOrchestrationPlan, listOrchestrationEvents, listOrchestrationPlans, updateOrchestrationPlanStatus } from "./operations/orchestration-service";
+import type { OrchestrationStatus } from "./operations/orchestration-service";
 import type { KnowledgeSourceType, KnowledgeStatus } from "./operations/knowledge-service";
 import { hasBoundedJsonBody, isSameOriginJson } from "./security/request-guards";
 
@@ -281,6 +283,63 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         task_due_date_invalid: "The due date is invalid."
       };
       return json({ error: messages[code] ?? "The task could not be updated." }, code === "task_workspace_not_found" ? 404 : 400);
+    }
+  }
+
+  if (request.method === "GET" && path === "/api/orchestration-plans") {
+    return json({ plans: await listOrchestrationPlans(env, ownerId) });
+  }
+
+  if (request.method === "POST" && path === "/api/orchestration-plans") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid orchestration plan is required." }, 400);
+    const taskIds = Array.isArray(body.task_ids)
+      ? body.task_ids.filter((value): value is string => typeof value === "string")
+      : [];
+    try {
+      const plan = await createOrchestrationPlan(env, ownerId, ownerId,
+        cleanText(body.title, 121), cleanText(body.description, 2001), taskIds);
+      return json({ plan }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        orchestration_title_invalid: "Plan title must contain 1–120 characters.",
+        orchestration_description_invalid: "Plan description must be 2,000 characters or fewer.",
+        orchestration_tasks_invalid: "Select 1–50 unique tasks.",
+        orchestration_task_not_found: "One or more tasks were not found in this account."
+      };
+      return json({ error: messages[code] ?? "The orchestration plan could not be created." }, code === "orchestration_task_not_found" ? 404 : 400);
+    }
+  }
+
+  const orchestrationEventsMatch = path.match(/^\/api\/orchestration-plans\/([\w-]+)\/events$/);
+  if (orchestrationEventsMatch && request.method === "GET") {
+    const plan = await env.DB.prepare("SELECT id FROM orchestration_plans WHERE id = ? AND owner_id = ?")
+      .bind(orchestrationEventsMatch[1], ownerId).first<{ id: string }>();
+    if (!plan) return json({ error: "Orchestration plan not found." }, 404);
+    return json({ events: await listOrchestrationEvents(env, ownerId, plan.id) });
+  }
+
+  const orchestrationPlanMatch = path.match(/^\/api\/orchestration-plans\/([\w-]+)$/);
+  if (orchestrationPlanMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid plan status is required." }, 400);
+    try {
+      const plan = await updateOrchestrationPlanStatus(env, ownerId, ownerId,
+        orchestrationPlanMatch[1], cleanText(body.status, 20) as OrchestrationStatus);
+      return plan ? json({ plan }) : json({ error: "Orchestration plan not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        orchestration_status_invalid: "Choose a valid plan status.",
+        orchestration_transition_invalid: "That plan status transition is not allowed.",
+        orchestration_plan_empty: "A plan needs at least one task.",
+        orchestration_task_cancelled: "A plan cannot be readied while one of its tasks is cancelled.",
+        orchestration_dependency_order_invalid: "Order dependent tasks after the tasks they depend on.",
+        orchestration_external_dependency_unresolved: "Complete dependencies outside this plan before marking it ready.",
+        orchestration_tasks_incomplete: "Complete every task in the plan before marking it completed."
+      };
+      return json({ error: messages[code] ?? "The orchestration plan could not be updated." }, 400);
     }
   }
 
