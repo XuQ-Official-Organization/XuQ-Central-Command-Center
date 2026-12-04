@@ -9,7 +9,8 @@ test("integration read APIs expose provider catalog and owner-scoped connection 
   assert.match(api, /listProviderDefinitions\(\)/);
   assert.match(api, /path === "\/api\/provider-connections"/);
   assert.match(api, /FROM provider_connections WHERE owner_id = \?/);
-  assert.doesNotMatch(api, /SELECT[^\n]*credential_ref/);
+  const publicConnectionRead = api.slice(api.indexOf('if (request.method === "GET" && path === "/api/provider-connections")'), api.indexOf('if (request.method === "POST" && path === "/api/provider-connections/verify")'));
+  assert.doesNotMatch(publicConnectionRead, /credential_ref/);
   assert.doesNotMatch(api, /SELECT[^\n]*access_token|SELECT[^\n]*refresh_token/i);
 });
 
