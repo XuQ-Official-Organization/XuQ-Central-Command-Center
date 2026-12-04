@@ -3,6 +3,8 @@ export interface Env {
   APP_NAME?: string;
   ACCESS_TEAM_DOMAIN?: string;
   ACCESS_AUD?: string;
+  /** Base64url-encoded 32-byte AES-256 key stored only as a Worker secret. */
+  PROVIDER_CREDENTIAL_ENCRYPTION_KEY?: string;
 }
 
 export interface Project {
