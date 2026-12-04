@@ -215,7 +215,7 @@ export async function updateAIOfficeHandoffStatus(
   if (!current) return null;
   if (status !== current.status && !handoffTransitions[current.status].includes(status)) throw new Error("ai_office_handoff_transition_invalid");
   if (status !== current.status) {
-    await env.DB.prepare("UPDATE ai_office_handoffs SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?")
+    await env.DB.prepare("UPDATE ai_office_handoffs SET status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?")
       .bind(status, actorId, handoffId, ownerId, current.status).run();
   }
   return await env.DB.prepare(
