@@ -52,10 +52,6 @@ export const AGENT_STATUS_TRANSITIONS: Record<AgentStatus, readonly AgentStatus[
 };
 export const canTransitionAgentStatus = (from: AgentStatus, to: AgentStatus): boolean => from === to || AGENT_STATUS_TRANSITIONS[from].includes(to);
 export const canTransitionAssignmentStatus = (from: AssignmentStatus, to: AssignmentStatus): boolean => from === to || ASSIGNMENT_TRANSITIONS[from].includes(to);
-  draft: ["available", "paused", "archived"],\n  available: ["paused", "archived"],\n  paused: ["available", "archived"],\n  archived: []
-};
-export const canTransitionAgentStatus = (from: AgentStatus, to: AgentStatus): boolean => from === to || AGENT_STATUS_TRANSITIONS[from].includes(to);
-export const canTransitionAssignmentStatus = (from: AssignmentStatus, to: AssignmentStatus): boolean => from === to || ASSIGNMENT_TRANSITIONS[from].includes(to);
 
 const appendAgentEvent = async (
   env: Env, ownerId: string, actorId: string, agentId: string,
