@@ -21,7 +21,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], tasks: [], agents: [], agentAssignments: [], agentEvents: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare" };
+const state = { projects: [], tasks: [], agents: [], agentAssignments: [], agentEvents: [], knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare" };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -283,6 +283,58 @@ const filterWorkforce = () => {
     for (const item of container.children) item.hidden = Boolean(query) && !item.textContent.toLowerCase().includes(query);
   }
 };
+const renderKnowledge = () => {
+  const query = state.query.trim().toLowerCase();
+  const rows = state.knowledge.filter((item) =>
+    !query || [item.title, item.description, item.source_type, item.status, item.tags_json].join(" ").toLowerCase().includes(query)
+  );
+  $("#knowledge-count").textContent = rows.length + (rows.length === 1 ? " document" : " documents");
+  $("#knowledge-list").innerHTML = rows.length ? rows.map((item) => {
+    let tags = [];
+    try { tags = JSON.parse(item.tags_json || "[]"); } catch { tags = []; }
+    const statusOptions = (item.status === "draft" ? ["draft","published","archived"] : item.status === "published" ? ["published","draft","archived"] : ["archived","draft"])
+      .map((value) => '<option value="'+value+'" '+(value===item.status?"selected":"")+'>'+escapeHtml(value.toUpperCase())+'</option>').join("");
+    const link = item.source_url ? '<a class="knowledge-source-link" href="'+escapeHtml(item.source_url)+'" target="_blank" rel="noopener noreferrer">Open HTTPS reference ↗</a>' : "";
+    return '<article class="knowledge-card" data-knowledge-id="'+escapeHtml(item.id)+'"><div class="knowledge-card-top"><span class="knowledge-type">'+escapeHtml(item.source_type.toUpperCase())+'</span><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(item.status.toUpperCase())+'</span></div><h3>'+escapeHtml(item.title)+'</h3>'+(item.description?'<p>'+escapeHtml(item.description)+'</p>':'')+'<div class="knowledge-tags">'+tags.map((tag)=>'<span>'+escapeHtml(tag)+'</span>').join("")+'</div><div class="knowledge-card-footer"><span>Version '+escapeHtml(item.current_version)+' · Updated '+escapeHtml(item.updated_at)+'</span>'+link+'</div><div class="knowledge-card-actions"><button class="mini-button" type="button" data-knowledge-edit="'+escapeHtml(item.id)+'">Open / edit</button><button class="mini-button" type="button" data-knowledge-versions="'+escapeHtml(item.id)+'">Version history</button><label><span>STATUS</span><select data-knowledge-status="'+escapeHtml(item.id)+'">'+statusOptions+'</select></label></div><div class="knowledge-version-panel" data-knowledge-panel="'+escapeHtml(item.id)+'" hidden></div></article>';
+  }).join("") : '<div class="integration-empty">No Knowledge documents match this view. Create a note or save an HTTPS reference.</div>';
+};
+const loadKnowledge = async () => {
+  const notice = $("#knowledge-notice");
+  try {
+    const status = $("#knowledge-status-filter").value;
+    const query = encodeURIComponent(state.query.trim());
+    const result = await api("/api/knowledge?limit=100&q="+query+(status?"&status="+encodeURIComponent(status):""));
+    state.knowledge = result.documents || [];
+    renderKnowledge();
+    notice.textContent = "";
+  } catch (error) {
+    notice.textContent = error.message + " If migration 0010 has not been approved and applied, the Knowledge library is not available yet.";
+    $("#knowledge-list").innerHTML = '<div class="integration-empty">Knowledge library is not available until its database migration is applied.</div>';
+  }
+};
+const openKnowledgeEditor = async (documentId = null) => {
+  const form = $("#knowledge-form");
+  form.reset();
+  form.dataset.mode = documentId ? "edit" : "create";
+  delete form.dataset.id;
+  $("#knowledge-dialog-title").textContent = documentId ? "Edit document" : "New document";
+  if (documentId) {
+    try {
+      const result = await api("/api/knowledge/" + encodeURIComponent(documentId));
+      const doc = result.document;
+      form.elements.title.value = doc.title;
+      form.elements.description.value = doc.description;
+      form.elements.content.value = doc.content;
+      form.elements.source_type.value = doc.source_type;
+      form.elements.source_url.value = doc.source_url || "";
+      let tags = [];
+      try { tags = JSON.parse(doc.tags_json || "[]"); } catch { tags = []; }
+      form.elements.tags.value = tags.join(", ");
+      form.dataset.id = doc.id;
+    } catch (error) { $("#knowledge-notice").textContent = error.message; return; }
+  }
+  knowledgeDialog.showModal();
+};
 const setView = (view) => {
   state.view = view;
   document.querySelectorAll("[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === view));
@@ -290,18 +342,22 @@ const setView = (view) => {
   const approvals = view === "approvals";
   const tasks = view === "tasks";
   const workforce = view === "workforce";
-  $(".projects-section").hidden = integrations || approvals || tasks || workforce;
+  const knowledge = view === "knowledge";
+  $(".projects-section").hidden = integrations || approvals || tasks || workforce || knowledge;
   $("#integrations-section").hidden = !integrations;
   $("#approvals-section").hidden = !approvals;
   $("#task-section").hidden = !tasks;
   $("#workforce-section").hidden = !workforce;
-  $("#add-project").hidden = integrations || approvals || tasks || workforce;
+  $("#knowledge-section").hidden = !knowledge;
+  $("#add-project").hidden = integrations || approvals || tasks || workforce || knowledge;
   $("#add-task").hidden = !tasks;
   $("#add-agent").hidden = !workforce;
+  $("#add-knowledge").hidden = !knowledge;
   if (integrations) { loadIntegrations(); return; }
   if (approvals) { loadApprovals(); return; }
   if (tasks) { loadTasks(); return; }
   if (workforce) { loadWorkforce(); return; }
+  if (knowledge) { loadKnowledge(); return; }
   render();
 };
 const render = () => {
@@ -376,7 +432,7 @@ const reorder = async (items, currentId, direction, endpoint) => {
   await Promise.all(ordered.map((item,order)=>api(endpoint(item.id),{method:"PATCH",body:JSON.stringify({sort_order:order})})));
   await load();
 };
-$("#search").addEventListener("input", (event) => { state.query = event.target.value; if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else render(); });
+$("#search").addEventListener("input", (event) => { state.query = event.target.value; if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else if (state.view === "knowledge") renderKnowledge(); else render(); });
 $("#category-filter").addEventListener("change", (event) => { state.category = event.target.value; render(); });
 $("#environment-filter").addEventListener("change", (event) => { state.environment = event.target.value; render(); });
 $("#refresh-operations").addEventListener("click", loadOperations);
@@ -384,6 +440,8 @@ $("#refresh-integrations").addEventListener("click", () => { state._resourceRows
 $("#refresh-approvals").addEventListener("click", loadApprovals);
 $("#refresh-tasks").addEventListener("click", loadTasks);
 $("#refresh-workforce").addEventListener("click", loadWorkforce);
+$("#refresh-knowledge").addEventListener("click", loadKnowledge);
+$("#knowledge-status-filter").addEventListener("change", loadKnowledge);
 $("#task-status-filter").addEventListener("change", renderTasks);
 $("#new-approval-request").addEventListener("click", () => { $("#approval-request-form").reset(); approvalDialog.showModal(); });
 $("#approval-request-form").addEventListener("submit", async (event) => {
@@ -548,8 +606,8 @@ const now = new Date();
 $("#year").textContent = now.getFullYear();
 $("#today-label").textContent = new Intl.DateTimeFormat(undefined,{weekday:"short",month:"short",day:"numeric"}).format(now).toUpperCase();
 $("#hero-date").textContent = new Intl.DateTimeFormat(undefined,{month:"long",year:"numeric"}).format(now).toUpperCase();
-const projectDialog = $("#project-dialog"), shortcutDialog = $("#shortcut-dialog"), providerDialog = $("#provider-connect-dialog"), approvalDialog = $("#approval-request-dialog"), taskDialog = $("#task-dialog"), agentDialog = $("#agent-dialog");
-document.querySelectorAll(".close-dialog").forEach((button) => button.addEventListener("click", () => { projectDialog.close(); shortcutDialog.close(); providerDialog?.close(); approvalDialog?.close(); taskDialog?.close(); agentDialog?.close(); }));
+const projectDialog = $("#project-dialog"), shortcutDialog = $("#shortcut-dialog"), providerDialog = $("#provider-connect-dialog"), approvalDialog = $("#approval-request-dialog"), taskDialog = $("#task-dialog"), agentDialog = $("#agent-dialog"), knowledgeDialog = $("#knowledge-dialog");
+document.querySelectorAll(".close-dialog").forEach((button) => button.addEventListener("click", () => { projectDialog.close(); shortcutDialog.close(); providerDialog?.close(); approvalDialog?.close(); taskDialog?.close(); agentDialog?.close(); knowledgeDialog?.close(); }));
 const refreshParentOptions = (selected = "", exclude = "") => {
   const select=$("#project-form").elements.parent_id;
   const blocked = new Set(exclude ? [exclude] : []);
@@ -567,6 +625,54 @@ const refreshParentOptions = (selected = "", exclude = "") => {
   select.value=selected || "";
 };
 $("#add-project").addEventListener("click", () => { $("#project-form").reset(); refreshParentOptions(); $("#project-dialog-title").textContent="Add project"; $("#project-form").dataset.mode="create"; delete $("#project-form").dataset.id; projectDialog.showModal(); });
+$("#add-knowledge").addEventListener("click", () => openKnowledgeEditor());
+$("#knowledge-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const payload = {
+    title: data.title, description: data.description, content: data.content,
+    source_type: data.source_type, source_url: data.source_url || null,
+    tags: String(data.tags || "").split(",").map((tag) => tag.trim()).filter(Boolean)
+  };
+  try {
+    if (form.dataset.mode === "edit") await api("/api/knowledge/" + encodeURIComponent(form.dataset.id), { method: "PATCH", body: JSON.stringify(payload) });
+    else await api("/api/knowledge", { method: "POST", body: JSON.stringify(payload) });
+    knowledgeDialog.close();
+    form.reset();
+    await loadKnowledge();
+  } catch (error) { $("#knowledge-notice").textContent = error.message; }
+});
+$("#knowledge-list").addEventListener("click", async (event) => {
+  const edit = event.target.closest("[data-knowledge-edit]");
+  if (edit) { await openKnowledgeEditor(edit.dataset.knowledgeEdit); return; }
+  const versions = event.target.closest("[data-knowledge-versions]");
+  if (!versions) return;
+  const documentId = versions.dataset.knowledgeVersions;
+  const panel = $("#knowledge-list").querySelector('[data-knowledge-panel="'+CSS.escape(documentId)+'"]');
+  if (!panel) return;
+  if (!panel.hidden) { panel.hidden = true; return; }
+  panel.hidden = false;
+  panel.innerHTML = '<div class="loading">Loading version history…</div>';
+  try {
+    const result = await api("/api/knowledge/" + encodeURIComponent(documentId) + "/versions");
+    panel.innerHTML = result.versions?.length ? result.versions.map((version) =>
+      '<details class="knowledge-version"><summary>Version '+escapeHtml(version.version_number)+' · '+escapeHtml(version.title)+' · '+escapeHtml(version.created_at)+'</summary><p>'+escapeHtml(version.description || "")+'</p><pre>'+escapeHtml(version.content || "")+'</pre></details>'
+    ).join("") : '<div class="integration-empty">No versions are available.</div>';
+  } catch (error) { panel.textContent = error.message; }
+});
+$("#knowledge-list").addEventListener("change", async (event) => {
+  const select = event.target.closest("[data-knowledge-status]");
+  if (!select) return;
+  select.disabled = true;
+  try {
+    await api("/api/knowledge/" + encodeURIComponent(select.dataset.knowledgeStatus), {
+      method: "PATCH", body: JSON.stringify({ status: select.value })
+    });
+    await loadKnowledge();
+  } catch (error) { $("#knowledge-notice").textContent = error.message; await loadKnowledge(); }
+  finally { select.disabled = false; }
+});
 $("#add-agent").addEventListener("click", () => {
   $("#agent-form").reset();
   agentDialog.showModal();
