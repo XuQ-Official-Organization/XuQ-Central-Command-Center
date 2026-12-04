@@ -56,6 +56,8 @@ export const KNOWLEDGE_STATUS_TRANSITIONS: Record<KnowledgeStatus, readonly Know
   archived: ["draft"]
 };
 export const canTransitionKnowledgeStatus = (from: KnowledgeStatus, to: KnowledgeStatus): boolean => from === to || KNOWLEDGE_STATUS_TRANSITIONS[from].includes(to);
+
+const appendKnowledgeEvent = async (
   env: Env, ownerId: string, actorId: string, documentId: string,
   eventType: string, details: Record<string, unknown>
 ): Promise<void> => {
