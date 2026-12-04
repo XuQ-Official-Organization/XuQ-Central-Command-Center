@@ -114,3 +114,24 @@ test("Central Agent API exposes context and intake only, without autonomous exec
   assert.match(api, /submitCentralAgentIntake/);
   assert.doesNotMatch(api, /executeCentralAgent|dispatchCentralAgent|invokeCentralAgentModel/);
 });
+
+
+test("Central Agent mobile workspace exposes task intake and canonical context without execution controls", async () => {
+  const [html, app, appSource, styles, styleSource] = await Promise.all([
+    readFile(new URL("../public/index.html", import.meta.url), "utf8"),
+    readFile(new URL("../public/app.js", import.meta.url), "utf8"),
+    readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8"),
+    readFile(new URL("../public/styles.css", import.meta.url), "utf8"),
+    readFile(new URL("../src/assets/styles.css.txt", import.meta.url), "utf8")
+  ]);
+  assert.match(html, /data-view="central-agent"/);
+  assert.match(html, /id="central-agent-section"/);
+  assert.match(html, /id="central-agent-intake-form"/);
+  assert.match(html, /id="central-agent-context"/);
+  assert.match(app, /loadCentralAgent/);
+  assert.match(app, /idempotency_key: crypto\.randomUUID\(\)/);
+  assert.match(app, /\/api\/central-agent\/intakes/);
+  assert.equal(app, appSource, "public application bundle must match its canonical source");
+  assert.match(styles, /\.central-agent-intake-form/);
+  assert.equal(styles, styleSource, "public stylesheet must match its canonical source");
+});
