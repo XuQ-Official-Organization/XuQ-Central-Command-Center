@@ -407,7 +407,8 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         knowledge_content_invalid: "Document content must be 50,000 characters or fewer.",
         knowledge_source_type_invalid: "Choose a valid Knowledge source type.",
         knowledge_source_url_invalid: "Link sources must use a valid HTTPS URL without embedded credentials.",
-        knowledge_status_invalid: "Choose a valid Knowledge document status."
+        knowledge_status_invalid: "Choose a valid Knowledge document status.",
+        knowledge_status_transition_invalid: "That Knowledge publication transition is not allowed."
       };
       return json({ error: messages[code] ?? "The Knowledge document could not be updated." }, 400);
     }
