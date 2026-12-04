@@ -121,6 +121,24 @@
         <p id="integrations-checked" class="operations-checked">Inventory has not been checked yet.</p>
       </section>
 
+      <dialog id="provider-connect-dialog" aria-labelledby="provider-connect-title">
+        <div class="dialog-head">
+          <div><div class="eyebrow">READ-ONLY PROVIDER CONNECTION</div><h2 id="provider-connect-title">Connect Cloudflare</h2><p class="dialog-intro">Your token is sent directly to the protected Worker, verified with Cloudflare, then encrypted server-side. It is not saved in browser storage.</p></div>
+          <button class="icon-button close-dialog" type="button" aria-label="Close dialog">×</button>
+        </div>
+        <form id="cloudflare-connect-form">
+          <label>Cloudflare API token
+            <input id="cloudflare-api-token" name="token" type="password" autocomplete="off" spellcheck="false" required maxlength="4096" placeholder="Paste your Cloudflare API token">
+          </label>
+          <div class="dialog-actions"><button id="cloudflare-verify-token" class="secondary-button" type="button">Verify token</button></div>
+          <label id="cloudflare-account-field" hidden>Cloudflare account
+            <select id="cloudflare-account" name="account"></select>
+          </label>
+          <p id="cloudflare-connect-status" class="dialog-intro" role="status" aria-live="polite">Enter a Cloudflare API token, then verify it to load accessible accounts.</p>
+          <div class="dialog-actions"><button class="secondary-button close-dialog" type="button">Cancel</button><button id="cloudflare-connect-submit" class="primary-button" type="submit" disabled>Connect account</button></div>
+        </form>
+      </dialog>
+
       <section class="projects-section">
         <div class="section-toolbar">
           <div><span class="section-kicker">YOUR ECOSYSTEM</span><h2 id="section-title">All projects</h2><p id="section-subtitle">A structured view of everything you are building.</p></div>
