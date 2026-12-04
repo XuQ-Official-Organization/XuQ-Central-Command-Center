@@ -10,6 +10,7 @@ test("Knowledge schema is owner-scoped and preserves immutable document versions
   }
   assert.match(sql, /knowledge_documents_owner_immutable/);
   assert.match(sql, /knowledge_versions_owner_insert/);
+  assert.match(sql, /knowledge_versions_match_current_version/);
   assert.match(sql, /knowledge_versions_no_update/);
   assert.match(sql, /knowledge_versions_no_delete/);
   assert.match(sql, /knowledge_events_owner_insert/);
