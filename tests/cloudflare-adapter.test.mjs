@@ -115,7 +115,7 @@ test("Cloudflare integration routes require same-origin JSON and never expose pr
   assert.match(api, /Content-Length/);
   assert.match(api, /\/api\/provider-connections\/verify/);
   assert.match(api, /storeProviderCredential\(env, ownerId, connectionId/);
-  assert.match(api, /loadProviderCredential\(env, ownerId, connection\.id\)/);
+  assert.match(api, /loadProviderCredential\(env, ownerId, context\.connectionId\)/);
   assert.match(api, /provider\.resource\.discover/);
   assert.match(html, /type="password"/);
   assert.match(app, /state\.pendingCloudflareToken/);
@@ -132,7 +132,7 @@ test("Cloudflare adapter implements provider-neutral health and discovery contra
     return response({ success: true, result: [{ id: "worker-contract" }], result_info: { page: 1, total_pages: 1 } });
   };
   try {
-    const adapter = adapterModule.createCloudflareAdapter(async () => "E".repeat(32));
+    const adapter = adapterModule.createCloudflareAdapter(async () => "E".repeat(32), { key: "cloudflare", name: "Cloudflare", description: "Read-only Cloudflare adapter", resourceTypes: ["worker", "d1_database"], connectionMode: "api_token", implementationStatus: "read_only" });
     const context = {
       ownerId: "owner-1",
       connectionId: "connection-1",
