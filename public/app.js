@@ -21,7 +21,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare" };
+const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, mcpRegistry: null, agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare" };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -767,6 +767,48 @@ const filterAIProviders = () => {
     for (const item of $(selector).children) item.hidden = Boolean(query) && !item.textContent.toLowerCase().includes(query);
   }
 };
+const loadMCPRegistry = async () => {
+  const notice = $("#mcp-notice");
+  try {
+    const result = await api("/api/mcp");
+    state.mcpRegistry = result;
+    const servers = result.servers || [];
+    const tools = result.tools || [];
+    $("#mcp-summary").innerHTML = [
+      ["SERVERS", servers.length],
+      ["REVIEWED / TRUSTED", servers.filter((item)=>["reviewed","trusted"].includes(item.trust_level)).length],
+      ["TOOL METADATA", tools.length],
+      ["ENABLED TOOLS", tools.filter((item)=>Number(item.enabled)===1).length]
+    ].map(([label,value])=>'<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
+    $("#mcp-servers").innerHTML = servers.length ? servers.map((server)=>{
+      const serverTools = tools.filter((item)=>item.server_id===server.id);
+      const scopes = server.granted_scopes || [];
+      const trustOptions = ["unreviewed","reviewed","trusted"].map((value)=>'<option value="'+value+'" '+(server.trust_level===value?"selected":"")+'>'+value.toUpperCase()+'</option>').join("");
+      const statusOptions = ["configured","disabled","revoked"].map((value)=>'<option value="'+value+'" '+(server.status===value?"selected":"")+'>'+value.toUpperCase()+'</option>').join("");
+      const credentialForm = server.status === "revoked" ? '<small>Server revoked. Credentials should be removed.</small>' :
+        '<form class="mcp-credential-form" data-mcp-credential="'+escapeHtml(server.id)+'"><label>Server credential<input name="credential" type="password" autocomplete="new-password" maxlength="16384" required placeholder="Store or rotate encrypted credential"></label><button class="mini-button" type="submit">'+(server.credential_stored?"Rotate credential":"Store encrypted credential")+'</button></form>';
+      const toolForm = server.status === "revoked" ? "" :
+        '<details class="mcp-tool-editor"><summary>Register tool metadata</summary><form class="mcp-tool-form" data-mcp-tool-form="'+escapeHtml(server.id)+'"><label>Tool name<input name="name" maxlength="120" required placeholder="tool_name"></label><label>Description<input name="description" maxlength="2000" placeholder="What this tool is intended to do"></label><label>Risk<select name="risk_level"><option value="read">Read</option><option value="write">Write</option><option value="sensitive">Sensitive</option><option value="external_execution">External execution</option><option value="paid_ai">Paid AI</option></select></label><label>Input schema JSON<textarea name="input_schema" rows="5" required>{"type":"object","properties":{}}</textarea></label><label>Output schema JSON<textarea name="output_schema" rows="4">{"type":"object","properties":{}}</textarea></label><button class="mini-button" type="submit">Save disabled tool metadata</button></form></details>';
+      return '<article class="mcp-server-card"><div class="mcp-server-heading"><div><strong>'+escapeHtml(server.name)+'</strong><small>'+escapeHtml(server.transport.replaceAll("_"," "))+' · '+escapeHtml(server.endpoint_url)+'</small></div><span class="integration-state state-'+escapeHtml(server.health_status)+'">'+escapeHtml(server.health_status.toUpperCase())+'</span></div><div class="mcp-server-meta"><span>Trust: '+escapeHtml(server.trust_level)+'</span><span>Tools: '+escapeHtml(server.tool_count)+'</span><span>Credential: '+(server.credential_stored?"Encrypted":"Not stored")+'</span><span>Execution: DISABLED</span></div><div class="mcp-scope-list">'+scopes.map((scope)=>'<span>'+escapeHtml(scope)+'</span>').join("")+'</div><div class="mcp-server-controls"><label>Trust<select data-mcp-trust="'+escapeHtml(server.id)+'">'+trustOptions+'</select></label><label>Status<select data-mcp-status="'+escapeHtml(server.id)+'">'+statusOptions+'</select></label></div>'+credentialForm+(server.credential_stored?'<button class="mini-button" type="button" data-revoke-mcp-credential="'+escapeHtml(server.id)+'">Revoke credential</button>':'')+toolForm+'</article>';
+    }).join("") : '<div class="integration-empty">No MCP servers registered. Add endpoint metadata to start a reviewable registry.</div>';
+    $("#mcp-tools").innerHTML = tools.length ? tools.map((tool)=>
+      '<article class="mcp-tool-card"><div><strong>'+escapeHtml(tool.tool_name)+'</strong><small>'+escapeHtml(tool.server_name)+' · '+escapeHtml(tool.description || "No description")+'</small></div><div class="mcp-tool-meta"><span class="integration-state state-blocked">'+escapeHtml(tool.risk_level.toUpperCase())+'</span><span class="integration-state state-blocked">DISABLED</span></div><button class="mini-button" type="button" data-preview-mcp-tool="'+escapeHtml(tool.id)+'">Preview schema</button></article>'
+    ).join("") : '<div class="integration-empty">No tool metadata registered.</div>';
+    $("#mcp-events").innerHTML = (result.events || []).length ? result.events.map((event)=>
+      '<article class="integration-row"><div><strong>'+escapeHtml(event.event_type)+'</strong><small>'+escapeHtml(event.created_at)+'</small></div><span class="integration-state state-catalog">'+escapeHtml(event.server_id || "Registry")+'</span></article>'
+    ).join("") : '<div class="integration-empty">No MCP registry events recorded.</div>';
+    filterMCP();
+    notice.textContent = "";
+  } catch (error) {
+    notice.textContent = error.message + " Confirm migration 0021 is available before using MCP.";
+  }
+};
+const filterMCP = () => {
+  const query = state.query.trim().toLowerCase();
+  for (const selector of ["#mcp-servers","#mcp-tools","#mcp-events"]) {
+    for (const item of $(selector).children) item.hidden = Boolean(query) && !item.textContent.toLowerCase().includes(query);
+  }
+};
 const setView = (view) => {
   state.view = view;
   document.querySelectorAll("[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === view));
@@ -783,7 +825,8 @@ const setView = (view) => {
   const messenger = view === "messenger";
   const automation = view === "automation";
   const aiProviders = view === "ai-providers";
-  $(".projects-section").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger || automation || aiProviders;
+  const mcp = view === "mcp";
+  $(".projects-section").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger || automation || aiProviders || mcp;
   $("#integrations-section").hidden = !integrations;
   $("#approvals-section").hidden = !approvals;
   $("#task-section").hidden = !tasks;
@@ -797,7 +840,8 @@ const setView = (view) => {
   $("#messenger-section").hidden = !messenger;
   $("#automation-section").hidden = !automation;
   $("#ai-providers-section").hidden = !aiProviders;
-  $("#add-project").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger || automation || aiProviders;
+  $("#mcp-section").hidden = !mcp;
+  $("#add-project").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger || automation || aiProviders || mcp;
   $("#add-task").hidden = !tasks;
   $("#add-agent").hidden = !workforce;
   $("#add-orchestration-plan").hidden = !orchestrator;
@@ -807,6 +851,7 @@ const setView = (view) => {
   $("#add-conversation").hidden = !messenger;
   $("#add-automation").hidden = !automation;
   $("#add-ai-provider").hidden = !aiProviders;
+  $("#add-mcp-server").hidden = !mcp;
   if (integrations) { loadIntegrations(); return; }
   if (approvals) { loadApprovals(); return; }
   if (tasks) { loadTasks(); return; }
@@ -820,6 +865,7 @@ const setView = (view) => {
   if (messenger) { loadMessenger(); return; }
   if (automation) { loadAutomation(); return; }
   if (aiProviders) { loadAIProviders(); return; }
+  if (mcp) { loadMCPRegistry(); return; }
   render();
 };
 const render = () => {
@@ -894,7 +940,7 @@ const reorder = async (items, currentId, direction, endpoint) => {
   await Promise.all(ordered.map((item,order)=>api(endpoint(item.id),{method:"PATCH",body:JSON.stringify({sort_order:order})})));
   await load();
 };
-$("#search").addEventListener("input", (event) => { state.query = event.target.value; if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else if (state.view === "orchestrator") filterOrchestrator(); else if (state.view === "analytics") filterAnalytics(); else if (state.view === "monitoring") filterMonitoring(); else if (state.view === "knowledge") renderKnowledge(); else if (state.view === "central-agent") loadCentralAgent(); else if (state.view === "ai-offices") filterAIOffices(); else if (state.view === "messenger") filterMessenger(); else if (state.view === "automation") filterAutomation(); else if (state.view === "ai-providers") filterAIProviders(); else render(); });
+$("#search").addEventListener("input", (event) => { state.query = event.target.value; if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else if (state.view === "orchestrator") filterOrchestrator(); else if (state.view === "analytics") filterAnalytics(); else if (state.view === "monitoring") filterMonitoring(); else if (state.view === "knowledge") renderKnowledge(); else if (state.view === "central-agent") loadCentralAgent(); else if (state.view === "ai-offices") filterAIOffices(); else if (state.view === "messenger") filterMessenger(); else if (state.view === "automation") filterAutomation(); else if (state.view === "ai-providers") filterAIProviders(); else if (state.view === "mcp") filterMCP(); else render(); });
 $("#category-filter").addEventListener("change", (event) => { state.category = event.target.value; render(); });
 $("#environment-filter").addEventListener("change", (event) => { state.environment = event.target.value; render(); });
 $("#refresh-operations").addEventListener("click", loadOperations);
@@ -907,6 +953,7 @@ $("#refresh-ai-offices").addEventListener("click", loadAIOffices);
 $("#refresh-messenger").addEventListener("click", loadMessenger);
 $("#refresh-automation").addEventListener("click", loadAutomation);
 $("#refresh-ai-providers").addEventListener("click", loadAIProviders);
+$("#refresh-mcp").addEventListener("click", loadMCPRegistry);
 $("#refresh-knowledge").addEventListener("click", loadKnowledge);
 $("#knowledge-status-filter").addEventListener("change", loadKnowledge);
 $("#task-status-filter").addEventListener("change", renderTasks);
@@ -1092,6 +1139,97 @@ const refreshParentOptions = (selected = "", exclude = "") => {
   select.value=selected || "";
 };
 $("#add-project").addEventListener("click", () => { $("#project-form").reset(); refreshParentOptions(); $("#project-dialog-title").textContent="Add project"; $("#project-form").dataset.mode="create"; delete $("#project-form").dataset.id; projectDialog.showModal(); });
+$("#add-mcp-server").addEventListener("click", () => {
+  $("#mcp-server-form").elements.name.focus();
+  $("#mcp-server-form").scrollIntoView({ behavior: "smooth", block: "center" });
+});
+$("#mcp-server-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  data.granted_scopes = [...form.elements.granted_scopes.selectedOptions].map((option)=>option.value);
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    await api("/api/mcp/servers", { method: "POST", body: JSON.stringify(data) });
+    form.reset();
+    $("#mcp-notice").textContent = "MCP server metadata registered as unverified. No remote connection was attempted.";
+    await loadMCPRegistry();
+  } catch (error) { $("#mcp-notice").textContent = error.message; }
+  finally { button.disabled = false; }
+});
+$("#mcp-servers").addEventListener("submit", async (event) => {
+  const credentialForm = event.target.closest("[data-mcp-credential]");
+  const toolForm = event.target.closest("[data-mcp-tool-form]");
+  const form = credentialForm || toolForm;
+  if (!form) return;
+  event.preventDefault();
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    if (credentialForm) {
+      await api("/api/mcp/servers/"+encodeURIComponent(credentialForm.dataset.mcpCredential)+"/credential", {
+        method: "PUT", body: JSON.stringify({ credential: form.elements.credential.value })
+      });
+      form.reset();
+      $("#mcp-notice").textContent = "MCP credential encrypted and stored. External execution remains disabled.";
+    } else {
+      let inputSchema, outputSchema;
+      try {
+        inputSchema = JSON.parse(form.elements.input_schema.value);
+        outputSchema = form.elements.output_schema.value.trim() ? JSON.parse(form.elements.output_schema.value) : null;
+      } catch { $("#mcp-notice").textContent = "Tool input and output schemas must be valid JSON."; return; }
+      await api("/api/mcp/servers/"+encodeURIComponent(toolForm.dataset.mcpToolForm)+"/tools", {
+        method: "POST", body: JSON.stringify({
+          name: form.elements.name.value, description: form.elements.description.value,
+          risk_level: form.elements.risk_level.value, input_schema: inputSchema, output_schema: outputSchema
+        })
+      });
+      $("#mcp-notice").textContent = "Tool metadata saved as disabled. No remote tool discovery or execution occurred.";
+    }
+    await loadMCPRegistry();
+  } catch (error) { $("#mcp-notice").textContent = error.message; }
+  finally { button.disabled = false; }
+});
+$("#mcp-servers").addEventListener("change", async (event) => {
+  const select = event.target.closest("[data-mcp-trust], [data-mcp-status]");
+  if (!select) return;
+  const card = select.closest(".mcp-server-card");
+  const trust = card.querySelector("[data-mcp-trust]").value;
+  const status = card.querySelector("[data-mcp-status]").value;
+  select.disabled = true;
+  try {
+    await api("/api/mcp/servers/"+encodeURIComponent(select.dataset.mcpTrust || select.dataset.mcpStatus)+"/trust", {
+      method: "PATCH", body: JSON.stringify({ trust_level: trust, status })
+    });
+    await loadMCPRegistry();
+  } catch (error) { $("#mcp-notice").textContent = error.message; await loadMCPRegistry(); }
+  finally { select.disabled = false; }
+});
+$("#mcp-servers").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-revoke-mcp-credential]");
+  if (!button) return;
+  if (!window.confirm("Revoke and remove this encrypted MCP credential?")) return;
+  button.disabled = true;
+  try {
+    await api("/api/mcp/servers/"+encodeURIComponent(button.dataset.revokeMcpCredential)+"/credential", { method: "DELETE" });
+    $("#mcp-notice").textContent = "MCP credential revoked. Server execution remains disabled.";
+    await loadMCPRegistry();
+  } catch (error) { $("#mcp-notice").textContent = error.message; }
+  finally { button.disabled = false; }
+});
+$("#mcp-tools").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-preview-mcp-tool]");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    const result = await api("/api/mcp/tools/"+encodeURIComponent(button.dataset.previewMcpTool)+"/preview");
+    const preview = result.preview;
+    $("#mcp-tool-preview").hidden = false;
+    $("#mcp-tool-preview").innerHTML = '<strong>Tool schema preview · execution disabled</strong><p>'+escapeHtml(preview.reason)+'</p><pre>'+escapeHtml(preview.tool.input_schema_json)+'</pre>';
+  } catch (error) { $("#mcp-notice").textContent = error.message; }
+  finally { button.disabled = false; }
+});
 $("#add-ai-provider").addEventListener("click", () => {
   $("#ai-provider-connection-form").elements.display_name.focus();
   $("#ai-provider-connection-form").scrollIntoView({ behavior: "smooth", block: "center" });
