@@ -45,10 +45,10 @@ export async function listMCPRegistry(env: Env, ownerId: string): Promise<Record
   await env.DB.prepare("INSERT OR IGNORE INTO mcp_policy (owner_id) VALUES (?)").bind(ownerId).run();
   const [servers, tools, policy, events] = await Promise.all([
     env.DB.prepare(
-      "SELECT s.id, s.name, s.transport, s.endpoint_url, s.trust_level, s.health_status, s.status, s.execution_enabled, s.granted_scopes_json, s.created_at, s.updated_at, CASE WHEN c.id IS NULL THEN 0 ELSE 1 END AS credential_configured FROM mcp_servers s LEFT JOIN mcp_server_credentials c ON c.server_id = s.id AND c.owner_id = s.owner_id WHERE s.owner_id = ? ORDER BY s.created_at DESC"
+      "SELECT s.id, s.name, s.transport, s.endpoint_url, s.trust_level, s.health_status, s.status, s.execution_enabled, s.granted_scopes_json, s.created_at, s.updated_at, CASE WHEN c.id IS NULL THEN 0 ELSE 1 END AS credential_stored, (SELECT COUNT(*) FROM mcp_tools t WHERE t.server_id = s.id AND t.owner_id = s.owner_id) AS tool_count FROM mcp_servers s LEFT JOIN mcp_server_credentials c ON c.server_id = s.id AND c.owner_id = s.owner_id WHERE s.owner_id = ? ORDER BY s.created_at DESC"
     ).bind(ownerId).all<Record<string, unknown>>(),
     env.DB.prepare(
-      "SELECT id, server_id, tool_name, description, input_schema_json, output_schema_json, risk_level, enabled, discovered_at FROM mcp_tools WHERE owner_id = ? ORDER BY server_id, tool_name"
+      "SELECT t.id, t.server_id, s.name AS server_name, t.tool_name, t.description, t.input_schema_json, t.output_schema_json, t.risk_level, t.enabled, t.discovered_at FROM mcp_tools t JOIN mcp_servers s ON s.id = t.server_id AND s.owner_id = t.owner_id WHERE t.owner_id = ? ORDER BY t.server_id, t.tool_name"
     ).bind(ownerId).all<Record<string, unknown>>(),
     env.DB.prepare("SELECT external_execution_enabled, tool_execution_enabled, updated_at FROM mcp_policy WHERE owner_id = ?")
       .bind(ownerId).first<Record<string, unknown>>(),
@@ -165,4 +165,45 @@ export async function recordMCPToolMetadata(
     tool_name: toolName, risk_level: input.riskLevel
   });
   return { id, server_id: serverId, tool_name: toolName, description, input_schema: schema, output_schema: outputSchema ?? null, risk_level: input.riskLevel, enabled: false };
+}
+
+
+export async function updateMCPServerReview(
+  env: Env, ownerId: string, actorId: string, serverId: string,
+  input: { trustLevel: unknown; status: unknown }
+): Promise<boolean> {
+  const trustLevel = input.trustLevel;
+  const status = input.status;
+  if (!["unreviewed", "reviewed", "trusted"].includes(String(trustLevel))) throw new Error("mcp_trust_invalid");
+  if (!["configured", "disabled", "revoked"].includes(String(status))) throw new Error("mcp_status_invalid");
+  const result = await env.DB.prepare(
+    "UPDATE mcp_servers SET trust_level = ?, status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status <> 'revoked'"
+  ).bind(trustLevel, status, serverId, ownerId).run();
+  if (!result.meta.changes) return false;
+  await appendEvent(env, ownerId, actorId, "mcp.server.review_updated", serverId, null, {
+    trust_level: trustLevel, status
+  });
+  return true;
+}
+
+export async function removeMCPServerCredential(
+  env: Env, ownerId: string, actorId: string, serverId: string
+): Promise<boolean> {
+  const server = await env.DB.prepare(
+    "SELECT id FROM mcp_servers WHERE id = ? AND owner_id = ?"
+  ).bind(serverId, ownerId).first<{ id: string }>();
+  if (!server) return false;
+  await env.DB.prepare("DELETE FROM mcp_server_credentials WHERE owner_id = ? AND server_id = ?")
+    .bind(ownerId, serverId).run();
+  await appendEvent(env, ownerId, actorId, "mcp.server.credential_revoked", serverId, null, { credential_removed: true });
+  return true;
+}
+
+export async function previewMCPTool(
+  env: Env, ownerId: string, toolId: string
+): Promise<Record<string, unknown> | null> {
+  const tool = await env.DB.prepare(
+    "SELECT t.id, t.server_id, s.name AS server_name, t.tool_name, t.description, t.input_schema_json, t.output_schema_json, t.risk_level, t.enabled FROM mcp_tools t JOIN mcp_servers s ON s.id = t.server_id AND s.owner_id = t.owner_id WHERE t.id = ? AND t.owner_id = ?"
+  ).bind(toolId, ownerId).first<Record<string, unknown>>();
+  return tool ? { tool, reason: "mcp_tool_execution_disabled" } : null;
 }
