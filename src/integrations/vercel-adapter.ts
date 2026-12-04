@@ -111,7 +111,6 @@ export function createVercelAdapter(
       if (!validAccount(context.externalAccountId)) throw new Error("vercel_connection_invalid");
       const from = readCursor(cursor);
       const personal = context.externalAccountId.startsWith("user:");
-      const teamId = personal ? "" : "&teamId=" + encodeURIComponent(context.externalAccountId);
       if (resourceType === "team" || resourceType === "user") {
         if (from !== null) return { resources: [], nextCursor: null, complete: true };
         if (resourceType === "team" && personal) throw new Error("vercel_resource_type_unsupported");
