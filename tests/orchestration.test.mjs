@@ -58,8 +58,12 @@ test("Orchestrator API and mobile UI provide owner-scoped plan creation and read
   assert.match(html, /data-view="orchestrator"/);
   assert.match(html, /id="orchestrator-section"/);
   assert.match(html, /id="orchestration-dialog"/);
+  assert.match(html, /id="orchestration-task-picker"/);
+  assert.match(html, /id="orchestration-selected-tasks"/);
   assert.match(app, /data-orchestration-status/);
-  assert.match(app, /orchestration-task-select/);
+  assert.match(app, /orchestrationTaskOrder/);
+  assert.match(app, /data-move-orchestration-task/);
+  assert.match(app, /renderOrchestrationTaskPicker/);
   assert.match(html, /DEPENDENCY-AWARE WORK PLANNING/);
   assert.doesNotMatch(api, /executeOrchestration|dispatchPlan|runOrchestration/);
 });
