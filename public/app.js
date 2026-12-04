@@ -21,7 +21,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare" };
+const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare" };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -603,6 +603,76 @@ const filterAIOffices = () => {
   for (const item of $("#ai-offices-list").children) item.hidden = Boolean(query) && !item.textContent.toLowerCase().includes(query);
   for (const item of $("#ai-office-handoffs").children) item.hidden = Boolean(query) && !item.textContent.toLowerCase().includes(query);
 };
+const loadMessenger = async () => {
+  const notice = $("#messenger-notice");
+  try {
+    const [conversations, agents, tasks, offices, plans] = await Promise.all([
+      api("/api/conversations"), api("/api/agents"), api("/api/tasks?limit=100"),
+      api("/api/ai-offices"), api("/api/orchestration-plans")
+    ]);
+    state.conversations = conversations.conversations || [];
+    state.messengerAgents = agents.agents || [];
+    state.messengerTasks = tasks.tasks || [];
+    state.messengerOffices = offices.offices || [];
+    state.messengerPlans = plans.plans || [];
+    $("#messenger-count").textContent = state.conversations.length + " conversations";
+    $("#conversation-list").innerHTML = state.conversations.length ? state.conversations.map((item) =>
+      '<button class="conversation-item '+(item.id===state.selectedConversationId?"selected":"")+'" type="button" data-open-conversation="'+escapeHtml(item.id)+'"><span class="conversation-item-top"><strong>'+escapeHtml(item.title)+'</strong><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(item.status.toUpperCase())+'</span></span><small>'+(item.last_message?escapeHtml(item.last_message):"No messages yet")+'</small><span class="conversation-item-meta">'+escapeHtml(item.participant_count)+' participants · '+escapeHtml(item.last_message_at || item.created_at)+(Number(item.unread_count)>0?' · '+escapeHtml(item.unread_count)+' unread':'')+'</span></button>'
+    ).join("") : '<div class="integration-empty">No conversations yet. Create one to start an internal discussion.</div>';
+    $("#messenger-create-form").elements.agent_ids.innerHTML = state.messengerAgents.filter((agent)=>agent.status!=="archived")
+      .map((agent)=>'<option value="'+escapeHtml(agent.id)+'">'+escapeHtml(agent.display_name)+' · '+escapeHtml(agent.role)+'</option>').join("");
+    populateMessengerContextOptions();
+    if (state.selectedConversationId && state.conversations.some((item)=>item.id===state.selectedConversationId)) {
+      await openMessengerConversation(state.selectedConversationId);
+    } else {
+      state.selectedConversationId = null;
+      state.activeConversation = null;
+      $("#messenger-empty").hidden = false;
+      $("#messenger-thread-content").hidden = true;
+    }
+    filterMessenger();
+    notice.textContent = "";
+  } catch (error) {
+    notice.textContent = error.message + " Confirm migration 0018 is available before using Messenger.";
+  }
+};
+const populateMessengerContextOptions = () => {
+  const form = $("#messenger-create-form");
+  const type = form.elements.context_type.value;
+  const options = type === "task" ? state.messengerTasks.map((item)=>({id:item.id,label:item.title}))
+    : type === "ai_office" ? state.messengerOffices.map((item)=>({id:item.id,label:item.name}))
+    : type === "orchestration_plan" ? state.messengerPlans.map((item)=>({id:item.id,label:item.title})) : [];
+  form.elements.context_id.innerHTML = '<option value="">Choose a context record</option>'+options.map((item)=>'<option value="'+escapeHtml(item.id)+'">'+escapeHtml(item.label)+'</option>').join("");
+  form.elements.context_id.disabled = !type;
+};
+const openMessengerConversation = async (conversationId) => {
+  const conversation = state.conversations.find((item)=>item.id===conversationId);
+  if (!conversation) return;
+  state.selectedConversationId = conversationId;
+  state.activeConversation = conversation;
+  const result = await api("/api/conversations/"+encodeURIComponent(conversationId)+"/messages");
+  $("#messenger-empty").hidden = true;
+  $("#messenger-thread-content").hidden = false;
+  $("#messenger-thread-title").textContent = conversation.title;
+  const context = conversation.context_type ? conversation.context_type.replaceAll("_"," ")+" · "+conversation.context_id : "Internal workspace conversation";
+  $("#messenger-thread-context").textContent = context+" · "+conversation.status;
+  $("#messenger-archive").textContent = conversation.status === "archived" ? "Reopen" : "Archive";
+  $("#messenger-message-body").disabled = conversation.status !== "active";
+  $("#messenger-message-form").querySelector("button").disabled = conversation.status !== "active";
+  const messages = result.messages || [];
+  $("#messenger-messages").innerHTML = messages.length ? messages.map((item)=>
+    '<article class="messenger-message '+(item.sender_type==="owner"?"own-message":"agent-message")+'"><div class="messenger-message-meta"><strong>'+escapeHtml(item.sender_name)+'</strong><small>'+escapeHtml(item.created_at)+'</small></div><p>'+escapeHtml(item.body)+'</p></article>'
+  ).join("") : '<div class="integration-empty">No messages yet. Send the first update.</div>';
+  $("#messenger-messages").scrollTop = $("#messenger-messages").scrollHeight;
+  await api("/api/conversations/"+encodeURIComponent(conversationId)+"/read",{method:"POST",body:"{}"});
+  const index = state.conversations.findIndex((item)=>item.id===conversationId);
+  if (index >= 0) state.conversations[index].unread_count = 0;
+  $("#conversation-list").querySelectorAll("[data-open-conversation]").forEach((button)=>button.classList.toggle("selected",button.dataset.openConversation===conversationId));
+};
+const filterMessenger = () => {
+  const query = state.query.trim().toLowerCase();
+  for (const item of $("#conversation-list").children) item.hidden = Boolean(query) && !item.textContent.toLowerCase().includes(query);
+};
 const setView = (view) => {
   state.view = view;
   document.querySelectorAll("[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === view));
@@ -616,7 +686,8 @@ const setView = (view) => {
   const knowledge = view === "knowledge";
   const centralAgent = view === "central-agent";
   const aiOffices = view === "ai-offices";
-  $(".projects-section").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices;
+  const messenger = view === "messenger";
+  $(".projects-section").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger;
   $("#integrations-section").hidden = !integrations;
   $("#approvals-section").hidden = !approvals;
   $("#task-section").hidden = !tasks;
@@ -627,6 +698,7 @@ const setView = (view) => {
   $("#knowledge-section").hidden = !knowledge;
   $("#central-agent-section").hidden = !centralAgent;
   $("#ai-offices-section").hidden = !aiOffices;
+  $("#messenger-section").hidden = !messenger;
   $("#add-project").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices;
   $("#add-task").hidden = !tasks;
   $("#add-agent").hidden = !workforce;
@@ -634,6 +706,7 @@ const setView = (view) => {
   $("#add-knowledge").hidden = !knowledge;
   $("#add-central-agent-intake").hidden = !centralAgent;
   $("#add-ai-office").hidden = !aiOffices;
+  $("#add-conversation").hidden = !messenger;
   if (integrations) { loadIntegrations(); return; }
   if (approvals) { loadApprovals(); return; }
   if (tasks) { loadTasks(); return; }
@@ -644,6 +717,7 @@ const setView = (view) => {
   if (knowledge) { loadKnowledge(); return; }
   if (centralAgent) { loadCentralAgent(); return; }
   if (aiOffices) { loadAIOffices(); return; }
+  if (messenger) { loadMessenger(); return; }
   render();
 };
 const render = () => {
@@ -718,7 +792,7 @@ const reorder = async (items, currentId, direction, endpoint) => {
   await Promise.all(ordered.map((item,order)=>api(endpoint(item.id),{method:"PATCH",body:JSON.stringify({sort_order:order})})));
   await load();
 };
-$("#search").addEventListener("input", (event) => { state.query = event.target.value; if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else if (state.view === "orchestrator") filterOrchestrator(); else if (state.view === "analytics") filterAnalytics(); else if (state.view === "monitoring") filterMonitoring(); else if (state.view === "knowledge") renderKnowledge(); else if (state.view === "central-agent") loadCentralAgent(); else if (state.view === "ai-offices") filterAIOffices(); else render(); });
+$("#search").addEventListener("input", (event) => { state.query = event.target.value; if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else if (state.view === "orchestrator") filterOrchestrator(); else if (state.view === "analytics") filterAnalytics(); else if (state.view === "monitoring") filterMonitoring(); else if (state.view === "knowledge") renderKnowledge(); else if (state.view === "central-agent") loadCentralAgent(); else if (state.view === "ai-offices") filterAIOffices(); else if (state.view === "messenger") filterMessenger(); else render(); });
 $("#category-filter").addEventListener("change", (event) => { state.category = event.target.value; render(); });
 $("#environment-filter").addEventListener("change", (event) => { state.environment = event.target.value; render(); });
 $("#refresh-operations").addEventListener("click", loadOperations);
@@ -728,6 +802,7 @@ $("#refresh-tasks").addEventListener("click", loadTasks);
 $("#refresh-workforce").addEventListener("click", loadWorkforce);
 $("#refresh-central-agent").addEventListener("click", loadCentralAgent);
 $("#refresh-ai-offices").addEventListener("click", loadAIOffices);
+$("#refresh-messenger").addEventListener("click", loadMessenger);
 $("#refresh-knowledge").addEventListener("click", loadKnowledge);
 $("#knowledge-status-filter").addEventListener("change", loadKnowledge);
 $("#task-status-filter").addEventListener("change", renderTasks);
@@ -913,6 +988,63 @@ const refreshParentOptions = (selected = "", exclude = "") => {
   select.value=selected || "";
 };
 $("#add-project").addEventListener("click", () => { $("#project-form").reset(); refreshParentOptions(); $("#project-dialog-title").textContent="Add project"; $("#project-form").dataset.mode="create"; delete $("#project-form").dataset.id; projectDialog.showModal(); });
+$("#add-conversation").addEventListener("click", () => {
+  $("#messenger-create-form").elements.title.focus();
+  $("#messenger-create-form").scrollIntoView({ behavior: "smooth", block: "center" });
+});
+$("#messenger-create-form").elements.context_type.addEventListener("change", populateMessengerContextOptions);
+$("#messenger-create-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const agentIds = [...form.elements.agent_ids.selectedOptions].map((option)=>option.value);
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    const result = await api("/api/conversations", {
+      method: "POST",
+      body: JSON.stringify({ title: data.title, context_type: data.context_type || null, context_id: data.context_id || null, agent_ids: agentIds })
+    });
+    form.reset();
+    populateMessengerContextOptions();
+    state.selectedConversationId = result.conversation.id;
+    $("#messenger-notice").textContent = "Conversation created. Agent participants are references only; no agent was activated.";
+    await loadMessenger();
+  } catch (error) { $("#messenger-notice").textContent = error.message; }
+  finally { button.disabled = false; }
+});
+$("#conversation-list").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-open-conversation]");
+  if (!button) return;
+  try { await openMessengerConversation(button.dataset.openConversation); filterMessenger(); }
+  catch (error) { $("#messenger-notice").textContent = error.message; }
+});
+$("#messenger-message-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!state.selectedConversationId) return;
+  const form = event.currentTarget;
+  const body = form.elements.body.value;
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    await api("/api/conversations/"+encodeURIComponent(state.selectedConversationId)+"/messages", {
+      method: "POST", body: JSON.stringify({ body })
+    });
+    form.reset();
+    await loadMessenger();
+  } catch (error) { $("#messenger-notice").textContent = error.message; }
+  finally { button.disabled = false; }
+});
+$("#messenger-archive").addEventListener("click", async () => {
+  if (!state.activeConversation) return;
+  const nextStatus = state.activeConversation.status === "archived" ? "active" : "archived";
+  try {
+    await api("/api/conversations/"+encodeURIComponent(state.activeConversation.id), {
+      method: "PATCH", body: JSON.stringify({ status: nextStatus })
+    });
+    await loadMessenger();
+  } catch (error) { $("#messenger-notice").textContent = error.message; }
+});
 $("#add-ai-office").addEventListener("click", () => {
   $("#ai-office-form").elements.name.focus();
   $("#ai-office-form").scrollIntoView({ behavior: "smooth", block: "center" });
