@@ -28,3 +28,19 @@ test("public UI uses safe external link attributes and restrictive CSP", async (
   assert.match(browser, /move-project-up/);
   assert.match(browser, /move-shortcut-up/);
 });
+
+
+test("business hierarchy migration adds typed workspaces, parent links, and lifecycle status", async () => {
+  const sql = await readFile(new URL("../migrations/0002_business_hierarchy.sql", import.meta.url), "utf8");
+  assert.match(sql, /kind TEXT NOT NULL DEFAULT 'project'/);
+  assert.match(sql, /parent_id TEXT REFERENCES projects\(id\) ON DELETE SET NULL/);
+  assert.match(sql, /status TEXT NOT NULL DEFAULT 'active'/);
+  assert.match(sql, /idx_projects_parent/);
+});
+
+test("project API validates parent ownership and prevents hierarchy loops", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  assert.match(api, /Choose a parent in your workspace/);
+  assert.match(api, /A project cannot be its own parent/);
+  assert.match(api, /create a hierarchy loop/);
+});
