@@ -151,3 +151,63 @@ export async function createGitHubInstallationToken(
   }
   return { token: body.token, expiresAt: body.expires_at };
 }
+
+export interface GitHubInstallationMetadata {
+  id: string;
+  appId: string;
+  accountId: string;
+  accountLogin: string;
+  accountType: string;
+}
+
+/** Verifies an installation against the configured GitHub App using an App JWT. */
+export async function fetchGitHubInstallation(
+  env: Env,
+  installationId: string,
+  fetcher: typeof fetch = fetch
+): Promise<GitHubInstallationMetadata> {
+  if (!/^\\d{1,20}$/.test(installationId)) throw new Error("github_installation_id_invalid");
+  const jwt = await createGitHubAppJwt(env);
+  let response: Response;
+  try {
+    response = await fetcher(API + "/app/installations/" + installationId, {
+      method: "GET",
+      headers: {
+        Authorization: "Bearer " + jwt,
+        Accept: ACCEPT,
+        "X-GitHub-Api-Version": "2022-11-28"
+      },
+      signal: AbortSignal.timeout(12_000)
+    });
+  } catch {
+    throw new Error("github_provider_unavailable");
+  }
+  if (response.status === 401 || response.status === 403 || response.status === 404) {
+    throw new Error("github_installation_authorization_failed");
+  }
+  if (response.status === 429 || response.status >= 500) throw new Error("github_provider_unavailable");
+  if (!response.ok) throw new Error("github_installation_verification_failed");
+  let body: {
+    id?: unknown;
+    app_id?: unknown;
+    account?: { id?: unknown; login?: unknown; type?: unknown };
+  };
+  try { body = await response.json() as typeof body; }
+  catch { throw new Error("github_installation_response_invalid"); }
+  const appId = env.GITHUB_APP_ID?.trim() ?? "";
+  if (
+    String(body.id) !== installationId ||
+    String(body.app_id) !== appId ||
+    !Number.isSafeInteger(body.account?.id) ||
+    typeof body.account?.login !== "string" ||
+    !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37})$/.test(body.account.login) ||
+    body.account.type !== "Organization"
+  ) throw new Error("github_installation_response_invalid");
+  return {
+    id: installationId,
+    appId,
+    accountId: String(body.account!.id),
+    accountLogin: body.account!.login,
+    accountType: "Organization"
+  };
+}
