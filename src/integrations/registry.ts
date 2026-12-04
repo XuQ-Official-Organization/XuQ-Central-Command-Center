@@ -27,7 +27,7 @@ const PROVIDERS: readonly ProviderDefinition[] = [
     description: "Projects, databases, authentication, storage and edge functions.",
     resourceTypes: ["organization", "project", "database", "storage", "edge_function"],
     connectionMode: "api_token",
-    implementationStatus: "catalog_only"
+    implementationStatus: "read_only"
   },
   {
     key: "vercel",
