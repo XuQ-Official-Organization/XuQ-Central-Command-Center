@@ -138,7 +138,7 @@ grid.addEventListener("click", (event) => {
 $("#export-data").addEventListener("click", async () => {
   try {
     const data=await api("/api/export"); const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
-    const link=document.createElement("a"); link.href=URL.createObjectURL(blob); link.download="xuq-official-command-center-backup.json"; link.click();
+    const link=document.createElement("a"); link.href=URL.createObjectURL(blob); link.download="xuq-central-command-center-backup.json"; link.click();
     setTimeout(()=>URL.revokeObjectURL(link.href),1000);
   } catch(error) { showNotice(error.message); }
 });
