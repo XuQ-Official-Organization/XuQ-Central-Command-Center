@@ -261,13 +261,19 @@ The platform is not complete until:
 - [ ] Live owner-session verification for every provider and real-account pagination/rate-limit testing.
 
 ### Operations and workforce
-- [x] Task Engine foundation provides the sole owner-scoped task register, status/priority transitions, workspace association, dependencies, and append-only activity history.\n- [x] Task dependency UI lists blockers and adds dependencies with cycle prevention.\n- [x] Manual task-run tracking supports owner-scoped idempotent run records, safe status transitions, and append-only run history; it does not execute work.\n- [ ] Agent/automation execution-run lifecycle, provider authorization, and policy-gated execution; no agent or automation execution is enabled.
-- [x] AI Workforce profile registry and task assignment workflows consume the Task Engine APIs; agent profiles, status transitions, assignments, and activity are owner-scoped and auditable.\n- [ ] Implement provider/model routing, execution runtime, budgets, evaluation, and monitoring; no model calls or agent execution are enabled.
-- [x] Orchestrator planning composes existing Task Engine records, validates dependency order and external blockers, and tracks readiness/completion without duplicating tasks.\n- [ ] Orchestrator agent dispatch, automation execution, and provider actions remain disabled until central policy and one-time approval consumption are enforced.
+- [x] Task Engine foundation provides the sole owner-scoped task register, status/priority transitions, workspace association, dependencies, and append-only activity history.
+- [x] Task dependency UI lists blockers and adds dependencies with cycle prevention.
+- [x] Manual task-run tracking supports owner-scoped idempotent run records, safe status transitions, and append-only run history; it does not execute work.
+- [ ] Agent/automation execution-run lifecycle, provider authorization, and policy-gated execution; no agent or automation execution is enabled.
+- [x] AI Workforce profile registry and task assignment workflows consume the Task Engine APIs; agent profiles, status transitions, assignments, and activity are owner-scoped and auditable.
+- [ ] Implement provider/model routing, execution runtime, budgets, evaluation, and monitoring; no model calls or agent execution are enabled.
+- [x] Orchestrator planning composes existing Task Engine records, validates dependency order and external blockers, and tracks readiness/completion without duplicating tasks.
+- [ ] Orchestrator agent dispatch, automation execution, and provider actions remain disabled until central policy and one-time approval consumption are enforced.
 - [ ] Automation owns workflow definitions and execution schedules.
 - [ ] Monitoring owns health checks, alerts, incidents, and diagnostics.
 - [ ] Analytics consumes domain read models without duplicating operational data.
-- [x] Knowledge document library foundation provides owner-scoped documents, immutable versions, HTTPS references, publication lifecycle, and append-only events.\n- [ ] Knowledge semantic retrieval/ingestion and Messenger integration follow the same permission and audit model.
+- [x] Knowledge document library foundation provides owner-scoped documents, immutable versions, HTTPS references, publication lifecycle, and append-only events.
+- [ ] Knowledge semantic retrieval/ingestion and Messenger integration follow the same permission and audit model.
 - [ ] AI Offices, Central Agent, AI Providers, MCP, Administration, and Security modules are implemented and integrated.
 
 ### Quality and release
