@@ -70,7 +70,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Integrations view displays provider catalog, account connection state, resource inventory, sync state, and recent audit summaries.
 - [x] Global search filters provider, connection, resource, sync, and audit inventory entries.
 - [x] Browser JavaScript and CSS source modules remain synchronized with served public assets.
-- [x] CI typecheck, all 66 automated tests, browser syntax, whitespace validation, Worker build, dependency audit, and secret scanning passed for the current PR head.
+- [x] CI typecheck, the automated test suite, browser syntax, whitespace validation, Worker build, dependency audit, and secret scanning passed for the verified PR head.
 - [x] GitHub read-only adapter implements organization health checks and normalized organization/repository discovery with bounded pagination, safe error mapping, and read-only capabilities.
 - [x] GitHub adapter tests cover health, organization metadata, repository pagination, unsupported resource types, invalid cursors, authorization failures, and secret non-disclosure.
 - [ ] Complete GitHub App installation authorization, installation-token minting/refresh, connection lifecycle, and server-side adapter wiring before changing the provider catalog status from `catalog_only`.
