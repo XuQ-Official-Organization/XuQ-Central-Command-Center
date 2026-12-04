@@ -87,3 +87,29 @@ The Task Engine stores owner-scoped tasks, dependencies, append-only task events
 ## AI Workforce execution boundary
 
 Agent profiles contain descriptive metadata, capability labels, provider/model identifiers, and an operating mode only. The current implementation does not store provider credentials in agent profiles, call AI models, spend paid AI credits, or execute agents. Task assignments are proposals and owner-managed status records. Any future execution must use a separately configured provider connection and pass the central action-risk policy and exact-target approval-consumption gate. No external MCP action is activated by this foundation.
+
+
+## MCP registry security boundary
+
+- MCP server registration is owner-scoped and accepts HTTPS endpoints only. Local/private IPv4 and local/private IPv6 destinations and credential-bearing URLs are rejected before any network request is considered.
+- Server registration does not contact the remote endpoint. Health status remains unverified; protocol health checks and remote tool discovery are not implemented.
+- Server credentials use AES-256-GCM with a distinct MCP-specific authenticated-encryption context bound to owner ID and server ID. Credential payloads are never returned by registry read APIs.
+- Server and tool metadata are owner-scoped. Tool schemas are bounded JSON objects, risk classifications are explicit, and tool records are disabled at both the API and database layers.
+- Revoking a server removes its locally encrypted credential and records a redacted append-only event. It does not revoke any credential at the upstream MCP provider.
+- No MCP transport, discovery, tool invocation, or external execution is enabled. A future outbound protocol client requires SSRF-safe DNS/IP validation, redirect controls, timeouts, response limits, tool allowlists, argument validation, data-boundary controls, central policy integration, and explicit owner approval before activation.
+
+## Administration boundary
+
+- Administration profile, workspace preference, and in-app notification records are scoped to the authenticated Cloudflare Access subject.
+- Role definitions are static metadata for owner, administrator, operator, and viewer. The database protects the single owner membership and makes role definitions immutable.
+- Additional membership invitations, delegated role assignment, session/device management, and account recovery are not enabled. The role catalog is not an authorization grant; no non-owner identity is provisioned by this feature.
+- Administrative changes append owner-scoped audit events. Audit actors must be active members of the same owner account. Event updates and deletes are blocked by database triggers.
+- In-app notification preferences do not configure email, push, or third-party delivery.
+
+## API mutation rate limiting
+
+- State-changing API requests pass a D1-backed atomic fixed-window limiter after the shared same-origin JSON and body-size boundary.
+- Buckets are scoped by authenticated owner, route class, and one-minute window. Credential writes receive the strictest limit; approvals, Administration, MCP, Task, and general mutations have separate limits.
+- Exceeded limits return HTTP 429 with a Retry-After header. The limiter fails closed if its migration or D1 storage is unavailable.
+- Old rate-limit buckets are automatically pruned after 24 hours. GET, HEAD, and OPTIONS requests are not counted.
+- This is an application-level abuse control, not a substitute for Cloudflare WAF, bot management, or infrastructure-level rate limiting.
