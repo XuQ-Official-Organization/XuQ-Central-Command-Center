@@ -355,7 +355,8 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         orchestration_task_cancelled: "A plan cannot be readied while one of its tasks is cancelled.",
         orchestration_dependency_order_invalid: "Order dependent tasks after the tasks they depend on.",
         orchestration_external_dependency_unresolved: "Complete dependencies outside this plan before marking it ready.",
-        orchestration_tasks_incomplete: "Complete every task in the plan before marking it completed."
+        orchestration_tasks_incomplete: "Complete every task in the plan before marking it completed.",
+        orchestration_status_conflict: "The plan changed in another request. Refresh and try again."
       };
       return json({ error: messages[code] ?? "The orchestration plan could not be updated." }, 400);
     }
