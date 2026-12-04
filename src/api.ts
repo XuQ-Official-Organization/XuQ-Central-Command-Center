@@ -1,5 +1,6 @@
 import { ensureOwnerData, listProjects, ownsProject } from "./db";
 import type { Env, Project } from "./types";
+import { listProviderDefinitions } from "./integrations/registry";
 
 const json = (data: unknown, status = 200): Response =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -24,6 +25,66 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     return json({ ok: true, app: env.APP_NAME ?? "XûQ Central Command Center" });
   }
   await ensureOwnerData(env, ownerId);
+
+  if (request.method === "GET" && path === "/api/providers") {
+    return json({ providers: listProviderDefinitions() });
+  }
+
+  if (request.method === "GET" && path === "/api/provider-connections") {
+    const result = await env.DB.prepare(
+      "SELECT id, provider_key, display_name, external_account_id, status, scopes_json, last_checked_at, created_at, updated_at FROM provider_connections WHERE owner_id = ? ORDER BY provider_key, display_name LIMIT 200"
+    ).bind(ownerId).all<Record<string, unknown>>();
+    return json({ connections: result.results.map((row) => ({
+      ...row,
+      scopes: (() => { try { const value = JSON.parse(String(row.scopes_json ?? "[]")); return Array.isArray(value) ? value.filter((scope) => typeof scope === "string").slice(0, 50) : []; } catch { return []; } })()
+    })) });
+  }
+
+  if (request.method === "GET" && path === "/api/resources") {
+    const limitValue = Number(url.searchParams.get("limit") ?? 50);
+    const offsetValue = Number(url.searchParams.get("offset") ?? 0);
+    const limit = Number.isSafeInteger(limitValue) ? Math.min(Math.max(limitValue, 1), 100) : 50;
+    const offset = Number.isSafeInteger(offsetValue) ? Math.max(offsetValue, 0) : 0;
+    const filters: string[] = ["r.owner_id = ?"];
+    const values: Array<string | number> = [ownerId];
+    for (const [parameter, column, max] of [
+      ["provider", "r.provider_key", 64],
+      ["type", "r.resource_type", 100],
+      ["status", "r.status", 24],
+      ["environment", "r.environment", 24],
+      ["workspace_id", "r.workspace_id", 80]
+    ] as const) {
+      const value = cleanText(url.searchParams.get(parameter), max);
+      if (value) { filters.push(column + " = ?"); values.push(value); }
+    }
+    const where = filters.join(" AND ");
+    const [items, count] = await Promise.all([
+      env.DB.prepare(
+        "SELECT r.id, r.workspace_id, p.name AS workspace_name, r.connection_id, r.provider_key, r.resource_type, r.external_resource_id, r.display_name, r.description, r.canonical_url, r.environment, r.lifecycle, r.status, r.capabilities_json, r.metadata_json, r.last_synced_at, r.updated_at FROM resource_inventory r LEFT JOIN projects p ON p.id = r.workspace_id AND p.owner_id = r.owner_id WHERE " + where + " ORDER BY r.updated_at DESC, r.id LIMIT ? OFFSET ?"
+      ).bind(...values, limit, offset).all<Record<string, unknown>>(),
+      env.DB.prepare("SELECT COUNT(*) AS total FROM resource_inventory r WHERE " + where).bind(...values).first<{ total: number }>()
+    ]);
+    const resources = items.results.map((row) => ({
+      ...row,
+      capabilities: (() => { try { const value = JSON.parse(String(row.capabilities_json ?? "[]")); return Array.isArray(value) ? value.filter((item) => typeof item === "string").slice(0, 100) : []; } catch { return []; } })(),
+      metadata: (() => { try { const value = JSON.parse(String(row.metadata_json ?? "{}")); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } })()
+    }));
+    return json({ resources, total: count?.total ?? 0, limit, offset, next_offset: offset + resources.length < (count?.total ?? 0) ? offset + resources.length : null });
+  }
+
+  if (request.method === "GET" && path === "/api/provider-sync-state") {
+    const result = await env.DB.prepare(
+      "SELECT s.id, s.connection_id, c.provider_key, c.display_name AS connection_name, s.resource_type, s.status, s.last_attempt_at, s.last_success_at, s.last_error_code, s.updated_at FROM provider_sync_state s JOIN provider_connections c ON c.id = s.connection_id AND c.owner_id = s.owner_id WHERE s.owner_id = ? ORDER BY s.updated_at DESC LIMIT 100"
+    ).bind(ownerId).all<Record<string, unknown>>();
+    return json({ sync: result.results });
+  }
+
+  if (request.method === "GET" && path === "/api/audit-events") {
+    const result = await env.DB.prepare(
+      "SELECT id, actor_id, action, target_type, target_id, provider_key, result, correlation_id, created_at FROM audit_events WHERE owner_id = ? ORDER BY created_at DESC, id DESC LIMIT 50"
+    ).bind(ownerId).all<Record<string, unknown>>();
+    return json({ events: result.results });
+  }
 
   if (request.method === "GET" && path === "/api/operations") {
     const [database, workspaces, shortcuts, lifecycle, ownership, hierarchyCycles] = await Promise.all([
