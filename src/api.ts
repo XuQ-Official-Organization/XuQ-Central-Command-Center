@@ -8,7 +8,7 @@ import { createGitHubInstallationToken, fetchGitHubInstallation } from "./integr
 import { createSupabaseAdapter, verifySupabaseToken } from "./integrations/supabase-adapter";
 import { createVercelAdapter, verifyVercelToken } from "./integrations/vercel-adapter";
 import { createActionApproval, decideActionApproval } from "./operations/approval-service";
-import { addTaskDependency, createManualTaskRun, createTask, listTaskDependencies, listTaskEvents, listTaskRunEvents, listTaskRuns, listTaskDependencies, listTasks, updateTask, updateTaskRunStatus } from "./operations/task-service";
+import { addTaskDependency, createManualTaskRun, createTask, listTaskDependencies, listTaskEvents, listTaskRunEvents, listTaskRuns, listTasks, updateTask, updateTaskRunStatus } from "./operations/task-service";
 import type { TaskPriority, TaskRunStatus, TaskStatus } from "./operations/task-service";
 import { assignAgentToTask, createAgent, listAgentAssignments, listAgentEvents, listAgents, updateAgentAssignment, updateAgentStatus } from "./operations/agent-service";
 import type { AgentOperatingMode, AgentType, AgentStatus, AssignmentStatus } from "./operations/agent-service";
