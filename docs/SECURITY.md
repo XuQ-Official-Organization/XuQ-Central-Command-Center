@@ -82,3 +82,8 @@ The current Vercel adapter accepts a Vercel access token only through the protec
 ## Task Engine execution boundary
 
 The Task Engine stores owner-scoped tasks, dependencies, append-only task events, and future run records. The current API supports task registration and status changes only. It does not dispatch agents, run automations, or execute provider operations. Task-run rows are a schema foundation; no task execution endpoint is enabled. Any future execution path must pass the central risk policy and exact-target one-time approval gate before it can run.
+
+
+## AI Workforce execution boundary
+
+Agent profiles contain descriptive metadata, capability labels, provider/model identifiers, and an operating mode only. The current implementation does not store provider credentials in agent profiles, call AI models, spend paid AI credits, or execute agents. Task assignments are proposals and owner-managed status records. Any future execution must use a separately configured provider connection and pass the central action-risk policy and exact-target approval-consumption gate. No external MCP action is activated by this foundation.
