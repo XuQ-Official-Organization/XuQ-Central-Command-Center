@@ -29,6 +29,7 @@
         <button class="nav-item" data-view="messenger"><span class="nav-icon">✉</span><span>Messenger</span></button>
         <button class="nav-item" data-view="automation"><span class="nav-icon">⟳</span><span>Automation</span></button>
         <button class="nav-item" data-view="ai-providers"><span class="nav-icon">✧</span><span>AI Providers</span></button>
+        <button class="nav-item" data-view="mcp"><span class="nav-icon">⌘</span><span>MCP</span></button>
         <button class="nav-item" data-view="orchestrator"><span class="nav-icon">⌘</span><span>Orchestrator</span></button>
         <button class="nav-item" data-view="analytics"><span class="nav-icon">▥</span><span>Analytics</span></button>
         <button class="nav-item" data-view="monitoring"><span class="nav-icon">◉</span><span>Monitoring</span></button>
@@ -67,6 +68,7 @@
           <button id="add-conversation" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New conversation</span></button>
           <button id="add-automation" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New workflow</span></button>
           <button id="add-ai-provider" class="primary-button" type="button" hidden><span class="plus">＋</span><span>Connect provider</span></button>
+          <button id="add-mcp-server" class="primary-button" type="button" hidden><span class="plus">＋</span><span>Register MCP server</span></button>
           <button id="add-orchestration-plan" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New plan</span></button>
           <button id="add-knowledge" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New document</span></button>
         </div>
@@ -347,6 +349,44 @@
         <section class="integration-block" aria-labelledby="ai-provider-events-title">
           <div class="integration-block-heading"><div><h3 id="ai-provider-events-title">Provider configuration activity</h3><p>Append-only audit of connection and credential lifecycle changes.</p></div></div>
           <div id="ai-provider-events" class="integration-list"><div class="loading">Loading provider activity…</div></div>
+        </section>
+      </section>
+
+      <section id="mcp-section" class="mcp-section" hidden aria-labelledby="mcp-title">
+        <div class="integrations-heading">
+          <div><span class="section-kicker">MODEL CONTEXT PROTOCOL REGISTRY</span><h2 id="mcp-title">MCP</h2><p>Register trusted server metadata, manage encrypted credentials, review tool schemas, and define scopes before any future external execution.</p></div>
+          <button id="refresh-mcp" class="secondary-button" type="button">↻ Refresh</button>
+        </div>
+        <div id="mcp-notice" class="notice" role="status" aria-live="polite"></div>
+        <div class="workforce-boundary"><strong>External MCP execution disabled · Tool execution disabled</strong><span>Server registration and tool metadata are configuration-only. No remote discovery, health check, tool call, or external request is performed. Endpoints must be public HTTPS; local/private destinations are rejected. All tools remain disabled.</span></div>
+        <div id="mcp-summary" class="integration-summary">
+          <div class="integration-summary-card"><span>SERVERS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>REVIEWED / TRUSTED</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>TOOL METADATA</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>ENABLED TOOLS</span><strong>—</strong></div>
+        </div>
+        <section class="integration-block" aria-labelledby="mcp-register-title">
+          <div class="integration-block-heading"><div><h3 id="mcp-register-title">Register server</h3><p>Record a server endpoint and read-only scopes. Registration does not connect to the endpoint.</p></div></div>
+          <form id="mcp-server-form" class="mcp-form">
+            <label>Server name<input name="name" maxlength="120" required placeholder="e.g. Internal documentation server"></label>
+            <label>Transport<select name="transport"><option value="streamable_http">Streamable HTTP</option><option value="sse">Server-Sent Events</option></select></label>
+            <label>Public HTTPS endpoint<input name="endpoint_url" type="url" maxlength="2048" required placeholder="https://mcp.example.com/mcp"></label>
+            <label>Granted read scopes<select name="granted_scopes" multiple size="4"><option value="tools:list">List tools</option><option value="tools:read">Read tool metadata</option><option value="resources:read">Read resources</option><option value="prompts:read">Read prompts</option><option value="tasks:read">Read tasks</option><option value="knowledge:read">Read knowledge</option><option value="files:read">Read files</option></select></label>
+            <button class="primary-button" type="submit">＋ Register server</button>
+          </form>
+        </section>
+        <section class="integration-block" aria-labelledby="mcp-servers-title">
+          <div class="integration-block-heading"><div><h3 id="mcp-servers-title">Server registry</h3><p>Manage trust levels, lifecycle, credentials, and manually imported tool metadata.</p></div></div>
+          <div id="mcp-servers" class="mcp-servers"><div class="loading">Loading MCP servers…</div></div>
+        </section>
+        <section class="integration-block" aria-labelledby="mcp-tools-title">
+          <div class="integration-block-heading"><div><h3 id="mcp-tools-title">Registered tool metadata</h3><p>Review risk classifications and input schemas. Tool preview is read-only and never executes the tool.</p></div></div>
+          <div id="mcp-tools" class="mcp-tools"><div class="loading">Loading MCP tool metadata…</div></div>
+          <div id="mcp-tool-preview" class="mcp-tool-preview" hidden></div>
+        </section>
+        <section class="integration-block" aria-labelledby="mcp-events-title">
+          <div class="integration-block-heading"><div><h3 id="mcp-events-title">MCP registry activity</h3><p>Append-only audit trail for server, credential, trust, and tool metadata changes.</p></div></div>
+          <div id="mcp-events" class="integration-list"><div class="loading">Loading MCP activity…</div></div>
         </section>
       </section>
 
