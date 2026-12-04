@@ -28,7 +28,8 @@ CREATE INDEX IF NOT EXISTS idx_task_comments_owner_task_time
 CREATE TRIGGER IF NOT EXISTS task_templates_identity_immutable
 BEFORE UPDATE OF id, owner_id, created_from_task_id, created_at ON task_templates
 WHEN NEW.id <> OLD.id OR NEW.owner_id <> OLD.owner_id
-  OR COALESCE(NEW.created_from_task_id,'') <> COALESCE(OLD.created_from_task_id,'')
+  OR (NEW.created_from_task_id IS NOT NULL
+      AND COALESCE(NEW.created_from_task_id,'') <> COALESCE(OLD.created_from_task_id,''))
   OR NEW.created_at <> OLD.created_at
 BEGIN
   SELECT RAISE(ABORT, 'task template identity is immutable');
