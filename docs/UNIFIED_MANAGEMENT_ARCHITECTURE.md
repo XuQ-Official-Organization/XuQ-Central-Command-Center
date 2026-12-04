@@ -21,7 +21,7 @@ It is not a replacement for connected products or their internal operating works
 2. **Extensible provider adapters.** Each provider implements a shared adapter contract. Adding a provider must not require redesigning portfolio, navigation, or dashboards.
 3. **Dynamic inventory.** Organizations, repositories, Workers, databases, projects, domains, and services are discovered or registered at runtime. No fixed list of resources is treated as permanent.
 4. **Provider remains source of truth.** The Command Center stores connection metadata, normalized resource identity, status snapshots, and operational references. It does not silently become a second copy of provider data.
-5. **Single ownership for each function.** Every domain has one authoritative module and data model. Other modules consume its APIs rather than duplicating records or workflows.
+5. **Explicit ownership and execution authority.** Define the record owner and side-effect authority for each domain and each application. Preserve existing Command Center and AI Office modules while overlap is reconciled; do not force exclusive ownership or remove working functionality merely to eliminate duplication. Cross-app reads and writes must use documented APIs and scoped authorization.
 6. **Capability-driven UI.** Show actions only when the adapter supports them and the connection has the required scopes.
 7. **Secure by default.** Least-privilege scopes, owner isolation, encrypted credentials, audit trails, explicit action policies, and safe failure states.
 8. **Expandable hierarchy.** New organizations, brands, projects, systems, environments, providers, and resources can be added, moved, paused, archived, or disconnected without code changes to the core portfolio.
