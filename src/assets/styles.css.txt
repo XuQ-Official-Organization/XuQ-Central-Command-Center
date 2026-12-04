@@ -483,3 +483,19 @@ dialog [hidden]{display:none!important}
 .analytics-meter{height:5px;border-radius:5px;background:var(--panel-2);overflow:hidden}
 .analytics-meter span{display:block;height:100%;border-radius:5px;background:var(--accent)}
 @media(max-width:700px){.analytics-section{padding-top:20px}.analytics-breakdowns{grid-template-columns:1fr}.analytics-total-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.analytics-totals{grid-column:auto}}
+
+/* Operational Monitoring */
+.monitoring-section{padding:28px 0 64px}
+.monitoring-status{display:flex;align-items:center;gap:12px;padding:14px 16px;margin:14px 0;border:1px solid var(--line);border-radius:7px;background:var(--panel)}
+.monitoring-status strong{font-size:10px;letter-spacing:1px}
+.monitoring-status span{font-size:10px;color:var(--muted)}
+.monitoring-issues{display:grid;gap:8px}
+.monitoring-issue{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px;border:1px solid var(--line);border-radius:7px;background:var(--panel)}
+.monitoring-issue>div{display:grid;grid-template-columns:max-content 1fr;align-items:center;gap:7px;min-width:0}
+.monitoring-issue>div p{grid-column:1/-1;margin:0;color:var(--muted);font-size:10px;line-height:1.5}
+.monitoring-issue>div strong{font-size:10px;text-transform:capitalize}
+.monitoring-severity{padding:3px 6px;border-radius:4px;font-size:8px;letter-spacing:.7px;font-weight:800;background:var(--panel-2);color:var(--muted)}
+.severity-critical{color:var(--danger)}
+.severity-warning{color:var(--accent)}
+.monitoring-count{font-size:18px}
+@media(max-width:700px){.monitoring-section{padding-top:20px}.monitoring-issue{align-items:flex-start}}
