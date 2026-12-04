@@ -45,3 +45,14 @@ test("provider catalog is extensible and does not claim unimplemented integratio
   assert.match(registry, /listProviderDefinitions/);
   assert.match(registry, /getProviderDefinition/);
 });
+
+
+test("provider inventory and synchronization rows enforce matching owner relationships", async () => {
+  const sql = await readFile(new URL("../migrations/0004_provider_resource_foundation.sql", import.meta.url), "utf8");
+  assert.match(sql, /resource_inventory_owner_insert/);
+  assert.match(sql, /resource_inventory_owner_update/);
+  assert.match(sql, /provider_sync_owner_insert/);
+  assert.match(sql, /provider_sync_owner_update/);
+  assert.match(sql, /resource inventory owner mismatch/);
+  assert.match(sql, /provider sync owner mismatch/);
+});
