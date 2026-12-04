@@ -7,8 +7,10 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Command Center ownership is defined as the ecosystem portfolio directory, resource navigation, provider connection metadata, read-only provider inventory, connection health, and diagnostics for the Command Center itself.
 - [x] The separate `XuQ-Official-Organization/auXQent-AI-Office` repository is the owner of AI Workforce, Central Agent, Orchestrator, Task Engine, AI Offices, Messenger, Knowledge, Automation, AI Providers, MCP, AI Operations Analytics, Monitoring, Administration, and AI Operations Security.
 - [x] Provider catalog entries now list only resource types implemented by their read-only adapters: GitHub organization/repository; Cloudflare Worker/D1; Supabase organization/project; Vercel team/user/project.
-- [ ] Remove or cleanly separate the overlapping AI Operations modules and migrations 0008–0023 from the Command Center pull request. Do not merge PR #17 until this scope cleanup is complete.
-- [ ] Keep only an ecosystem-level project entry and verified navigation/integration link for aûXQént-AI-Office; do not duplicate its internal workspaces, records, or workflows.
+- [x] Preserve all existing Command Center AI Operations module implementations and migrations; no feature is to be deleted solely because AI Office has an equivalent.
+- [ ] Reconcile overlapping modules by documenting distinct responsibilities, data ownership, integration boundaries, and navigation; avoid accidental duplicate writes or execution.
+- [ ] Keep AI Office as a separate application and preserve its existing features; add verified cross-application links only where useful.
+- [ ] Verify the Command Center's existing AI Operations modules remain buildable and covered by regression tests while the two applications are integrated.
 
 ## Product identity and experience
 - [x] Official product name standardized as **XûQ Central Command Center** in browser title, visible interface, backup filename, Worker metadata, and README.
