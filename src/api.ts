@@ -500,9 +500,9 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid MCP review update is required." }, 400);
     try {
-      const updated = await updateMCPServerReview(env, ownerId, ownerId, mcpReviewMatch[1], {
-        trustLevel: cleanText(body.trust_level, 20) as MCPTrustLevel, status: body.status ? cleanText(body.status, 20) as MCPServerStatus : undefined
-      });
+      const updated = await updateMCPServerReview(env, ownerId, ownerId, mcpReviewMatch[1],
+        cleanText(body.trust_level, 20) as MCPTrustLevel,
+        body.status ? cleanText(body.status, 20) as MCPServerStatus : undefined);
       return updated ? json({ updated: true, execution_enabled: false })
         : json({ error: "MCP server not found or already revoked." }, 404);
     } catch (error) {
