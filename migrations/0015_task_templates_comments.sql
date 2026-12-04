@@ -61,6 +61,7 @@ END;
 
 CREATE TRIGGER IF NOT EXISTS task_comments_no_delete
 BEFORE DELETE ON task_comments
+WHEN EXISTS (SELECT 1 FROM tasks t WHERE t.id = OLD.task_id)
 BEGIN
   SELECT RAISE(ABORT, 'task comments are append-only');
 END;
