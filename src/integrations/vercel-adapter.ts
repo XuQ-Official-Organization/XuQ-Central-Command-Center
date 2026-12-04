@@ -153,7 +153,7 @@ export function createVercelAdapter(
         return [{
           providerKey: "vercel", resourceType: "project", externalResourceId: project.id,
           displayName: project.name.slice(0, 160), description: "Vercel project",
-          canonicalUrl: "https://vercel.com/" + encodeURIComponent(project.name),
+          canonicalUrl: null,
           environment: "production", status, capabilities: ["read", "inspect"],
           metadata: {
             ...(typeof project.framework === "string" ? { framework: project.framework.slice(0, 60) } : {}),
