@@ -1,6 +1,8 @@
 import { ensureOwnerData, listProjects, ownsProject } from "./db";
 import type { Env, Project } from "./types";
 import { listProviderDefinitions } from "./integrations/registry";
+import { loadProviderCredential, storeProviderCredential } from "./integrations/credential-vault";
+import { discoverCloudflareResources, verifyCloudflareToken } from "./integrations/cloudflare-adapter";
 
 const json = (data: unknown, status = 200): Response =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -25,6 +27,34 @@ const safeProviderUrl = (value: unknown): string | null => {
 
 const cleanColor = (value: unknown): string =>
   /^#[0-9a-fA-F]{6}$/.test(String(value ?? "")) ? String(value) : "#8b7cf6";
+const isSameOriginJson = (request: Request, url: URL): boolean =>
+  request.headers.get("Origin") === url.origin &&
+  (request.headers.get("Content-Type") ?? "").toLowerCase().startsWith("application/json");
+
+const readSmallJson = async (request: Request): Promise<Record<string, unknown> | null> => {
+  const declaredLength = Number(request.headers.get("Content-Length") ?? 0);
+  if (declaredLength > 8192) return null;
+  const raw = await request.text();
+  if (!raw || new TextEncoder().encode(raw).byteLength > 8192) return null;
+  try {
+    const value = JSON.parse(raw);
+    return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  } catch { return null; }
+};
+
+const providerError = (error: unknown): string => {
+  const code = error instanceof Error ? error.message : "";
+  return ({
+    cloudflare_authorization_failed: "Cloudflare rejected this token or its permissions.",
+    cloudflare_request_failed: "Cloudflare could not complete the request.",
+    cloudflare_response_invalid: "Cloudflare returned an unexpected response.",
+    cloudflare_token_inactive: "This Cloudflare token is not active.",
+    cloudflare_token_invalid: "The Cloudflare token format is invalid.",
+    cloudflare_connection_invalid: "The Cloudflare connection is invalid.",
+    cloudflare_cursor_invalid: "The discovery cursor is invalid.",
+    cloudflare_resource_type_unsupported: "This Cloudflare resource type is not supported yet."
+  } as Record<string, string>)[code] ?? "The provider request could not be completed.";
+};
 
 export async function handleApi(request: Request, env: Env, ownerId: string): Promise<Response> {
   const url = new URL(request.url);
@@ -46,6 +76,98 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       ...row,
       scopes: (() => { try { const value = JSON.parse(String(row.scopes_json ?? "[]")); return Array.isArray(value) ? value.filter((scope) => typeof scope === "string").slice(0, 50) : []; } catch { return []; } })()
     })) });
+  }
+
+  if (request.method === "POST" && path === "/api/provider-connections/verify") {
+    if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request);
+    if (!body || body.provider_key !== "cloudflare") return json({ error: "Choose a supported provider." }, 400);
+    try {
+      const verified = await verifyCloudflareToken(body.token);
+      return json({ verified: true, accounts: verified.accounts });
+    } catch (error) {
+      return json({ error: providerError(error) }, 400);
+    }
+  }
+
+  if (request.method === "POST" && path === "/api/provider-connections") {
+    if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request);
+    if (!body || body.provider_key !== "cloudflare") return json({ error: "Choose a supported provider." }, 400);
+    const token = typeof body.token === "string" ? body.token.trim() : "";
+    const accountId = cleanText(body.external_account_id, 128);
+    if (!accountId) return json({ error: "Select a Cloudflare account." }, 400);
+    let verified;
+    try { verified = await verifyCloudflareToken(token); }
+    catch (error) { return json({ error: providerError(error) }, 400); }
+    const account = verified.accounts.find((item) => item.id === accountId);
+    if (!account) return json({ error: "The selected account is not accessible with this token." }, 403);
+
+    const existing = await env.DB.prepare(
+      "SELECT id FROM provider_connections WHERE owner_id = ? AND provider_key = 'cloudflare' AND external_account_id = ?"
+    ).bind(ownerId, account.id).first<{ id: string }>();
+    const connectionId = existing?.id ?? crypto.randomUUID();
+    if (!existing) {
+      await env.DB.prepare(
+        "INSERT INTO provider_connections (id, owner_id, provider_key, display_name, external_account_id, status, scopes_json) VALUES (?, ?, 'cloudflare', ?, ?, 'pending', '[]')"
+      ).bind(connectionId, ownerId, account.name, account.id).run();
+    }
+    try {
+      await storeProviderCredential(env, ownerId, connectionId, JSON.stringify({ apiToken: token }));
+      await env.DB.batch([
+        env.DB.prepare(
+          "UPDATE provider_connections SET display_name = ?, status = 'connected', last_checked_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
+        ).bind(account.name, connectionId, ownerId),
+        env.DB.prepare(
+          "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.connection.connect", "provider_connection", connectionId, "cloudflare", "succeeded", JSON.stringify({ account_id: account.id, token_verification: "active" }))
+      ]);
+    } catch {
+      if (!existing) await env.DB.prepare("DELETE FROM provider_connections WHERE id = ? AND owner_id = ?").bind(connectionId, ownerId).run();
+      return json({ error: "The encrypted credential could not be saved. Check the vault configuration." }, 503);
+    }
+    return json({ connection: { id: connectionId, provider_key: "cloudflare", display_name: account.name, external_account_id: account.id, status: "connected" } }, 201);
+  }
+
+  const discoverMatch = path.match(/^\/api\/provider-connections\/([\w-]+)\/discover$/);
+  if (discoverMatch && request.method === "POST") {
+    if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request);
+    const resourceType = body?.resource_type === "worker" || body?.resource_type === "d1_database" ? body.resource_type : "";
+    const cursor = body?.cursor === null || body?.cursor === undefined ? null : cleanText(body.cursor, 20);
+    if (!resourceType) return json({ error: "Choose Workers or D1 databases." }, 400);
+    const connection = await env.DB.prepare(
+      "SELECT id, provider_key, external_account_id FROM provider_connections WHERE id = ? AND owner_id = ? AND status = 'connected'"
+    ).bind(discoverMatch[1], ownerId).first<{ id: string; provider_key: string; external_account_id: string }>();
+    if (!connection || connection.provider_key !== "cloudflare") return json({ error: "Cloudflare connection not found." }, 404);
+    const credentialPayload = await loadProviderCredential(env, ownerId, connection.id);
+    if (!credentialPayload) return json({ error: "Encrypted provider credential is unavailable." }, 409);
+    let token = "";
+    try { token = String((JSON.parse(credentialPayload) as { apiToken?: unknown }).apiToken ?? ""); }
+    catch { return json({ error: "Encrypted provider credential is invalid." }, 409); }
+
+    try {
+      const page = await discoverCloudflareResources(token, connection.external_account_id, resourceType, cursor);
+      const statements: D1PreparedStatement[] = page.resources.map((resource) => env.DB.prepare(
+        "INSERT INTO resource_inventory (id, owner_id, connection_id, provider_key, resource_type, external_resource_id, display_name, description, canonical_url, environment, lifecycle, status, capabilities_json, metadata_json, last_synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, CURRENT_TIMESTAMP) ON CONFLICT(owner_id, connection_id, provider_key, resource_type, external_resource_id) WHERE connection_id IS NOT NULL DO UPDATE SET display_name = excluded.display_name, description = excluded.description, canonical_url = excluded.canonical_url, environment = excluded.environment, status = excluded.status, capabilities_json = excluded.capabilities_json, metadata_json = excluded.metadata_json, last_synced_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP"
+      ).bind(crypto.randomUUID(), ownerId, connection.id, resource.providerKey, resource.resourceType, resource.externalResourceId, resource.displayName, resource.description, resource.canonicalUrl, resource.environment, resource.status, JSON.stringify(resource.capabilities), JSON.stringify(resource.metadata)));
+      const syncStatus = page.complete ? "succeeded" : "partial";
+      statements.push(env.DB.prepare(
+        "INSERT INTO provider_sync_state (id, owner_id, connection_id, resource_type, cursor, status, last_attempt_at, last_success_at, last_error_code, updated_at) VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL, CURRENT_TIMESTAMP) ON CONFLICT(owner_id, connection_id, resource_type) DO UPDATE SET cursor = excluded.cursor, status = excluded.status, last_attempt_at = CURRENT_TIMESTAMP, last_success_at = CURRENT_TIMESTAMP, last_error_code = NULL, updated_at = CURRENT_TIMESTAMP"
+      ).bind(crypto.randomUUID(), ownerId, connection.id, resourceType, page.nextCursor, syncStatus));
+      statements.push(env.DB.prepare(
+        "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.resource.discover", "provider_connection", connection.id, "cloudflare", "succeeded", JSON.stringify({ resource_type: resourceType, count: page.resources.length, complete: page.complete })));
+      await env.DB.batch(statements);
+      await env.DB.prepare("UPDATE provider_connections SET last_checked_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?").bind(connection.id, ownerId).run();
+      return json({ discovered: page.resources.length, resource_type: resourceType, next_cursor: page.nextCursor, complete: page.complete });
+    } catch (error) {
+      const message = providerError(error);
+      await env.DB.prepare(
+        "INSERT INTO provider_sync_state (id, owner_id, connection_id, resource_type, cursor, status, last_attempt_at, last_error_code, updated_at) VALUES (?, ?, ?, ?, ?, 'failed', CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP) ON CONFLICT(owner_id, connection_id, resource_type) DO UPDATE SET status = 'failed', last_attempt_at = CURRENT_TIMESTAMP, last_error_code = excluded.last_error_code, updated_at = CURRENT_TIMESTAMP"
+      ).bind(crypto.randomUUID(), ownerId, connection.id, resourceType, cursor, "provider_request_failed").run();
+      return json({ error: message }, 502);
+    }
   }
 
   if (request.method === "GET" && path === "/api/resources") {
