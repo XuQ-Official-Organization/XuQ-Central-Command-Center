@@ -7,15 +7,15 @@ XûQ Central Command Center is the private command space for the XûQ ecosystem.
 ## Production
 
 - **Product:** XûQ Central Command Center
-- **Application:** https://xuq-nexus.xuq-official.workers.dev
+- **Application:** https://xuq-central-command-center.xuq-official.workers.dev
 - **Access:** Cloudflare Access, restricted to the owner's verified email identity.
-- **Runtime:** Cloudflare Worker `xuq-nexus` with bundled HTML, CSS, and browser JavaScript.
-- **Database:** Cloudflare D1 `xuq-nexus-db` in APAC.
+- **Runtime:** Cloudflare Worker `xuq-central-command-center` with bundled HTML, CSS, and browser JavaScript.
+- **Database:** Cloudflare D1 `xuq-central-command-center-db` in APAC.
 - **Release:** Premium responsive redesign deployed on 2026-12-02.
 - **Worker version:** `ac63021c-2b45-4e79-8f1d-9ca62b0d9779`.
 - **Verification:** GitHub CI, production build, dependency audit, and secret scanning passed. Owner browser login and authenticated end-to-end smoke tests remain outstanding.
 
-The hostname and internal Worker identifier retain the existing `xuq-nexus` slug for deployment continuity. The official product and user-facing brand is **XûQ Central Command Center**.
+The official Worker, D1 database, package, and user-facing product identity use the `xuq-central-command-center` naming family. The account-level Workers.dev subdomain remains `xuq-official`.
 
 ## Product scope
 
