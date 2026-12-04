@@ -541,3 +541,17 @@ dialog [hidden]{display:none!important}
 .analytics-snapshot-metrics strong{font-size:17px}
 .analytics-snapshot-metrics small{font-size:8px;color:var(--muted)}
 @media(max-width:700px){.analytics-history{grid-template-columns:1fr}.analytics-actions{width:100%}.analytics-actions button{flex:1}}
+
+.task-template-section{margin:22px 0 26px;padding:18px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.task-template-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:14px}
+.task-template-card{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;padding:14px;border:1px solid var(--line-soft);border-radius:10px;background:var(--bg-soft)}
+.task-template-card strong{display:block;font-size:13px}
+.task-template-card p{margin:7px 0;color:var(--muted);font-size:12px;line-height:1.5}
+.task-template-card small,.task-comment small{color:var(--subtle);font-size:11px}
+.task-template-actions{display:flex;flex-wrap:wrap;gap:6px}
+.task-comments{display:grid;gap:9px;margin-bottom:12px}
+.task-comment{padding:11px;border:1px solid var(--line-soft);border-radius:9px;background:var(--bg-soft)}
+.task-comment p{margin:0 0 7px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.task-comment-form{display:grid;gap:8px}
+.task-comment-form textarea{width:100%;resize:vertical;min-height:64px;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--bg-soft);color:var(--text)}
+@media(max-width:640px){.task-template-card{flex-direction:column}.task-template-actions{width:100%}.task-template-actions button{flex:1}}
