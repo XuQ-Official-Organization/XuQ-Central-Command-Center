@@ -149,3 +149,11 @@ test("workspace filters do not expose resources belonging to excluded ancestor w
   assert.match(app, /const workspaceAllowed = \(!state\.kind/);
   assert.match(app, /if \(!workspaceAllowed\) return false/);
 });
+
+test("repository secret scanning uses the pinned open-source CLI without a paid license action", async () => {
+  const workflow = await readFile(new URL("../.github/workflows/security.yml", import.meta.url), "utf8");
+  assert.match(workflow, /actions\/setup-go@v6/);
+  assert.match(workflow, /gitleaks\/v8@v8\.30\.1/);
+  assert.match(workflow, /gitleaks" git --redact --verbose/);
+  assert.doesNotMatch(workflow, /gitleaks\/gitleaks-action/);
+});
