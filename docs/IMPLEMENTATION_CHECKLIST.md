@@ -232,14 +232,16 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 
 ## AI Providers
 - [x] Define a provider-neutral configuration-only catalog for OpenAI, Anthropic, Google AI, and Cloudflare Workers AI; provider execution remains disabled.
+- [x] Record model capability families, context windows, provider protocols, and explicit configuration-only status.
 - [x] Enforce zero paid-AI budget and disabled model execution at the database layer.
-- [x] Enforce owner-bound immutable model identities and immutable versioned routing definitions at the database layer.
-- [ ] Implement provider/model catalog discovery, capability metadata, availability, and versioned configuration.
-- [ ] Add server-side credential lifecycle, encryption, rotation, revocation, and least-privilege validation.
-- [ ] Implement provider-independent model routing, fallback policy, timeout handling, and structured error mapping.
+- [x] Enforce owner-bound immutable model identities and immutable routing profile definitions.
+- [x] Add owner-scoped AES-256-GCM credential storage, credential replacement, revocation, and append-only audit events.
+- [x] Implement provider-independent primary/fallback route configuration and a non-executing ordered route preview.
+- [ ] Add live provider/model discovery, provider health verification, key-version rotation, and least-privilege credential scopes.
+- [ ] Implement execution-time routing, fallback policy, timeout handling, and structured provider error mapping after approval gates exist.
 - [ ] Add per-provider budgets, usage metering, rate limits, cost visibility, and owner-controlled spending limits.
 - [ ] Add model evaluation, prompt/version tracking, quality checks, and regression tests.
-- [ ] Keep paid AI disabled until explicit owner approval and verified budget enforcement.
+- [x] Keep paid AI disabled and enforce zero budget until explicit owner approval and verified budget controls.
 
 ## MCP
 - [ ] Define an MCP server/connection registry with transport, capability, scope, trust, and health metadata.
