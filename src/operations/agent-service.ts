@@ -86,7 +86,7 @@ export async function createAgent(
   if (role.length < 1 || role.length > 80) throw new Error("agent_role_invalid");
   if (description.length > 2000) throw new Error("agent_description_invalid");
   if (!AGENT_TYPES.has(agentType)) throw new Error("agent_type_invalid");
-  if (!OPERATING_MODES.has(operatingMode)) throw new Error("agent_mode_invalid");
+  if (!AGENT_OPERATING_MODES.has(operatingMode)) throw new Error("agent_mode_invalid");
   if (providerKey && !/^[a-z0-9][a-z0-9_-]{0,39}$/i.test(providerKey)) throw new Error("agent_provider_invalid");
   if (modelKey && !/^[a-z0-9][a-z0-9._:/-]{0,99}$/i.test(modelKey)) throw new Error("agent_model_invalid");
   const id = crypto.randomUUID();
