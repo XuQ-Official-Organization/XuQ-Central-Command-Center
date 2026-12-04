@@ -37,3 +37,22 @@ test("Task template and comment APIs require authenticated owner context and bou
   assert.match(api, /taskCommentsMatch && request\.method === "POST"/);
   assert.match(api, /cleanText\(body\.body, 2001\)/);
 });
+
+
+test("Task Engine exposes reusable templates and append-only comments in the workspace UI", async () => {
+  const [html, app, canonicalApp, styles] = await Promise.all([
+    readFile(new URL("../public/index.html", import.meta.url), "utf8"),
+    readFile(new URL("../public/app.js", import.meta.url), "utf8"),
+    readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8"),
+    readFile(new URL("../public/styles.css", import.meta.url), "utf8")
+  ]);
+  assert.match(html, /id="task-template-list"/);
+  assert.match(app, /data-save-task-template/);
+  assert.match(app, /data-task-comments/);
+  assert.match(app, /\\/api\\/task-templates/);
+  assert.match(app, /\\/api\\/tasks\\/.*\\/comments/);
+  assert.match(app, /data-task-comment-form/);
+  assert.equal(app, canonicalApp, "public app bundle must match its canonical source asset");
+  assert.match(styles, /\\.task-template-section/);
+  assert.match(styles, /\\.task-comment-form/);
+});
