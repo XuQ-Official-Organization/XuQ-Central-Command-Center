@@ -69,7 +69,7 @@ The application is deployed to production. Automated CI, dependency audit, build
 
 Draft PR #17, [Define provider-independent unified management architecture](https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/17), is being developed on `feat/unified-management-architecture`.
 
-The branch includes provider-neutral inventory foundations, Cloudflare read-only connection/discovery, a GitHub read-only adapter foundation, encrypted credential-vault code, central action policy, and Approval Center foundations. These changes are not merged or deployed. Migrations 0004, 0005, and 0006 have not been applied to production, and the Worker encryption secret has not been configured.
+The branch includes provider-neutral inventory foundations, Cloudflare read-only connection/discovery, a GitHub read-only adapter foundation, encrypted credential-vault code, central action policy, Approval Center foundations, Task Engine enhancements, Central Agent and AI Office coordination records, Messenger, Automation dry-run planning, AI Provider configuration-only control plane, MCP registry metadata, Administration preferences, and owner-scoped mutation rate limiting. These changes are not merged or deployed. Development migrations 0004–0023 have not been applied to production, and the Worker encryption secret has not been configured. The MCP and AI execution controls remain disabled; no remote MCP discovery, paid AI, model inference, or workflow execution has been activated.
 
 The branch's latest verified commit and workflow results must be checked on the pull request before release review. Successful branch checks do not mean the changes are live in production.
 
