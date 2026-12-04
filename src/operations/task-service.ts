@@ -61,7 +61,8 @@ const appendEvent = async (
 export async function listTasks(
   env: Env, ownerId: string, status?: TaskStatus | null, limit = 100
 ): Promise<TaskRecord[]> {
-  const safeLimit = Math.max(1, Math.min(100, Math.trunc(limit)));
+  const requestedLimit = Number.isFinite(limit) ? Math.trunc(limit) : 100;
+  const safeLimit = Math.max(1, Math.min(100, requestedLimit));
   if (status && !TASK_STATUSES.has(status)) throw new Error("task_status_invalid");
   const query = status
     ? "SELECT * FROM tasks WHERE owner_id = ? AND status = ? ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END, sort_order, updated_at DESC LIMIT ?"
