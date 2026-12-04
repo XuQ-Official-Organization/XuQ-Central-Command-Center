@@ -34,6 +34,8 @@ import type { AIProviderKey } from "./ai/providers/registry";
 import type { ConversationContextType, ConversationStatus } from "./operations/messenger-service";
 import { createMCPServer, listMCPRegistry, previewMCPTool, registerMCPToolMetadata, revokeMCPServerCredential, revokeMCPServer, storeMCPServerCredential, updateMCPServerReview } from "./operations/mcp-registry-service";
 import type { MCPServerStatus, MCPToolRisk, MCPTransport, MCPTrustLevel } from "./operations/mcp-registry-service";
+import { getAdminControlPlane, updateAdminNotifications, updateAdminPreferences, updateAdminProfile } from "./operations/admin-service";
+import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
 
 const json = (data: unknown, status = 200): Response =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -2024,6 +2026,54 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       await env.DB.batch(parentUpdates.slice(i, i + 90));
     }
     return json({ imported: importedProjects }, 201);
+  }
+
+  if (request.method === "GET" && ["/api/admin", "/api/admin/overview"].includes(path)) {
+    try { return json(await getAdminControlPlane(env, ownerId)); }
+    catch { return json({ error: "Administration is unavailable until migration 0022 is applied." }, 503); }
+  }
+
+  if (request.method === "PATCH" && path === "/api/admin/profile") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid account profile update is required." }, 400);
+    try {
+      const profile = await updateAdminProfile(env, ownerId, ownerId, {
+        organizationDisplayName: cleanText(body.organization_display_name, 121),
+        contactLabel: cleanText(body.contact_label, 121),
+        timezone: cleanText(body.timezone, 81)
+      });
+      return json({ profile });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      return json({ error: code === "admin_timezone_invalid" ? "Choose a valid IANA timezone."
+        : "Organization name and contact label must fit their allowed limits." }, 400);
+    }
+  }
+
+  if (request.method === "PATCH" && path === "/api/admin/preferences") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "Valid workspace preferences are required." }, 400);
+    try {
+      const preferences = await updateAdminPreferences(env, ownerId, ownerId, {
+        theme: cleanText(body.theme, 20) as AdminTheme,
+        density: cleanText(body.density, 20) as AdminDensity,
+        dateFormat: cleanText(body.date_format, 20) as AdminDateFormat,
+        defaultLandingView: cleanText(body.default_landing_view, 20) as AdminLandingView
+      });
+      return json({ preferences });
+    } catch { return json({ error: "One or more workspace preferences are invalid." }, 400); }
+  }
+
+  if (request.method === "PATCH" && path === "/api/admin/notifications") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "Valid notification preferences are required." }, 400);
+    try {
+      const notifications = await updateAdminNotifications(env, ownerId, ownerId, {
+        tasks: body.tasks === true, approvals: body.approvals === true,
+        security: body.security === true, automation: body.automation === true
+      });
+      return json({ notifications });
+    } catch { return json({ error: "Notification preferences could not be saved." }, 400); }
   }
 
   return json({ error: "Not found." }, 404);
