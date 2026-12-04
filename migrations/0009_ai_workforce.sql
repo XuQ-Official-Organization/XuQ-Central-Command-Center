@@ -28,7 +28,6 @@ CREATE TABLE IF NOT EXISTS agent_assignments (
   notes TEXT NOT NULL DEFAULT '' CHECK(length(notes) <= 1000),
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE(owner_id, task_id, agent_id)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_agent_assignments_one_open_per_task
   ON agent_assignments(owner_id, task_id)
@@ -55,6 +54,24 @@ BEFORE INSERT ON agent_profiles
 WHEN NEW.owner_id IS NULL OR length(NEW.owner_id) = 0
 BEGIN
   SELECT RAISE(ABORT, 'agent owner required');
+END;
+
+CREATE TRIGGER IF NOT EXISTS agent_profiles_owner_update
+BEFORE UPDATE OF owner_id ON agent_profiles
+WHEN NEW.owner_id <> OLD.owner_id
+BEGIN
+  SELECT RAISE(ABORT, 'agent owner is immutable');
+END;
+
+CREATE TRIGGER IF NOT EXISTS agent_assignments_status_transition
+BEFORE UPDATE OF status ON agent_assignments
+WHEN NOT (
+  NEW.status = OLD.status OR
+  (OLD.status = 'proposed' AND NEW.status IN ('accepted','declined','cancelled')) OR
+  (OLD.status = 'accepted' AND NEW.status IN ('completed','cancelled'))
+)
+BEGIN
+  SELECT RAISE(ABORT, 'invalid agent assignment transition');
 END;
 
 CREATE TRIGGER IF NOT EXISTS agent_assignments_owner_insert
