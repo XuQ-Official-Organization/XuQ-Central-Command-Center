@@ -72,7 +72,7 @@ export async function updateAIOfficeStatus(
   if (!current) return null;
   if (status !== current.status && !officeTransitions[current.status].includes(status)) throw new Error("ai_office_status_transition_invalid");
   if (status !== current.status) {
-    await env.DB.prepare("UPDATE ai_offices SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?")
+    await env.DB.prepare("UPDATE ai_offices SET status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?")
       .bind(status, officeId, ownerId, current.status).run();
     await appendOfficeEvent(env, ownerId, officeId, actorId, "ai_office.status.changed", { from: current.status, to: status });
   }
@@ -199,15 +199,15 @@ export async function createAIOfficeHandoff(
   if (task.status === "completed" || task.status === "cancelled") throw new Error("ai_office_handoff_task_terminal");
   const id = crypto.randomUUID();
   await env.DB.prepare(
-    "INSERT INTO ai_office_handoffs (id, owner_id, source_office_id, target_office_id, task_id, requested_by, notes) VALUES (?, ?, ?, ?, ?, ?, ?)"
-  ).bind(id, ownerId, sourceOfficeId, targetOfficeId, taskId, actorId, notes.trim()).run();
+    "INSERT INTO ai_office_handoffs (id, owner_id, source_office_id, target_office_id, task_id, requested_by, updated_by, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+  ).bind(id, ownerId, sourceOfficeId, targetOfficeId, taskId, actorId, actorId, notes.trim()).run();
   return await env.DB.prepare(
     "SELECT h.*, s.name AS source_office_name, t.name AS target_office_name, task.title AS task_title FROM ai_office_handoffs h JOIN ai_offices s ON s.id = h.source_office_id JOIN ai_offices t ON t.id = h.target_office_id JOIN tasks task ON task.id = h.task_id WHERE h.id = ? AND h.owner_id = ?"
   ).bind(id, ownerId).first<Record<string, unknown>>() ?? {};
 }
 
 export async function updateAIOfficeHandoffStatus(
-  env: Env, ownerId: string, handoffId: string, status: AIOfficeHandoffStatus
+  env: Env, ownerId: string, actorId: string, handoffId: string, status: AIOfficeHandoffStatus
 ): Promise<Record<string, unknown> | null> {
   if (!["proposed", "accepted", "declined", "cancelled", "completed"].includes(status)) throw new Error("ai_office_handoff_status_invalid");
   const current = await env.DB.prepare("SELECT * FROM ai_office_handoffs WHERE id = ? AND owner_id = ?")
@@ -216,7 +216,7 @@ export async function updateAIOfficeHandoffStatus(
   if (status !== current.status && !handoffTransitions[current.status].includes(status)) throw new Error("ai_office_handoff_transition_invalid");
   if (status !== current.status) {
     await env.DB.prepare("UPDATE ai_office_handoffs SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?")
-      .bind(status, handoffId, ownerId, current.status).run();
+      .bind(status, actorId, handoffId, ownerId, current.status).run();
   }
   return await env.DB.prepare(
     "SELECT h.*, s.name AS source_office_name, t.name AS target_office_name, task.title AS task_title FROM ai_office_handoffs h JOIN ai_offices s ON s.id = h.source_office_id JOIN ai_offices t ON t.id = h.target_office_id JOIN tasks task ON task.id = h.task_id WHERE h.id = ? AND h.owner_id = ?"
