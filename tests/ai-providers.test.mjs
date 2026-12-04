@@ -76,7 +76,7 @@ test("AI Providers workspace keeps secret entry password-only and clearly disabl
   assert.ok(html.includes('type="password"'));
   assert.ok(app.includes("loadAIProviders"));
   assert.ok(app.includes("Credential encrypted and stored"));
-  assert.ok(app.includes("execution remains disabled"));
+  assert.ok(app.includes("model execution remain disabled"));
   assert.equal(app, appSource);
   assert.ok(styles.includes(".ai-provider-form"));
   assert.equal(styles, styleSource);
