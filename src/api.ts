@@ -23,6 +23,7 @@ import { createOrchestrationPlan, listOrchestrationEvents, listOrchestrationPlan
 import type { OrchestrationStatus } from "./operations/orchestration-service";
 import type { KnowledgeSourceType, KnowledgeStatus } from "./operations/knowledge-service";
 import { hasBoundedJsonBody, isSameOriginJson } from "./security/request-guards";
+import { getCentralAgentContext, getCentralAgentProfile, listCentralAgentIntakes, submitCentralAgentIntake } from "./operations/central-agent-service";
 
 const json = (data: unknown, status = 200): Response =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -433,6 +434,41 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       return json({ analytics: await getAnalyticsOverview(env, ownerId) });
     } catch {
       return json({ error: "Analytics data is not available until the required module migrations are applied." }, 503);
+    }
+  }
+
+  if (request.method === "GET" && path === "/api/central-agent/overview") {
+    try {
+      return json({
+        profile: await getCentralAgentProfile(env, ownerId),
+        overview: await getCentralAgentContext(env, ownerId),
+        intakes: await listCentralAgentIntakes(env, ownerId)
+      });
+    } catch {
+      return json({ error: "Central Agent context is unavailable until migration 0016 is applied." }, 503);
+    }
+  }
+
+  if (request.method === "POST" && path === "/api/central-agent/intakes") {
+    const body = await readSmallJson(request, 12000);
+    if (!body) return json({ error: "A valid task intake is required." }, 400);
+    try {
+      const intake = await submitCentralAgentIntake(env, ownerId, ownerId, {
+        title: cleanText(body.title, 121),
+        requestText: cleanText(body.request_text, 4001),
+        priority: (cleanText(body.priority, 20) || "normal") as "low" | "normal" | "high" | "urgent",
+        idempotencyKey: cleanText(body.idempotency_key, 129)
+      });
+      return json({ intake }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        central_agent_title_invalid: "Task title must contain 1–120 characters.",
+        central_agent_request_invalid: "Describe the request in 1–4,000 characters.",
+        central_agent_idempotency_invalid: "A valid idempotency key is required.",
+        central_agent_priority_invalid: "Choose a valid task priority."
+      };
+      return json({ error: messages[code] ?? "Central Agent could not accept this task intake." }, 400);
     }
   }
 
