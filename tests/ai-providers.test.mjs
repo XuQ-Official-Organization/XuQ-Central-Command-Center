@@ -56,6 +56,9 @@ test("AI Provider service encrypts credentials, scopes profiles by owner, and ne
   assert.match(source, /ai_provider\.credential\.revoked/);
   assert.match(source, /FROM ai_provider_connections WHERE id = \? AND owner_id = \?/);
   assert.match(source, /FROM ai_model_profiles WHERE owner_id = \?/);
+  assert.match(source, /SELECT MAX\(version_number\) AS version_number FROM ai_routing_profiles WHERE owner_id = \? AND name = \?/);
+  assert.match(source, /version_number: versionNumber/);
+  assert.match(source, /ai_provider\.routing\.profile\.version\.created/);
   assert.match(source, /execution_allowed: false/);
   assert.match(source, /ai_model_execution_disabled/);
   assert.match(source, /cloudflare_workers_ai/);
