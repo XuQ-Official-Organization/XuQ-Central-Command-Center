@@ -21,7 +21,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], tasks: [], agents: [], agentAssignments: [], agentEvents: [], knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare" };
+const state = { projects: [], tasks: [], agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare" };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -335,6 +335,53 @@ const openKnowledgeEditor = async (documentId = null) => {
   }
   knowledgeDialog.showModal();
 };
+const ORCHESTRATION_NEXT_STATUSES = {
+  draft: ["draft", "ready", "cancelled"],
+  ready: ["ready", "completed", "cancelled"],
+  completed: ["completed"],
+  cancelled: ["cancelled"]
+};
+const loadOrchestrator = async () => {
+  const notice = $("#orchestrator-notice");
+  try {
+    const [plans, tasks] = await Promise.all([api("/api/orchestration-plans"), api("/api/tasks?limit=100")]);
+    state.orchestrationPlans = plans.plans || [];
+    state.tasks = tasks.tasks || [];
+    const summary = [
+      ["PLANS", state.orchestrationPlans.length],
+      ["DRAFT", state.orchestrationPlans.filter((item) => item.status === "draft").length],
+      ["READY", state.orchestrationPlans.filter((item) => item.status === "ready").length],
+      ["COMPLETED", state.orchestrationPlans.filter((item) => item.status === "completed").length]
+    ];
+    $("#orchestration-summary").innerHTML = summary.map(([label,value]) =>
+      '<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>'
+    ).join("");
+    $("#orchestration-plans").innerHTML = state.orchestrationPlans.length ? state.orchestrationPlans.map((plan) => {
+      const options = (ORCHESTRATION_NEXT_STATUSES[plan.status] || [plan.status]).map((value) =>
+        '<option value="'+value+'" '+(value===plan.status?"selected":"")+'>'+escapeHtml(value.toUpperCase())+'</option>'
+      ).join("");
+      const steps = (plan.steps || []).map((step) =>
+        '<li><span class="orchestration-position">'+(Number(step.position)+1)+'</span><div><strong>'+escapeHtml(step.task_title)+'</strong><small>'+escapeHtml(step.task_status.replaceAll("_"," "))+'</small></div></li>'
+      ).join("");
+      return '<article class="orchestration-card"><div class="agent-card-top"><span class="agent-type">'+(plan.step_count || 0)+' TASKS</span><span class="integration-state state-'+escapeHtml(plan.status)+'">'+escapeHtml(plan.status.toUpperCase())+'</span></div><h3>'+escapeHtml(plan.title)+'</h3>'+(plan.description?'<p>'+escapeHtml(plan.description)+'</p>':'')+'<ol class="orchestration-steps">'+steps+'</ol><div class="orchestration-actions"><label><span>PLAN STATUS</span><select data-orchestration-status="'+escapeHtml(plan.id)+'">'+options+'</select></label></div></article>';
+    }).join("") : '<div class="integration-empty">No orchestration plans yet. Create a plan from existing Task Engine records.</div>';
+    filterOrchestrator();
+    notice.textContent = "";
+  } catch (error) {
+    notice.textContent = error.message + " Confirm that the approved orchestration schema migration is applied before using this view.";
+  }
+};
+const filterOrchestrator = () => {
+  const query = state.query.trim().toLowerCase();
+  for (const item of $("#orchestration-plans").children) item.hidden = Boolean(query) && !item.textContent.toLowerCase().includes(query);
+};
+const populateOrchestrationTasks = () => {
+  const select = $("#orchestration-task-select");
+  const current = new Set([...select.selectedOptions].map((option) => option.value));
+  select.innerHTML = state.tasks.filter((task) => task.status !== "cancelled").map((task) =>
+    '<option value="'+escapeHtml(task.id)+'" '+(current.has(task.id)?"selected":"")+'>'+escapeHtml(task.title)+' · '+escapeHtml(task.status.replaceAll("_"," "))+'</option>'
+  ).join("");
+};
 const setView = (view) => {
   state.view = view;
   document.querySelectorAll("[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === view));
@@ -342,21 +389,25 @@ const setView = (view) => {
   const approvals = view === "approvals";
   const tasks = view === "tasks";
   const workforce = view === "workforce";
+  const orchestrator = view === "orchestrator";
   const knowledge = view === "knowledge";
-  $(".projects-section").hidden = integrations || approvals || tasks || workforce || knowledge;
+  $(".projects-section").hidden = integrations || approvals || tasks || workforce || orchestrator || knowledge;
   $("#integrations-section").hidden = !integrations;
   $("#approvals-section").hidden = !approvals;
   $("#task-section").hidden = !tasks;
   $("#workforce-section").hidden = !workforce;
+  $("#orchestrator-section").hidden = !orchestrator;
   $("#knowledge-section").hidden = !knowledge;
-  $("#add-project").hidden = integrations || approvals || tasks || workforce || knowledge;
+  $("#add-project").hidden = integrations || approvals || tasks || workforce || orchestrator || knowledge;
   $("#add-task").hidden = !tasks;
   $("#add-agent").hidden = !workforce;
+  $("#add-orchestration-plan").hidden = !orchestrator;
   $("#add-knowledge").hidden = !knowledge;
   if (integrations) { loadIntegrations(); return; }
   if (approvals) { loadApprovals(); return; }
   if (tasks) { loadTasks(); return; }
   if (workforce) { loadWorkforce(); return; }
+  if (orchestrator) { loadOrchestrator(); return; }
   if (knowledge) { loadKnowledge(); return; }
   render();
 };
@@ -432,7 +483,7 @@ const reorder = async (items, currentId, direction, endpoint) => {
   await Promise.all(ordered.map((item,order)=>api(endpoint(item.id),{method:"PATCH",body:JSON.stringify({sort_order:order})})));
   await load();
 };
-$("#search").addEventListener("input", (event) => { state.query = event.target.value; if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else if (state.view === "knowledge") renderKnowledge(); else render(); });
+$("#search").addEventListener("input", (event) => { state.query = event.target.value; if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else if (state.view === "orchestrator") filterOrchestrator(); else if (state.view === "knowledge") renderKnowledge(); else render(); });
 $("#category-filter").addEventListener("change", (event) => { state.category = event.target.value; render(); });
 $("#environment-filter").addEventListener("change", (event) => { state.environment = event.target.value; render(); });
 $("#refresh-operations").addEventListener("click", loadOperations);
@@ -606,8 +657,8 @@ const now = new Date();
 $("#year").textContent = now.getFullYear();
 $("#today-label").textContent = new Intl.DateTimeFormat(undefined,{weekday:"short",month:"short",day:"numeric"}).format(now).toUpperCase();
 $("#hero-date").textContent = new Intl.DateTimeFormat(undefined,{month:"long",year:"numeric"}).format(now).toUpperCase();
-const projectDialog = $("#project-dialog"), shortcutDialog = $("#shortcut-dialog"), providerDialog = $("#provider-connect-dialog"), approvalDialog = $("#approval-request-dialog"), taskDialog = $("#task-dialog"), agentDialog = $("#agent-dialog"), knowledgeDialog = $("#knowledge-dialog");
-document.querySelectorAll(".close-dialog").forEach((button) => button.addEventListener("click", () => { projectDialog.close(); shortcutDialog.close(); providerDialog?.close(); approvalDialog?.close(); taskDialog?.close(); agentDialog?.close(); knowledgeDialog?.close(); }));
+const projectDialog = $("#project-dialog"), shortcutDialog = $("#shortcut-dialog"), providerDialog = $("#provider-connect-dialog"), approvalDialog = $("#approval-request-dialog"), taskDialog = $("#task-dialog"), agentDialog = $("#agent-dialog"), orchestrationDialog = $("#orchestration-dialog"), knowledgeDialog = $("#knowledge-dialog");
+document.querySelectorAll(".close-dialog").forEach((button) => button.addEventListener("click", () => { projectDialog.close(); shortcutDialog.close(); providerDialog?.close(); approvalDialog?.close(); taskDialog?.close(); agentDialog?.close(); orchestrationDialog?.close(); knowledgeDialog?.close(); }));
 const refreshParentOptions = (selected = "", exclude = "") => {
   const select=$("#project-form").elements.parent_id;
   const blocked = new Set(exclude ? [exclude] : []);
@@ -671,6 +722,46 @@ $("#knowledge-list").addEventListener("change", async (event) => {
     });
     await loadKnowledge();
   } catch (error) { $("#knowledge-notice").textContent = error.message; await loadKnowledge(); }
+  finally { select.disabled = false; }
+});
+$("#refresh-orchestrator").addEventListener("click", loadOrchestrator);
+$("#add-orchestration-plan").addEventListener("click", async () => {
+  await loadOrchestrator();
+  populateOrchestrationTasks();
+  $("#orchestration-form").reset();
+  populateOrchestrationTasks();
+  orchestrationDialog.showModal();
+});
+$("#orchestration-task-select").addEventListener("change", (event) => {
+  const select = event.currentTarget;
+  const selected = [...select.selectedOptions];
+  const unselected = [...select.options].filter((option) => !option.selected);
+  select.replaceChildren(...selected, ...unselected);
+});
+$("#orchestration-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const payload = Object.fromEntries(new FormData(form).entries());
+  const taskIds = [...$("#orchestration-task-select").selectedOptions].map((option) => option.value);
+  try {
+    await api("/api/orchestration-plans", { method: "POST", body: JSON.stringify({
+      title: payload.title, description: payload.description, task_ids: taskIds
+    })});
+    orchestrationDialog.close();
+    form.reset();
+    await loadOrchestrator();
+  } catch (error) { $("#orchestrator-notice").textContent = error.message; }
+});
+$("#orchestration-plans").addEventListener("change", async (event) => {
+  const select = event.target.closest("[data-orchestration-status]");
+  if (!select) return;
+  select.disabled = true;
+  try {
+    await api("/api/orchestration-plans/" + encodeURIComponent(select.dataset.orchestrationStatus), {
+      method: "PATCH", body: JSON.stringify({ status: select.value })
+    });
+    await loadOrchestrator();
+  } catch (error) { $("#orchestrator-notice").textContent = error.message; await loadOrchestrator(); }
   finally { select.disabled = false; }
 });
 $("#add-agent").addEventListener("click", () => {
