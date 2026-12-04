@@ -99,6 +99,8 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   if (projectMatch && request.method === "DELETE") {
     const id = projectMatch[1]!;
     if (!(await ownsProject(env, ownerId, id))) return json({ error: "Project not found." }, 404);
+    const children = await env.DB.prepare("SELECT COUNT(*) AS total FROM projects WHERE parent_id = ? AND owner_id = ?").bind(id, ownerId).first<{total:number}>();
+    if ((children?.total ?? 0) > 0) return json({ error: "Move or delete child workspaces before deleting this workspace." }, 409);
     await env.DB.prepare("DELETE FROM projects WHERE id = ? AND owner_id = ?").bind(id, ownerId).run();
     return json({ ok: true });
   }
