@@ -63,7 +63,7 @@ test("AI Office API exposes owner-scoped directory, membership, resources, event
     "/api/ai-offices", "/api/ai-office-handoffs",
     "members$/", "resources$/", "events$/", "ai-office-memberships"
   ]) assert.ok(api.includes(route), "Missing AI Office route contract: " + route);
-  assert.ok(api.includes("createAIOffice(env, ownerId, ownerId"));
+  assert.ok(api.includes("createAIOfficeHandoff(env, ownerId, ownerId"));
   assert.ok(api.includes("addAIOfficeMember(env, ownerId, ownerId"));
   assert.ok(api.includes("linkAIOfficeResource(env, ownerId, ownerId"));
   assert.ok(api.includes("createAIOffice(env, ownerId, ownerId"));
