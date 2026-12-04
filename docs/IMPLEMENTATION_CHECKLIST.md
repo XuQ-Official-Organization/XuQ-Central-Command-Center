@@ -17,9 +17,12 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Workspace records support business, project/website, and system types.
 - [x] Parent-child workspace relationships are owner-scoped and protected against self-parenting and hierarchy loops.
 - [x] Workspace lifecycle states: active, paused, archived.
-- [x] Project cards can collapse independently; hierarchy labels and status indicators are shown.
+- [x] Workspace hierarchy renders recursively at arbitrary depth with nested visual grouping.
+- [x] Parent collapse controls hide and reveal the full descendant branch; expanded state is persisted locally.
+- [x] Search and resource filters retain matching workspaces together with their ancestor path.
+- [x] Hierarchy labels, child counts, and lifecycle status indicators are shown.
 - [x] Existing flat projects default to the `project` type and remain compatible.
-- [ ] Browser verification of hierarchy creation, editing, and mobile interaction.
+- [ ] Browser verification of hierarchy creation, editing, recursive collapse, and mobile interaction.
 - [ ] Migration validation against a disposable staging database.
 
 ## GitHub source
