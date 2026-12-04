@@ -63,3 +63,12 @@ Required Worker configuration is `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GIT
 Configure the GitHub App's Setup URL to `https://xuq-central-command-center.xuq-official.workers.dev/api/github/installations/callback`. The Worker hostname remains protected by Cloudflare Access; the owner must complete installation in the same authenticated browser session so the callback can recover the initiating owner identity. Grant only read permissions needed for organization metadata and repository metadata. Do not grant contents write, administration, workflow write, issue write, or pull-request write permissions for this read-only phase.
 
 Installation identifiers are stored inside the encrypted credential vault, never in plaintext connection metadata. Installation access tokens are minted on demand, held only in Worker memory, and never returned to browser code. Disconnect removes the local encrypted reference but does not uninstall the GitHub App; uninstall/revocation must be performed in GitHub.
+
+
+## Supabase Management API connection
+
+Supabase uses a Personal Access Token (PAT) sent only from the browser to the protected Worker over the same-origin JSON endpoint. The Worker verifies it through the Management API organizations endpoint, then stores the PAT only through the AES-256-GCM credential vault. The browser receives organization identifiers and names only; the PAT is never returned, persisted in browser storage, or written to audit details.
+
+For least privilege, use a scoped token with only **Organizations: Read** and **Organization Projects: Read** permissions for the intended organization. Do not use a legacy full-access PAT. The adapter currently performs only GET requests to list organization metadata and projects. It does not access database contents, API keys, secrets, logs, or execute SQL.
+
+Disconnect deletes the locally encrypted PAT and marks the connection disconnected; it does not revoke the PAT upstream. Revoke the token separately in Supabase if it should no longer be valid.
