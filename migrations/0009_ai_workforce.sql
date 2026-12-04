@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS agent_assignments (
   updated_by TEXT NOT NULL,
   notes TEXT NOT NULL DEFAULT '' CHECK(length(notes) <= 1000),
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_agent_assignments_one_open_per_task
   ON agent_assignments(owner_id, task_id)
