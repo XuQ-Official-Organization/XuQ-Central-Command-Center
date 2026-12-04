@@ -626,3 +626,34 @@ dialog [hidden]{display:none!important}
 .messenger-create-form button{justify-self:start}
 @media(max-width:760px){.messenger-layout{grid-template-columns:1fr}.messenger-inbox{order:1}.messenger-thread{order:2;min-height:330px}.conversation-list{max-height:220px}.messenger-messages{max-height:330px}}
 @media(max-width:640px){.messenger-create-form{grid-template-columns:1fr}.messenger-create-form button{width:100%}.messenger-message-form{grid-template-columns:1fr}.messenger-message-form button{width:100%}}
+
+.automation-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;align-items:end}
+.automation-form label{display:grid;gap:7px;color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.automation-form label:nth-child(2),.automation-form .automation-steps-label,.automation-form .field-help{grid-column:1/-1}
+.automation-form input,.automation-form textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg-soft);color:var(--text);font:inherit;letter-spacing:normal;text-transform:none}
+.automation-form textarea{resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;line-height:1.5}
+.automation-form button{justify-self:start}
+.automation-workflows{display:grid;gap:14px}
+.automation-workflow-card{padding:16px;border:1px solid var(--line);border-radius:13px;background:var(--panel)}
+.automation-workflow-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.automation-workflow-heading h3{margin:7px 0 5px;font-size:17px}
+.automation-workflow-heading p{margin:0;color:var(--muted);font-size:12px;line-height:1.5}
+.automation-step-list{display:grid;gap:7px;margin:14px 0}
+.automation-step{display:flex;align-items:center;gap:10px;padding:9px;border:1px solid var(--line-soft);border-radius:8px;background:var(--bg-soft)}
+.automation-step>span:first-child{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--panel);font-size:10px}
+.automation-step>div{flex:1;min-width:0}
+.automation-step strong{display:block;font-size:11px;overflow-wrap:anywhere}
+.automation-step small{display:block;color:var(--muted);font-size:10px}
+.automation-workflow-controls{display:flex;align-items:end;justify-content:space-between;gap:12px;margin:12px 0}
+.automation-workflow-controls label{display:grid;gap:5px;color:var(--muted);font-size:10px;font-weight:700}
+.automation-workflow-controls select,.automation-trigger-form select,.automation-trigger-form input{max-width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg-soft);color:var(--text);font:inherit}
+.automation-trigger-form{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;padding:12px 0;border-top:1px solid var(--line-soft);border-bottom:1px solid var(--line-soft)}
+.automation-runs{display:grid;gap:8px;margin-top:13px}
+.automation-runs>strong{font-size:12px}
+.automation-run{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;padding:10px;border:1px solid var(--line-soft);border-radius:9px;background:var(--bg-soft)}
+.automation-run>div:first-child{min-width:0}
+.automation-run strong{display:block;font-size:11px}
+.automation-run small{display:block;color:var(--muted);font-size:10px;margin-top:3px;overflow-wrap:anywhere}
+.automation-run-actions{display:flex;gap:6px;align-items:center}
+.automation-run-steps{grid-column:1/-1;display:grid;gap:6px}
+@media(max-width:640px){.automation-form{grid-template-columns:1fr}.automation-form label:nth-child(2),.automation-form .automation-steps-label,.automation-form .field-help{grid-column:auto}.automation-form button{width:100%}.automation-workflow-heading{flex-direction:column}.automation-workflow-controls{align-items:stretch;flex-direction:column}.automation-workflow-controls button{width:100%}.automation-trigger-form{grid-template-columns:1fr}.automation-run{grid-template-columns:1fr}.automation-run-actions{justify-content:flex-start}}
