@@ -11,6 +11,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Pinned shortcuts populated from favorites.
 - [x] Keyboard search shortcuts and clear workspace hierarchy.
 - [x] UI source modules synchronized and protected by regression tests.
+- [x] Resource category filtering reuses the existing shortcut registry rather than duplicating destination records.
 
 ## Expandable portfolio foundation
 - [x] Workspace records support business, project/website, and system types.
