@@ -77,7 +77,7 @@ END;
 CREATE TRIGGER IF NOT EXISTS agent_assignments_owner_insert
 BEFORE INSERT ON agent_assignments
 WHEN NOT EXISTS (SELECT 1 FROM tasks t WHERE t.id = NEW.task_id AND t.owner_id = NEW.owner_id)
-  OR NOT EXISTS (SELECT 1 FROM agent_profiles a WHERE a.id = NEW.agent_id AND a.owner_id = NEW.owner_id)
+  OR NOT EXISTS (SELECT 1 FROM agent_profiles a WHERE a.id = NEW.agent_id AND a.owner_id = NEW.owner_id AND a.status = 'available')
 BEGIN
   SELECT RAISE(ABORT, 'agent assignment owner mismatch');
 END;
@@ -137,4 +137,42 @@ CREATE TRIGGER IF NOT EXISTS agent_events_no_delete
 BEFORE DELETE ON agent_events
 BEGIN
   SELECT RAISE(ABORT, 'agent events are append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS agent_profiles_prevent_archive_with_open_assignments
+BEFORE UPDATE OF status ON agent_profiles
+WHEN NEW.status = 'archived' AND EXISTS (
+  SELECT 1 FROM agent_assignments x
+  WHERE x.owner_id = OLD.owner_id AND x.agent_id = OLD.id AND x.status IN ('proposed','accepted')
+)
+BEGIN
+  SELECT RAISE(ABORT, 'agent has open assignments');
+END;
+
+CREATE TRIGGER IF NOT EXISTS agent_assignment_event_on_insert
+AFTER INSERT ON agent_assignments
+BEGIN
+  INSERT INTO agent_events (id, owner_id, agent_id, task_id, assignment_id, actor_id, event_type, details_json)
+  VALUES (lower(hex(randomblob(16))), NEW.owner_id, NEW.agent_id, NEW.task_id, NEW.id, NEW.assigned_by, 'agent.assignment.proposed', '{"status":"proposed"}');
+END;
+
+CREATE TRIGGER IF NOT EXISTS agent_assignment_event_on_update
+AFTER UPDATE OF status ON agent_assignments
+WHEN NEW.status <> OLD.status
+BEGIN
+  INSERT INTO agent_events (id, owner_id, agent_id, task_id, assignment_id, actor_id, event_type, details_json)
+  VALUES (
+    lower(hex(randomblob(16))), NEW.owner_id, NEW.agent_id, NEW.task_id, NEW.id, NEW.assigned_by,
+    'agent.assignment.status.changed',
+    '{"from":"' || OLD.status || '","to":"' || NEW.status || '"}'
+  );
+END;
+
+CREATE TRIGGER IF NOT EXISTS task_terminal_status_cancel_assignments
+AFTER UPDATE OF status ON tasks
+WHEN NEW.status IN ('completed','cancelled') AND NEW.status <> OLD.status
+BEGIN
+  UPDATE agent_assignments
+  SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP
+  WHERE owner_id = NEW.owner_id AND task_id = NEW.id AND status IN ('proposed','accepted');
 END;
