@@ -152,8 +152,11 @@ export async function createAIModelProfile(
   const displayName = input.displayName.trim();
   if (!/^[a-z0-9][a-z0-9._:/-]{0,119}$/i.test(modelKey)) throw new Error("ai_model_key_invalid");
   if (displayName.length < 1 || displayName.length > 120) throw new Error("ai_model_name_invalid");
-  const capabilities = [...new Set((input.capabilities ?? []).filter((item): item is AIModelCapability =>
-    ALLOWED_CAPABILITIES.has(item as AIModelCapability)))];
+  const requestedCapabilities = input.capabilities ?? [];
+  if (requestedCapabilities.some((item) => !ALLOWED_CAPABILITIES.has(item as AIModelCapability))) {
+    throw new Error("ai_model_capabilities_invalid");
+  }
+  const capabilities = [...new Set(requestedCapabilities as AIModelCapability[])];
   if (capabilities.length > 7) throw new Error("ai_model_capabilities_invalid");
   const contextWindow = input.contextWindow ?? null;
   if (contextWindow !== null && (!Number.isInteger(contextWindow) || contextWindow < 1 || contextWindow > 2_000_000)) {
