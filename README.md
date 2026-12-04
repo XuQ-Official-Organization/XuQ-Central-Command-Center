@@ -1,12 +1,12 @@
-# XûQ Official Command Center
+# XûQ Central Command Center
 
 **Clarity. Connection. Control.**
 
-XûQ Official Command Center is the private command space for the XûQ ecosystem. It brings project destinations, operational consoles, repositories, and frequently used links into one considered workspace — without duplicating the administration features of those connected products.
+XûQ Central Command Center is the private command space for the XûQ ecosystem. It brings project destinations, operational consoles, repositories, and frequently used links into one considered workspace — without duplicating the administration features of those connected products.
 
 ## Production
 
-- **Product:** XûQ Official Command Center
+- **Product:** XûQ Central Command Center
 - **Application:** https://xuq-nexus.xuq-official.workers.dev
 - **Access:** Cloudflare Access, restricted to the owner's verified email identity.
 - **Runtime:** Cloudflare Worker `xuq-nexus` with bundled HTML, CSS, and browser JavaScript.
@@ -15,7 +15,7 @@ XûQ Official Command Center is the private command space for the XûQ ecosystem
 - **Worker version:** `ac63021c-2b45-4e79-8f1d-9ca62b0d9779`.
 - **Verification:** GitHub CI, production build, dependency audit, and secret scanning passed. Owner browser login and authenticated end-to-end smoke tests remain outstanding.
 
-The hostname and internal Worker identifier retain the existing `xuq-nexus` slug for deployment continuity. The official product and user-facing brand is **XûQ Official Command Center**.
+The hostname and internal Worker identifier retain the existing `xuq-nexus` slug for deployment continuity. The official product and user-facing brand is **XûQ Central Command Center**.
 
 ## Product scope
 
