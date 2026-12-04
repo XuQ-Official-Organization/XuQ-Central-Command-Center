@@ -25,6 +25,7 @@
         <button class="nav-item" data-view="tasks"><span class="nav-icon">☷</span><span>Task Engine</span></button>
         <button class="nav-item" data-view="workforce"><span class="nav-icon">✦</span><span>AI Workforce</span></button>
         <button class="nav-item" data-view="orchestrator"><span class="nav-icon">⌘</span><span>Orchestrator</span></button>
+        <button class="nav-item" data-view="analytics"><span class="nav-icon">▥</span><span>Analytics</span></button>
         <button class="nav-item" data-view="knowledge"><span class="nav-icon">▤</span><span>Knowledge</span></button>
         <button class="nav-item" data-view="integrations"><span class="nav-icon">⌘</span><span>Integrations</span></button>
         <button class="nav-item" data-view="approvals"><span class="nav-icon">✓</span><span>Approvals</span></button>
@@ -162,6 +163,22 @@
           <div class="integration-block-heading"><div><h3 id="orchestration-plans-title">Plans</h3><p>Ordered task sequences with explicit readiness checks.</p></div></div>
           <div id="orchestration-plans" class="orchestration-plans"><div class="loading">Loading plans…</div></div>
         </section>
+      </section>
+
+      <section id="analytics-section" class="analytics-section" hidden aria-labelledby="analytics-title">
+        <div class="integrations-heading">
+          <div><span class="section-kicker">CROSS-MODULE READ MODEL</span><h2 id="analytics-title">Analytics</h2><p>Owner-scoped operational metrics aggregated from the canonical Task Engine, AI Workforce, Knowledge, Orchestrator, and provider inventory records.</p></div>
+          <button id="refresh-analytics" class="secondary-button" type="button">↻ Refresh</button>
+        </div>
+        <div id="analytics-notice" class="notice" role="status" aria-live="polite"></div>
+        <div id="analytics-summary" class="integration-summary">
+          <div class="integration-summary-card"><span>TASKS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>OPEN TASKS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>OVERDUE</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>ACTIVITY · 7 DAYS</span><strong>—</strong></div>
+        </div>
+        <div id="analytics-breakdowns" class="analytics-breakdowns"><div class="loading">Loading cross-module metrics…</div></div>
+        <p id="analytics-generated" class="field-help"></p>
       </section>
 
       <section id="integrations-section" class="integrations-section" hidden aria-labelledby="integrations-title">
