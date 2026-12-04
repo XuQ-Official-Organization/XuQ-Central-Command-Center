@@ -58,6 +58,115 @@ const appendEvent = async (
   ).bind(crypto.randomUUID(), ownerId, taskId, actorId, eventType, JSON.stringify(details)).run();
 };
 
+
+export type TaskRunStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled";
+export interface TaskRunRecord {
+  id: string;
+  owner_id: string;
+  task_id: string;
+  execution_mode: "manual" | "agent" | "automation";
+  status: TaskRunStatus;
+  idempotency_key: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  result_summary: string;
+  error_code: string | null;
+  created_at: string;
+  updated_at: string;
+}
+export const TASK_RUN_STATUSES = new Set<TaskRunStatus>(["queued", "running", "succeeded", "failed", "cancelled"]);
+export const TASK_RUN_TRANSITIONS: Record<TaskRunStatus, readonly TaskRunStatus[]> = {
+  queued: ["running", "cancelled"],
+  running: ["succeeded", "failed", "cancelled"],
+  succeeded: [],
+  failed: [],
+  cancelled: []
+};
+export const canTransitionTaskRunStatus = (from: TaskRunStatus, to: TaskRunStatus): boolean =>
+  from === to || TASK_RUN_TRANSITIONS[from].includes(to);
+
+const appendTaskRunEvent = async (
+  env: Env, ownerId: string, taskId: string, runId: string, actorId: string,
+  eventType: string, details: Record<string, unknown>
+): Promise<void> => {
+  await env.DB.prepare(
+    "INSERT INTO task_run_events (id, owner_id, task_id, run_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?, ?)"
+  ).bind(crypto.randomUUID(), ownerId, taskId, runId, actorId, eventType, JSON.stringify(details)).run();
+};
+
+export async function listTaskRuns(
+  env: Env, ownerId: string, taskId: string
+): Promise<TaskRunRecord[]> {
+  const result = await env.DB.prepare(
+    "SELECT * FROM task_runs WHERE owner_id = ? AND task_id = ? ORDER BY created_at DESC LIMIT 50"
+  ).bind(ownerId, taskId).all<TaskRunRecord>();
+  return result.results;
+}
+
+export async function createManualTaskRun(
+  env: Env, ownerId: string, actorId: string, taskId: string, idempotencyKey?: string
+): Promise<TaskRunRecord> {
+  const task = await env.DB.prepare(
+    "SELECT id, status FROM tasks WHERE id = ? AND owner_id = ?"
+  ).bind(taskId, ownerId).first<{ id: string; status: TaskStatus }>();
+  if (!task) throw new Error("task_run_task_not_found");
+  if (task.status === "completed" || task.status === "cancelled") throw new Error("task_run_task_terminal");
+  const key = idempotencyKey?.trim() || crypto.randomUUID();
+  if (key.length > 128) throw new Error("task_run_idempotency_invalid");
+  const id = crypto.randomUUID();
+  await env.DB.prepare(
+    "INSERT INTO task_runs (id, owner_id, task_id, execution_mode, status, idempotency_key) VALUES (?, ?, ?, 'manual', 'queued', ?)"
+  ).bind(id, ownerId, taskId, key).run();
+  await appendTaskRunEvent(env, ownerId, taskId, id, actorId, "task_run.created", {
+    execution_mode: "manual", status: "queued"
+  });
+  const run = await env.DB.prepare(
+    "SELECT * FROM task_runs WHERE id = ? AND owner_id = ? AND task_id = ?"
+  ).bind(id, ownerId, taskId).first<TaskRunRecord>();
+  if (!run) throw new Error("task_run_create_failed");
+  return run;
+}
+
+export async function updateTaskRunStatus(
+  env: Env, ownerId: string, actorId: string, runId: string,
+  status: TaskRunStatus, resultSummary = "", errorCode: string | null = null
+): Promise<TaskRunRecord | null> {
+  if (!TASK_RUN_STATUSES.has(status)) throw new Error("task_run_status_invalid");
+  const current = await env.DB.prepare(
+    "SELECT * FROM task_runs WHERE id = ? AND owner_id = ?"
+  ).bind(runId, ownerId).first<TaskRunRecord>();
+  if (!current) return null;
+  if (!canTransitionTaskRunStatus(current.status, status)) throw new Error("task_run_transition_invalid");
+  if (resultSummary.length > 2000) throw new Error("task_run_summary_invalid");
+  if (errorCode && !/^[a-z0-9_.-]{1,80}$/i.test(errorCode)) throw new Error("task_run_error_code_invalid");
+  if (status !== current.status) {
+    const started = status === "running" ? "started_at = COALESCE(started_at, CURRENT_TIMESTAMP)," : "";
+    const finished = ["succeeded", "failed", "cancelled"].includes(status) ? "finished_at = CURRENT_TIMESTAMP," : "";
+    await env.DB.prepare(
+      "UPDATE task_runs SET status = ?, result_summary = ?, error_code = ?, " + started + " " + finished + " updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
+    ).bind(status, resultSummary.trim(), errorCode, runId, ownerId).run();
+    await appendTaskRunEvent(env, ownerId, current.task_id, runId, actorId, "task_run.status.changed", {
+      from: current.status, to: status, error_code: errorCode
+    });
+  }
+  return await env.DB.prepare(
+    "SELECT * FROM task_runs WHERE id = ? AND owner_id = ?"
+  ).bind(runId, ownerId).first<TaskRunRecord>();
+}
+
+export async function listTaskRunEvents(
+  env: Env, ownerId: string, runId: string
+): Promise<Array<Record<string, unknown>>> {
+  const result = await env.DB.prepare(
+    "SELECT id, task_id, run_id, actor_id, event_type, details_json, created_at FROM task_run_events WHERE owner_id = ? AND run_id = ? ORDER BY created_at DESC LIMIT 100"
+  ).bind(ownerId, runId).all<Record<string, unknown>>();
+  return result.results.map((row) => {
+    let details: unknown = {};
+    try { details = JSON.parse(String(row.details_json ?? "{}")); } catch { details = {}; }
+    return { ...row, details };
+  });
+}
+
 export async function listTasks(
   env: Env, ownerId: string, status?: TaskStatus | null, limit = 100
 ): Promise<TaskRecord[]> {
