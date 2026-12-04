@@ -86,3 +86,8 @@ test("compiled browser asset remains identical to its source module", async () =
   const asset = await readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8");
   assert.equal(asset, app);
 });
+
+test("workspace reorder operations are scoped to siblings", async () => {
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /state\.projects\.filter\(\(item\)=>item\.parent_id===project\.parent_id\)/);
+});
