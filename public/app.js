@@ -41,6 +41,13 @@ const updateOverview = () => {
   $("#count-favorites").textContent = shortcuts.filter((item) => item.favorite).length;
   $("#count-recent").textContent = state.recent.filter((id) => shortcuts.some((item) => item.id === id)).length;
   $("#nav-project-count").textContent = state.projects.length;
+  const count = (predicate) => state.projects.filter(predicate).length;
+  $("#count-businesses").textContent = count((item) => item.kind === "business");
+  $("#count-workspaces").textContent = count((item) => !item.kind || item.kind === "project");
+  $("#count-systems").textContent = count((item) => item.kind === "system");
+  $("#count-active").textContent = count((item) => (item.status || "active") === "active");
+  $("#count-paused").textContent = count((item) => item.status === "paused");
+  $("#count-archived").textContent = count((item) => item.status === "archived");
 };
 const load = async () => {
   try { const data = await api("/api/projects"); state.projects = data.projects || []; render(); }
