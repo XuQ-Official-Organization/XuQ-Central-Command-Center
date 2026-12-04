@@ -21,7 +21,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare" };
+const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare" };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -717,6 +717,56 @@ const filterAutomation = () => {
   const query = state.query.trim().toLowerCase();
   for (const item of $("#automation-workflows").children) item.hidden = Boolean(query) && !item.textContent.toLowerCase().includes(query);
 };
+const loadAIProviders = async () => {
+  const notice = $("#ai-providers-notice");
+  try {
+    const result = await api("/api/ai-providers");
+    state.aiProviders = result;
+    const connections = result.connections || [];
+    const models = result.models || [];
+    const routes = result.routingProfiles || [];
+    $("#ai-providers-summary").innerHTML = [
+      ["PROVIDERS", (result.catalog || []).length],
+      ["CONNECTIONS", connections.length],
+      ["MODEL PROFILES", models.length],
+      ["ROUTING PROFILES", routes.length]
+    ].map(([label,value])=>'<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
+    $("#ai-provider-catalog").innerHTML = (result.catalog || []).map((provider)=>
+      '<article class="ai-provider-catalog-card"><div><strong>'+escapeHtml(provider.name)+'</strong><small>'+escapeHtml(provider.protocol.replaceAll("_"," "))+'</small><p>'+escapeHtml(provider.description)+'</p></div><div class="ai-provider-capabilities">'+provider.capabilities.map((cap)=>'<span>'+escapeHtml(cap.replaceAll("_"," "))+'</span>').join("")+'</div><span class="integration-state state-blocked">CONFIGURATION ONLY</span></article>'
+    ).join("");
+    $("#ai-provider-connections").innerHTML = connections.length ? connections.map((connection)=>{
+      const provider = (result.catalog || []).find((item)=>item.key===connection.provider_key);
+      const credential = connection.provider_key === "cloudflare_workers_ai" ? '<div class="field-help">Uses a Worker binding; no API key is accepted.</div>' :
+        '<form class="ai-provider-credential-form" data-ai-provider-credential="'+escapeHtml(connection.id)+'"><label>API credential<input name="credential" type="password" autocomplete="new-password" maxlength="16384" required placeholder="Enter credential to store encrypted"></label><button class="mini-button" type="submit">'+(connection.credential_ref?"Rotate encrypted credential":"Store encrypted credential")+'</button></form>';
+      return '<article class="ai-provider-connection-card"><div class="ai-provider-card-heading"><div><strong>'+escapeHtml(connection.display_name)+'</strong><small>'+escapeHtml(provider?.name || connection.provider_key)+' · '+escapeHtml(connection.account_label || "No account label")+'</small></div><span class="integration-state state-'+escapeHtml(connection.status)+'">'+escapeHtml(connection.status.toUpperCase())+'</span></div><div class="ai-provider-card-meta"><span>Credential: '+(connection.credential_ref?"Encrypted and stored":"Not stored")+'</span><span>Execution: DISABLED</span></div>'+credential+(connection.credential_ref?'<button class="mini-button" type="button" data-revoke-ai-provider-credential="'+escapeHtml(connection.id)+'">Revoke credential</button>':'')+'</article>';
+    }).join("") : '<div class="integration-empty">No AI provider connections configured.</div>';
+    const connectionOptions = connections.map((item)=>'<option value="'+escapeHtml(item.id)+'">'+escapeHtml(item.display_name)+' · '+escapeHtml(item.provider_key)+'</option>').join("");
+    $("#ai-model-profile-form").elements.connection_id.innerHTML = '<option value="">Choose a connection</option>'+connectionOptions;
+    const modelOptions = models.map((item)=>'<option value="'+escapeHtml(item.id)+'">'+escapeHtml(item.display_name)+' · '+escapeHtml(item.model_key)+'</option>').join("");
+    $("#ai-routing-profile-form").elements.primary_model_profile_id.innerHTML = '<option value="">Choose primary model</option>'+modelOptions;
+    $("#ai-routing-profile-form").elements.fallback_profile_ids.innerHTML = modelOptions;
+    $("#ai-model-profiles").innerHTML = models.length ? models.map((model)=>{
+      const capabilities = model.capabilities || [];
+      return '<article class="ai-model-profile-card"><div><strong>'+escapeHtml(model.display_name)+'</strong><small>'+escapeHtml(model.provider_name)+' · '+escapeHtml(model.model_key)+'</small><div class="ai-provider-capabilities">'+capabilities.map((cap)=>'<span>'+escapeHtml(cap.replaceAll("_"," "))+'</span>').join("")+'</div></div><span class="integration-state state-'+escapeHtml(model.status)+'">'+escapeHtml(model.status.toUpperCase())+'</span><small>'+escapeHtml(model.context_window || "Context window not set")+' · EXECUTION DISABLED</small></article>';
+    }).join("") : '<div class="integration-empty">No model profiles configured.</div>';
+    $("#ai-routing-profiles").innerHTML = routes.length ? routes.map((route)=>
+      '<article class="ai-routing-profile-card"><div><strong>'+escapeHtml(route.name)+'</strong><small>'+escapeHtml(route.purpose)+' · Version '+escapeHtml(route.version_number)+'</small></div><span class="integration-state state-'+escapeHtml(route.status)+'">'+escapeHtml(route.status.toUpperCase())+'</span><small>Primary: '+escapeHtml(models.find((model)=>model.id===route.primary_model_profile_id)?.display_name || route.primary_model_profile_id)+' · '+escapeHtml((route.fallback_profile_ids || []).length)+' fallback(s) · EXECUTION DISABLED</small><button class="mini-button" type="button" data-preview-ai-route="'+escapeHtml(route.id)+'">Preview route</button></article>'
+    ).join("") : '<div class="integration-empty">No routing profiles configured.</div>';
+    $("#ai-provider-events").innerHTML = (result.events || []).length ? result.events.map((event)=>
+      '<article class="integration-row"><div><strong>'+escapeHtml(event.event_type)+'</strong><small>'+escapeHtml(event.created_at)+'</small></div><span class="integration-state state-catalog">'+escapeHtml(event.connection_id || "Policy")+'</span></article>'
+    ).join("") : '<div class="integration-empty">No AI provider configuration events recorded.</div>';
+    filterAIProviders();
+    notice.textContent = "";
+  } catch (error) {
+    notice.textContent = error.message + " Confirm migration 0020 is available before using AI Providers.";
+  }
+};
+const filterAIProviders = () => {
+  const query = state.query.trim().toLowerCase();
+  for (const selector of ["#ai-provider-catalog","#ai-provider-connections","#ai-model-profiles","#ai-routing-profiles","#ai-provider-events"]) {
+    for (const item of $(selector).children) item.hidden = Boolean(query) && !item.textContent.toLowerCase().includes(query);
+  }
+};
 const setView = (view) => {
   state.view = view;
   document.querySelectorAll("[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === view));
@@ -732,7 +782,8 @@ const setView = (view) => {
   const aiOffices = view === "ai-offices";
   const messenger = view === "messenger";
   const automation = view === "automation";
-  $(".projects-section").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger || automation;
+  const aiProviders = view === "ai-providers";
+  $(".projects-section").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger || automation || aiProviders;
   $("#integrations-section").hidden = !integrations;
   $("#approvals-section").hidden = !approvals;
   $("#task-section").hidden = !tasks;
@@ -745,7 +796,8 @@ const setView = (view) => {
   $("#ai-offices-section").hidden = !aiOffices;
   $("#messenger-section").hidden = !messenger;
   $("#automation-section").hidden = !automation;
-  $("#add-project").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger || automation;
+  $("#ai-providers-section").hidden = !aiProviders;
+  $("#add-project").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger || automation || aiProviders;
   $("#add-task").hidden = !tasks;
   $("#add-agent").hidden = !workforce;
   $("#add-orchestration-plan").hidden = !orchestrator;
@@ -754,6 +806,7 @@ const setView = (view) => {
   $("#add-ai-office").hidden = !aiOffices;
   $("#add-conversation").hidden = !messenger;
   $("#add-automation").hidden = !automation;
+  $("#add-ai-provider").hidden = !aiProviders;
   if (integrations) { loadIntegrations(); return; }
   if (approvals) { loadApprovals(); return; }
   if (tasks) { loadTasks(); return; }
@@ -766,6 +819,7 @@ const setView = (view) => {
   if (aiOffices) { loadAIOffices(); return; }
   if (messenger) { loadMessenger(); return; }
   if (automation) { loadAutomation(); return; }
+  if (aiProviders) { loadAIProviders(); return; }
   render();
 };
 const render = () => {
@@ -840,7 +894,7 @@ const reorder = async (items, currentId, direction, endpoint) => {
   await Promise.all(ordered.map((item,order)=>api(endpoint(item.id),{method:"PATCH",body:JSON.stringify({sort_order:order})})));
   await load();
 };
-$("#search").addEventListener("input", (event) => { state.query = event.target.value; if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else if (state.view === "orchestrator") filterOrchestrator(); else if (state.view === "analytics") filterAnalytics(); else if (state.view === "monitoring") filterMonitoring(); else if (state.view === "knowledge") renderKnowledge(); else if (state.view === "central-agent") loadCentralAgent(); else if (state.view === "ai-offices") filterAIOffices(); else if (state.view === "messenger") filterMessenger(); else if (state.view === "automation") filterAutomation(); else render(); });
+$("#search").addEventListener("input", (event) => { state.query = event.target.value; if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else if (state.view === "orchestrator") filterOrchestrator(); else if (state.view === "analytics") filterAnalytics(); else if (state.view === "monitoring") filterMonitoring(); else if (state.view === "knowledge") renderKnowledge(); else if (state.view === "central-agent") loadCentralAgent(); else if (state.view === "ai-offices") filterAIOffices(); else if (state.view === "messenger") filterMessenger(); else if (state.view === "automation") filterAutomation(); else if (state.view === "ai-providers") filterAIProviders(); else render(); });
 $("#category-filter").addEventListener("change", (event) => { state.category = event.target.value; render(); });
 $("#environment-filter").addEventListener("change", (event) => { state.environment = event.target.value; render(); });
 $("#refresh-operations").addEventListener("click", loadOperations);
@@ -852,6 +906,7 @@ $("#refresh-central-agent").addEventListener("click", loadCentralAgent);
 $("#refresh-ai-offices").addEventListener("click", loadAIOffices);
 $("#refresh-messenger").addEventListener("click", loadMessenger);
 $("#refresh-automation").addEventListener("click", loadAutomation);
+$("#refresh-ai-providers").addEventListener("click", loadAIProviders);
 $("#refresh-knowledge").addEventListener("click", loadKnowledge);
 $("#knowledge-status-filter").addEventListener("change", loadKnowledge);
 $("#task-status-filter").addEventListener("change", renderTasks);
@@ -1037,6 +1092,95 @@ const refreshParentOptions = (selected = "", exclude = "") => {
   select.value=selected || "";
 };
 $("#add-project").addEventListener("click", () => { $("#project-form").reset(); refreshParentOptions(); $("#project-dialog-title").textContent="Add project"; $("#project-form").dataset.mode="create"; delete $("#project-form").dataset.id; projectDialog.showModal(); });
+$("#add-ai-provider").addEventListener("click", () => {
+  $("#ai-provider-connection-form").elements.display_name.focus();
+  $("#ai-provider-connection-form").scrollIntoView({ behavior: "smooth", block: "center" });
+});
+$("#ai-provider-connection-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    await api("/api/ai-provider-connections", { method: "POST", body: JSON.stringify(data) });
+    form.reset();
+    $("#ai-providers-notice").textContent = "Provider connection metadata saved as unverified. No provider request was sent.";
+    await loadAIProviders();
+  } catch (error) { $("#ai-providers-notice").textContent = error.message; }
+  finally { button.disabled = false; }
+});
+$("#ai-provider-connections").addEventListener("submit", async (event) => {
+  const form = event.target.closest("[data-ai-provider-credential]");
+  if (!form) return;
+  event.preventDefault();
+  const credential = form.elements.credential.value;
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    await api("/api/ai-provider-connections/"+encodeURIComponent(form.dataset.aiProviderCredential)+"/credential", {
+      method: "PUT", body: JSON.stringify({ credential })
+    });
+    form.reset();
+    $("#ai-providers-notice").textContent = "Credential encrypted and stored. Paid AI and model execution remain disabled.";
+    await loadAIProviders();
+  } catch (error) { $("#ai-providers-notice").textContent = error.message; }
+  finally { button.disabled = false; }
+});
+$("#ai-provider-connections").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-revoke-ai-provider-credential]");
+  if (!button) return;
+  if (!window.confirm("Revoke and remove this encrypted provider credential?")) return;
+  button.disabled = true;
+  try {
+    await api("/api/ai-provider-connections/"+encodeURIComponent(button.dataset.revokeAiProviderCredential)+"/credential", { method: "DELETE" });
+    $("#ai-providers-notice").textContent = "Encrypted credential revoked. Model execution remains disabled.";
+    await loadAIProviders();
+  } catch (error) { $("#ai-providers-notice").textContent = error.message; }
+  finally { button.disabled = false; }
+});
+$("#ai-model-profile-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  data.capabilities = [...form.elements.capabilities.selectedOptions].map((option)=>option.value);
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    await api("/api/ai-model-profiles", { method: "POST", body: JSON.stringify(data) });
+    form.reset();
+    $("#ai-providers-notice").textContent = "Non-executable model profile saved.";
+    await loadAIProviders();
+  } catch (error) { $("#ai-providers-notice").textContent = error.message; }
+  finally { button.disabled = false; }
+});
+$("#ai-routing-profile-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  data.fallback_profile_ids = [...form.elements.fallback_profile_ids.selectedOptions].map((option)=>option.value);
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    await api("/api/ai-routing-profiles", { method: "POST", body: JSON.stringify(data) });
+    form.reset();
+    $("#ai-providers-notice").textContent = "Disabled routing profile saved. No model request was made.";
+    await loadAIProviders();
+  } catch (error) { $("#ai-providers-notice").textContent = error.message; }
+  finally { button.disabled = false; }
+});
+$("#ai-routing-profiles").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-preview-ai-route]");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    const result = await api("/api/ai-routing-profiles/"+encodeURIComponent(button.dataset.previewAiRoute)+"/preview");
+    const preview = result.preview;
+    $("#ai-routing-preview").hidden = false;
+    $("#ai-routing-preview").innerHTML = '<strong>Routing preview · execution disabled</strong><p>'+escapeHtml(preview.reason)+'</p>'+preview.candidates.map((item)=>'<div class="ai-model-profile-card"><strong>'+escapeHtml(item.provider_name)+' · '+escapeHtml(item.display_name)+'</strong><small>'+escapeHtml(item.model_key)+' · '+escapeHtml(item.status)+' · '+escapeHtml(item.provider_status)+'</small></div>').join("");
+  } catch (error) { $("#ai-providers-notice").textContent = error.message; }
+  finally { button.disabled = false; }
+});
 $("#add-automation").addEventListener("click", () => {
   $("#automation-form").elements.name.focus();
   $("#automation-form").scrollIntoView({ behavior: "smooth", block: "center" });
