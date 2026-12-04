@@ -226,52 +226,63 @@ The platform is not complete until:
 ## 10. Implementation checklist
 
 ### Discovery and design
-- [ ] Complete current schema/API/UI audit and record compatibility constraints.
-- [ ] Inventory accessible organization repositories and their visibility.
-- [ ] Inventory current Cloudflare Worker, D1, bindings and Access policy (read-only).
-- [ ] Inventory connected Supabase/Vercel accounts and projects where authorized (read-only).
-- [ ] Finalize normalized provider, connection, resource and audit schemas.
-- [ ] Finalize capability taxonomy and action risk policy.
+- [x] Audit the current schema, API, UI, and compatibility constraints.
+- [ ] Inventory every organization repository and its visibility; this requires an approved live GitHub App connection.
+- [ ] Inventory current Cloudflare Worker, D1, bindings, and Access policy through an approved live connection.
+- [ ] Inventory Supabase and Vercel accounts/projects through approved live connections.
+- [x] Define normalized provider, connection, resource, sync, credential-reference, audit, and approval schemas.
+- [x] Define the initial capability taxonomy and central action risk-policy contract.
 
 ### Core platform
-- [ ] Provider adapter interface and registry.
-- [ ] Provider connection lifecycle.
-- [ ] Encrypted credential reference and rotation design.
-- [ ] Unified resource inventory and idempotent discovery.
-- [ ] Sync cursors, pagination, retries and freshness indicators.
-- [ ] Central action policy and append-only audit events.
-- [ ] Dynamic module/navigation registry.
-- [ ] Unified command dashboard and resource detail views.
-- [ ] Compatibility and backup migration tests.
+- [x] Provider adapter interface and registry for GitHub, Cloudflare, Supabase, and Vercel.
+- [x] Owner-scoped provider connection metadata and API lifecycle for Cloudflare, Supabase, and Vercel API tokens; GitHub App installation callback primitives are implemented.
+- [x] AES-256-GCM encrypted credential vault with owner/connection binding and redacted audit summaries.
+- [ ] Credential key rotation, re-encryption, and revocation lifecycle.
+- [x] Unified resource inventory with idempotent provider discovery and owner-integrity triggers.
+- [x] Provider pagination and resumable cursors for current read-only adapters.
+- [ ] Scheduled synchronization, retry/backoff policy, stale-resource reconciliation, and freshness indicators.
+- [x] Central action-policy engine, persistent approval requests, and append-only audit events.
+- [ ] Wire policy evaluation and atomic approval consumption into all sensitive execution paths before enabling any mutation.
+- [ ] Dynamic module/navigation registry and feature capability management.
+- [ ] Unified command dashboard, cross-module activity feed, and resource detail views.
+- [x] Existing backup compatibility and workspace hierarchy migration tests; provider/approval backup and restore coverage remains pending.
 
 ### Integrations
-- [ ] GitHub read-only discovery and repository metadata.
-- [ ] Cloudflare read-only account/resource discovery.
-- [ ] Supabase read-only project/resource discovery.
-- [ ] Vercel read-only project/deployment discovery.
-- [ ] Provider disconnect, reauthorization and permission-change tests.
-- [ ] Provider rate-limit, error and partial-sync tests.
+- [x] GitHub App read-only organization/repository discovery and installation-token lifecycle primitives.
+- [x] Cloudflare API-token verification and read-only Workers/D1 discovery.
+- [x] Supabase API-token verification and read-only organization/project discovery.
+- [x] Vercel API-token verification and read-only team/personal-account/project discovery.
+- [ ] Vercel OAuth authorization-code and refresh-token lifecycle; current integration requires a manually supplied access token.
+- [ ] Vercel deployment and domain inventory; no deployment mutation is enabled.
+- [ ] GitHub branches, issues, pull-request summaries, and workflow run inventory.
+- [ ] Cloudflare R2, DNS, deployment and broader account resource inventory.
+- [ ] Supabase database/Auth/Storage/Edge Function metadata inventory.
+- [ ] Provider-side token revocation, permission-change detection, and reauthorization workflows.
+- [ ] Live owner-session verification for every provider and real-account pagination/rate-limit testing.
 
 ### Operations and workforce
 - [ ] Task Engine as the sole task source of truth.
 - [ ] AI Workforce assignments consume Task Engine APIs.
 - [ ] Orchestrator coordinates work without duplicating task records.
 - [ ] Automation owns workflow definitions and execution schedules.
-- [ ] Monitoring owns health checks, alerts and incidents.
+- [ ] Monitoring owns health checks, alerts, incidents, and diagnostics.
 - [ ] Analytics consumes domain read models without duplicating operational data.
 - [ ] Knowledge and Messenger integrations follow the same permission and audit model.
+- [ ] AI Offices, Central Agent, AI Providers, MCP, Administration, and Security modules are implemented and integrated.
 
 ### Quality and release
-- [ ] Unit, integration, contract, migration and browser tests.
-- [ ] Owner isolation and authorization tests.
-- [ ] Secret scanning and dependency audit.
-- [ ] Mobile accessibility and Android browser verification.
-- [ ] Worker logs and observability review.
+- [x] Automated typecheck, unit/contract tests, browser syntax, whitespace validation, Worker dry-run build, dependency audit, and secret scanning pass on the current verified PR head.
+- [ ] Migration, API integration, browser, accessibility, and end-to-end tests cover all operational modules and provider paths.
+- [ ] Owner isolation and authorization tests cover every new domain and execution path.
+- [ ] Android/mobile accessibility and owner-authenticated browser verification.
+- [ ] Worker logs, observability, incident handling, and recovery procedures reviewed.
 - [ ] Owner approval for production schema/data writes and deployment.
 - [ ] Post-release verification and rollback plan.
-
+ 
 ## 11. Current known gap
 
-The current application stores workspace records and shortcut records in D1. Its current architecture explicitly treats connected provider consoles as external destinations and does not yet implement provider account connections, resource discovery, synchronization, capability-gated actions, or a unified operations control plane.
+The existing production release still contains the original workspace and shortcut experience. The unified provider and approval foundation exists only on draft PR #17 and has not been merged or deployed. The draft currently includes owner-scoped connection/resource/audit schemas, encrypted credential primitives, GitHub App installation primitives, read-only adapters for GitHub, Cloudflare, Supabase, and Vercel API tokens, Integrations UI, an Approval Center, central action-policy primitives, and a global same-origin JSON/body-size boundary.
 
-Therefore, the current release must not be described as the completed unified management platform. The work above is the target architecture and implementation contract.
+The provider integrations are not yet live: no provider credential or encryption secret is configured, no real account has been connected, and migrations 0004–0007 have not been applied to production. Vercel OAuth is not implemented. Provider writes and operational execution are intentionally unavailable until approval consumption and policy enforcement are wired end to end.
+
+The Task Engine, AI Workforce, Central Agent, Orchestrator, AI Offices, Messenger, Knowledge, Automation, AI Providers, MCP, Analytics, Monitoring, Administration, and full Security operations remain incomplete. The current draft is a verified architecture/integration foundation, not the completed XûQ Central Command Center.
