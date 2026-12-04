@@ -22,6 +22,7 @@ test("Automation schema enforces immutable versions, disabled triggers, dry-run-
   assert.match(sql, /automation_versions_no_delete/);
   assert.match(sql, /automation_triggers_enabled_guard/);
   assert.match(sql, /automation_runs_owner_insert/);
+  assert.match(sql, /automation_runs_identity_immutable/);
   assert.match(sql, /automation_runs_status_transition/);
   assert.match(sql, /automation_run_steps_owner_insert/);
   assert.match(sql, /automation_run_steps_no_update/);
@@ -52,6 +53,8 @@ test("Automation planner bounds steps and maps write, provider, MCP, and paid-AI
   assert.match(source, /step\.risk_level === "read" \? "planned" : "blocked"/);
   assert.match(source, /requiresApproval = steps\.some\(\(step\) => step\.risk_level !== "read"\)/);
   assert.match(source, /execution_mode: "dry_run"/);
+  assert.ok(source.includes("createAutomationVersion"));
+  assert.ok(source.includes("listAutomationVersions"));
   assert.match(source, /timeout < 100 \|\| timeout > 120000/);
   assert.match(source, /retries < 0 \|\| retries > 3/);
   assert.doesNotMatch(source, /fetch\(|dispatchAgent|executeWorkflow|runAutomation/);
@@ -63,6 +66,8 @@ test("Automation APIs expose workflow definition, disabled triggers, dry-run pla
     assert.ok(api.includes(route), "Missing Automation API route: " + route);
   }
   assert.ok(api.includes("createAutomationWorkflow(env, ownerId, ownerId"));
+  assert.ok(api.includes("createAutomationVersion(env, ownerId, ownerId"));
+  assert.ok(api.includes("listAutomationVersions(env, ownerId"));
   assert.ok(api.includes("planAutomationRun(env, ownerId, ownerId"));
   assert.ok(api.includes("createAutomationTrigger(env, ownerId, ownerId"));
   assert.ok(api.includes("cancelAutomationRun(env, ownerId, ownerId"));
@@ -81,6 +86,8 @@ test("Automation UI provides bounded workflow definitions and dry-run inspection
   assert.ok(html.includes('id="automation-section"'));
   assert.ok(html.includes('id="automation-form"'));
   assert.ok(html.includes("Execution disabled · Triggers disabled"));
+  assert.ok(app.includes("Create immutable next version"));
+  assert.ok(app.includes("/versions"));
   assert.ok(app.includes("loadAutomation"));
   assert.ok(app.includes("Create dry-run plan"));
   assert.ok(app.includes("No workflow step was executed"));
