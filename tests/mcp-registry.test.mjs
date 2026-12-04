@@ -44,3 +44,38 @@ test("MCP audit events preserve owner and server-tool relationship integrity", a
   assert.match(sql, /mcp_events_no_delete/);
   assert.match(sql, /MCP events are append-only/);
 });
+
+
+test("MCP registry service encrypts credentials and records metadata without contacting servers", async () => {
+  const [service, api, vault] = await Promise.all([
+    readFile(new URL("../src/operations/mcp-registry-service.ts", import.meta.url), "utf8"),
+    readFile(new URL("../src/api.ts", import.meta.url), "utf8"),
+    readFile(new URL("../src/integrations/credential-vault.ts", import.meta.url), "utf8")
+  ]);
+  assert.match(service, /safeEndpoint/);
+  assert.match(service, /url\.protocol !== "https:"/);
+  assert.match(service, /host === "localhost"/);
+  assert.match(service, /encryptProviderCredential\(env, ownerId, serverId, value\)/);
+  assert.match(service, /mcp\.server\.credential_stored/);
+  assert.match(service, /mcp\.server\.revoked/);
+  assert.match(service, /execution_allowed: false/);
+  assert.doesNotMatch(service, /fetch\(/);
+  assert.match(vault, /AES-256-GCM/);
+  assert.match(api, /path === "\/api\/mcp"/);
+  assert.match(api, /path === "\/api\/mcp-servers"/);
+  assert.match(api, /\/api\/mcp-servers\/\(\[\\\\w-\]\+\)\/credential/);
+  assert.match(api, /\/api\/mcp-servers\/\(\[\\\\w-\]\+\)\/tools/);
+  assert.match(api, /execution_enabled: false/);
+});
+
+test("MCP registry never returns encrypted credential material or enables tool execution", async () => {
+  const [service, sql] = await Promise.all([
+    readFile(new URL("../src/operations/mcp-registry-service.ts", import.meta.url), "utf8"),
+    readFile(new URL("../migrations/0021_mcp_registry.sql", import.meta.url), "utf8")
+  ]);
+  const readModel = service.slice(service.indexOf("export async function listMCPRegistry"), service.indexOf("const appendEvent"));
+  assert.doesNotMatch(readModel, /ciphertext_b64|iv_b64|credential_payload/i);
+  assert.match(sql, /execution_enabled INTEGER NOT NULL DEFAULT 0 CHECK\(execution_enabled = 0\)/);
+  assert.match(sql, /enabled INTEGER NOT NULL DEFAULT 0 CHECK\(enabled = 0\)/);
+  assert.match(sql, /external_execution_enabled INTEGER NOT NULL DEFAULT 0 CHECK\(external_execution_enabled = 0\)/);
+});
