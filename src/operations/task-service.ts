@@ -111,12 +111,30 @@ export async function createManualTaskRun(
   ).bind(taskId, ownerId).first<{ id: string; status: TaskStatus }>();
   if (!task) throw new Error("task_run_task_not_found");
   if (task.status === "completed" || task.status === "cancelled") throw new Error("task_run_task_terminal");
-  const key = idempotencyKey?.trim() || crypto.randomUUID();
-  if (key.length > 128) throw new Error("task_run_idempotency_invalid");
+  const suppliedKey = idempotencyKey?.trim() || null;
+  if (suppliedKey && suppliedKey.length > 128) throw new Error("task_run_idempotency_invalid");
+  if (suppliedKey) {
+    const existing = await env.DB.prepare(
+      "SELECT * FROM task_runs WHERE owner_id = ? AND idempotency_key = ?"
+    ).bind(ownerId, suppliedKey).first<TaskRunRecord>();
+    if (existing) {
+      if (existing.task_id !== taskId || existing.execution_mode !== "manual") throw new Error("task_run_idempotency_conflict");
+      return existing;
+    }
+  }
+  const key = suppliedKey || crypto.randomUUID();
   const id = crypto.randomUUID();
-  await env.DB.prepare(
-    "INSERT INTO task_runs (id, owner_id, task_id, execution_mode, status, idempotency_key) VALUES (?, ?, ?, 'manual', 'queued', ?)"
-  ).bind(id, ownerId, taskId, key).run();
+  try {
+    await env.DB.prepare(
+      "INSERT INTO task_runs (id, owner_id, task_id, execution_mode, status, idempotency_key) VALUES (?, ?, ?, 'manual', 'queued', ?)"
+    ).bind(id, ownerId, taskId, key).run();
+  } catch {
+    const existing = await env.DB.prepare(
+      "SELECT * FROM task_runs WHERE owner_id = ? AND idempotency_key = ?"
+    ).bind(ownerId, key).first<TaskRunRecord>();
+    if (existing && existing.task_id === taskId && existing.execution_mode === "manual") return existing;
+    throw new Error("task_run_idempotency_conflict");
+  }
   await appendTaskRunEvent(env, ownerId, taskId, id, actorId, "task_run.created", {
     execution_mode: "manual", status: "queued"
   });
