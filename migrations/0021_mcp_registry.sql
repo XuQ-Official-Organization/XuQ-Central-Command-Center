@@ -98,7 +98,7 @@ END;
 
 CREATE TRIGGER IF NOT EXISTS mcp_servers_endpoint_https_insert
 BEFORE INSERT ON mcp_servers
-WHEN substr(NEW.endpoint_url, 1, 8) <> 'https://' OR instr(NEW.endpoint_url, '@') > 0
+WHEN substr(NEW.endpoint_url, 1, 8) <> 'https://' OR instr(NEW.endpoint_url, '@') > 0 OR instr(NEW.endpoint_url, '?') > 0 OR instr(NEW.endpoint_url, '#') > 0
 BEGIN
   SELECT RAISE(ABORT, 'MCP endpoint must use HTTPS without embedded credentials');
 END;
