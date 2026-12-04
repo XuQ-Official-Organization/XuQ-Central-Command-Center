@@ -63,8 +63,9 @@ export async function discoverCloudflareResources(
 ): Promise<{ resources: NormalizedResource[]; nextCursor: string | null; complete: boolean }> {
   const token = typeof tokenValue === "string" ? tokenValue : "";
   if (!token || !/^[A-Za-z0-9_-]{1,128}$/.test(accountId)) throw new Error("cloudflare_connection_invalid");
-  const page = cursor && /^\d{1,6}$/.test(cursor) ? Math.max(1, Number(cursor)) : 1;
-  if (!Number.isSafeInteger(page) || page > 10000) throw new Error("cloudflare_cursor_invalid");
+  if (cursor !== null && !/^\d{1,6}$/.test(cursor)) throw new Error("cloudflare_cursor_invalid");
+  const page = cursor === null ? 1 : Number(cursor);
+  if (!Number.isSafeInteger(page) || page < 1 || page > 10000) throw new Error("cloudflare_cursor_invalid");
 
   let path: string;
   if (resourceType === "worker") path = `/accounts/${encodeURIComponent(accountId)}/workers/scripts?page=${page}&per_page=${PAGE_SIZE}`;
