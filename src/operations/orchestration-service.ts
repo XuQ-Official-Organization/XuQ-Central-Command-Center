@@ -31,29 +31,23 @@ export const ORCHESTRATION_TRANSITIONS: Record<OrchestrationStatus, readonly Orc
 export const canTransitionOrchestrationStatus = (from: OrchestrationStatus, to: OrchestrationStatus): boolean =>
   from === to || ORCHESTRATION_TRANSITIONS[from].includes(to);
 
-const appendEvent = async (
-  env: Env, ownerId: string, actorId: string, planId: string,
-  eventType: string, details: Record<string, unknown>
-): Promise<void> => {
-  await env.DB.prepare(
-    "INSERT INTO orchestration_events (id, owner_id, plan_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?)"
-  ).bind(crypto.randomUUID(), ownerId, planId, actorId, eventType, JSON.stringify(details)).run();
-};
-
 export async function listOrchestrationPlans(
   env: Env, ownerId: string
 ): Promise<Array<OrchestrationPlan & { steps: OrchestrationStep[] }>> {
   const plans = await env.DB.prepare(
-    "SELECT p.*, (SELECT COUNT(*) FROM orchestration_plan_steps s WHERE s.owner_id = p.owner_id AND s.plan_id = p.id) AS step_count FROM orchestration_plans p WHERE p.owner_id = ? ORDER BY p.updated_at DESC LIMIT 100"
+    "SELECT p.*, COUNT(s.id) AS step_count FROM (SELECT * FROM orchestration_plans WHERE owner_id = ? ORDER BY updated_at DESC LIMIT 100) p LEFT JOIN orchestration_plan_steps s ON s.owner_id = p.owner_id AND s.plan_id = p.id GROUP BY p.id ORDER BY p.updated_at DESC"
   ).bind(ownerId).all<OrchestrationPlan>();
-  const result: Array<OrchestrationPlan & { steps: OrchestrationStep[] }> = [];
-  for (const plan of plans.results) {
-    const steps = await env.DB.prepare(
-      "SELECT s.id, s.plan_id, s.task_id, t.title AS task_title, t.status AS task_status, s.position FROM orchestration_plan_steps s JOIN tasks t ON t.id = s.task_id WHERE s.owner_id = ? AND s.plan_id = ? AND t.owner_id = ? ORDER BY s.position"
-    ).bind(ownerId, plan.id, ownerId).all<OrchestrationStep>();
-    result.push({ ...plan, steps: steps.results });
+  if (plans.results.length === 0) return [];
+  const steps = await env.DB.prepare(
+    "SELECT s.id, s.plan_id, s.task_id, t.title AS task_title, t.status AS task_status, s.position FROM orchestration_plan_steps s JOIN tasks t ON t.id = s.task_id AND t.owner_id = s.owner_id WHERE s.owner_id = ? AND s.plan_id IN (SELECT id FROM orchestration_plans WHERE owner_id = ? ORDER BY updated_at DESC LIMIT 100) ORDER BY s.plan_id, s.position"
+  ).bind(ownerId, ownerId).all<OrchestrationStep>();
+  const grouped = new Map<string, OrchestrationStep[]>();
+  for (const step of steps.results) {
+    const items = grouped.get(step.plan_id) ?? [];
+    items.push(step);
+    grouped.set(step.plan_id, items);
   }
-  return result;
+  return plans.results.map((plan) => ({ ...plan, steps: grouped.get(plan.id) ?? [] }));
 }
 
 export async function createOrchestrationPlan(
@@ -74,17 +68,18 @@ export async function createOrchestrationPlan(
   ).bind(ownerId, ...taskIds).all<{ id: string; title: string; status: string }>();
   if (tasks.results.length !== taskIds.length) throw new Error("orchestration_task_not_found");
   const id = crypto.randomUUID();
-  await env.DB.prepare(
-    "INSERT INTO orchestration_plans (id, owner_id, title, description, status, created_by) VALUES (?, ?, ?, ?, 'draft', ?)"
-  ).bind(id, ownerId, title, description, actorId).run();
-  for (let position = 0; position < taskIds.length; position += 1) {
-    await env.DB.prepare(
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO orchestration_plans (id, owner_id, title, description, status, created_by) VALUES (?, ?, ?, ?, 'draft', ?)"
+    ).bind(id, ownerId, title, description, actorId),
+    ...taskIds.map((taskId, position) => env.DB.prepare(
       "INSERT INTO orchestration_plan_steps (id, owner_id, plan_id, task_id, position) VALUES (?, ?, ?, ?, ?)"
-    ).bind(crypto.randomUUID(), ownerId, id, taskIds[position], position).run();
-  }
-  await appendEvent(env, ownerId, actorId, id, "orchestration.plan.created", {
-    task_count: taskIds.length, status: "draft"
-  });
+    ).bind(crypto.randomUUID(), ownerId, id, taskId, position)),
+    env.DB.prepare(
+      "INSERT INTO orchestration_events (id, owner_id, plan_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, 'orchestration.plan.created', ?)"
+    ).bind(crypto.randomUUID(), ownerId, id, actorId, JSON.stringify({ task_count: taskIds.length, status: "draft" }))
+  ];
+  await env.DB.batch(statements);
   const plan = await env.DB.prepare(
     "SELECT * FROM orchestration_plans WHERE id = ? AND owner_id = ?"
   ).bind(id, ownerId).first<OrchestrationPlan>();
@@ -132,12 +127,16 @@ export async function updateOrchestrationPlanStatus(
     if ((pending?.count ?? 0) > 0) throw new Error("orchestration_tasks_incomplete");
   }
   if (status !== current.status) {
-    await env.DB.prepare(
-      "UPDATE orchestration_plans SET status = ?, updated_at = CURRENT_TIMESTAMP, completed_at = CASE WHEN ? = 'completed' THEN CURRENT_TIMESTAMP ELSE completed_at END WHERE id = ? AND owner_id = ?"
-    ).bind(status, status, planId, ownerId).run();
-    await appendEvent(env, ownerId, actorId, planId, "orchestration.plan.status.changed", {
-      from: current.status, to: status
-    });
+    const eventId = crypto.randomUUID();
+    const results = await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE orchestration_plans SET status = ?, updated_at = CURRENT_TIMESTAMP, completed_at = CASE WHEN ? = 'completed' THEN CURRENT_TIMESTAMP ELSE completed_at END WHERE id = ? AND owner_id = ? AND status = ?"
+      ).bind(status, status, planId, ownerId, current.status),
+      env.DB.prepare(
+        "INSERT INTO orchestration_events (id, owner_id, plan_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'orchestration.plan.status.changed', ? WHERE changes() = 1"
+      ).bind(eventId, ownerId, planId, actorId, JSON.stringify({ from: current.status, to: status }))
+    ]);
+    if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("orchestration_status_conflict");
   }
   return await env.DB.prepare(
     "SELECT * FROM orchestration_plans WHERE id = ? AND owner_id = ?"
