@@ -117,7 +117,7 @@ test("Cloudflare integration routes require same-origin JSON and never expose pr
   assert.match(api, /storeProviderCredential\(env, ownerId, connectionId/);
   assert.match(api, /loadProviderCredential\(env, ownerId, connection\.id\)/);
   assert.match(api, /provider\.resource\.discover/);
-  assert.match(app, /type="password"/);
+  assert.match(html, /type="password"/);
   assert.match(app, /state\.pendingCloudflareToken/);
   assert.doesNotMatch(app, /localStorage\.setItem\([^\n]*token/i);
   assert.match(html, /id="provider-connect-dialog"/);
