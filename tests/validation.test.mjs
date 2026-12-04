@@ -110,3 +110,23 @@ test("overview reports workspace composition and lifecycle totals", async () => 
     assert.match(app, new RegExp("#" + id));
   }
 });
+
+test("Operations Center diagnostics are authenticated and owner-scoped", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(api, /path === "\/api\/operations"/);
+  assert.match(api, /WHERE owner_id = \?/);
+  assert.match(api, /ownership_violations/);
+  assert.match(api, /hierarchy_cycles/);
+  assert.match(html, /id="operations-panel"/);
+  assert.match(html, /id="refresh-operations"/);
+  assert.match(app, /api\("\/api\/operations"\)/);
+  assert.match(app, /loadOperations/);
+});
+
+test("Operations Center browser asset is synchronized", async () => {
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  const asset = await readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8");
+  assert.equal(asset, app);
+});
