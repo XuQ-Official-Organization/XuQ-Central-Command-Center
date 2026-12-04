@@ -105,10 +105,9 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Owner-scoped approval request, review, and history APIs are exposed with same-origin protections.
 - [x] Approval Center UI is available on desktop and Android with request creation, pending review, approve/reject actions, and append-only history display.
 - [ ] Wire approval retrieval, policy evaluation, and atomic consumption into every provider/internal mutation execution path.
-- [ ] Persist approval requests and one-time approval consumption with owner-scoped database constraints and append-only audit events.
 - [ ] Route every future provider/internal mutation through the central action-policy gate; no provider mutation endpoint is enabled yet.
 - [ ] Provider-specific resource detail and central operations actions, guarded by capability and risk policy.
-- [ ] Apply migration 0004 to production only after explicit owner approval and release review.
+- [ ] Apply migrations 0004, 0005, and 0006 to production only after explicit owner approval, Worker secret readiness review, and release review.
 
 ## Cloudflare production
 - [x] Production D1 database `xuq-central-command-center-db` created in APAC.
