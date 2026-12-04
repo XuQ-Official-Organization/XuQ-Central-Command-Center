@@ -209,10 +209,12 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [ ] Keep autonomous execution disabled until provider authorization, central policy enforcement, and one-time approval consumption are verified.
 
 ## Messenger
-- [ ] Define owner-scoped conversations, participants, messages, delivery/read state, and immutable message activity.
-- [ ] Implement authenticated APIs, input validation, retention controls, and owner-isolation tests.
-- [ ] Build responsive desktop and Android conversation, inbox, unread, and notification views.
-- [ ] Integrate task, agent, office, and incident references through canonical IDs rather than copied records.
+- [x] Define owner-scoped conversations, owner/agent participants, immutable messages, read state, and append-only message activity.
+- [x] Implement authenticated conversation/message APIs, bounded input validation, reply-target checks, and owner-isolation tests.
+- [x] Build responsive desktop and Android inbox/thread views with unread counts and read-state updates.
+- [x] Link conversations to canonical Task Engine, AI Office, and Orchestrator records; agent participants reference Workforce profiles.
+- [ ] Define retention, export, and owner-controlled archival/deletion policy without violating immutable audit requirements.
+- [ ] Add incident context references, notification views, and notification routing.
 - [ ] Add real-time delivery only after authorization, reconnect behavior, and delivery guarantees are tested.
 
 ## Automation
