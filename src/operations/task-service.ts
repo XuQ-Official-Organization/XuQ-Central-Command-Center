@@ -141,13 +141,16 @@ export async function addTaskDependency(
     env.DB.prepare("SELECT id FROM tasks WHERE id = ? AND owner_id = ?").bind(dependsOnTaskId, ownerId).first<{ id: string }>()
   ]);
   if (!task || !blocker) throw new Error("task_not_found");
-  const cycle = await env.DB.prepare(
-    "WITH RECURSIVE reachable(id) AS (SELECT depends_on_task_id FROM task_dependencies WHERE owner_id = ? AND task_id = ? UNION SELECT d.depends_on_task_id FROM task_dependencies d JOIN reachable r ON d.task_id = r.id WHERE d.owner_id = ?) SELECT 1 AS found FROM reachable WHERE id = ? LIMIT 1"
-  ).bind(ownerId, dependsOnTaskId, ownerId, taskId).first<{ found: number }>();
-  if (cycle) throw new Error("task_dependency_cycle");
-  await env.DB.prepare(
-    "INSERT OR IGNORE INTO task_dependencies (id, owner_id, task_id, depends_on_task_id) VALUES (?, ?, ?, ?)"
-  ).bind(crypto.randomUUID(), ownerId, taskId, dependsOnTaskId).run();
+  const inserted = await env.DB.prepare(
+    "INSERT OR IGNORE INTO task_dependencies (id, owner_id, task_id, depends_on_task_id) SELECT ?, ?, ?, ? WHERE NOT EXISTS (WITH RECURSIVE reachable(id) AS (SELECT depends_on_task_id FROM task_dependencies WHERE owner_id = ? AND task_id = ? UNION SELECT d.depends_on_task_id FROM task_dependencies d JOIN reachable r ON d.task_id = r.id WHERE d.owner_id = ?) SELECT 1 FROM reachable WHERE id = ?)"
+  ).bind(crypto.randomUUID(), ownerId, taskId, dependsOnTaskId, ownerId, dependsOnTaskId, ownerId, taskId).run();
+  if ((inserted.meta?.changes ?? 0) === 0) {
+    const existing = await env.DB.prepare(
+      "SELECT id FROM task_dependencies WHERE owner_id = ? AND task_id = ? AND depends_on_task_id = ?"
+    ).bind(ownerId, taskId, dependsOnTaskId).first<{ id: string }>();
+    if (existing) return;
+    throw new Error("task_dependency_cycle");
+  }
   await appendEvent(env, ownerId, actorId, taskId, "task.dependency.added", { depends_on_task_id: dependsOnTaskId });
 }
 
