@@ -586,3 +586,50 @@ test("Messenger routes enforce tenant isolation for conversations, messages, eve
     database.close();
   }
 });
+
+test("Command Center provider connections, resource inventory, sync state, and audit reads are tenant-isolated and redacted", async () => {
+  const { database, env } = await setup();
+  try {
+    database.prepare(
+      "INSERT INTO provider_connections (id, owner_id, provider_key, display_name, external_account_id, status, scopes_json, credential_ref) VALUES (?, ?, 'cloudflare', ?, ?, 'connected', '[\"workers.read\"]', ?)"
+    ).run("provider-connection-b", "owner-b", "Owner B Cloudflare", "account-b", "secret-ref-b");
+    database.prepare(
+      "INSERT INTO resource_inventory (id, owner_id, connection_id, provider_key, resource_type, external_resource_id, display_name, description, canonical_url, metadata_json) VALUES (?, ?, ?, 'cloudflare', 'worker', ?, ?, ?, ?, ?)"
+    ).run("resource-b", "owner-b", "provider-connection-b", "worker-b", "Owner B private Worker", "Private description", "https://example.com/worker-b", JSON.stringify({ login: "owner-b", secret_token: "must-not-leak" }));
+    database.prepare(
+      "INSERT INTO provider_sync_state (id, owner_id, connection_id, resource_type, status, last_error_code) VALUES (?, ?, ?, 'worker', 'succeeded', NULL)"
+    ).run("sync-b", "owner-b", "provider-connection-b");
+    database.prepare(
+      "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, 'succeeded', ?)"
+    ).run("audit-b", "owner-b", "owner-b", "provider.resource.discover", "provider_connection", "provider-connection-b", "cloudflare", JSON.stringify({ secret_token: "must-not-leak" }));
+
+    const { handleApi } = await loadHandleApi();
+    const base = "https://command.example";
+    const routes = [
+      ["/api/provider-connections", "connections"],
+      ["/api/resources", "resources"],
+      ["/api/provider-sync-state", "sync"],
+      ["/api/audit-events", "events"]
+    ];
+    for (const [route, key] of routes) {
+      const ownerA = await handleApi(new Request(base + route), env, "owner-a");
+      assert.equal(ownerA.status, 200);
+      assert.deepEqual((await ownerA.json())[key], [], "owner A must not read owner B's " + key);
+      const ownerB = await handleApi(new Request(base + route), env, "owner-b");
+      assert.equal(ownerB.status, 200);
+      assert.equal((await ownerB.json())[key].length, 1, "owner B must read its own " + key);
+    }
+
+    const resourceResponse = await handleApi(new Request(base + "/api/resources"), env, "owner-b");
+    const resource = (await resourceResponse.json()).resources[0];
+    assert.equal(resource.id, "resource-b");
+    assert.equal(resource.metadata.login, "owner-b");
+    assert.doesNotMatch(JSON.stringify(resource), /must-not-leak|secret_token/);
+
+    const auditResponse = await handleApi(new Request(base + "/api/audit-events"), env, "owner-b");
+    assert.doesNotMatch(JSON.stringify(await auditResponse.json()), /details_json|must-not-leak|secret_token/);
+    assert.equal(database.prepare("SELECT credential_ref FROM provider_connections WHERE id = 'provider-connection-b'").get().credential_ref, "secret-ref-b");
+  } finally {
+    database.close();
+  }
+});
