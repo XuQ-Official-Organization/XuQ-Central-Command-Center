@@ -738,3 +738,51 @@ test("Organization owner discovery lists only the authenticated owner's GitHub i
     database.close();
   }
 });
+
+test("Automation routes enforce tenant isolation and reject cross-owner task references", async () => {
+  const { database, env } = await setup();
+  try {
+    database.prepare(
+      "INSERT INTO automation_workflows (id, owner_id, name, description, status, current_version, created_by) VALUES (?, ?, ?, ?, 'draft', 1, ?)"
+    ).run("automation-b", "owner-b", "Owner B workflow", "Private workflow", "owner-b");
+    database.prepare(
+      "INSERT INTO automation_versions (id, owner_id, workflow_id, version_number, definition_json, definition_hash, created_by) VALUES (?, ?, ?, 1, ?, ?, ?)"
+    ).run("automation-version-b", "owner-b", "automation-b", JSON.stringify({ schema_version: 1, steps: [{ action_type: "task.create", risk_level: "internal_write", payload: { title: "Private" }, condition: {}, timeout_ms: 30000, retry_limit: 0 }] }), "definition-hash-b", "owner-b");
+    database.prepare(
+      "INSERT INTO automation_triggers (id, owner_id, workflow_id, trigger_type, config_json, enabled, created_by) VALUES (?, ?, ?, 'manual', '{}', 0, ?)"
+    ).run("automation-trigger-b", "owner-b", "automation-b", "owner-b");
+    database.prepare(
+      "INSERT INTO automation_events (id, owner_id, workflow_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?)"
+    ).run("automation-event-b", "owner-b", "automation-b", "owner-b", "automation.test.private", "{}");
+
+    const { handleApi } = await loadHandleApi();
+    const base = "https://command.example";
+    const ownerAList = await handleApi(new Request(base + "/api/automations"), env, "owner-a");
+    assert.equal(ownerAList.status, 200);
+    assert.deepEqual((await ownerAList.json()).workflows, []);
+
+    const ownerBList = await handleApi(new Request(base + "/api/automations"), env, "owner-b");
+    assert.equal(ownerBList.status, 200);
+    assert.deepEqual((await ownerBList.json()).workflows.map((workflow) => workflow.id), ["automation-b"]);
+
+    for (const suffix of ["/runs", "/versions"]) {
+      const response = await handleApi(new Request(base + "/api/automations/automation-b" + suffix), env, "owner-a");
+      assert.equal(response.status, 404);
+    }
+
+    const createWithForeignTask = await handleApi(
+      jsonRequest(base + "/api/automations", "POST", {
+        name: "Cross-owner attempt",
+        steps: [{ action_type: "task.update", payload: { task_id: "task-b", status: "completed" } }]
+      }), env, "owner-a"
+    );
+    assert.equal(createWithForeignTask.status, 400);
+    assert.match((await createWithForeignTask.json()).error, /not found in this account/i);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM automation_workflows WHERE owner_id = 'owner-a'").get().total, 0);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM automation_versions WHERE owner_id = 'owner-a'").get().total, 0);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM automation_events WHERE owner_id = 'owner-a'").get().total, 0);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM automation_events WHERE id = 'automation-event-b' AND owner_id = 'owner-b'").get().total, 1);
+  } finally {
+    database.close();
+  }
+});
