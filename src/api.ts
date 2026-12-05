@@ -544,6 +544,12 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   if (mcpReviewMatch && request.method === "PATCH") {
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid MCP review update is required." }, 400);
+    const trustLevel = cleanText(body.trust_level, 20);
+    const requestedStatus = body.status === undefined ? null : cleanText(body.status, 20);
+    if (!["unreviewed", "reviewed", "trusted"].includes(trustLevel) ||
+        (requestedStatus !== null && !["configured", "disabled", "revoked"].includes(requestedStatus))) {
+      return json({ error: "Choose a valid MCP trust level and server status." }, 400);
+    }
     const target = await env.DB.prepare("SELECT id FROM mcp_servers WHERE id = ? AND owner_id = ?")
       .bind(mcpReviewMatch[1], ownerId).first<{ id: string }>();
     if (!target) return json({ error: "MCP server not found." }, 404);
@@ -551,8 +557,8 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     if (blocked) return blocked;
     try {
       const updated = await updateMCPServerReview(env, ownerId, ownerId, mcpReviewMatch[1],
-        cleanText(body.trust_level, 20) as MCPTrustLevel,
-        body.status ? cleanText(body.status, 20) as MCPServerStatus : undefined);
+        trustLevel as MCPTrustLevel,
+        requestedStatus ? requestedStatus as MCPServerStatus : undefined);
       return updated ? json({ updated: true, execution_enabled: false })
         : json({ error: "MCP server not found or already revoked." }, 404);
     } catch (error) {
