@@ -6,9 +6,9 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 
 - [x] Backup import requires a consumed, exact-workspace one-time owner approval before any D1 batch write.
 - [x] Backup import approval request typing and the regression test target are corrected.
-- [x] Latest verified branch head: `20cd61cf361840108e24d6119a6a0223cb4b29a3`.
+- [x] Latest verified branch head: `fa9772bf151d7b3ccb39281cf8cecf00af2601c9`.
 - [x] Cloudflare Access authentication uses cryptographic RSA/JWKS verification and rejects invalid identity claims, wrong issuer/audience, expiry/not-before violations, unsupported algorithms, missing/unknown key IDs, unavailable JWKS, tampered signatures, and signing keys with incompatible JWK metadata (`kty`, `alg`, `use`, and `key_ops`).
-- [x] CI passed for the exact verified head: TypeScript typecheck, all 224 automated tests (224 passed, 0 failed), browser JavaScript syntax validation, and formatting/whitespace validation.
+- [x] CI passed for the exact verified head: TypeScript typecheck, all 225 automated tests (225 passed, 0 failed), browser JavaScript syntax validation, and formatting/whitespace validation.
 - [x] Production Build Artifact passed for the exact verified head: typecheck/tests, dependency audit, Wrangler Worker bundle build, and artifact upload; no deployment occurred.
 - [x] Repository Security passed for the exact verified head: dependency audit and full-history secret scanning.
 - [x] The JWT tampered-signature regression test was corrected to alter actual signature bytes; the previous failure was a test mutation issue caused by changing only a trailing Base64URL character.
@@ -24,6 +24,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Workspace deletion route integration tests create and approve requests through the real API, verify a wrong-target approval is denied and left unconsumed, and verify only the exact-target approval permits deletion and is then consumed.
 - [x] MCP server revocation route integration tests verify wrong-target approval is denied without changing the server or credential, while exact-target approval revokes the server, deletes its credential, preserves execution-disabled state, and is consumed.
 - [x] MCP credential storage route integration tests verify exact-target approval, reject mismatched approval without writing, encrypt the credential with AES-256-GCM, keep plaintext out of the credential/event records, and leave MCP execution disabled.
+- [x] AI provider credential storage route integration tests verify exact-target owner approval, reject mismatched approval without writing, persist AES-256-GCM ciphertext only, and keep paid AI/model execution disabled.
 - [x] Read-only production D1 inspection confirms only migrations 0001–0003 are applied. The query reported zero rows written and no database change.
 - [ ] Migrations 0004–0023 still require final schema/operational review, a production backup/restore rehearsal, and explicit production approval before any application.
 - [ ] Expand isolated-D1 route integration coverage across every module and sensitive mutation; current runtime tests cover task, task-run, shortcut, workspace deletion, MCP revocation, Worker Access authentication, and CSRF boundaries. Complete owner A/B tests for all resource families and browser end-to-end smoke tests remain required.
