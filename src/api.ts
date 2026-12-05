@@ -495,6 +495,20 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   if (mcpCredentialMatch && request.method === "PUT") {
     const body = await readSmallJson(request, 24_000);
     if (!body || typeof body.credential !== "string") return json({ error: "A valid MCP credential is required." }, 400);
+    if (typeof body.approval_id !== "string") return json({ error: "An exact-target owner approval is required to store this credential." }, 403);
+    const gate = await authorizeActionExecution({
+      ownerId, actorId: ownerId, connectionOwnerId: ownerId,
+      connectionStatus: "connected", grantedCapabilities: ["mcp.credential.manage"],
+      requiredCapability: "mcp.credential.manage", action: "mcp.credential.store",
+      targetId: mcpCredentialMatch[1], risk: "sensitive", environment: "other",
+      flags: { stagingWritesEnabled: false, productionWritesEnabled: false, externalExecutionEnabled: false, paidAiEnabled: false },
+      approvalId: body.approval_id, approverId: ownerId
+    }, {
+      evaluate: evaluateActionPolicy,
+      getApproval: (input) => getUsableActionApproval(env, input),
+      consumeApproval: (input) => consumeActionApproval(env, input)
+    });
+    if (!gate.allowed) return json({ error: "The exact-target approval is missing, expired, mismatched, or already used. No credential was stored.", reason: gate.reasonCode }, 403);
     try {
       await storeMCPServerCredential(env, ownerId, ownerId, mcpCredentialMatch[1], body.credential);
       return json({ credential_stored: true, execution_enabled: false });
@@ -645,6 +659,20 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   if (aiProviderCredentialMatch && request.method === "PUT") {
     const body = await readSmallJson(request, 24_000);
     if (!body || typeof body.credential !== "string") return json({ error: "A valid provider credential is required." }, 400);
+    if (typeof body.approval_id !== "string") return json({ error: "An exact-target owner approval is required to store this credential." }, 403);
+    const gate = await authorizeActionExecution({
+      ownerId, actorId: ownerId, connectionOwnerId: ownerId,
+      connectionStatus: "connected", grantedCapabilities: ["ai_provider.credential.manage"],
+      requiredCapability: "ai_provider.credential.manage", action: "ai_provider.credential.store",
+      targetId: aiProviderCredentialMatch[1], risk: "sensitive", environment: "other",
+      flags: { stagingWritesEnabled: false, productionWritesEnabled: false, externalExecutionEnabled: false, paidAiEnabled: false },
+      approvalId: body.approval_id, approverId: ownerId
+    }, {
+      evaluate: evaluateActionPolicy,
+      getApproval: (input) => getUsableActionApproval(env, input),
+      consumeApproval: (input) => consumeActionApproval(env, input)
+    });
+    if (!gate.allowed) return json({ error: "The exact-target approval is missing, expired, mismatched, or already used. No credential was stored.", reason: gate.reasonCode }, 403);
     try {
       await storeAIProviderCredential(env, ownerId, ownerId, aiProviderCredentialMatch[1], body.credential);
       return json({ credential_stored: true, execution_enabled: false });
