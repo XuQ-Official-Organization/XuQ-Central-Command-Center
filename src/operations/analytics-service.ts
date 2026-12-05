@@ -77,7 +77,11 @@ export async function getAnalyticsOverview(env: Env, ownerId: string): Promise<A
       discoveredResources: sum(resourcesByProvider.results),
       activityEvents7d: Number(taskEvents?.count || 0) + Number(agentEvents?.count || 0) +
         Number(knowledgeEvents?.count || 0) + Number(orchestrationEvents?.count || 0) +
-        Number(taskRunEvents?.count || 0) + Number(providerAuditEvents?.count || 0)
+        Number(taskRunEvents?.count || 0) + Number(providerAuditEvents?.count || 0) +
+        Number(aiOfficeEvents?.count || 0) + Number(conversationEvents?.count || 0) +
+        Number(automationEvents?.count || 0) + Number(aiProviderEvents?.count || 0) +
+        Number(mcpEvents?.count || 0) + Number(monitoringIncidentEvents?.count || 0) +
+        Number(adminAuditEvents?.count || 0) + Number(approvalEvents?.count || 0)
     },
     tasksByStatus: tasksByStatus.results,
     tasksByPriority: tasksByPriority.results,
