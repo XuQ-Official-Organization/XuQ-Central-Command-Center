@@ -1280,7 +1280,8 @@ $("#mcp-servers").addEventListener("change", async (event) => {
   select.disabled = true;
   try {
     await api("/api/mcp/servers/"+encodeURIComponent(select.dataset.mcpTrust || select.dataset.mcpStatus)+"/trust", {
-      method: "PATCH", body: JSON.stringify({ trust_level: trust, status })
+      method: "PATCH", body: JSON.stringify({ trust_level: trust, status }),
+      headers: await approvalHeadersFor("mcp.server.review", "mcp_server", select.dataset.mcpTrust || select.dataset.mcpStatus)
     });
     await loadMCPRegistry();
   } catch (error) { $("#mcp-notice").textContent = error.message; await loadMCPRegistry(); }
