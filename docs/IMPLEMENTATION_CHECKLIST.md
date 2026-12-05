@@ -218,6 +218,7 @@ The following source inventory was checked against the active PR branch. Every r
 
 ## Analytics foundation
 - [x] Owner-scoped read model aggregates canonical Task Engine, AI Workforce, Knowledge, Orchestrator, provider connection, resource inventory, and recent activity records.
+- [x] Seven-day activity totals include owner-scoped audit streams from AI Offices, Messenger, Automation, AI Providers, MCP, Monitoring, Administration, and approval workflows.
 - [x] Analytics exposes task status/priority, overdue task counts, agent/knowledge/plan/run status, provider connection/resource counts, and seven-day activity totals.
 - [x] Read-only authenticated API and responsive Analytics dashboard support refresh and search without duplicating operational records.
 - [x] Automated tests verify owner-scoped source queries, read-only behavior, API wiring, and UI controls.
