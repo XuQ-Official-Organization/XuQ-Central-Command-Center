@@ -18,6 +18,7 @@ export async function authorizeControlPlaneChange(
   input: {
     ownerId: string;
     action: string;
+    targetType: string;
     targetId: string;
     approvalId?: string | null;
     now?: number;
@@ -32,6 +33,7 @@ export async function authorizeControlPlaneChange(
     grantedCapabilities: [capability],
     requiredCapability: capability,
     action: input.action,
+    targetType: input.targetType,
     targetId: input.targetId,
     risk: "sensitive",
     environment: "other",
