@@ -493,3 +493,38 @@ test("Analytics snapshot routes return only the authenticated owner's immutable 
     database.close();
   }
 });
+
+test("Monitoring incident routes enforce tenant isolation for incidents, events, and status changes", async () => {
+  const { database, env } = await setup();
+  try {
+    database.prepare(
+      "INSERT INTO monitoring_incidents (id, owner_id, issue_code, severity, status, summary) VALUES (?, ?, ?, 'warning', 'open', ?)"
+    ).run("incident-b", "owner-b", "owner-b.test.signal", "Owner B private incident");
+    database.prepare(
+      "INSERT INTO monitoring_incident_events (id, owner_id, incident_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?)"
+    ).run("incident-event-b", "owner-b", "incident-b", "owner-b", "monitoring.incident.observed", "{}");
+
+    const { handleApi } = await loadHandleApi();
+    const base = "https://command.example";
+    const ownerAList = await handleApi(new Request(base + "/api/monitoring/incidents"), env, "owner-a");
+    assert.equal(ownerAList.status, 200);
+    assert.deepEqual((await ownerAList.json()).incidents, []);
+
+    const ownerBList = await handleApi(new Request(base + "/api/monitoring/incidents"), env, "owner-b");
+    assert.equal(ownerBList.status, 200);
+    assert.deepEqual((await ownerBList.json()).incidents.map((incident) => incident.id), ["incident-b"]);
+
+    const events = await handleApi(new Request(base + "/api/monitoring/incidents/incident-b/events"), env, "owner-a");
+    assert.equal(events.status, 404);
+
+    const update = await handleApi(
+      jsonRequest(base + "/api/monitoring/incidents/incident-b", "PATCH", { status: "acknowledged" }),
+      env, "owner-a"
+    );
+    assert.equal(update.status, 404);
+    assert.equal(database.prepare("SELECT status FROM monitoring_incidents WHERE id = 'incident-b'").get().status, "open");
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM monitoring_incident_events WHERE incident_id = 'incident-b'").get().total, 1);
+  } finally {
+    database.close();
+  }
+});
