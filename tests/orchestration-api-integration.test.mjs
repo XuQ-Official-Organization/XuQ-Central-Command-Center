@@ -317,14 +317,14 @@ test("Cloudflare provider connection succeeds only after an exact-target approva
     const { handleApi } = await loadHandleApi();
     const base = "https://command.example";
     const verification = await handleApi(
-      jsonRequest(base + "/api/provider-connections/verify", "POST", { provider_key: "cloudflare", token }),
+      request(base + "/api/provider-connections/verify", "POST", { provider_key: "cloudflare", token }),
       env, "owner-a"
     );
     assert.equal(verification.status, 200);
     assert.deepEqual((await verification.json()).accounts, [{ id: "cf-account-1", name: "Owner A Cloudflare Account" }]);
 
     const approvalResponse = await handleApi(
-      jsonRequest(base + "/api/approvals", "POST", {
+      request(base + "/api/approvals", "POST", {
         action: "provider.connection.connect",
         target_type: "provider_connection",
         target_id: "cf-account-1",
@@ -338,7 +338,7 @@ test("Cloudflare provider connection succeeds only after an exact-target approva
     const approval = await approvalResponse.json();
 
     const decision = await handleApi(
-      jsonRequest(base + "/api/approvals/" + approval.id + "/decision", "POST", {
+      request(base + "/api/approvals/" + approval.id + "/decision", "POST", {
         decision: "approved",
         reason: "Confirmed by the owner in the provider connection dialog."
       }),
@@ -347,7 +347,7 @@ test("Cloudflare provider connection succeeds only after an exact-target approva
     assert.equal(decision.status, 200);
 
     const connectionResponse = await handleApi(
-      jsonRequest(base + "/api/provider-connections", "POST", {
+      request(base + "/api/provider-connections", "POST", {
         provider_key: "cloudflare", token,
         external_account_id: "cf-account-1",
         approval_id: approval.id
@@ -380,7 +380,7 @@ test("Cloudflare provider connection succeeds only after an exact-target approva
     assert.equal(consumed.consumed_by, "owner-a");
 
     const replay = await handleApi(
-      jsonRequest(base + "/api/provider-connections", "POST", {
+      request(base + "/api/provider-connections", "POST", {
         provider_key: "cloudflare", token,
         external_account_id: "cf-account-1",
         approval_id: approval.id
