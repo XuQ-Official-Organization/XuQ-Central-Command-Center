@@ -381,3 +381,42 @@ test("AI provider credential revocation route requires exact-target approval and
     database.close();
   }
 });
+
+test("project routes enforce tenant isolation on list, update, delete, and parent assignment", async () => {
+  const { database, env } = await setup();
+  try {
+    const { handleApi } = await loadHandleApi();
+    const base = "https://command.example";
+
+    const ownerAProjects = await handleApi(new Request(base + "/api/projects"), env, "owner-a");
+    assert.equal(ownerAProjects.status, 200);
+    const ownerAIds = (await ownerAProjects.json()).projects.map((project) => project.id);
+    assert.ok(!ownerAIds.includes("project-b"), "owner A must not list owner B's project");
+
+    const patch = await handleApi(
+      jsonRequest(base + "/api/projects/project-b", "PATCH", { name: "Owner A takeover" }),
+      env, "owner-a"
+    );
+    assert.equal(patch.status, 404);
+    assert.equal(database.prepare("SELECT name FROM projects WHERE id = 'project-b'").get().name, "Owner B");
+
+    const remove = await handleApi(
+      jsonRequest(base + "/api/projects/project-b", "DELETE", { approval_id: "not-a-real-approval" }),
+      env, "owner-a"
+    );
+    assert.equal(remove.status, 404);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM projects WHERE id = 'project-b' AND owner_id = 'owner-b'").get().total, 1);
+
+    const ownProjectId = ownerAIds[0];
+    assert.ok(ownProjectId, "owner A starter project should exist");
+    const reparent = await handleApi(
+      jsonRequest(base + "/api/projects/" + ownProjectId, "PATCH", { parent_id: "project-b" }),
+      env, "owner-a"
+    );
+    assert.equal(reparent.status, 400);
+    assert.equal(database.prepare("SELECT parent_id FROM projects WHERE id = ? AND owner_id = 'owner-a'").get(ownProjectId).parent_id, null);
+    assert.equal(database.prepare("SELECT name FROM projects WHERE id = 'project-b'").get().name, "Owner B");
+  } finally {
+    database.close();
+  }
+});
