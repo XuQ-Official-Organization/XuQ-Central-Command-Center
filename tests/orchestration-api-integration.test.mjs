@@ -239,3 +239,46 @@ test("Organization owner discovery and provider inventory expose only the authen
     database.close();
   }
 });
+
+
+test("sensitive credential and provider revocation APIs reject missing or mismatched owner approval without mutation", async () => {
+  const { database, env } = await setup();
+  try {
+    const { handleApi } = await loadHandleApi();
+    database.prepare("INSERT INTO mcp_servers (id, owner_id, name, transport, endpoint_url, created_by) VALUES (?, ?, ?, ?, ?, ?)").run(
+      "mcp-a", "owner-a", "Owner A MCP", "streamable_http", "https://mcp.example/api", "owner-a"
+    );
+    database.prepare("INSERT INTO mcp_servers (id, owner_id, name, transport, endpoint_url, created_by) VALUES (?, ?, ?, ?, ?, ?)").run(
+      "mcp-b", "owner-b", "Owner B MCP", "streamable_http", "https://mcp-owner-b.example/api", "owner-b"
+    );
+    database.prepare("INSERT INTO ai_provider_connections (id, owner_id, provider_key, display_name, account_label, status, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+      "ai-a", "owner-a", "openai", "Owner A Provider", "owner-a-account", "connected", "owner-a"
+    );
+    database.prepare("INSERT INTO provider_connections (id, owner_id, provider_key, display_name, external_account_id, status) VALUES (?, ?, ?, ?, ?, ?)").run(
+      "provider-a", "owner-a", "github", "Owner A GitHub", "owner-a-org", "connected"
+    );
+
+    const base = "https://command.example";
+    const attempts = [
+      [base + "/api/mcp-servers/mcp-a/credential", "PUT", { credential: "sensitive-mcp-credential" }],
+      [base + "/api/mcp-servers/mcp-a/credential", "DELETE", { approval_id: "missing-approval" }],
+      [base + "/api/mcp-servers/mcp-a/revoke", "POST", { approval_id: "missing-approval" }],
+      [base + "/api/ai-provider-connections/ai-a/credential", "PUT", { credential: "sensitive-ai-credential", approval_id: "missing-approval" }],
+      [base + "/api/ai-provider-connections/ai-a/credential", "DELETE", { approval_id: "missing-approval" }],
+      [base + "/api/provider-connections/provider-a", "DELETE", { approval_id: "missing-approval" }]
+    ];
+    for (const [url, method, body] of attempts) {
+      const response = await handleApi(request(url, method, body), env, "owner-a");
+      assert.equal(response.status, 403, method + " " + url + " must require a usable exact-target owner approval");
+    }
+
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM mcp_server_credentials WHERE owner_id = 'owner-a'").get().count, 0);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM ai_provider_credentials WHERE owner_id = 'owner-a'").get().count, 0);
+    assert.equal(database.prepare("SELECT status FROM mcp_servers WHERE id = 'mcp-a' AND owner_id = 'owner-a'").get().status, "configured");
+    assert.equal(database.prepare("SELECT status FROM provider_connections WHERE id = 'provider-a' AND owner_id = 'owner-a'").get().status, "connected");
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM mcp_server_credentials WHERE owner_id = 'owner-b'").get().count, 0);
+    assert.equal(database.prepare("SELECT status FROM mcp_servers WHERE id = 'mcp-b' AND owner_id = 'owner-b'").get().status, "configured");
+  } finally {
+    database.close();
+  }
+});
