@@ -533,6 +533,20 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   if (mcpReviewMatch && request.method === "PATCH") {
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid MCP review update is required." }, 400);
+    if (typeof body.approval_id !== "string") return json({ error: "An exact-target owner approval is required to change MCP trust or status." }, 403);
+    const gate = await authorizeActionExecution({
+      ownerId, actorId: ownerId, connectionOwnerId: ownerId,
+      connectionStatus: "connected", grantedCapabilities: ["mcp.server.review"],
+      requiredCapability: "mcp.server.review", action: "mcp.server.review.update",
+      targetId: mcpReviewMatch[1], risk: "sensitive", environment: "other",
+      flags: { stagingWritesEnabled: false, productionWritesEnabled: false, externalExecutionEnabled: false, paidAiEnabled: false },
+      approvalId: body.approval_id, approverId: ownerId
+    }, {
+      evaluate: evaluateActionPolicy,
+      getApproval: (input) => getUsableActionApproval(env, input),
+      consumeApproval: (input) => consumeActionApproval(env, input)
+    });
+    if (!gate.allowed) return json({ error: "The exact-target approval is missing, expired, mismatched, or already used. No MCP review change was made.", reason: gate.reasonCode }, 403);
     try {
       const updated = await updateMCPServerReview(env, ownerId, ownerId, mcpReviewMatch[1],
         cleanText(body.trust_level, 20) as MCPTrustLevel,
@@ -549,6 +563,21 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
 
   const mcpRevokeMatch = path.match(/^\/api\/mcp(?:-servers|\/servers)\/([\w-]+)\/revoke$/);
   if (mcpRevokeMatch && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body || typeof body.approval_id !== "string") return json({ error: "An exact-target owner approval is required to revoke this MCP server." }, 403);
+    const gate = await authorizeActionExecution({
+      ownerId, actorId: ownerId, connectionOwnerId: ownerId,
+      connectionStatus: "connected", grantedCapabilities: ["mcp.server.manage"],
+      requiredCapability: "mcp.server.manage", action: "mcp.server.revoke",
+      targetId: mcpRevokeMatch[1], risk: "destructive", environment: "other",
+      flags: { stagingWritesEnabled: false, productionWritesEnabled: false, externalExecutionEnabled: false, paidAiEnabled: false },
+      approvalId: body.approval_id, approverId: ownerId
+    }, {
+      evaluate: evaluateActionPolicy,
+      getApproval: (input) => getUsableActionApproval(env, input),
+      consumeApproval: (input) => consumeActionApproval(env, input)
+    });
+    if (!gate.allowed) return json({ error: "The exact-target approval is missing, expired, mismatched, or already used. No MCP server was revoked.", reason: gate.reasonCode }, 403);
     const revoked = await revokeMCPServer(env, ownerId, ownerId, mcpRevokeMatch[1]);
     return revoked ? json({ revoked: true, execution_enabled: false })
       : json({ error: "MCP server not found." }, 404);
