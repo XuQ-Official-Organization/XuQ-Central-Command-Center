@@ -833,3 +833,49 @@ test("Orchestration routes enforce tenant isolation and reject cross-owner task 
     database.close();
   }
 });
+
+test("AI Workforce routes isolate agent profiles/events and reject cross-owner assignments", async () => {
+  const { database, env } = await setup();
+  try {
+    database.prepare(
+      "INSERT INTO projects (id, owner_id, name) VALUES (?, ?, ?)"
+    ).run("project-a", "owner-a", "Owner A");
+    database.prepare(
+      "INSERT INTO tasks (id, owner_id, workspace_id, title, status, priority) VALUES (?, ?, ?, ?, 'ready', 'normal')"
+    ).run("task-a", "owner-a", "project-a", "Owner A task");
+    database.prepare(
+      "INSERT INTO agent_profiles (id, owner_id, display_name, role, description, agent_type, status, operating_mode) VALUES (?, ?, ?, ?, '', 'ai', 'available', 'manual_only')"
+    ).run("agent-b", "owner-b", "Owner B agent", "Private role");
+    database.prepare(
+      "INSERT INTO agent_events (id, owner_id, agent_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?)"
+    ).run("agent-event-b", "owner-b", "agent-b", "owner-b", "agent.test.private", "{}");
+
+    const { handleApi } = await loadHandleApi();
+    const base = "https://command.example";
+    const ownerAAgents = await handleApi(new Request(base + "/api/agents"), env, "owner-a");
+    assert.equal(ownerAAgents.status, 200);
+    assert.deepEqual((await ownerAAgents.json()).agents, []);
+    const ownerAEvents = await handleApi(new Request(base + "/api/agent-events"), env, "owner-a");
+    assert.equal(ownerAEvents.status, 200);
+    assert.deepEqual((await ownerAEvents.json()).events, []);
+
+    const ownerBAgents = await handleApi(new Request(base + "/api/agents"), env, "owner-b");
+    assert.equal(ownerBAgents.status, 200);
+    assert.deepEqual((await ownerBAgents.json()).agents.map((agent) => agent.id), ["agent-b"]);
+    const ownerBEvents = await handleApi(new Request(base + "/api/agent-events"), env, "owner-b");
+    assert.equal(ownerBEvents.status, 200);
+    assert.deepEqual((await ownerBEvents.json()).events.map((event) => event.id), ["agent-event-b"]);
+
+    const crossOwnerAssignment = await handleApi(
+      jsonRequest(base + "/api/tasks/task-a/assignment", "POST", { agent_id: "agent-b", notes: "Must be denied" }),
+      env, "owner-a"
+    );
+    assert.equal(crossOwnerAssignment.status, 400);
+    assert.match((await crossOwnerAssignment.json()).error, /not found in this account/i);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM agent_assignments").get().total, 0);
+    assert.equal(database.prepare("SELECT assigned_agent_id FROM tasks WHERE id = 'task-a'").get().assigned_agent_id, null);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM agent_events WHERE id = 'agent-event-b'").get().total, 1);
+  } finally {
+    database.close();
+  }
+});
