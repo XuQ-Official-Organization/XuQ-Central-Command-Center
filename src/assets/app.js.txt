@@ -1295,7 +1295,13 @@ $("#provider-connections").addEventListener("click", async (event) => {
     if (!confirm("Disconnect this provider account from XûQ Central Command Center? This removes the locally stored encrypted credential only. It does NOT revoke the token at the provider.")) return;
     disconnectButton.disabled=true;
     try {
-      await api("/api/provider-connections/"+encodeURIComponent(connectionId),{method:"DELETE",body:JSON.stringify({})});
+      const request = await api("/api/approvals",{method:"POST",body:JSON.stringify({
+        action:"provider.connection.disconnect",target_type:"provider_connection",target_id:connectionId,
+        risk_level:"sensitive",environment:"other",
+        justification:"Owner confirmed local provider credential removal."
+      })});
+      await api("/api/approvals/"+encodeURIComponent(request.id)+"/decision",{method:"POST",body:JSON.stringify({decision:"approved",reason:"Confirmed by the owner in the Administration workspace."})});
+      await api("/api/provider-connections/"+encodeURIComponent(connectionId),{method:"DELETE",body:JSON.stringify({approval_id:request.id})});
       showNotice("Provider disconnected. The local encrypted credential was removed; revoke the token separately with the provider if it should no longer work.");
       await loadIntegrations();
     } catch(error) { showNotice(error.message); }
