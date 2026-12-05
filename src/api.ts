@@ -1525,7 +1525,10 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
 
   if (request.method === "GET" && path === "/api/organization/owners") {
     const pageValue = Number(url.searchParams.get("page") ?? 1);
-    const page = Number.isSafeInteger(pageValue) && pageValue >= 1 && pageValue <= 10000 ? pageValue : 1;
+    if (!Number.isSafeInteger(pageValue) || pageValue < 1 || pageValue > 10000) {
+      return json({ error: "The organization owners page is invalid." }, 400);
+    }
+    const page = pageValue;
     const connections = await env.DB.prepare(
       "SELECT id, display_name, external_account_id FROM provider_connections WHERE owner_id = ? AND provider_key = 'github' AND status = 'connected' ORDER BY display_name LIMIT 20"
     ).bind(ownerId).all<{ id: string; display_name: string; external_account_id: string }>();
