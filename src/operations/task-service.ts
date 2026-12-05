@@ -152,8 +152,9 @@ export async function updateTaskRunStatus(
   if (!TASK_RUN_STATUSES.has(status)) throw new Error("task_run_status_invalid");
   const current = await env.DB.prepare(
     "SELECT * FROM task_runs WHERE id = ? AND owner_id = ?"
-  ).bind(runId, ownerId).first<TaskRunRecord>();
+  ).bind(runId, ownerId).first<TaskRunRecord & { execution_mode: "manual" | "agent" | "automation" }>();
   if (!current) return null;
+  if (current.execution_mode !== "manual") throw new Error("task_run_execution_disabled");
   if (!canTransitionTaskRunStatus(current.status, status)) throw new Error("task_run_transition_invalid");
   if (resultSummary.length > 2000) throw new Error("task_run_summary_invalid");
   if (errorCode && !/^[a-z0-9_.-]{1,80}$/i.test(errorCode)) throw new Error("task_run_error_code_invalid");
