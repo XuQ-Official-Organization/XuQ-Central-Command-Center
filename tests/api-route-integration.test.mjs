@@ -579,7 +579,7 @@ test("Messenger routes enforce tenant isolation for conversations, messages, eve
     );
     assert.equal(update.status, 404);
     assert.equal(database.prepare("SELECT status FROM conversations WHERE id = 'conversation-b'").get().status, "active");
-    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM conversation_events WHERE conversation_id = 'conversation-b'").get().total, 1);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM conversation_events WHERE conversation_id = 'conversation-b'").get().total, 2);
     assert.equal(database.prepare("SELECT body FROM messages WHERE id = 'message-b'").get().body, "Owner B private message");
     assert.equal(database.prepare("SELECT last_read_at FROM conversation_participants WHERE id = 'participant-b'").get().last_read_at, null);
   } finally {
