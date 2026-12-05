@@ -1056,3 +1056,48 @@ test("AI Office routes isolate offices, memberships, resources, events, and hand
     database.close();
   }
 });
+
+test("Task comments and reusable templates remain isolated to their task owner", async () => {
+  const { database, env } = await setup();
+  try {
+    database.prepare(
+      "INSERT INTO task_comments (id, owner_id, task_id, actor_id, body) VALUES (?, ?, ?, ?, ?)"
+    ).run("task-comment-b", "owner-b", "task-b", "owner-b", "Owner B private comment");
+    database.prepare(
+      "INSERT INTO task_templates (id, owner_id, title, description, priority, created_from_task_id) VALUES (?, ?, ?, ?, 'high', ?)"
+    ).run("task-template-b", "owner-b", "Owner B template", "Private reusable task", "task-b");
+
+    const { handleApi } = await loadHandleApi();
+    const base = "https://command.example";
+    const ownerAComments = await handleApi(new Request(base + "/api/tasks/task-b/comments"), env, "owner-a");
+    assert.equal(ownerAComments.status, 404);
+    const foreignCommentPost = await handleApi(
+      jsonRequest(base + "/api/tasks/task-b/comments", "POST", { body: "Unauthorized comment" }), env, "owner-a"
+    );
+    assert.equal(foreignCommentPost.status, 404);
+
+    const ownerATemplates = await handleApi(new Request(base + "/api/task-templates"), env, "owner-a");
+    assert.equal(ownerATemplates.status, 200);
+    assert.deepEqual((await ownerATemplates.json()).templates, []);
+    const foreignTemplateDelete = await handleApi(
+      jsonRequest(base + "/api/task-templates/task-template-b", "DELETE", {}), env, "owner-a"
+    );
+    assert.equal(foreignTemplateDelete.status, 404);
+    const foreignTemplateCreate = await handleApi(
+      jsonRequest(base + "/api/task-templates/task-template-b/tasks", "POST", { workspace_id: null }), env, "owner-a"
+    );
+    assert.equal(foreignTemplateCreate.status, 404);
+
+    const ownerBComments = await handleApi(new Request(base + "/api/tasks/task-b/comments"), env, "owner-b");
+    assert.equal(ownerBComments.status, 200);
+    assert.deepEqual((await ownerBComments.json()).comments.map((comment) => comment.id), ["task-comment-b"]);
+    const ownerBTemplates = await handleApi(new Request(base + "/api/task-templates"), env, "owner-b");
+    assert.equal(ownerBTemplates.status, 200);
+    assert.deepEqual((await ownerBTemplates.json()).templates.map((template) => template.id), ["task-template-b"]);
+
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM task_comments WHERE task_id = 'task-b'").get().total, 1);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM task_templates WHERE id = 'task-template-b' AND owner_id = 'owner-b'").get().total, 1);
+  } finally {
+    database.close();
+  }
+});
