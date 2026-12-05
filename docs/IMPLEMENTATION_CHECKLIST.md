@@ -6,11 +6,11 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 
 - [x] Backup import requires a consumed, exact-workspace one-time owner approval before any D1 batch write.
 - [x] Backup import approval request typing and the regression test target are corrected.
-- [x] Latest verified branch head: `a6748aa2f328c9e5a4bd9dcd4e79030aec874a1e`.
+- [x] Latest verified implementation branch head: `9b8dd11da55cc196df442bef28db2b703ee7e4bf`.
 - [x] Cloudflare Access authentication uses cryptographic RSA/JWKS verification and rejects invalid identity claims, wrong issuer/audience, expiry/not-before violations, unsupported algorithms, missing/unknown key IDs, unavailable JWKS, tampered signatures, and signing keys with incompatible JWK metadata (`kty`, `alg`, `use`, and `key_ops`).
-- [x] CI passed for the exact verified head: TypeScript typecheck, all 230 automated tests (230 passed, 0 failed), browser JavaScript syntax validation, and formatting/whitespace validation.
-- [x] Production Build Artifact passed for the exact verified head: typecheck/tests, dependency audit, Wrangler Worker bundle build, and artifact upload; no deployment occurred.
-- [x] Repository Security passed for the exact verified head: dependency audit and full-history secret scanning.
+- [x] CI passed for the exact verified implementation head: TypeScript typecheck, all 232 automated tests (232 passed, 0 failed), browser JavaScript syntax validation, and formatting/whitespace validation.
+- [x] Production Build Artifact passed for the exact verified implementation head: typecheck/tests, dependency audit, Wrangler Worker bundle build, and artifact upload; no deployment occurred.
+- [x] Repository Security passed for the exact verified implementation head: dependency audit and full-history secret scanning.
 - [x] The JWT tampered-signature regression test was corrected to alter actual signature bytes; the previous failure was a test mutation issue caused by changing only a trailing Base64URL character.
 - [x] MCP server revocation is now exposed in the Android-responsive registry UI and uses exact-target destructive owner approval; the API consumes the approval before revoking the server and removing its credential. UI/source synchronization and the revocation flow have regression coverage.
 - [x] Migration integrity tests execute all 23 migrations against a fresh in-memory SQLite database and check foreign-key integrity.
@@ -20,6 +20,8 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Mutation rate-limit integration tests execute against migrated SQLite and verify route-class limits and independent per-owner buckets: exhausting owner A's task limit does not throttle owner B.
 - [x] Shortcut PATCH now scopes the SQL UPDATE itself through the owning project, not only a preceding ownership read. A migrated SQLite regression test confirms owner A's attempted write to owner B's shortcut changes zero rows, while owner B's write succeeds.
 - [x] API route integration tests bundle the actual API handler and execute it against all 23 migrations on isolated in-memory SQLite. They verify owner-scoped task reads, cross-owner task/run/shortcut/project/Knowledge reads and mutations, project list isolation, rejection of cross-owner parent assignment, Knowledge version/event isolation, Analytics snapshot isolation and append-only enforcement, Monitoring incident/event isolation and cross-owner status-change denial, unchanged foreign records after denial, and CSRF rejection before owner initialization or writes.
+- [x] Messenger API route integration test executes the actual handler against migrated SQLite and verifies cross-owner conversation listing, message/event reads, message posting, read-state changes, and status updates are denied without changing the foreign conversation, messages, participants, or event history.
+- [x] Command Center provider API route integration test verifies tenant isolation for provider connection metadata, resource inventory, sync state, and audit-event reads; it also verifies credential references and unapproved metadata/audit details are not exposed.
 - [x] Worker entrypoint integration tests bundle the real Worker and verify missing/malformed Access JWTs are rejected before API routing, valid RS256 Cloudflare Access identity reaches the health route, and security headers are applied.
 - [x] Workspace deletion route integration tests create and approve requests through the real API, verify a wrong-target approval is denied and left unconsumed, and verify only the exact-target approval permits deletion and is then consumed.
 - [x] MCP server revocation route integration tests verify wrong-target approval is denied without changing the server or credential, while exact-target approval revokes the server, deletes its credential, preserves execution-disabled state, and is consumed.
