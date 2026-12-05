@@ -544,6 +544,11 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   if (mcpReviewMatch && request.method === "PATCH") {
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid MCP review update is required." }, 400);
+    const target = await env.DB.prepare("SELECT id FROM mcp_servers WHERE id = ? AND owner_id = ?")
+      .bind(mcpReviewMatch[1], ownerId).first<{ id: string }>();
+    if (!target) return json({ error: "MCP server not found." }, 404);
+    const blocked = await authorizeCredentialChange("mcp.server.review", "mcp_server", mcpReviewMatch[1]);
+    if (blocked) return blocked;
     try {
       const updated = await updateMCPServerReview(env, ownerId, ownerId, mcpReviewMatch[1],
         cleanText(body.trust_level, 20) as MCPTrustLevel,
@@ -560,6 +565,11 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
 
   const mcpRevokeMatch = path.match(/^\/api\/mcp(?:-servers|\/servers)\/([\w-]+)\/revoke$/);
   if (mcpRevokeMatch && request.method === "POST") {
+    const target = await env.DB.prepare("SELECT id FROM mcp_servers WHERE id = ? AND owner_id = ?")
+      .bind(mcpRevokeMatch[1], ownerId).first<{ id: string }>();
+    if (!target) return json({ error: "MCP server not found." }, 404);
+    const blocked = await authorizeCredentialChange("mcp.server.revoke", "mcp_server", mcpRevokeMatch[1]);
+    if (blocked) return blocked;
     const revoked = await revokeMCPServer(env, ownerId, ownerId, mcpRevokeMatch[1]);
     return revoked ? json({ revoked: true, execution_enabled: false })
       : json({ error: "MCP server not found." }, 404);
