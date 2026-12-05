@@ -19,6 +19,7 @@ const base = () => ({
   grantedCapabilities: ["read", "deploy", "database:write", "mcp:execute", "ai:paid"],
   requiredCapability: "read",
   action: "resource.inspect",
+  targetType: "resource",
   targetId: "resource-1",
   risk: "read",
   environment: "production",
@@ -36,6 +37,7 @@ const approval = (overrides = {}) => ({
   ownerId: "owner-1",
   actorId: "owner-1",
   action: "resource.deploy",
+  targetType: "resource",
   targetId: "resource-1",
   risk: "reversible",
   environment: "development",
@@ -60,6 +62,7 @@ test("every non-read action requires an exact, explicit, unexpired and unused ap
   assert.equal(evaluateActionPolicy({ ...input, approval: approval({ targetId: "other-resource" }) }).reasonCode, "approval_mismatch");
   assert.equal(evaluateActionPolicy({ ...input, approval: approval({ actorId: "other-actor" }) }).reasonCode, "approval_mismatch");
   assert.equal(evaluateActionPolicy({ ...input, approval: approval({ action: "resource.delete" }) }).reasonCode, "approval_mismatch");
+  assert.equal(evaluateActionPolicy({ ...input, approval: approval({ targetType: "other_resource" }) }).reasonCode, "approval_mismatch");
   assert.equal(evaluateActionPolicy({ ...input, approval: approval({ risk: "destructive" }) }).reasonCode, "approval_mismatch");
   assert.equal(evaluateActionPolicy({ ...input, approval: approval({ environment: "production" }) }).reasonCode, "approval_mismatch");
   assert.equal(evaluateActionPolicy({ ...input, approval: approval({ consumedAt: 1_799_999_999_000 }) }).reasonCode, "approval_already_consumed");
