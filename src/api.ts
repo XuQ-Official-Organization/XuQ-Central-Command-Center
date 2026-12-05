@@ -324,6 +324,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
       const messages: Record<string, string> = {
+        task_run_execution_disabled: "Only manual task runs can be updated through this endpoint. Agent and automation execution remain disabled.",
         task_run_status_invalid: "Choose a valid task run status.",
         task_run_transition_invalid: "That task run status transition is not allowed.",
         task_run_summary_invalid: "The result summary must be 2,000 characters or fewer.",
