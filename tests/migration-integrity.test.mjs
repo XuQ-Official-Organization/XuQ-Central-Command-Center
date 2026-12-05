@@ -34,7 +34,7 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
     const objectNames = new Map();
     for (const name of names) {
       const sql = await readFile(new URL(name, directory), "utf8");
-      const objectPattern = /CREATE\\s+(?:UNIQUE\\s+)?(TABLE|INDEX|TRIGGER)\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?([A-Za-z_][A-Za-z0-9_]*)/gi;
+      const objectPattern = /CREATE\s+(?:UNIQUE\s+)?(TABLE|INDEX|TRIGGER)\s+(?:IF\s+NOT\s+EXISTS\s+)?([A-Za-z_][A-Za-z0-9_]*)/gi;
       for (const match of sql.matchAll(objectPattern)) {
         const key = match[1].toLowerCase() + ":" + match[2].toLowerCase();
         assert.ok(!objectNames.has(key),
