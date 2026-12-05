@@ -39,6 +39,8 @@ const approval = (overrides = {}) => ({
   actorId: "agent-1",
   action: "worker.update",
   targetId: "worker-1",
+  risk: "sensitive",
+  environment: "development",
   approvedAt: 1_799_999_000_000,
   expiresAt: 1_800_001_000_000,
   consumedAt: null,
@@ -89,6 +91,10 @@ test("a valid exact-target approval is consumed once before authorization return
   assert.equal(calls[0][1].actorId, "agent-1");
   assert.equal(calls[0][1].action, "worker.update");
   assert.equal(calls[0][1].targetId, "worker-1");
+  assert.equal(calls[0][1].riskLevel, "sensitive");
+  assert.equal(calls[0][1].environment, "development");
+  assert.equal(calls[2][1].riskLevel, "sensitive");
+  assert.equal(calls[2][1].environment, "development");
 });
 
 test("missing, mismatched, or expired approvals are never consumed", async () => {
