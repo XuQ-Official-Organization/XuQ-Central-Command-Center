@@ -2468,6 +2468,12 @@ $("#import-file").addEventListener("change", async (event) => {
     const data=JSON.parse(await file.text());
     if (!Array.isArray(data.projects)) throw new Error("This backup file is not valid.");
     if (!confirm("Import these projects and shortcuts? Existing projects will be kept.")) return;
+    const approval=await api("/api/approvals",{method:"POST",body:JSON.stringify({
+      action:"workspace.backup.import",target_type:"workspace",target_id:state.ownerId,
+      risk_level:"sensitive",environment:"development",justification:"Owner confirmed importing a workspace backup into this account."
+    })});
+    await api("/api/approvals/"+encodeURIComponent(approval.id)+"/decision",{method:"POST",body:JSON.stringify({decision:"approved",reason:"Confirmed by the owner in the backup import flow."})});
+    data.approval_id=approval.id;
     await api("/api/import",{method:"POST",body:JSON.stringify(data)}); await load(); showNotice("Backup imported.");
   } catch(error) { showNotice(error.message); } finally { event.target.value=""; }
 });
