@@ -6,11 +6,12 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 
 - [x] Backup import requires a consumed, exact-workspace one-time owner approval before any D1 batch write.
 - [x] Backup import approval request typing and the regression test target are corrected.
-- [x] Latest verified branch head: `b61af80b2ee6b6cb72d43427df18871e6aee070a`.
-- [x] Cloudflare Access authentication has cryptographic RSA/JWKS tests for valid identity, issuer/audience, expiry/not-before, algorithm, key ID, unknown key, unavailable JWKS, and signature tampering.
-- [x] CI (typecheck, automated tests, browser JavaScript syntax, whitespace validation) passed for that exact branch head.
-- [x] Production Build Artifact (dependency audit, Wrangler dry-run bundle, artifact upload) passed for that exact branch head; no deployment occurred.
-- [x] Repository Security passed for that exact branch head.
+- [x] Latest verified branch head: `116a5d4fc4756699d86642dccc4e8243a1cac647`.
+- [x] Cloudflare Access authentication uses cryptographic RSA/JWKS verification and rejects invalid identity claims, wrong issuer/audience, expiry/not-before violations, unsupported algorithms, missing/unknown key IDs, unavailable JWKS, tampered signatures, and signing keys with incompatible JWK metadata (`kty`, `alg`, `use`, and `key_ops`).
+- [x] CI passed for the exact verified head: TypeScript typecheck, all 208 automated tests (208 passed, 0 failed), browser JavaScript syntax validation, and formatting/whitespace validation.
+- [x] Production Build Artifact passed for the exact verified head: typecheck/tests, dependency audit, Wrangler Worker bundle build, and artifact upload; no deployment occurred.
+- [x] Repository Security passed for the exact verified head: dependency audit and full-history secret scanning.
+- [x] The JWT tampered-signature regression test was corrected to alter actual signature bytes; the previous failure was a test mutation issue caused by changing only a trailing Base64URL character.
 - [x] Migration integrity tests execute all 23 migrations against a fresh in-memory SQLite database and check foreign-key integrity.
 - [x] Migration upgrade tests apply 0001–0003, seed representative existing project/shortcut records, apply 0004–0023, and verify preservation plus foreign-key integrity.
 - [x] Read-only production D1 inspection confirms only migrations 0001–0003 are applied. The query reported zero rows written and no database change.
