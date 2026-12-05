@@ -2146,6 +2146,20 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     if (body.version !== undefined && body.version !== 1) {
       return json({ error: "This backup version is not supported." }, 400);
     }
+    if (typeof body.approval_id !== "string") return json({ error: "An exact-target owner approval is required to import this workspace backup." }, 403);
+    const gate = await authorizeActionExecution({
+      ownerId, actorId: ownerId, connectionOwnerId: ownerId,
+      connectionStatus: "connected", grantedCapabilities: ["workspace.backup.import"],
+      requiredCapability: "workspace.backup.import", action: "workspace.backup.import",
+      targetId: ownerId, risk: "sensitive", environment: "development",
+      flags: { stagingWritesEnabled: false, productionWritesEnabled: false, externalExecutionEnabled: false, paidAiEnabled: false },
+      approvalId: body.approval_id, approverId: ownerId
+    }, {
+      evaluate: evaluateActionPolicy,
+      getApproval: (input) => getUsableActionApproval(env, input),
+      consumeApproval: (input) => consumeActionApproval(env, input)
+    });
+    if (!gate.allowed) return json({ error: "The exact-target approval is missing, expired, mismatched, or already used. No backup data was imported.", reason: gate.reasonCode }, 403);
 
     const statements: D1PreparedStatement[] = [];
     const importedIds = new Map<string, string>();
