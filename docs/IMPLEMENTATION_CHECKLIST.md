@@ -6,7 +6,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 
 - [x] Backup import requires a consumed, exact-workspace one-time owner approval before any D1 batch write.
 - [x] Backup import approval request typing and the regression test target are corrected.
-- [x] Latest verified implementation branch head: `f88bf578bffde269598d78d5f7f3379df55b2526`.
+- [x] Latest verified implementation branch head: `a393c5fbf84126f7d3692d9dbc1b41905a37ca39`.
 - [x] Cloudflare Access authentication uses cryptographic RSA/JWKS verification and rejects invalid identity claims, wrong issuer/audience, expiry/not-before violations, unsupported algorithms, missing/unknown key IDs, unavailable JWKS, tampered signatures, and signing keys with incompatible JWK metadata (`kty`, `alg`, `use`, and `key_ops`).
 - [x] CI passed for the exact verified implementation head: TypeScript typecheck, all 259 automated tests (259 passed, 0 failed), browser JavaScript syntax validation, formatting/whitespace validation, and two Playwright Chromium E2E tests (2 passed, 0 failed).
 - [x] Production Build Artifact passed for the exact verified implementation head: typecheck/tests, dependency audit, Wrangler Worker bundle build, and artifact upload; no deployment occurred.
@@ -19,7 +19,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Static SQL binding integrity test scans TypeScript Worker source and verifies positional placeholder counts match chained `.bind()` argument counts; no mismatches remain.
 - [x] Migration integrity regression verifies the applied AI model identity trigger includes `display_name` protection and rejects duplicate object definitions before migration execution.
 - [x] Provider credential connection API now requires a consumed, exact-account owner approval before encrypted credential storage; the UI creates and decides the approval and includes its ID in the connect request.
-- [x] Cloudflare provider connection integration test verifies token/account validation, owner approval creation and decision, encrypted credential storage, exact-target approval consumption, and replay rejection without duplicate connection or audit writes.
+- [x] Cloudflare provider connection integration test verifies token/account validation, owner approval creation and decision, encrypted credential storage, exact-target approval consumption, replay rejection, and approved local disconnect that removes the encrypted credential while explicitly not claiming upstream token revocation.
 - [x] AI Provider credential API integration verifies exact-target approval consumption, encrypted credential storage, replay rejection, and the invariant that paid/external AI execution remains disabled.
 - [x] MCP credential and server revocation integration verifies exact-target approval consumption, encrypted credential storage, credential removal on approved revocation, replay rejection, and the invariant that external MCP execution remains disabled.
 - [x] Provider connection approval regression verifies missing approval is rejected without creating a provider connection; UI/API approval contract and synchronized Worker app asset are covered by CI.
