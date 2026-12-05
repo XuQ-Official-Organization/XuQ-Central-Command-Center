@@ -132,6 +132,8 @@ export async function consumeActionApproval(
     approvalId: string;
     action: string;
     targetId: string;
+    riskLevel: ApprovalRisk;
+    environment: ApprovalEnvironment;
     now?: number;
   }
 ): Promise<boolean> {
