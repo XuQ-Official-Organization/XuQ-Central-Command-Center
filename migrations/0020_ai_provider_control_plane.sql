@@ -152,15 +152,7 @@ BEGIN
   SELECT RAISE(ABORT, 'AI model profile owner mismatch or execution enabled');
 END;
 
-CREATE TRIGGER IF NOT EXISTS ai_model_profiles_identity_immutable
-BEFORE UPDATE OF id, owner_id, connection_id, model_key, capabilities_json, context_window, execution_enabled, created_by ON ai_model_profiles
-WHEN NEW.id <> OLD.id OR NEW.owner_id <> OLD.owner_id OR NEW.connection_id <> OLD.connection_id
-  OR NEW.model_key <> OLD.model_key OR NEW.capabilities_json <> OLD.capabilities_json
-  OR NEW.context_window IS NOT OLD.context_window OR NEW.execution_enabled <> 0
-  OR NEW.created_by <> OLD.created_by
-BEGIN
-  SELECT RAISE(ABORT, 'AI model profile configuration is immutable');
-END;
+
 
 CREATE TRIGGER IF NOT EXISTS ai_routing_profiles_identity_immutable
 BEFORE UPDATE OF id, owner_id, name, purpose, primary_model_profile_id, fallback_profile_ids_json, version_number, execution_enabled, created_by ON ai_routing_profiles
