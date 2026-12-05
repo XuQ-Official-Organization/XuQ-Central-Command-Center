@@ -1372,6 +1372,20 @@ test("GitHub App install callback encrypts installation identity and discovers o
           expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString()
         }), { status: 201, headers: { "Content-Type": "application/json" } });
       }
+      if (url.startsWith("https://api.github.com/orgs/XUQ-Official-Organization/repos?per_page=50&page=1&type=all&sort=updated") && method === "GET") {
+        assert.equal(init.headers.Authorization, "Bearer " + "ghs_" + "x".repeat(40));
+        return new Response(JSON.stringify([
+          {
+            id: 7654321, name: "Central-Command-Sample",
+            full_name: "XUQ-Official-Organization/Central-Command-Sample",
+            html_url: "https://github.com/XUQ-Official-Organization/Central-Command-Sample",
+            description: "Read-only repository inventory fixture",
+            private: true, visibility: "private", archived: false,
+            default_branch: "main", language: "TypeScript",
+            updated_at: "2026-12-05T00:00:00Z", pushed_at: "2026-12-05T00:00:00Z"
+          }
+        ]), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
       if (url.startsWith("https://api.github.com/orgs/XUQ-Official-Organization/members?role=admin") && method === "GET") {
         assert.equal(init.headers.Authorization, "Bearer " + "ghs_" + "x".repeat(40));
         return new Response(JSON.stringify([
@@ -1416,6 +1430,36 @@ test("GitHub App install callback encrypts installation identity and discovers o
     assert.deepEqual(owners.organizations[0].owners.map((owner) => owner.login), ["owner-one", "owner-two"]);
     assert.equal(owners.organizations[0].complete, true);
 
+    const discovery = await handleApi(
+      jsonRequest(base + "/api/provider-connections/" + connection.id + "/discover", "POST", { resource_type: "repository" }),
+      env, "owner-a"
+    );
+    assert.equal(discovery.status, 200);
+    const discoveryBody = await discovery.json();
+    assert.equal(discoveryBody.discovered, 1);
+    assert.equal(discoveryBody.resource_type, "repository");
+    assert.equal(discoveryBody.complete, true);
+
+    const inventoryResponse = await handleApi(
+      new Request(base + "/api/resources?provider=github&type=repository"),
+      env, "owner-a"
+    );
+    assert.equal(inventoryResponse.status, 200);
+    const inventory = await inventoryResponse.json();
+    assert.equal(inventory.total, 1);
+    assert.equal(inventory.resources[0].metadata.full_name, "XUQ-Official-Organization/Central-Command-Sample");
+    assert.equal(inventory.resources[0].metadata.visibility, "private");
+    assert.equal(JSON.stringify(inventory).includes("ghs_"), false);
+
+    const ownerBInventory = await handleApi(
+      new Request(base + "/api/resources?provider=github&type=repository"),
+      env, "owner-b"
+    );
+    assert.equal(ownerBInventory.status, 200);
+    assert.equal((await ownerBInventory.json()).total, 0);
+    assert.equal(database.prepare("SELECT status FROM provider_sync_state WHERE owner_id = 'owner-a' AND connection_id = ? AND resource_type = 'repository'").get(connection.id).status, "succeeded");
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM audit_events WHERE owner_id = 'owner-a' AND action = 'provider.resource.discover'").get().total, 1);
+
     const ownerBResponse = await handleApi(new Request(base + "/api/organization/owners"), env, "owner-b");
     assert.equal(ownerBResponse.status, 200);
     assert.deepEqual((await ownerBResponse.json()).organizations, []);
@@ -1429,7 +1473,7 @@ test("GitHub App install callback encrypts installation identity and discovers o
     assert.equal(database.prepare("SELECT COUNT(*) AS total FROM provider_connections WHERE owner_id = 'owner-a' AND provider_key = 'github'").get().total, 1);
     assert.equal(database.prepare("SELECT COUNT(*) AS total FROM provider_credentials WHERE owner_id = 'owner-a'").get().total, 1);
     assert.equal(database.prepare("SELECT COUNT(*) AS total FROM audit_events WHERE owner_id = 'owner-a' AND action = 'provider.connection.connect'").get().total, 1);
-    assert.equal(calls.filter((call) => call.url.endsWith("/access_tokens")).length, 1);
+    assert.equal(calls.filter((call) => call.url.endsWith("/access_tokens")).length, 2);
     assert.equal(calls.some((call) => call.authorization?.includes("ghs_")), true);
   } finally {
     globalThis.fetch = originalFetch;
