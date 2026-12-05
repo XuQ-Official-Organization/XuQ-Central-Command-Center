@@ -6,9 +6,9 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 
 - [x] Backup import requires a consumed, exact-workspace one-time owner approval before any D1 batch write.
 - [x] Backup import approval request typing and the regression test target are corrected.
-- [x] Latest verified implementation branch head: `ea78e49b4c80608b877f1c36def366bb610fc1f4`.
+- [x] Latest verified implementation branch head: `cb9b47e79d6494bfe36b81d228bfae7bdf096663`.
 - [x] Cloudflare Access authentication uses cryptographic RSA/JWKS verification and rejects invalid identity claims, wrong issuer/audience, expiry/not-before violations, unsupported algorithms, missing/unknown key IDs, unavailable JWKS, tampered signatures, and signing keys with incompatible JWK metadata (`kty`, `alg`, `use`, and `key_ops`).
-- [x] CI passed for the exact verified implementation head: TypeScript typecheck, all 237 automated tests (237 passed, 0 failed), browser JavaScript syntax validation, and formatting/whitespace validation.
+- [x] CI passed for the exact verified implementation head: TypeScript typecheck, all 245 automated tests (245 passed, 0 failed), browser JavaScript syntax validation, and formatting/whitespace validation.
 - [x] Production Build Artifact passed for the exact verified implementation head: typecheck/tests, dependency audit, Wrangler Worker bundle build, and artifact upload; no deployment occurred.
 - [x] Repository Security passed for the exact verified implementation head: dependency audit and full-history secret scanning.
 - [x] The JWT tampered-signature regression test was corrected to alter actual signature bytes; the previous failure was a test mutation issue caused by changing only a trailing Base64URL character.
@@ -34,6 +34,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Approval API integration test verifies owner-scoped approval queues and immutable event histories, rejects cross-owner approval decisions, and permits only the authenticated owner to create and decide their own approval request.
 - [x] GitHub App installation callback integration test verifies SHA-256-only state persistence, owner binding, cancellation consumption, and replay rejection without creating provider connections or invoking external GitHub APIs.
 - [x] Provider disconnect API integration test verifies a missing or wrong-target approval cannot disconnect a connection, exact-target approval is consumed once, only the authenticated owner's connection is disconnected, and foreign provider records remain connected.
+- [x] Messenger lifecycle integration test verifies cross-owner agent membership is rejected, valid owner/agent conversations and messages are created, cross-conversation reply targets are rejected, archived conversations reject new messages, and message/event history immutability triggers are enforced.
 - [x] AI Workforce API integration test verifies owner-scoped agent and event reads and rejects assignment of another owner's available agent to the authenticated owner's task without creating an assignment or changing the task.
 - [x] Worker entrypoint integration tests bundle the real Worker and verify missing/malformed Access JWTs are rejected before API routing, valid RS256 Cloudflare Access identity reaches the health route, and security headers are applied.
 - [x] Workspace deletion route integration tests create and approve requests through the real API, verify a wrong-target approval is denied and left unconsumed, and verify only the exact-target approval permits deletion and is then consumed.
