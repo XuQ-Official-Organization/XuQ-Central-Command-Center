@@ -66,3 +66,10 @@ test("rate-limit service enforces the boundary independently per owner and minut
   decision = await module.enforceApiRateLimit(env, "owner-a", "/api/provider/credential", now + 60_000);
   assert.equal(decision.allowed, true);
 });
+
+test("mutation rate limiting runs before owner bootstrap can perform additional database work", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const limiter = api.indexOf("enforceApiRateLimit(env, ownerId, path)");
+  const ownerBootstrap = api.indexOf("await ensureOwnerData(env, ownerId)");
+  assert.ok(limiter >= 0 && ownerBootstrap > limiter);
+});
