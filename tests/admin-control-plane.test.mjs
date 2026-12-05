@@ -172,3 +172,18 @@ test("AI provider credential storage requires exact-target one-time approval bef
   assert.match(route, /targetId: aiProviderCredentialMatch\[1\]/);
   assert.ok(route.indexOf("if (!gate.allowed)") < route.indexOf("storeAIProviderCredential"));
 });
+
+
+test("Workspace backup import requires exact-owner-scope one-time approval before batch writes", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const start = api.indexOf('if (request.method === "POST" && path === "/api/import")');
+  const end = api.indexOf('if (request.method === "GET" && ["/api/admin"', start);
+  const route = api.slice(start, end);
+  assert.match(route, /action: "workspace\.backup\.import"/);
+  assert.match(route, /targetId: ownerId/);
+  assert.match(route, /consumeActionApproval\(env, input\)/);
+  assert.ok(route.indexOf("if (!gate.allowed)") < route.indexOf("env.DB.batch(statements"));
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /action:"workspace\.backup\.import"/);
+  assert.match(app, /data\.approval_id=approval\.id/);
+});
