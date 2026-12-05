@@ -24,15 +24,17 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 ## Scope boundary — release blocker
 
 - [x] Command Center ownership is defined as the ecosystem portfolio directory, resource navigation, provider connection metadata, read-only provider inventory, connection health, and diagnostics for the Command Center itself.
-- [x] `XuQ-Official-Organization/auXQent-AI-Office` is a separate peer AI Operations workspace with its own implementation and runtime. The Command Center retains its existing implementations of overlapping modules; neither repository is to have features or migrations removed merely to force exclusive ownership. Data ownership, side-effect authority, and cross-app navigation must be reconciled per domain before any integration.
+- [x] `XuQ-Official-Organization/auXQent-AI-Office` is a separate peer AI Operations workspace. The 72-file transfer branch preserves source only; functional integration is pending. The Command Center's current branch still contains legacy/overlapping AI Operations code that must be selectively extracted after destination parity, dependency, schema, and test verification. The target Command Center must not retain a second active AI Operations implementation.
 - [x] Provider catalog entries now list only resource types implemented by their read-only adapters: GitHub organization/repository; Cloudflare Worker/D1; Supabase organization/project; Vercel team/user/project.
-- [x] Complete the Command Center AI Operations source/build/test preservation inventory for this branch; compare against `main` confirms 96 changed paths and **zero deleted or renamed files**. The full module evidence is recorded below; no feature was removed solely because AI Office has an equivalent.
+- [x] Record the legacy AI Operations source/build/test inventory to support safe extraction; compare against `main` confirms 96 changed paths and **zero deleted or renamed files**. This inventory is a migration safety record, not a decision to retain those modules in the final Command Center.
 - [x] Document the interim cross-application integration map, preserve both applications' modules, define navigation-only interim links, and prohibit direct database sharing, implicit mutable synchronization, shared credentials, and duplicate execution in `docs/CROSS-APP-INTEGRATION-MAP.md`.
 - [ ] Obtain owner-approved final domain ownership decisions and implement the versioned service-to-service contract, tenant mapping, contract tests, and any approved read-only cross-app status views.
 - [x] Keep AI Office as a separate application and preserve its existing features; the Command Center remains a peer repository and no cross-repository feature move was performed.
-- [x] Verify the existing Command Center AI Operations modules remain represented by source services, UI navigation/views, regression-test files, and migration foundations on the verified branch. This is source/build/test-preservation verification, not a claim that every runtime integration or execution path is production-ready.
+- [x] Verify the legacy AI Operations modules are represented by source services, UI navigation/views, regression-test files, and migration foundations on the verified branch, so extraction can be performed without losing source. This is preservation evidence only; removal from the final Command Center remains required.
 
-### Command Center AI Operations preservation inventory — 2026-12-05
+### Legacy AI Operations extraction inventory — 2026-12-05
+
+This inventory records source that must be reconciled with AI Office before extraction. It is not part of the intended final Command Center feature set.
 
 The following source inventory was checked against the active PR branch. Every row has a domain service, a user-facing view/route, a corresponding regression-test file, and its schema foundation. The latest branch-head CI, Repository Security, and Production build artifact workflows all completed successfully.
 
