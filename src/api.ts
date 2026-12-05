@@ -1708,6 +1708,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     const token = typeof body.token === "string" ? body.token.trim() : "";
     const accountId = cleanText(body.external_account_id, 128);
     if (!accountId) return json({ error: "Select an account or organization." }, 400);
+    if (typeof body.approval_id !== "string") return json({ error: "An exact-target owner approval is required to store this provider credential." }, 403);
     let displayName = "";
     try {
       if (providerKey === "cloudflare") {
@@ -1727,6 +1728,21 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         displayName = account.name;
       }
     } catch (error) { return json({ error: providerError(error) }, 400); }
+
+    const gate = await authorizeActionExecution({
+      ownerId, actorId: ownerId, connectionOwnerId: ownerId,
+      connectionStatus: "connected", grantedCapabilities: ["provider.connection.manage"],
+      requiredCapability: "provider.connection.manage",
+      action: "provider.connection.connect", targetId: accountId,
+      risk: "sensitive", environment: "other",
+      flags: { stagingWritesEnabled: false, productionWritesEnabled: false, externalExecutionEnabled: false, paidAiEnabled: false },
+      approvalId: body.approval_id, approverId: ownerId
+    }, {
+      evaluate: evaluateActionPolicy,
+      getApproval: (input) => getUsableActionApproval(env, input),
+      consumeApproval: (input) => consumeActionApproval(env, input)
+    });
+    if (!gate.allowed) return json({ error: "The exact-target approval is missing, expired, mismatched, or already used. No provider credential was stored.", reason: gate.reasonCode }, 403);
 
     const existing = await env.DB.prepare(
       "SELECT id FROM provider_connections WHERE owner_id = ? AND provider_key = ? AND external_account_id = ?"
