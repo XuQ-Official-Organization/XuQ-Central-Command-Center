@@ -2151,7 +2151,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       ownerId, actorId: ownerId, connectionOwnerId: ownerId,
       connectionStatus: "connected", grantedCapabilities: ["workspace.backup.import"],
       requiredCapability: "workspace.backup.import", action: "workspace.backup.import",
-      targetId: ownerId, risk: "sensitive", environment: "development",
+      targetId: "workspace", risk: "sensitive", environment: "development",
       flags: { stagingWritesEnabled: false, productionWritesEnabled: false, externalExecutionEnabled: false, paidAiEnabled: false },
       approvalId: body.approval_id, approverId: ownerId
     }, {
