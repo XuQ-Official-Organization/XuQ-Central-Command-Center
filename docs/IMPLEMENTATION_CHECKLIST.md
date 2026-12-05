@@ -4,19 +4,22 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 
 ## Latest release-readiness checkpoint — 2026-12-05
 
-- [x] Backup import now requires a consumed, exact-workspace one-time owner approval before any D1 batch write.
-- [x] Backup import approval request typing and the regression test target were corrected after CI exposed a stale assertion.
-- [x] Latest verified branch head at checkpoint: `cd8a035df8d862b7769f7795816908fcd4165b92`.
-- [x] Production Build Artifact passed for that branch head.
-- [x] Repository Security passed for that branch head.
-- [ ] CI for that branch head is still pending; do not treat it as passed until its conclusion is success.
-- [ ] Current automated tests are primarily unit/source-contract tests. Full Worker-route integration tests against isolated D1, owner A/B cross-tenant denial tests, and browser end-to-end smoke tests remain required.
-- [ ] Production schema is not release-ready for the current feature set: the verified production history only confirms migrations 0002 and 0003; later application migrations must be reviewed, ordered, and applied only after explicit production approval.
-- [ ] Scope ownership remains unresolved for legacy AI Operations modules still present in this branch. The intended Command Center/AI Office boundary and cross-application contract must be finalized without changing another repository under the current scope restriction.
-- [ ] No staging environment is available in this release path. Staging writes or setup require separate explicit owner approval.
-- [ ] Independent security review, owner-session verification, production migration plan, rollback plan, and post-deployment smoke test remain release gates.
+- [x] Backup import requires a consumed, exact-workspace one-time owner approval before any D1 batch write.
+- [x] Backup import approval request typing and the regression test target are corrected.
+- [x] Latest verified branch head: `3feda745581800b1f96de0e03e59aecc451c8d05`.
+- [x] CI (typecheck, automated tests, browser JavaScript syntax, whitespace validation) passed for that exact branch head.
+- [x] Production Build Artifact (dependency audit, Wrangler dry-run bundle, artifact upload) passed for that exact branch head; no deployment occurred.
+- [x] Repository Security passed for that exact branch head.
+- [x] Migration integrity tests execute all 23 migrations against a fresh in-memory SQLite database and check foreign-key integrity.
+- [x] Migration upgrade tests apply 0001–0003, seed representative existing project/shortcut records, apply 0004–0023, and verify preservation plus foreign-key integrity.
+- [x] Read-only production D1 inspection confirms only migrations 0001–0003 are applied. The query reported zero rows written and no database change.
+- [ ] Migrations 0004–0023 still require final schema/operational review, a production backup/restore rehearsal, and explicit production approval before any application.
+- [ ] Full Worker-route integration tests against isolated D1, owner A/B cross-tenant denial tests, and browser end-to-end smoke tests remain required; existing migration tests do not substitute for route integration.
+- [ ] Scope ownership remains unresolved: the 72-file AI Operations transfer is a preservation snapshot, not completed destination parity or code extraction. Do not modify the AI Office repository under the current scope restriction.
+- [ ] No staging environment is available in this release path. Staging setup or writes require separate explicit owner approval.
+- [ ] Independent security review, owner-session verification, production migration/rollback plan, and post-deployment smoke test remain release gates.
 
-**Checkpoint truth:** this branch is not yet production-release-ready. Production remains unchanged; no merge, deployment, migration, paid AI, or external MCP execution has been performed.
+**Checkpoint truth:** this branch is not yet production-release-ready. Production remains unchanged; no merge, deployment, migration, staging write, secret/settings change, paid AI, or external MCP execution has been performed.
 
 ## True Central Command Center ownership reset — 2026-12-05
 
