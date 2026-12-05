@@ -45,6 +45,7 @@ The current Command Center source tree contains 136 paths. Its API handler is 2,
 |---|---|---|
 | `/api/health`, `/api/operations` | Command Center | App and ecosystem portfolio diagnostics; rework the operations summary to report only Command Center-owned health. |
 | `/api/projects`, `/api/shortcuts`, `/api/export`, `/api/import` | Command Center | Ecosystem portfolio and resource directory. |
+| `/api/organization/owners` | Command Center | Live GitHub organization owner-role inventory; requires the GitHub App to have Members: read permission. The list is not hard-coded and is not stored as a stale local allowlist. |
 | `/api/providers`, `/api/provider-connections*`, `/api/resources`, `/api/provider-sync-state` | Command Center | Provider catalog, connection metadata, and read-only inventory. |
 | `/api/github/installations/*` | Command Center | GitHub App installation state and organization/repository oversight. |
 | `/api/audit-events` | Command Center | Keep ecosystem/provider audit events; AI Office retains its own independent audit trail. |
@@ -60,7 +61,7 @@ The current Command Center source tree contains 136 paths. Its API handler is 2,
 
 ### Frontend view classification
 
-- **Command Center:** `all`, `favorites`, `recent`, `integrations`, and the central portfolio/overview shell.
+- **Command Center:** `organization`, `all`, `favorites`, `recent`, `integrations`, and the central portfolio/overview shell.
 - **AI Office:** `tasks`, `workforce`, `central-agent`, `ai-offices`, `messenger`, `automation`, `ai-providers`, `mcp`, `orchestrator`, `knowledge`, and AI-specific `analytics`, `monitoring`, `approvals`, and AI `admin) panels.
 - **Needs selective split:** current `admin` view combines general preferences with AI Operations control-plane settings; separate Command Center owner preferences/governance from AI Office controls.
 - **Shared UI shell:** authentication-aware navigation and shared design tokens may remain, but no AI execution controls should remain in the Command Center.
@@ -80,6 +81,8 @@ The current Command Center source tree contains 136 paths. Its API handler is 2,
 ### AI Office destination comparison
 
 The AI Office `main` branch currently has 58 paths and already contains native task execution, queue/state, orchestration, automation scheduling/runs, policy, quota, rate limiting, retention, and maintenance modules. Open AI Office PRs #3, #4, and #5 add provider-readiness/vault work and GitHub OAuth/owner-role authorization. Therefore, the 72-file transfer snapshot must not be copied wholesale into active AI Office source. Existing native implementations and open PR work must be reconciled first; missing modules can then be ported selectively.
+
+**Organization feature progress:** a read-only `/api/organization/owners` endpoint and Android-responsive Organization view have been added on this branch. The endpoint requests GitHub's current `role=admin` members, which are the current organization owners; it does not use a hard-coded list. GitHub App Members: read permission and an active installation are required. Automated checks and live owner-session verification are still pending.
 
 **Important limitation:** this is a first-pass route/view/schema inventory, not proof of complete dependency closure. Approval ownership, shared credential-vault dependencies, admin view split, and all route-to-view callers remain to be verified before code removal.
 
