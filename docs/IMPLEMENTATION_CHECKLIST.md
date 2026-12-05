@@ -6,9 +6,9 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 
 - [x] Backup import requires a consumed, exact-workspace one-time owner approval before any D1 batch write.
 - [x] Backup import approval request typing and the regression test target are corrected.
-- [x] Latest verified branch head: `d9cecfb998b8b04e8806426e62cdfc169d307ad3`.
+- [x] Latest verified branch head: `8c790b33eb4433ec13f6b0f36026d2e3e41ccff7`.
 - [x] Cloudflare Access authentication uses cryptographic RSA/JWKS verification and rejects invalid identity claims, wrong issuer/audience, expiry/not-before violations, unsupported algorithms, missing/unknown key IDs, unavailable JWKS, tampered signatures, and signing keys with incompatible JWK metadata (`kty`, `alg`, `use`, and `key_ops`).
-- [x] CI passed for the exact verified head: TypeScript typecheck, all 218 automated tests (218 passed, 0 failed), browser JavaScript syntax validation, and formatting/whitespace validation.
+- [x] CI passed for the exact verified head: TypeScript typecheck, all 220 automated tests (220 passed, 0 failed), browser JavaScript syntax validation, and formatting/whitespace validation.
 - [x] Production Build Artifact passed for the exact verified head: typecheck/tests, dependency audit, Wrangler Worker bundle build, and artifact upload; no deployment occurred.
 - [x] Repository Security passed for the exact verified head: dependency audit and full-history secret scanning.
 - [x] The JWT tampered-signature regression test was corrected to alter actual signature bytes; the previous failure was a test mutation issue caused by changing only a trailing Base64URL character.
@@ -19,6 +19,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Approval-service integration tests execute against migrated in-memory SQLite and verify non-owner approval decisions are rejected, approvals are bound to the exact owner/actor/action/target, concurrent replay attempts yield exactly one successful consumption, and another owner cannot read or consume the approval.
 - [x] Shortcut PATCH now scopes the SQL UPDATE itself through the owning project, not only a preceding ownership read. A migrated SQLite regression test confirms owner A's attempted write to owner B's shortcut changes zero rows, while owner B's write succeeds.
 - [x] API route integration tests bundle the actual API handler and execute it against all 23 migrations on isolated in-memory SQLite. They verify owner-scoped task reads, cross-owner task/run/shortcut mutation denial, unchanged foreign records after denial, and CSRF rejection before owner initialization or writes.
+- [x] Worker entrypoint integration tests bundle the real Worker and verify missing/malformed Access JWTs are rejected before API routing, valid RS256 Cloudflare Access identity reaches the health route, and security headers are applied.
 - [x] Read-only production D1 inspection confirms only migrations 0001–0003 are applied. The query reported zero rows written and no database change.
 - [ ] Migrations 0004–0023 still require final schema/operational review, a production backup/restore rehearsal, and explicit production approval before any application.
 - [ ] Full Worker-route integration tests against isolated D1, owner A/B cross-tenant denial tests, and browser end-to-end smoke tests remain required; migration and authentication unit tests do not substitute for route integration.
