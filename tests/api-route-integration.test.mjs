@@ -705,3 +705,36 @@ test("Administration routes isolate profiles, preferences, notifications, member
     database.close();
   }
 });
+
+test("Organization owner discovery lists only the authenticated owner's GitHub installations", async () => {
+  const { database, env } = await setup();
+  try {
+    database.prepare(
+      "INSERT INTO provider_connections (id, owner_id, provider_key, display_name, external_account_id, status, scopes_json) VALUES (?, ?, 'github', ?, ?, 'pending', '[]')"
+    ).run("github-connection-a", "owner-a", "Owner A Organization", "owner-a-org");
+    database.prepare(
+      "INSERT INTO provider_connections (id, owner_id, provider_key, display_name, external_account_id, status, scopes_json) VALUES (?, ?, 'github', ?, ?, 'pending', '[]')"
+    ).run("github-connection-b", "owner-b", "Owner B Organization", "owner-b-org");
+
+    const { handleApi } = await loadHandleApi();
+    const base = "https://command.example";
+    const ownerAResponse = await handleApi(new Request(base + "/api/organization/owners"), env, "owner-a");
+    assert.equal(ownerAResponse.status, 200);
+    const ownerA = await ownerAResponse.json();
+    assert.deepEqual(ownerA.organizations.map((org) => org.connection_id), ["github-connection-a"]);
+    assert.equal(ownerA.organizations[0].status, "pending");
+    assert.equal(ownerA.organizations[0].login, "owner-a-org");
+
+    const ownerBResponse = await handleApi(new Request(base + "/api/organization/owners"), env, "owner-b");
+    assert.equal(ownerBResponse.status, 200);
+    const ownerB = await ownerBResponse.json();
+    assert.deepEqual(ownerB.organizations.map((org) => org.connection_id), ["github-connection-b"]);
+    assert.equal(ownerB.organizations[0].login, "owner-b-org");
+
+    const invalidPage = await handleApi(new Request(base + "/api/organization/owners?page=0"), env, "owner-a");
+    assert.equal(invalidPage.status, 400);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM provider_connections WHERE provider_key = 'github'").get().total, 2);
+  } finally {
+    database.close();
+  }
+});
