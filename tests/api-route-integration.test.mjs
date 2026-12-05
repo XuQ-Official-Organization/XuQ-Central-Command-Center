@@ -528,3 +528,61 @@ test("Monitoring incident routes enforce tenant isolation for incidents, events,
     database.close();
   }
 });
+
+test("Messenger routes enforce tenant isolation for conversations, messages, events, and mutations", async () => {
+  const { database, env } = await setup();
+  try {
+    database.prepare(
+      "INSERT INTO conversations (id, owner_id, title, status, created_by) VALUES (?, ?, ?, 'active', ?)"
+    ).run("conversation-b", "owner-b", "Owner B private conversation", "owner-b");
+    database.prepare(
+      "INSERT INTO conversation_participants (id, owner_id, conversation_id, participant_type, participant_id, participant_role) VALUES (?, ?, ?, 'owner', ?, 'owner')"
+    ).run("participant-b", "owner-b", "conversation-b", "owner-b");
+    database.prepare(
+      "INSERT INTO messages (id, owner_id, conversation_id, sender_type, sender_id, body) VALUES (?, ?, ?, 'owner', ?, ?)"
+    ).run("message-b", "owner-b", "conversation-b", "owner-b", "Owner B private message");
+    database.prepare(
+      "INSERT INTO conversation_events (id, owner_id, conversation_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?)"
+    ).run("conversation-event-b", "owner-b", "conversation-b", "owner-b", "messenger.test.event", "{}");
+
+    const { handleApi } = await loadHandleApi();
+    const base = "https://command.example";
+    const ownerAList = await handleApi(new Request(base + "/api/conversations"), env, "owner-a");
+    assert.equal(ownerAList.status, 200);
+    assert.deepEqual((await ownerAList.json()).conversations, []);
+
+    const ownerBList = await handleApi(new Request(base + "/api/conversations"), env, "owner-b");
+    assert.equal(ownerBList.status, 200);
+    assert.deepEqual((await ownerBList.json()).conversations.map((conversation) => conversation.id), ["conversation-b"]);
+
+    for (const suffix of ["/messages", "/events"]) {
+      const response = await handleApi(new Request(base + "/api/conversations/conversation-b" + suffix), env, "owner-a");
+      assert.equal(response.status, 404, "cross-owner read must be hidden for " + suffix);
+    }
+
+    const send = await handleApi(
+      jsonRequest(base + "/api/conversations/conversation-b/messages", "POST", { body: "Owner A must not post here" }),
+      env, "owner-a"
+    );
+    assert.equal(send.status, 400);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM messages WHERE conversation_id = 'conversation-b'").get().total, 1);
+
+    const markRead = await handleApi(
+      jsonRequest(base + "/api/conversations/conversation-b/read", "POST", {}),
+      env, "owner-a"
+    );
+    assert.equal(markRead.status, 404);
+
+    const update = await handleApi(
+      jsonRequest(base + "/api/conversations/conversation-b", "PATCH", { status: "archived" }),
+      env, "owner-a"
+    );
+    assert.equal(update.status, 404);
+    assert.equal(database.prepare("SELECT status FROM conversations WHERE id = 'conversation-b'").get().status, "active");
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM conversation_events WHERE conversation_id = 'conversation-b'").get().total, 1);
+    assert.equal(database.prepare("SELECT body FROM messages WHERE id = 'message-b'").get().body, "Owner B private message");
+    assert.equal(database.prepare("SELECT last_read_at FROM conversation_participants WHERE id = 'participant-b'").get().last_read_at, null);
+  } finally {
+    database.close();
+  }
+});
