@@ -1,6 +1,7 @@
 import { authenticate } from "./auth";
 import { handleApi } from "./api";
 import type { Env } from "./types";
+import { isSameOriginJson } from "./security/request-guards";
 import indexHtml from "../public/index.html";
 import appJs from "./assets/app.js.txt";
 import stylesCss from "./assets/styles.css.txt";
@@ -44,6 +45,13 @@ export default {
       }}));
       const identity = await authenticate(request, env);
       if (!identity) return secure(Response.json({ error: "Authentication required." }, { status: 401, headers: { "Cache-Control": "no-store" } }));
+      if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method) &&
+          !isSameOriginJson(request, url)) {
+        return secure(Response.json(
+          { error: "Same-origin JSON requests are required for state-changing API requests." },
+          { status: 403, headers: { "Cache-Control": "no-store" } }
+        ));
+      }
       return secure(await handleApi(request, env, identity.sub));
     }
     return secure(staticAsset(url.pathname));
