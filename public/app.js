@@ -21,7 +21,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, mcpRegistry: null, adminData: null, organizationData: null, agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare" };
+const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, mcpRegistry: null, adminData: null, organizationData: null, githubData: null, agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare" };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -77,6 +77,49 @@ const load = async () => {
 };
 const renderIntegrationRows = (container, rows, emptyMessage, renderRow) => {
   container.innerHTML = rows.length ? rows.map(renderRow).join("") : '<div class="integration-empty">'+escapeHtml(emptyMessage)+'</div>';
+};
+const loadGitHub = async () => {
+  const notice = $("#github-notice");
+  const connectionsNode = $("#github-connections");
+  const repositoriesNode = $("#github-repositories");
+  notice.textContent = "";
+  try {
+    const [connectionResult, resourceResult, syncResult] = await Promise.all([
+      api("/api/provider-connections"),
+      api("/api/resources?provider=github&limit=100&offset=0"),
+      api("/api/provider-sync-state")
+    ]);
+    const connections = (connectionResult.connections || []).filter((item) => item.provider_key === "github");
+    const resources = resourceResult.resources || [];
+    const organizations = resources.filter((item) => item.resource_type === "organization");
+    const repositories = resources.filter((item) => item.resource_type === "repository");
+    const privateCount = repositories.filter((item) => String(item.description || "").toLowerCase().includes("private")).length;
+    state.githubData = { connections, resources, sync: (syncResult.sync || []).filter((item) => item.provider_key === "github") };
+    $("#github-summary").innerHTML = [
+      ["ORGANIZATIONS", organizations.length],
+      ["REPOSITORIES", repositories.length],
+      ["PRIVATE REPOSITORIES", privateCount],
+      ["CONNECTED APPS", connections.filter((item) => item.status === "connected").length]
+    ].map(([label, value]) => '<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
+    connectionsNode.innerHTML = connections.length ? connections.map((item) =>
+      '<div class="integration-list-row github-connection-row"><div><strong>'+escapeHtml(item.display_name)+'</strong><small>@'+escapeHtml(item.external_account_id)+' · GitHub App installation</small></div><span class="integration-state '+(item.status === "connected" ? "state-active" : "state-attention")+'">'+escapeHtml(String(item.status).replaceAll("_"," ").toUpperCase())+'</span></div>'
+    ).join("") : '<div class="integration-empty">No GitHub organization connection is registered. Use Manage connection to install the XûQ GitHub App.</div>';
+    repositoriesNode.innerHTML = repositories.length ? repositories.map((item) =>
+      '<article class="github-repository-card"><div class="github-repository-heading"><div><strong>'+escapeHtml(item.display_name)+'</strong><small>'+escapeHtml(item.description || "No repository description")+'</small></div><span class="integration-state state-catalog">'+escapeHtml(String(item.status || "unknown").toUpperCase())+'</span></div><div class="github-repository-meta"><span>'+escapeHtml(item.environment || "development")+'</span><span>'+escapeHtml(item.updated_at || "Not yet synced")+'</span></div>' +
+      (item.canonical_url ? '<a href="'+escapeHtml(item.canonical_url)+'" target="_blank" rel="noopener noreferrer">Open repository</a>' : '')+'</article>'
+    ).join("") : '<div class="integration-empty">No repositories have been discovered yet. Open Integrations, connect the GitHub App, then run repository discovery.</div>';
+    notice.textContent = "Inventory is read-only and reflects the last successful GitHub discovery. Use Manage connection to connect or refresh provider inventory.";
+  } catch (error) {
+    connectionsNode.innerHTML = '<div class="integration-empty">GitHub connection data is unavailable.</div>';
+    repositoriesNode.innerHTML = '<div class="integration-empty">Repository inventory could not be loaded.</div>';
+    notice.textContent = error.message;
+  }
+};
+const filterGitHub = () => {
+  const query = state.query.trim().toLowerCase();
+  for (const item of document.querySelectorAll("#github-connections .github-connection-row,#github-repositories .github-repository-card")) {
+    item.hidden = Boolean(query) && !item.textContent.toLowerCase().includes(query);
+  }
 };
 const loadOrganization = async (page = 1) => {
   const list = $("#organization-list");
@@ -937,6 +980,7 @@ const setView = (view) => {
   state.view = view;
   document.querySelectorAll("[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === view));
   const organization = view === "organization";
+  const github = view === "github";
   const integrations = view === "integrations";
   const approvals = view === "approvals";
   const tasks = view === "tasks";
@@ -952,8 +996,9 @@ const setView = (view) => {
   const aiProviders = view === "ai-providers";
   const mcp = view === "mcp";
   const admin = view === "admin";
-  $(".projects-section").hidden = organization || integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger || automation || aiProviders || mcp || admin;
+  $(".projects-section").hidden = organization || github || integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger || automation || aiProviders || mcp || admin;
   $("#organization-section").hidden = !organization;
+  $("#github-section").hidden = !github;
   $("#integrations-section").hidden = !integrations;
   $("#approvals-section").hidden = !approvals;
   $("#task-section").hidden = !tasks;
@@ -981,6 +1026,7 @@ const setView = (view) => {
   $("#add-ai-provider").hidden = !aiProviders;
   $("#add-mcp-server").hidden = !mcp;
   if (organization) { loadOrganization(); return; }
+  if (github) { loadGitHub(); return; }
   if (integrations) { loadIntegrations(); return; }
   if (approvals) { loadApprovals(); return; }
   if (tasks) { loadTasks(); return; }
@@ -1070,7 +1116,7 @@ const reorder = async (items, currentId, direction, endpoint) => {
   await Promise.all(ordered.map((item,order)=>api(endpoint(item.id),{method:"PATCH",body:JSON.stringify({sort_order:order})})));
   await load();
 };
-$("#search").addEventListener("input", (event) => { state.query = event.target.value; if (state.view === "organization") filterOrganization(); else if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else if (state.view === "orchestrator") filterOrchestrator(); else if (state.view === "analytics") filterAnalytics(); else if (state.view === "monitoring") filterMonitoring(); else if (state.view === "knowledge") renderKnowledge(); else if (state.view === "central-agent") loadCentralAgent(); else if (state.view === "ai-offices") filterAIOffices(); else if (state.view === "messenger") filterMessenger(); else if (state.view === "automation") filterAutomation(); else if (state.view === "ai-providers") filterAIProviders(); else if (state.view === "mcp") filterMCP(); else if (state.view === "admin") filterAdmin(); else render(); });
+$("#search").addEventListener("input", (event) => { state.query = event.target.value; if (state.view === "organization") filterOrganization(); else if (state.view === "github") filterGitHub(); else if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else if (state.view === "orchestrator") filterOrchestrator(); else if (state.view === "analytics") filterAnalytics(); else if (state.view === "monitoring") filterMonitoring(); else if (state.view === "knowledge") renderKnowledge(); else if (state.view === "central-agent") loadCentralAgent(); else if (state.view === "ai-offices") filterAIOffices(); else if (state.view === "messenger") filterMessenger(); else if (state.view === "automation") filterAutomation(); else if (state.view === "ai-providers") filterAIProviders(); else if (state.view === "mcp") filterMCP(); else if (state.view === "admin") filterAdmin(); else render(); });
 $("#category-filter").addEventListener("change", (event) => { state.category = event.target.value; render(); });
 $("#environment-filter").addEventListener("change", (event) => { state.environment = event.target.value; render(); });
 $("#refresh-operations").addEventListener("click", loadOperations);
@@ -2338,6 +2384,8 @@ document.addEventListener("keydown",(event)=>{
   if(event.key==="/"&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){event.preventDefault();$("#search").focus();}
 });
 $("#refresh-organization").addEventListener("click", () => loadOrganization());
+$("#refresh-github").addEventListener("click", () => loadGitHub());
+$("#github-open-integrations").addEventListener("click", () => setView("integrations"));
 $("#organization-next-page").addEventListener("click", (event) => loadOrganization(Number(event.currentTarget.dataset.page || 1)));
 load();
 loadOperations();
