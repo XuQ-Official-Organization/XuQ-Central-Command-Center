@@ -158,6 +158,17 @@ const loadApprovals = async () => {
     notice.textContent="";
   } catch(error) { notice.textContent=error.message+" If migration 0006 has not been approved and applied, the Approval Center database is not available yet."; }
 };
+const approvalHeadersFor = async (action, targetId) => {
+  if (!state.approvalData) await loadApprovals();
+  const now = Date.now();
+  const match = (state.approvalData?.approvals || [])
+    .filter((item) => item.status === "approved" && item.action === action &&
+      item.target_id === targetId && item.risk_level === "sensitive" &&
+      item.environment === "other" && Date.parse(item.expires_at) > now)
+    .sort((a, b) => Date.parse(b.decided_at || b.requested_at) - Date.parse(a.decided_at || a.requested_at))[0];
+  if (!match) throw new Error("Create and approve a matching sensitive / other-environment request in Approval Center first. Approval does not execute the change.");
+  return { "X-Action-Approval-Id": match.id };
+};
 const filterApprovals = () => {
   const query=state.query.trim().toLowerCase();
   for (const selector of ["#approval-list","#approval-events"]) {
@@ -1138,7 +1149,7 @@ $("#provider-connections").addEventListener("click", async (event) => {
     if (!confirm("Disconnect this provider account from XûQ Central Command Center? This removes the locally stored encrypted credential only. It does NOT revoke the token at the provider.")) return;
     disconnectButton.disabled=true;
     try {
-      await api("/api/provider-connections/"+encodeURIComponent(connectionId),{method:"DELETE",body:JSON.stringify({})});
+      await api("/api/provider-connections/"+encodeURIComponent(connectionId),{method:"DELETE",body:JSON.stringify({}),headers:await approvalHeadersFor("provider.connection.disconnect",connectionId)});
       showNotice("Provider disconnected. The local encrypted credential was removed; revoke the token separately with the provider if it should no longer work.");
       await loadIntegrations();
     } catch(error) { showNotice(error.message); }
@@ -1237,7 +1248,8 @@ $("#mcp-servers").addEventListener("submit", async (event) => {
   try {
     if (credentialForm) {
       await api("/api/mcp/servers/"+encodeURIComponent(credentialForm.dataset.mcpCredential)+"/credential", {
-        method: "PUT", body: JSON.stringify({ credential: form.elements.credential.value })
+        method: "PUT", body: JSON.stringify({ credential: form.elements.credential.value }),
+        headers: await approvalHeadersFor("mcp.credential.store", credentialForm.dataset.mcpCredential)
       });
       form.reset();
       $("#mcp-notice").textContent = "MCP credential encrypted and stored. External execution remains disabled.";
@@ -1280,7 +1292,7 @@ $("#mcp-servers").addEventListener("click", async (event) => {
   if (!window.confirm("Revoke and remove this encrypted MCP credential?")) return;
   button.disabled = true;
   try {
-    await api("/api/mcp/servers/"+encodeURIComponent(button.dataset.revokeMcpCredential)+"/credential", { method: "DELETE" });
+    await api("/api/mcp/servers/"+encodeURIComponent(button.dataset.revokeMcpCredential)+"/credential", { method: "DELETE", headers: await approvalHeadersFor("mcp.credential.revoke", button.dataset.revokeMcpCredential) });
     $("#mcp-notice").textContent = "MCP credential revoked. Server execution remains disabled.";
     await loadMCPRegistry();
   } catch (error) { $("#mcp-notice").textContent = error.message; }
@@ -1372,7 +1384,8 @@ $("#ai-provider-connections").addEventListener("submit", async (event) => {
   button.disabled = true;
   try {
     await api("/api/ai-provider-connections/"+encodeURIComponent(form.dataset.aiProviderCredential)+"/credential", {
-      method: "PUT", body: JSON.stringify({ credential })
+      method: "PUT", body: JSON.stringify({ credential }),
+      headers: await approvalHeadersFor("ai_provider.credential.store", form.dataset.aiProviderCredential)
     });
     form.reset();
     $("#ai-providers-notice").textContent = "Credential encrypted and stored. Paid AI and model execution remain disabled.";
@@ -1386,7 +1399,7 @@ $("#ai-provider-connections").addEventListener("click", async (event) => {
   if (!window.confirm("Revoke and remove this encrypted provider credential?")) return;
   button.disabled = true;
   try {
-    await api("/api/ai-provider-connections/"+encodeURIComponent(button.dataset.revokeAiProviderCredential)+"/credential", { method: "DELETE" });
+    await api("/api/ai-provider-connections/"+encodeURIComponent(button.dataset.revokeAiProviderCredential)+"/credential", { method: "DELETE", headers: await approvalHeadersFor("ai_provider.credential.revoke", button.dataset.revokeAiProviderCredential) });
     $("#ai-providers-notice").textContent = "Encrypted credential revoked. Model execution remains disabled.";
     await loadAIProviders();
   } catch (error) { $("#ai-providers-notice").textContent = error.message; }
