@@ -1272,7 +1272,7 @@ test("Messenger creation, agent membership, reply boundaries, archive behavior, 
     );
     assert.equal(create.status, 201, JSON.stringify(await create.clone().json()));
     const conversationId = (await create.json()).conversation.id;
-    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM conversation_participants WHERE conversation_id = ? AND owner_id = 'owner-a' AND status = 'active'").bind(conversationId).get().total, 2);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM conversation_participants WHERE conversation_id = ? AND owner_id = 'owner-a' AND status = 'active'").get(conversationId).total, 2);
 
     const firstMessage = await handleApi(
       jsonRequest(base + "/api/conversations/" + conversationId + "/messages", "POST", { body: "First message" }),
@@ -1300,7 +1300,7 @@ test("Messenger creation, agent membership, reply boundaries, archive behavior, 
     );
     assert.equal(crossThreadReply.status, 400);
     assert.match((await crossThreadReply.json()).error, /reply target/i);
-    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM messages WHERE conversation_id = ?").bind(conversationId).get().total, 1);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM messages WHERE conversation_id = ?").get(conversationId).total, 1);
 
     const validReply = await handleApi(
       jsonRequest(base + "/api/conversations/" + conversationId + "/messages", "POST", { body: "Valid reply", reply_to_id: firstMessageId }),
@@ -1330,7 +1330,7 @@ test("Messenger creation, agent membership, reply boundaries, archive behavior, 
       /append-only/
     );
     assert.equal(database.prepare("SELECT body FROM messages WHERE id = ?").get(firstMessageId).body, "First message");
-    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM conversation_events WHERE conversation_id = ?").bind(conversationId).get().total, 4);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM conversation_events WHERE conversation_id = ?").get(conversationId).total, 4);
     assert.equal(database.prepare("SELECT status FROM conversations WHERE id = ?").get(conversationId).status, "archived");
   } finally {
     database.close();
