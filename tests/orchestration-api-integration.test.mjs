@@ -206,3 +206,36 @@ test("Automation API isolates workflows and permits only owner-scoped dry-run pl
     database.close();
   }
 });
+
+
+test("Organization owner discovery and provider inventory expose only the authenticated owner's connections", async () => {
+  const { database, env } = await setup();
+  try {
+    const { handleApi } = await loadHandleApi();
+    database.prepare("INSERT INTO provider_connections (id, owner_id, provider_key, display_name, external_account_id, status, scopes_json) VALUES (?, ?, 'github', ?, ?, 'pending', '[]')").run("github-a", "owner-a", "Owner A GitHub", "owner-a-org");
+    database.prepare("INSERT INTO provider_connections (id, owner_id, provider_key, display_name, external_account_id, status, scopes_json) VALUES (?, ?, 'github', ?, ?, 'connected', '[]')").run("github-b", "owner-b", "Owner B GitHub", "owner-b-org");
+
+    const base = "https://command.example";
+    const owners = await handleApi(request(base + "/api/organization/owners"), env, "owner-a");
+    assert.equal(owners.status, 200);
+    const ownerBody = await owners.json();
+    assert.equal(ownerBody.organizations.length, 1);
+    assert.equal(ownerBody.organizations[0].connection_id, "github-a");
+    assert.equal(ownerBody.organizations[0].login, "owner-a-org");
+    assert.equal(ownerBody.organizations[0].status, "pending");
+    assert.deepEqual(ownerBody.organizations[0].owners, []);
+
+    const inventory = await handleApi(request(base + "/api/provider-connections"), env, "owner-a");
+    assert.equal(inventory.status, 200);
+    const connectionBody = await inventory.json();
+    assert.equal(connectionBody.connections.length, 1);
+    assert.equal(connectionBody.connections[0].id, "github-a");
+    assert.equal(JSON.stringify(connectionBody).includes("owner-b-org"), false);
+
+    const invalidPage = await handleApi(request(base + "/api/organization/owners?page=0"), env, "owner-a");
+    assert.equal(invalidPage.status, 400);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM provider_connections WHERE owner_id = 'owner-b'").get().count, 1);
+  } finally {
+    database.close();
+  }
+});
