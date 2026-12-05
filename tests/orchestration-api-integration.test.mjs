@@ -284,3 +284,115 @@ test("sensitive credential and provider revocation APIs reject missing or mismat
     database.close();
   }
 });
+
+
+test("Cloudflare provider connection succeeds only after an exact-target approval is approved and consumed once", async () => {
+  const { database, env } = await setup();
+  const originalFetch = globalThis.fetch;
+  const token = "cf-test-token-" + "x".repeat(32);
+  try {
+    env.PROVIDER_CREDENTIAL_ENCRYPTION_KEY = Buffer.alloc(32, 11).toString("base64url");
+    const calls = [];
+    globalThis.fetch = async (input, init = {}) => {
+      const url = String(input);
+      calls.push(url);
+      assert.equal(init.headers.Authorization, "Bearer " + token);
+      if (url.endsWith("/user/tokens/verify")) {
+        return new Response(JSON.stringify({
+          success: true, errors: [], messages: [],
+          result: { id: "cf-token-id", status: "active" }
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      if (url.endsWith("/accounts?per_page=50&page=1")) {
+        return new Response(JSON.stringify({
+          success: true, errors: [], messages: [],
+          result: [{ id: "cf-account-1", name: "Owner A Cloudflare Account" }]
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      return new Response(JSON.stringify({ success: false, errors: [{ message: "Unexpected request" }], result: null }), {
+        status: 500, headers: { "Content-Type": "application/json" }
+      });
+    };
+
+    const { handleApi } = await loadHandleApi();
+    const base = "https://command.example";
+    const verification = await handleApi(
+      jsonRequest(base + "/api/provider-connections/verify", "POST", { provider_key: "cloudflare", token }),
+      env, "owner-a"
+    );
+    assert.equal(verification.status, 200);
+    assert.deepEqual((await verification.json()).accounts, [{ id: "cf-account-1", name: "Owner A Cloudflare Account" }]);
+
+    const approvalResponse = await handleApi(
+      jsonRequest(base + "/api/approvals", "POST", {
+        action: "provider.connection.connect",
+        target_type: "provider_connection",
+        target_id: "cf-account-1",
+        risk_level: "sensitive",
+        environment: "other",
+        justification: "Owner confirmed encrypted storage of this read-only provider credential."
+      }),
+      env, "owner-a"
+    );
+    assert.equal(approvalResponse.status, 201);
+    const approval = await approvalResponse.json();
+
+    const decision = await handleApi(
+      jsonRequest(base + "/api/approvals/" + approval.id + "/decision", "POST", {
+        decision: "approved",
+        reason: "Confirmed by the owner in the provider connection dialog."
+      }),
+      env, "owner-a"
+    );
+    assert.equal(decision.status, 200);
+
+    const connectionResponse = await handleApi(
+      jsonRequest(base + "/api/provider-connections", "POST", {
+        provider_key: "cloudflare", token,
+        external_account_id: "cf-account-1",
+        approval_id: approval.id
+      }),
+      env, "owner-a"
+    );
+    assert.equal(connectionResponse.status, 201);
+    const connectionBody = await connectionResponse.json();
+    assert.equal(connectionBody.connection.status, "connected");
+    assert.equal(connectionBody.connection.display_name, "Owner A Cloudflare Account");
+    assert.equal(JSON.stringify(connectionBody).includes(token), false);
+
+    const connection = database.prepare(
+      "SELECT id, status FROM provider_connections WHERE owner_id = 'owner-a' AND provider_key = 'cloudflare'"
+    ).get();
+    assert.ok(connection);
+    assert.equal(connection.status, "connected");
+    const credential = database.prepare(
+      "SELECT ciphertext_b64, iv_b64, algorithm FROM provider_credentials WHERE owner_id = 'owner-a' AND connection_id = ?"
+    ).get(connection.id);
+    assert.ok(credential);
+    assert.equal(credential.algorithm, "AES-256-GCM");
+    assert.doesNotMatch(JSON.stringify(credential), new RegExp(token));
+
+    const consumed = database.prepare(
+      "SELECT status, consumed_at, consumed_by FROM action_approvals WHERE id = ? AND owner_id = 'owner-a'"
+    ).get(approval.id);
+    assert.equal(consumed.status, "approved");
+    assert.ok(consumed.consumed_at);
+    assert.equal(consumed.consumed_by, "owner-a");
+
+    const replay = await handleApi(
+      jsonRequest(base + "/api/provider-connections", "POST", {
+        provider_key: "cloudflare", token,
+        external_account_id: "cf-account-1",
+        approval_id: approval.id
+      }),
+      env, "owner-a"
+    );
+    assert.equal(replay.status, 403);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM provider_connections WHERE owner_id = 'owner-a' AND provider_key = 'cloudflare'").get().total, 1);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM audit_events WHERE owner_id = 'owner-a' AND action = 'provider.connection.connect'").get().total, 1);
+    assert.equal(calls.length, 6);
+  } finally {
+    globalThis.fetch = originalFetch;
+    database.close();
+  }
+});
