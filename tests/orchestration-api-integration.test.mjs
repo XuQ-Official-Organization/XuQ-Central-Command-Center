@@ -476,7 +476,7 @@ test("AI Provider credential storage requires consumed exact-target approval and
     assert.equal(replay.status, 403);
     assert.equal(database.prepare("SELECT COUNT(*) AS total FROM ai_provider_credentials WHERE owner_id = 'owner-a' AND connection_id = ?").get(connection.id).total, 1);
     assert.equal(database.prepare("SELECT execution_enabled FROM ai_provider_connections WHERE owner_id = 'owner-a' AND id = ?").get(connection.id).execution_enabled, 0);
-    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM audit_events WHERE owner_id = 'owner-a' AND action = 'ai_provider.credential.store'").get().total, 1);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM ai_provider_events WHERE owner_id = 'owner-a' AND event_type = 'ai_provider.credential.stored'").get().total, 1);
   } finally {
     database.close();
   }
