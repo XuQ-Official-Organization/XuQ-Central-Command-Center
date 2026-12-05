@@ -1530,10 +1530,18 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     }
     const page = pageValue;
     const connections = await env.DB.prepare(
-      "SELECT id, display_name, external_account_id FROM provider_connections WHERE owner_id = ? AND provider_key = 'github' AND status = 'connected' ORDER BY display_name LIMIT 20"
-    ).bind(ownerId).all<{ id: string; display_name: string; external_account_id: string }>();
+      "SELECT id, display_name, external_account_id, status FROM provider_connections WHERE owner_id = ? AND provider_key = 'github' AND status <> 'disconnected' ORDER BY display_name LIMIT 20"
+    ).bind(ownerId).all<{ id: string; display_name: string; external_account_id: string; status: string }>();
 
     const organizations = await Promise.all(connections.results.map(async (connection) => {
+      if (connection.status !== "connected") {
+        const status = connection.status === "needs_reauthorization" ? "reauthorization_required"
+          : connection.status === "pending" ? "pending" : "temporarily_unavailable";
+        return {
+          connection_id: connection.id, login: connection.external_account_id,
+          name: connection.display_name, status, owners: [], next_page: null, complete: true
+        };
+      }
       try {
         const payload = await loadProviderCredential(env, ownerId, connection.id);
         if (!payload) return {
