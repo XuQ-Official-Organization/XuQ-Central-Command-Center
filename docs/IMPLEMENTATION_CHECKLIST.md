@@ -302,9 +302,10 @@ The following source inventory was checked against the active PR branch. Every r
 - [x] Implement owner-scoped organization profile, timezone, workspace theme/density/date/landing preferences, and in-app notification preferences.
 - [x] Define immutable owner/administrator/operator/viewer role permission metadata and protect the owner membership from demotion or deletion.
 - [x] Add owner-scoped administrative APIs, responsive Android-friendly settings UI, append-only audit history, and owner-isolation regression tests.
+- [x] Audit the current Administration API surface: it only changes the authenticated owner's profile, workspace preferences, and notification preferences; membership management is explicitly disabled and no role, invitation, secret, or security-policy mutation route is exposed. Added regression assertions to prevent accidental exposure of unimplemented privileged routes.
 - [ ] Implement an explicit identity invitation and approval workflow before activating additional memberships or delegated administration.
 - [ ] Add session/device visibility, access review, export/retention controls, and safe account recovery.
-- [ ] Route access-policy changes and privileged administration actions through exact-target approval enforcement.
+- [ ] Route future access-policy changes and privileged administration actions through exact-target approval enforcement before enabling those controls.
 
 ## Security and governance
 - [x] Complete a development threat model covering authentication, authorization, tenant isolation, providers, AI execution, MCP, automation, and data retention gaps.
