@@ -48,6 +48,14 @@ test("Messenger API exposes owner-authenticated conversation, message, read, and
   assert.ok(api.includes("updateConversationStatus(env, ownerId, ownerId"));
 });
 
+test("Messenger status changes and audit events are committed atomically with optimistic concurrency", async () => {
+  const source = await readFile(new URL("../src/operations/messenger-service.ts", import.meta.url), "utf8");
+  assert.match(source, /env\.DB\.batch\(\[/);
+  assert.match(source, /messenger\.conversation\.status\.changed/);
+  assert.match(source, /changes\(\) > 0/);
+  assert.match(source, /results\[0\].*meta\?\.changes/);
+});
+
 test("Messenger UI provides internal inbox, canonical context links, immutable thread display, and mobile layout", async () => {
   const [html, app, appSource, styles, styleSource] = await Promise.all([
     readFile(new URL("../public/index.html", import.meta.url), "utf8"),
