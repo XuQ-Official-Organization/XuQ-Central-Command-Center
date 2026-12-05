@@ -151,7 +151,7 @@ test("approval service enforces owner, actor, action, target, and one-time consu
     assert.deepEqual([first, replay].sort(), [false, true]);
     assert.equal(await service.getUsableActionApproval(env, exact), null);
     const row = database.prepare("SELECT status, consumed_by FROM action_approvals WHERE id = ?").get(approvalId);
-    assert.deepEqual(row, { status: "consumed", consumed_by: "owner-a" });
+    assert.deepEqual({ ...row }, { status: "consumed", consumed_by: "owner-a" });
   } finally {
     database.close();
   }
