@@ -87,27 +87,28 @@ test("usable approvals are exact-match, owner-only, time-limited and mapped to p
   const service = await loadService();
   const { env, calls } = fakeEnv({ row: {
     id: "approval-1", owner_id: "owner-1", requester_id: "agent-1", approver_id: "owner-1",
-    action: "worker.deploy", target_id: "worker-1", risk_level: "production", environment: "production",
+    action: "worker.deploy", target_type: "worker", target_id: "worker-1", risk_level: "production", environment: "production",
     decided_at: "2026-12-04T10:00:00.000Z", expires_at: "2026-12-04T11:00:00.000Z", consumed_at: null
   }});
   assert.equal(await service.getUsableActionApproval(env, {
     ownerId: "owner-1", actorId: "agent-1", approverId: "other-user",
-    approvalId: "approval-1", action: "worker.deploy", targetId: "worker-1",
+    approvalId: "approval-1", action: "worker.deploy", targetType: "worker", targetId: "worker-1",
     riskLevel: "production", environment: "production"
   }), null);
   const result = await service.getUsableActionApproval(env, {
     ownerId: "owner-1", actorId: "agent-1", approverId: "owner-1",
-    approvalId: "approval-1", action: "worker.deploy", targetId: "worker-1",
+    approvalId: "approval-1", action: "worker.deploy", targetType: "worker", targetId: "worker-1",
     riskLevel: "production", environment: "production",
     now: Date.parse("2026-12-04T10:30:00.000Z")
   });
   assert.equal(result.ownerId, "owner-1");
   assert.equal(result.actorId, "agent-1");
   assert.equal(result.action, "worker.deploy");
+  assert.equal(result.targetType, "worker");
   assert.equal(result.targetId, "worker-1");
   assert.equal(result.risk, "production");
   assert.equal(result.environment, "production");
-  assert.match(calls[0].sql, /risk_level = \? AND environment = \?/);
+  assert.match(calls[0].sql, /target_type = \? AND target_id = \? AND risk_level = \? AND environment = \?/);
   assert.equal(result.consumedAt, null);
   assert.match(calls[0].sql, /consumed_at IS NULL AND expires_at > \?/);
 });
