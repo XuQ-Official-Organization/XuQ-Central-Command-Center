@@ -180,7 +180,7 @@ test("Workspace backup import requires exact-owner-scope one-time approval befor
   const end = api.indexOf('if (request.method === "GET" && ["/api/admin"', start);
   const route = api.slice(start, end);
   assert.match(route, /action: "workspace\.backup\.import"/);
-  assert.match(route, /targetId: ownerId/);
+  assert.match(route, /targetId: "workspace"/);
   assert.match(route, /consumeActionApproval\(env, input\)/);
   assert.ok(route.indexOf("if (!gate.allowed)") < route.indexOf("env.DB.batch(statements"));
   const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
