@@ -124,12 +124,20 @@ const filterGitHub = () => {
 const loadOrganization = async (page = 1) => {
   const list = $("#organization-list");
   const notice = $("#organization-notice");
-  list.innerHTML = '<div class="loading">Loading current GitHub organization owners…</div>';
+  if (page === 1) list.innerHTML = '<div class="loading">Loading current GitHub organization owners…</div>';
+  else $("#organization-next-page").disabled = true;
   notice.textContent = "";
   try {
     const result = await api("/api/organization/owners?page=" + encodeURIComponent(page));
-    state.organizationData = result;
-    const organizations = result.organizations || [];
+    const incoming = result.organizations || [];
+    const previous = page > 1 ? (state.organizationData?.organizations || []) : [];
+    const organizations = page > 1 ? incoming.map((item) => {
+      const prior = previous.find((candidate) => candidate.connection_id === item.connection_id);
+      if (!prior) return item;
+      const seen = new Set((prior.owners || []).map((owner) => owner.id));
+      return { ...item, owners: [...(prior.owners || []), ...(item.owners || []).filter((owner) => !seen.has(owner.id))] };
+    }) : incoming;
+    state.organizationData = { ...result, organizations };
     const owners = organizations.reduce((total, item) => total + (item.owners || []).length, 0);
     const connected = organizations.filter((item) => item.status === "connected").length;
     const statusCount = organizations.length
@@ -158,7 +166,7 @@ const loadOrganization = async (page = 1) => {
       ).join("");
       return '<article class="organization-card"><div class="organization-card-heading"><div><strong>'+escapeHtml(organization.name)+'</strong><small>@'+escapeHtml(organization.login)+'</small></div><span class="integration-state '+(organization.status === "connected" ? "state-active" : "state-attention")+'">'+escapeHtml(stateLabel)+'</span></div>' +
         '<div class="organization-owner-list">'+(ownerRows || '<div class="integration-empty">'+(organization.status === "permission_required" ? "The GitHub App needs Members: read permission to list organization owners." : organization.status === "connected" ? "No current owners were returned on this page." : "Owner data is unavailable until this connection is repaired.")+'</div>')+'</div>' +
-        '<div class="organization-card-footer">'+escapeHtml((organization.owners || []).length)+' owners on this page</div></article>';
+        '<div class="organization-card-footer">'+escapeHtml((organization.owners || []).length)+' owners discovered</div></article>';
     }).join("") : '<div class="integration-empty">No connected GitHub organizations. Connect the XûQ GitHub App in Integrations to retrieve current organization owners.</div>';
     const hasNext = organizations.some((item) => item.next_page);
     $("#organization-next-page").hidden = !hasNext;
@@ -171,9 +179,11 @@ const loadOrganization = async (page = 1) => {
       notice.textContent = "Owner roles are read directly from GitHub. Refresh to reflect current organization ownership.";
     }
   } catch (error) {
-    list.innerHTML = '<div class="integration-empty">Organization owner data could not be loaded.</div>';
+    if (page === 1) list.innerHTML = '<div class="integration-empty">Organization owner data could not be loaded.</div>';
     notice.textContent = error.message;
-    $("#organization-next-page").hidden = true;
+    if (page === 1) $("#organization-next-page").hidden = true;
+  } finally {
+    $("#organization-next-page").disabled = false;
   }
 };
 const filterOrganization = () => {
