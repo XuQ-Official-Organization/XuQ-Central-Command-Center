@@ -466,6 +466,13 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     }
   }
 
+  // All MCP state changes share the same-origin JSON CSRF boundary, including credential and revocation routes.
+  if (/^\\/api\\/mcp(?:\\/|$)|^\\/api\\/mcp-servers(?:\\/|$)/.test(path) &&
+      ["POST", "PUT", "PATCH", "DELETE"].includes(request.method) &&
+      !isSameOriginJson(request, url)) {
+    return json({ error: "Same-origin JSON requests are required for MCP changes." }, 403);
+  }
+
   if (request.method === "GET" && path === "/api/mcp") {
     try { return json(await listMCPRegistry(env, ownerId)); }
     catch { return json({ error: "MCP registry is unavailable until migration 0021 is applied." }, 503); }
