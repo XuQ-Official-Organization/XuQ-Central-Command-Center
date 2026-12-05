@@ -6,7 +6,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 
 - [x] Backup import requires a consumed, exact-workspace one-time owner approval before any D1 batch write.
 - [x] Backup import approval request typing and the regression test target are corrected.
-- [x] Latest verified branch head: `988a282d2cec96054b8c93ebabc0a9e6c5e69afa`.
+- [x] Latest verified branch head: `361b5e836a2b0de22c2fc19d4ab9224fe4fd68d9`.
 - [x] Cloudflare Access authentication uses cryptographic RSA/JWKS verification and rejects invalid identity claims, wrong issuer/audience, expiry/not-before violations, unsupported algorithms, missing/unknown key IDs, unavailable JWKS, tampered signatures, and signing keys with incompatible JWK metadata (`kty`, `alg`, `use`, and `key_ops`).
 - [x] CI passed for the exact verified head: TypeScript typecheck, all 226 automated tests (226 passed, 0 failed), browser JavaScript syntax validation, and formatting/whitespace validation.
 - [x] Production Build Artifact passed for the exact verified head: typecheck/tests, dependency audit, Wrangler Worker bundle build, and artifact upload; no deployment occurred.
