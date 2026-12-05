@@ -30,9 +30,9 @@ The Command Center's own scope is:
 - Shared resource inventory, connection health, synchronization status, and concise operational diagnostics.
 - Owner-only access, safe backup/restore, auditability, and responsive Android-friendly navigation.
 
-**Integration and preservation boundary:** aûXQént AI Office is a separate peer application with its own AI Operations workspace. The Command Center also has existing AI Operations modules and migrations that must be preserved; do not delete, hide, or rewrite them solely because AI Office has equivalent functionality. Both applications retain their current implementations while the integration model is reconciled.
+**Product ownership boundary:** aûXQént AI Office is the dedicated application for AI Operations. The target XûQ Central Command Center is the ecosystem-level management console, not a second AI Office. AI Workforce, Central Agent, Orchestrator, Task Engine, AI Offices, Messenger, Knowledge, Automation, AI Provider runtime/configuration, MCP registry/execution controls, AI operational analytics/monitoring, and AI administration belong to AI Office. The Command Center owns ecosystem Organization governance, Projects/portfolio, GitHub organization and repository oversight, provider integrations and resource inventory, central navigation, ecosystem-wide monitoring/analytics, administration, access governance, audit, and security.
 
-For overlapping domains, the intended direction is to document distinct responsibilities, database ownership, read/write authority, and navigation. The Command Center's ecosystem portfolio is distinct from the AI Office's internal organization/project management. Existing Command Center modules may remain available as complementary or parallel workflows until a separate owner-approved decision defines any future consolidation. Do not silently synchronize mutable records, create duplicate active execution pipelines, or let one application mutate the other's database. Cross-application operations require explicit APIs, scoped authentication, auditability, and approval policy.
+The current development base still contains legacy/overlapping AI Operations source. It is being reconciled and extracted safely; this documentation does not claim that the code-level separation is already complete. Do not delete or hide legacy modules until their destination branch preservation, dependency map, schema ownership, test coverage, and migration compatibility are verified. The final Command Center must not retain a second active implementation of AI Office workflows. Cross-app links may be used first; future APIs require scoped service authentication, explicit tenant mapping, auditability, and an agreed single execution authority.
 
 ## Architecture and security principles
 
@@ -58,6 +58,7 @@ The repository may temporarily be public. **Never commit credentials, API tokens
 - Production deployments, production database migrations, Worker secrets, paid AI, and external MCP execution require explicit owner approval.
 
 See:
+- [Product boundaries and extraction plan](docs/PRODUCT_BOUNDARIES.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Unified management architecture](docs/UNIFIED_MANAGEMENT_ARCHITECTURE.md)
 - [GitHub setup](docs/GITHUB_SETUP.md)
