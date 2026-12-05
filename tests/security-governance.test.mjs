@@ -57,3 +57,16 @@ test("Security-sensitive API surfaces remain owner-derived and no provider or MC
   assert.ok(api.includes("planAutomationRun(env, ownerId, ownerId"));
   assert.doesNotMatch(api, /runInference|invokeModel|executeMCPTool|dispatchAutonomousAgent/);
 });
+
+
+test("Worker enforces same-origin JSON CSRF protection for every authenticated state-changing API request", async () => {
+  const worker = await readFile(new URL("../src/index.ts", import.meta.url), "utf8");
+  const guards = await readFile(new URL("../src/security/request-guards.ts", import.meta.url), "utf8");
+  assert.match(worker, /import \{ isSameOriginJson \} from "\.\/security\/request-guards"/);
+  assert.match(worker, /\["POST", "PUT", "PATCH", "DELETE"\]\.includes\(request\.method\)/);
+  assert.match(worker, /!isSameOriginJson\(request, url\)/);
+  assert.match(worker, /Same-origin JSON requests are required for state-changing API requests/);
+  assert.match(worker, /return secure\(Response\.json\(\{ error: "Same-origin JSON requests are required for state-changing API requests\." \}/);
+  assert.match(guards, /origin === url\.origin/);
+  assert.match(guards, /application\\/json/);
+});
