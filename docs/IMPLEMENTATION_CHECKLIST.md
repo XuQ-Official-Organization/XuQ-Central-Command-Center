@@ -6,12 +6,13 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 
 - [x] Backup import requires a consumed, exact-workspace one-time owner approval before any D1 batch write.
 - [x] Backup import approval request typing and the regression test target are corrected.
-- [x] Latest verified branch head: `116a5d4fc4756699d86642dccc4e8243a1cac647`.
+- [x] Latest verified branch head: `c8e76d2c404ae43c4f81a06489d97dd2d8a2c768`.
 - [x] Cloudflare Access authentication uses cryptographic RSA/JWKS verification and rejects invalid identity claims, wrong issuer/audience, expiry/not-before violations, unsupported algorithms, missing/unknown key IDs, unavailable JWKS, tampered signatures, and signing keys with incompatible JWK metadata (`kty`, `alg`, `use`, and `key_ops`).
-- [x] CI passed for the exact verified head: TypeScript typecheck, all 208 automated tests (208 passed, 0 failed), browser JavaScript syntax validation, and formatting/whitespace validation.
+- [x] CI passed for the exact verified head: TypeScript typecheck, all 209 automated tests (209 passed, 0 failed), browser JavaScript syntax validation, and formatting/whitespace validation.
 - [x] Production Build Artifact passed for the exact verified head: typecheck/tests, dependency audit, Wrangler Worker bundle build, and artifact upload; no deployment occurred.
 - [x] Repository Security passed for the exact verified head: dependency audit and full-history secret scanning.
 - [x] The JWT tampered-signature regression test was corrected to alter actual signature bytes; the previous failure was a test mutation issue caused by changing only a trailing Base64URL character.
+- [x] MCP server revocation is now exposed in the Android-responsive registry UI and uses exact-target destructive owner approval; the API consumes the approval before revoking the server and removing its credential. UI/source synchronization and the revocation flow have regression coverage.
 - [x] Migration integrity tests execute all 23 migrations against a fresh in-memory SQLite database and check foreign-key integrity.
 - [x] Migration upgrade tests apply 0001–0003, seed representative existing project/shortcut records, apply 0004–0023, and verify preservation plus foreign-key integrity.
 - [x] Read-only production D1 inspection confirms only migrations 0001–0003 are applied. The query reported zero rows written and no database change.
