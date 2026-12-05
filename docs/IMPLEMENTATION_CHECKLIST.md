@@ -6,14 +6,19 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 
 - [x] Backup import requires a consumed, exact-workspace one-time owner approval before any D1 batch write.
 - [x] Backup import approval request typing and the regression test target are corrected.
-- [x] Latest verified implementation branch head: `cb9b47e79d6494bfe36b81d228bfae7bdf096663`.
+- [x] Latest verified implementation branch head: `869601950b52b86ede28bb01381a3213d8670d8d`.
 - [x] Cloudflare Access authentication uses cryptographic RSA/JWKS verification and rejects invalid identity claims, wrong issuer/audience, expiry/not-before violations, unsupported algorithms, missing/unknown key IDs, unavailable JWKS, tampered signatures, and signing keys with incompatible JWK metadata (`kty`, `alg`, `use`, and `key_ops`).
-- [x] CI passed for the exact verified implementation head: TypeScript typecheck, all 245 automated tests (245 passed, 0 failed), browser JavaScript syntax validation, and formatting/whitespace validation.
+- [x] CI passed for the exact verified implementation head: TypeScript typecheck, all 254 automated tests (254 passed, 0 failed), browser JavaScript syntax validation, and formatting/whitespace validation.
 - [x] Production Build Artifact passed for the exact verified implementation head: typecheck/tests, dependency audit, Wrangler Worker bundle build, and artifact upload; no deployment occurred.
 - [x] Repository Security passed for the exact verified implementation head: dependency audit and full-history secret scanning.
 - [x] The JWT tampered-signature regression test was corrected to alter actual signature bytes; the previous failure was a test mutation issue caused by changing only a trailing Base64URL character.
 - [x] MCP server revocation is now exposed in the Android-responsive registry UI and uses exact-target destructive owner approval; the API consumes the approval before revoking the server and removing its credential. UI/source synchronization and the revocation flow have regression coverage.
 - [x] Migration integrity tests execute all 23 migrations against a fresh in-memory SQLite database and check foreign-key integrity.
+- [x] Migration source audit detects duplicate SQLite table/index/trigger names; the duplicate AI model identity trigger in migration 0020 was consolidated so the effective trigger also protects `display_name`.
+- [x] Migration integrity regression verifies the applied AI model identity trigger includes `display_name` protection and rejects duplicate object definitions before migration execution.
+- [x] Provider credential connection API now requires a consumed, exact-account owner approval before encrypted credential storage; the UI creates and decides the approval and includes its ID in the connect request.
+- [x] Provider connection approval regression verifies missing approval is rejected without creating a provider connection; UI/API approval contract and synchronized Worker app asset are covered by CI.
+
 - [x] Migration upgrade tests apply 0001–0003, seed representative existing project/shortcut records, apply 0004–0023, and verify preservation plus foreign-key integrity.
 - [x] Task Engine tenant-isolation tests execute the checked-in migrations against in-memory SQLite and verify owner A cannot read owner B's task/run history, create a run for owner B's task, or mutate owner B's run; the database remains unchanged after denied operations.
 - [x] Approval-service integration tests execute against migrated in-memory SQLite and verify non-owner approval decisions are rejected, approvals are bound to the exact owner/actor/action/target, concurrent replay attempts yield exactly one successful consumption, and another owner cannot read or consume the approval.
@@ -44,6 +49,8 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] AI provider credential revocation route integration tests verify mismatched approval is denied, exact-target approval deletes only the owner's encrypted credential, clears the connection reference, and leaves execution disabled.
 - [x] Read-only production D1 inspection confirms only migrations 0001–0003 are applied. The query reported zero rows written and no database change.
 - [ ] Migrations 0004–0023 still require final schema/operational review, a production backup/restore rehearsal, and explicit production approval before any application.
+- [ ] Administration member invitations, membership lifecycle, and delegated role/permission enforcement remain intentionally disabled; complete the identity invitation flow and end-to-end authorization before claiming full Administration release.
+
 - [ ] Expand isolated-D1 route integration coverage across every module and sensitive mutation; current runtime tests cover task, task-run, shortcut, project, Knowledge documents/versions/events, Analytics snapshots, Monitoring incidents/events, workspace deletion, MCP revocation, AI provider credential storage/revocation, Worker Access authentication, and CSRF boundaries. Complete owner A/B tests for all resource families and browser end-to-end smoke tests remain required.
 - [ ] Scope ownership remains unresolved: the 72-file AI Operations transfer is a preservation snapshot, not completed destination parity or code extraction. Do not modify the AI Office repository under the current scope restriction.
 - [ ] No staging environment is available in this release path. Staging setup or writes require separate explicit owner approval.
