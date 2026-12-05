@@ -177,3 +177,49 @@ test("workspace deletion route consumes only an approved exact-target owner appr
     database.close();
   }
 });
+
+
+test("MCP server revocation route requires exact-target approval before changing server or credentials", async () => {
+  const { database, env } = await setup();
+  try {
+    const { handleApi } = await loadHandleApi();
+    database.prepare(
+      "INSERT INTO mcp_servers (id, owner_id, name, transport, endpoint_url, trust_level, health_status, status, created_by) VALUES (?, ?, ?, 'streamable_http', ?, 'reviewed', 'healthy', 'configured', ?)"
+    ).run("server-a", "owner-a", "Owner A MCP", "https://mcp.example.com/api", "owner-a");
+    database.prepare(
+      "INSERT INTO mcp_server_credentials (id, owner_id, server_id, ciphertext_b64, iv_b64, algorithm, key_version) VALUES (?, ?, ?, ?, ?, 'AES-256-GCM', 1)"
+    ).run("credential-a", "owner-a", "server-a", "A".repeat(24), "B".repeat(16));
+    const base = "https://command.example";
+    const createApproval = async (targetId) => {
+      const response = await handleApi(jsonRequest(base + "/api/approvals", "POST", {
+        action: "mcp.server.revoke", target_type: "mcp_server", target_id: targetId,
+        risk_level: "destructive", environment: "other", justification: "MCP revocation route test"
+      }), env, "owner-a");
+      assert.equal(response.status, 201);
+      return (await response.json()).id;
+    };
+    const approve = async (id) => {
+      const response = await handleApi(jsonRequest(base + "/api/approvals/" + id + "/decision", "POST", { decision: "approved" }), env, "owner-a");
+      assert.equal(response.status, 200);
+    };
+
+    const mismatched = await createApproval("another-server");
+    await approve(mismatched);
+    const denied = await handleApi(jsonRequest(base + "/api/mcp/servers/server-a/revoke", "POST", { approval_id: mismatched }), env, "owner-a");
+    assert.equal(denied.status, 403);
+    assert.equal(database.prepare("SELECT status FROM mcp_servers WHERE id = 'server-a'").get().status, "configured");
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM mcp_server_credentials WHERE server_id = 'server-a'").get().total, 1);
+    assert.equal(database.prepare("SELECT status FROM action_approvals WHERE id = ?").get(mismatched).status, "approved");
+
+    const exact = await createApproval("server-a");
+    await approve(exact);
+    const revoked = await handleApi(jsonRequest(base + "/api/mcp/servers/server-a/revoke", "POST", { approval_id: exact }), env, "owner-a");
+    assert.equal(revoked.status, 200);
+    assert.deepEqual(await revoked.json(), { revoked: true, execution_enabled: false });
+    assert.equal(database.prepare("SELECT status FROM mcp_servers WHERE id = 'server-a'").get().status, "revoked");
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM mcp_server_credentials WHERE server_id = 'server-a'").get().total, 0);
+    assert.equal(database.prepare("SELECT status FROM action_approvals WHERE id = ?").get(exact).status, "consumed");
+  } finally {
+    database.close();
+  }
+});
