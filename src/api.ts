@@ -508,10 +508,10 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
 
   const mcpCredentialMatch = path.match(/^\/api\/mcp-servers\/([\w-]+)\/credential$/) || path.match(/^\/api\/mcp\/servers\/([\w-]+)\/credential$/);
   if (mcpCredentialMatch && request.method === "PUT") {
+    const body = await readSmallJson(request, 24_000);
+    if (!body || typeof body.credential !== "string" || new TextEncoder().encode(body.credential).byteLength < 1 || new TextEncoder().encode(body.credential).byteLength > 16_384) return json({ error: "A valid MCP credential is required." }, 400);
     const blocked = await authorizeCredentialChange("mcp.credential.store", mcpCredentialMatch[1]);
     if (blocked) return blocked;
-    const body = await readSmallJson(request, 24_000);
-    if (!body || typeof body.credential !== "string") return json({ error: "A valid MCP credential is required." }, 400);
     try {
       await storeMCPServerCredential(env, ownerId, ownerId, mcpCredentialMatch[1], body.credential);
       return json({ credential_stored: true, execution_enabled: false });
@@ -618,10 +618,10 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
 
   const aiProviderCredentialMatch = path.match(/^\/api\/ai-provider-connections\/([\w-]+)\/credential$/);
   if (aiProviderCredentialMatch && request.method === "PUT") {
+    const body = await readSmallJson(request, 24_000);
+    if (!body || typeof body.credential !== "string" || new TextEncoder().encode(body.credential).byteLength < 1 || new TextEncoder().encode(body.credential).byteLength > 16_384) return json({ error: "A valid provider credential is required." }, 400);
     const blocked = await authorizeCredentialChange("ai_provider.credential.store", aiProviderCredentialMatch[1]);
     if (blocked) return blocked;
-    const body = await readSmallJson(request, 24_000);
-    if (!body || typeof body.credential !== "string") return json({ error: "A valid provider credential is required." }, 400);
     try {
       await storeAIProviderCredential(env, ownerId, ownerId, aiProviderCredentialMatch[1], body.credential);
       return json({ credential_stored: true, execution_enabled: false });
