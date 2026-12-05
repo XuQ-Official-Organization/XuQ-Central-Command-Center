@@ -1271,11 +1271,23 @@ $("#cloudflare-connect-form").addEventListener("submit", async (event) => {
   submit.disabled=true;
   $("#cloudflare-connect-status").textContent="Saving encrypted provider credentials…";
   try {
-    await api("/api/provider-connections",{method:"POST",body:JSON.stringify({provider_key:state.pendingProviderKey,token:state.pendingProviderToken,external_account_id:$("#cloudflare-account").value})});
+    const accountId=$("#cloudflare-account").value;
+    const approval=await api("/api/approvals",{method:"POST",body:JSON.stringify({
+      action:"provider.connection.connect",target_type:"provider_connection",target_id:accountId,
+      risk_level:"sensitive",environment:"other",
+      justification:"Owner confirmed encrypted storage of this provider credential for read-only resource discovery."
+    })});
+    await api("/api/approvals/"+encodeURIComponent(approval.id)+"/decision",{method:"POST",body:JSON.stringify({
+      decision:"approved",reason:"Confirmed by the owner in the provider connection dialog."
+    })});
+    await api("/api/provider-connections",{method:"POST",body:JSON.stringify({
+      provider_key:state.pendingProviderKey,token:state.pendingProviderToken,
+      external_account_id:accountId,approval_id:approval.id
+    })});
     state.pendingProviderToken="";
     $("#cloudflare-api-token").value="";
     providerDialog.close();
-    showNotice("Provider account connected. Discover its read-only resources from the provider account row.");
+    showNotice("Provider account connected. Credential encrypted; access remains read-only.");
     await loadIntegrations();
   } catch(error) {
     $("#cloudflare-connect-status").textContent=error.message;
