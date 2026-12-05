@@ -957,7 +957,7 @@ const loadMCPRegistry = async () => {
         '<form class="mcp-credential-form" data-mcp-credential="'+escapeHtml(server.id)+'"><label>Server credential<input name="credential" type="password" autocomplete="new-password" maxlength="16384" required placeholder="Store or rotate encrypted credential"></label><button class="mini-button" type="submit">'+(server.credential_stored?"Rotate credential":"Store encrypted credential")+'</button></form>';
       const toolForm = server.status === "revoked" ? "" :
         '<details class="mcp-tool-editor"><summary>Register tool metadata</summary><form class="mcp-tool-form" data-mcp-tool-form="'+escapeHtml(server.id)+'"><label>Tool name<input name="name" maxlength="120" required placeholder="tool_name"></label><label>Description<input name="description" maxlength="2000" placeholder="What this tool is intended to do"></label><label>Risk<select name="risk_level"><option value="read">Read</option><option value="write">Write</option><option value="sensitive">Sensitive</option><option value="external_execution">External execution</option><option value="paid_ai">Paid AI</option></select></label><label>Input schema JSON<textarea name="input_schema" rows="5" required>{"type":"object","properties":{}}</textarea></label><label>Output schema JSON<textarea name="output_schema" rows="4">{"type":"object","properties":{}}</textarea></label><button class="mini-button" type="submit">Save disabled tool metadata</button></form></details>';
-      return '<article class="mcp-server-card"><div class="mcp-server-heading"><div><strong>'+escapeHtml(server.name)+'</strong><small>'+escapeHtml(server.transport.replaceAll("_"," "))+' · '+escapeHtml(server.endpoint_url)+'</small></div><span class="integration-state state-'+escapeHtml(server.health_status)+'">'+escapeHtml(server.health_status.toUpperCase())+'</span></div><div class="mcp-server-meta"><span>Trust: '+escapeHtml(server.trust_level)+'</span><span>Tools: '+escapeHtml(server.tool_count)+'</span><span>Credential: '+(server.credential_stored?"Encrypted":"Not stored")+'</span><span>Execution: DISABLED</span></div><div class="mcp-scope-list">'+scopes.map((scope)=>'<span>'+escapeHtml(scope)+'</span>').join("")+'</div><div class="mcp-server-controls"><label>Trust<select data-mcp-trust="'+escapeHtml(server.id)+'">'+trustOptions+'</select></label><label>Status<select data-mcp-status="'+escapeHtml(server.id)+'">'+statusOptions+'</select></label></div>'+credentialForm+(server.credential_stored?'<button class="mini-button" type="button" data-revoke-mcp-credential="'+escapeHtml(server.id)+'">Revoke credential</button>':'')+toolForm+'</article>';
+      return '<article class="mcp-server-card"><div class="mcp-server-heading"><div><strong>'+escapeHtml(server.name)+'</strong><small>'+escapeHtml(server.transport.replaceAll("_"," "))+' · '+escapeHtml(server.endpoint_url)+'</small></div><span class="integration-state state-'+escapeHtml(server.health_status)+'">'+escapeHtml(server.health_status.toUpperCase())+'</span></div><div class="mcp-server-meta"><span>Trust: '+escapeHtml(server.trust_level)+'</span><span>Tools: '+escapeHtml(server.tool_count)+'</span><span>Credential: '+(server.credential_stored?"Encrypted":"Not stored")+'</span><span>Execution: DISABLED</span></div><div class="mcp-scope-list">'+scopes.map((scope)=>'<span>'+escapeHtml(scope)+'</span>').join("")+'</div><div class="mcp-server-controls"><label>Trust<select data-mcp-trust="'+escapeHtml(server.id)+'">'+trustOptions+'</select></label><label>Status<select data-mcp-status="'+escapeHtml(server.id)+'">'+statusOptions+'</select></label></div>'+credentialForm+(server.credential_stored?'<button class="mini-button" type="button" data-revoke-mcp-credential="'+escapeHtml(server.id)+'">Revoke credential</button>':'')+(server.status!=="revoked"?'<button class="mini-button danger-button" type="button" data-revoke-mcp-server="'+escapeHtml(server.id)+'">Revoke server</button>':'')+toolForm+'</article>';
     }).join("") : '<div class="integration-empty">No MCP servers registered. Add endpoint metadata to start a reviewable registry.</div>';
     $("#mcp-tools").innerHTML = tools.length ? tools.map((tool)=>
       '<article class="mcp-tool-card"><div><strong>'+escapeHtml(tool.tool_name)+'</strong><small>'+escapeHtml(tool.server_name)+' · '+escapeHtml(tool.description || "No description")+'</small></div><div class="mcp-tool-meta"><span class="integration-state state-blocked">'+escapeHtml(tool.risk_level.toUpperCase())+'</span><span class="integration-state state-blocked">DISABLED</span></div><button class="mini-button" type="button" data-preview-mcp-tool="'+escapeHtml(tool.id)+'">Preview schema</button></article>'
@@ -1463,6 +1463,29 @@ $("#mcp-servers").addEventListener("click", async (event) => {
     await api("/api/approvals/"+encodeURIComponent(approval.id)+"/decision",{method:"POST",body:JSON.stringify({decision:"approved",reason:"Confirmed by the owner in the MCP workspace."})});
     await api("/api/mcp/servers/"+encodeURIComponent(targetId)+"/credential", { method: "DELETE",body:JSON.stringify({approval_id:approval.id}) });
     $("#mcp-notice").textContent = "MCP credential revoked. Server execution remains disabled.";
+    await loadMCPRegistry();
+  } catch (error) { $("#mcp-notice").textContent = error.message; }
+  finally { button.disabled = false; }
+});
+$("#mcp-servers").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-revoke-mcp-server]");
+  if (!button) return;
+  if (!window.confirm("Revoke this MCP server and remove its stored credential?")) return;
+  button.disabled = true;
+  try {
+    const targetId = button.dataset.revokeMcpServer;
+    const approval = await api("/api/approvals", { method: "POST", body: JSON.stringify({
+      action: "mcp.server.revoke", target_type: "mcp_server", target_id: targetId,
+      risk_level: "destructive", environment: "other",
+      justification: "Owner confirmed revocation of this MCP server and its credential."
+    }) });
+    await api("/api/approvals/" + encodeURIComponent(approval.id) + "/decision", {
+      method: "POST", body: JSON.stringify({ decision: "approved", reason: "Confirmed by the owner in the MCP workspace." })
+    });
+    await api("/api/mcp/servers/" + encodeURIComponent(targetId) + "/revoke", {
+      method: "POST", body: JSON.stringify({ approval_id: approval.id })
+    });
+    $("#mcp-notice").textContent = "MCP server revoked and stored credential removed. External execution remains disabled.";
     await loadMCPRegistry();
   } catch (error) { $("#mcp-notice").textContent = error.message; }
   finally { button.disabled = false; }
