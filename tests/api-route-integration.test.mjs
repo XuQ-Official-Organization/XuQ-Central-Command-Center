@@ -1198,12 +1198,15 @@ test("Provider disconnect requires an exact-target approval and never changes an
     database.prepare(
       "INSERT INTO provider_connections (id, owner_id, provider_key, display_name, external_account_id, status, scopes_json) VALUES (?, ?, 'cloudflare', ?, ?, 'connected', '[]')"
     ).run("provider-connection-a", "owner-a", "Owner A Cloudflare", "account-a");
+    const approvalNow = new Date();
+    const decidedAt = approvalNow.toISOString();
+    const expiresAt = new Date(approvalNow.getTime() + 60 * 60 * 1000).toISOString();
     database.prepare(
-      "INSERT INTO action_approvals (id, owner_id, requester_id, approver_id, action, target_type, target_id, risk_level, environment, status, decided_at, expires_at) VALUES (?, ?, ?, ?, 'provider.connection.disconnect', 'provider_connection', ?, 'sensitive', 'other', 'approved', CURRENT_TIMESTAMP, datetime('now', '+1 hour'))"
-    ).run("disconnect-wrong-target", "owner-a", "owner-a", "owner-a", "another-connection");
+      "INSERT INTO action_approvals (id, owner_id, requester_id, approver_id, action, target_type, target_id, risk_level, environment, status, decided_at, expires_at) VALUES (?, ?, ?, ?, 'provider.connection.disconnect', 'provider_connection', ?, 'sensitive', 'other', 'approved', ?, ?)"
+    ).run("disconnect-wrong-target", "owner-a", "owner-a", "owner-a", "another-connection", decidedAt, expiresAt);
     database.prepare(
-      "INSERT INTO action_approvals (id, owner_id, requester_id, approver_id, action, target_type, target_id, risk_level, environment, status, decided_at, expires_at) VALUES (?, ?, ?, ?, 'provider.connection.disconnect', 'provider_connection', ?, 'sensitive', 'other', 'approved', CURRENT_TIMESTAMP, datetime('now', '+1 hour'))"
-    ).run("disconnect-exact-target", "owner-a", "owner-a", "owner-a", "provider-connection-a");
+      "INSERT INTO action_approvals (id, owner_id, requester_id, approver_id, action, target_type, target_id, risk_level, environment, status, decided_at, expires_at) VALUES (?, ?, ?, ?, 'provider.connection.disconnect', 'provider_connection', ?, 'sensitive', 'other', 'approved', ?, ?)"
+    ).run("disconnect-exact-target", "owner-a", "owner-a", "owner-a", "provider-connection-a", decidedAt, expiresAt);
 
     const { handleApi } = await loadHandleApi();
     const base = "https://command.example";
