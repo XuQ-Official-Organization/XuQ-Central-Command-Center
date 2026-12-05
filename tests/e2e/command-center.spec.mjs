@@ -58,11 +58,13 @@ test("dashboard loads, project dialog works, and mobile viewport has no horizont
   const documentWidth = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(documentWidth, "document scroll width must not exceed the mobile viewport").toBeLessThanOrEqual(390);
 
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(page.locator("#add-project")).toBeVisible();
   await page.locator("#add-project").click();
   await expect(page.locator("#project-dialog")).toBeVisible();
   await page.locator("#project-dialog .close-dialog").first().click();
   await expect(page.locator("#project-dialog")).toBeHidden();
+  const mobileWidthAfterDialog = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(mobileWidthAfterDialog).toBeLessThanOrEqual(390);
   expect(pageErrors).toEqual([]);
 });
 
