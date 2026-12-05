@@ -78,3 +78,23 @@ test("provider catalog lists only resource types implemented by each read-only a
     );
   }
 });
+
+
+test("provider credential storage requires an exact-target owner approval in both API and UI", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  const routeStart = api.indexOf('if (request.method === "POST" && path === "/api/provider-connections")');
+  const routeEnd = api.indexOf('const disconnectMatch', routeStart);
+  assert.ok(routeStart >= 0 && routeEnd > routeStart, "provider connection route must exist");
+  const route = api.slice(routeStart, routeEnd);
+  assert.match(route, /body\.approval_id/);
+  assert.match(route, /action: "provider\.connection\.connect"/);
+  assert.match(route, /targetId: accountId/);
+  assert.match(route, /risk: "sensitive"/);
+  assert.match(route, /authorizeActionExecution/);
+  assert.match(route, /consumeApproval: \(input\) => consumeActionApproval\(env, input\)/);
+  assert.ok(route.indexOf("authorizeActionExecution") < route.indexOf("INSERT INTO provider_connections"));
+  assert.match(app, /action:"provider\.connection\.connect"/);
+  assert.match(app, /\/api\/approvals/);
+  assert.match(app, /approval_id:approval\.id/);
+});
