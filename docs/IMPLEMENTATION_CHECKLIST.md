@@ -178,6 +178,7 @@ The following source inventory was checked against the active PR branch. Every r
 - [ ] Cross-module notifications and additional context links remain incomplete.
 - [x] Agent assignment is integrated with the AI Workforce registry; Task Engine cards can propose and update owner-scoped assignments.
 - [x] Manual task-run records, status transitions, idempotency, and append-only run events are implemented; this records manual work only and does not execute agents or automations.
+- [x] Manual task-run status updates now verify `execution_mode = manual` before any transition; agent and automation run records are rejected by the manual endpoint with an explicit disabled-execution response and regression coverage.
 - [ ] Agent/automation execution-run lifecycle with provider authorization, central action policy, and one-time approval consumption.
 - [ ] Apply migration 0008 to production only after explicit owner approval and release review.
 
