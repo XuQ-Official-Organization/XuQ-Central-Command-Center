@@ -109,7 +109,7 @@ const loadOrganization = async (page = 1) => {
       }[organization.status] || "UNKNOWN";
       const ownerRows = (organization.owners || []).map((owner) =>
         '<div class="organization-owner-row"><strong>'+escapeHtml(owner.login)+'</strong><span>GitHub organization owner</span>' +
-        (owner.profile_url ? '<a href="'+escapeHtml(owner.profile_url)+'" target="_blank" rel="noopener noreferrer">Open profile</a>' : '') +
+        (owner.profileUrl ? '<a href="'+escapeHtml(owner.profileUrl)+'" target="_blank" rel="noopener noreferrer">Open profile</a>' : '') +
         '</div>'
       ).join("");
       return '<article class="organization-card"><div class="organization-card-heading"><div><strong>'+escapeHtml(organization.name)+'</strong><small>@'+escapeHtml(organization.login)+'</small></div><span class="integration-state '+(organization.status === "connected" ? "state-active" : "state-attention")+'">'+escapeHtml(stateLabel)+'</span></div>' +
