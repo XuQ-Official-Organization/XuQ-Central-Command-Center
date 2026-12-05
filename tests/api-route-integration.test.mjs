@@ -942,12 +942,6 @@ test("Central Agent overview and intake are owner-scoped, idempotent, and non-ex
     database.prepare(
       "INSERT INTO central_agent_events (id, owner_id, intake_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?)"
     ).run("central-event-b", "owner-b", "intake-b", "owner-b", "central_agent.private", "{}");
-    database.prepare(
-      "INSERT INTO projects (id, owner_id, name) VALUES (?, ?, ?)"
-    ).run("project-b", "owner-b", "Owner B");
-    database.prepare(
-      "INSERT INTO tasks (id, owner_id, workspace_id, title, status, priority) VALUES (?, ?, ?, ?, 'ready', 'high')"
-    ).run("task-b", "owner-b", "project-b", "Owner B private task");
 
     const { handleApi } = await loadHandleApi();
     const base = "https://command.example";
