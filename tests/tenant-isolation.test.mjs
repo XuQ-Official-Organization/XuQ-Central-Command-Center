@@ -201,3 +201,36 @@ test("shortcut update SQL itself enforces project ownership at the write boundar
     database.close();
   }
 });
+
+
+async function loadRateLimitService() {
+  const source = await readFile(new URL("../src/security/rate-limit.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  return import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+}
+
+test("mutation rate limits are isolated by owner and route class in migrated SQLite", async () => {
+  const { database, env } = await createIsolatedDatabase();
+  try {
+    const { enforceApiRateLimit, classifyMutationRoute } = await loadRateLimitService();
+    const now = Date.parse("2026-12-05T12:00:10.000Z");
+    assert.deepEqual(classifyMutationRoute("/api/mcp/servers/server-a/credential"), { routeKey: "credential", limit: 8 });
+    assert.deepEqual(classifyMutationRoute("/api/approvals"), { routeKey: "approval", limit: 20 });
+    let lastOwnerA;
+    for (let i = 0; i < 61; i++) lastOwnerA = await enforceApiRateLimit(env, "owner-a", "/api/tasks", now);
+    assert.equal(lastOwnerA.allowed, false);
+    assert.equal(lastOwnerA.limit, 60);
+    const ownerB = await enforceApiRateLimit(env, "owner-b", "/api/tasks", now);
+    assert.equal(ownerB.allowed, true);
+    assert.equal(ownerB.remaining, 59);
+    const rows = database.prepare("SELECT owner_id, request_count FROM api_rate_limit_buckets WHERE route_key = 'task' ORDER BY owner_id").all();
+    assert.deepEqual(rows.map((row) => ({ ...row })), [
+      { owner_id: "owner-a", request_count: 61 },
+      { owner_id: "owner-b", request_count: 1 }
+    ]);
+  } finally {
+    database.close();
+  }
+});
