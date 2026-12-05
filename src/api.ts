@@ -150,7 +150,6 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
     if (!(await hasBoundedJsonBody(request))) return json({ error: "The request body is invalid or exceeds the 1 MiB limit." }, 413);
   }
-  await ensureOwnerData(env, ownerId);
   if (!["GET", "HEAD", "OPTIONS"].includes(request.method)) {
     try {
       const decision = await enforceApiRateLimit(env, ownerId, path);
@@ -164,6 +163,8 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       return json({ error: "The mutation rate-limit service is unavailable until migration 0023 is applied." }, 503);
     }
   }
+  // Apply the mutation budget before owner bootstrap can perform additional D1 work.
+  await ensureOwnerData(env, ownerId);
 
   if (path === "/api/tasks" && request.method === "GET") {
     try {
