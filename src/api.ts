@@ -5,6 +5,7 @@ import { deleteProviderCredential, loadProviderCredential, storeProviderCredenti
 import { createCloudflareAdapter, verifyCloudflareToken } from "./integrations/cloudflare-adapter";
 import { createGitHubAdapter } from "./integrations/github-adapter";
 import { createGitHubInstallationToken, fetchGitHubInstallation } from "./integrations/github-app-auth";
+import { fetchGitHubOrganizationOwners } from "./integrations/github-organization-owners";
 import { createSupabaseAdapter, verifySupabaseToken } from "./integrations/supabase-adapter";
 import { createVercelAdapter, verifyVercelToken } from "./integrations/vercel-adapter";
 import { createActionApproval, decideActionApproval } from "./operations/approval-service";
@@ -1520,6 +1521,45 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       return failure();
     }
     return Response.redirect(new URL("/?github_install=connected", url.origin), 303);
+  }
+
+  if (request.method === "GET" && path === "/api/organization/owners") {
+    const pageValue = Number(url.searchParams.get("page") ?? 1);
+    const page = Number.isSafeInteger(pageValue) && pageValue >= 1 && pageValue <= 10000 ? pageValue : 1;
+    const connections = await env.DB.prepare(
+      "SELECT id, display_name, external_account_id FROM provider_connections WHERE owner_id = ? AND provider_key = 'github' AND status = 'connected' ORDER BY display_name LIMIT 20"
+    ).bind(ownerId).all<{ id: string; display_name: string; external_account_id: string }>();
+
+    const organizations = await Promise.all(connections.results.map(async (connection) => {
+      try {
+        const payload = await loadProviderCredential(env, ownerId, connection.id);
+        if (!payload) return {
+          connection_id: connection.id, login: connection.external_account_id,
+          name: connection.display_name, status: "credential_unavailable", owners: [],
+          next_page: null, complete: true
+        };
+        const installationId = String((JSON.parse(payload) as { installationId?: unknown }).installationId ?? "");
+        if (!/^\d{1,20}$/.test(installationId)) throw new Error("github_installation_id_invalid");
+        const token = (await createGitHubInstallationToken(env, installationId)).token;
+        const result = await fetchGitHubOrganizationOwners(token, connection.external_account_id, page);
+        return {
+          connection_id: connection.id, login: connection.external_account_id,
+          name: connection.display_name, status: "connected", owners: result.owners,
+          next_page: result.nextPage, complete: result.complete
+        };
+      } catch (error) {
+        const code = error instanceof Error ? error.message : "";
+        const status = code === "github_members_read_required" ? "permission_required"
+          : code === "github_authorization_failed" || code === "github_installation_authorization_failed" ? "reauthorization_required"
+          : code === "github_provider_unavailable" ? "temporarily_unavailable"
+          : "verification_failed";
+        return {
+          connection_id: connection.id, login: connection.external_account_id,
+          name: connection.display_name, status, owners: [], next_page: null, complete: true
+        };
+      }
+    }));
+    return json({ organizations, page });
   }
 
   if (request.method === "GET" && path === "/api/provider-connections") {
