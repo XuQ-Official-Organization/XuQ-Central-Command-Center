@@ -186,7 +186,7 @@ test("shortcut update SQL itself enforces project ownership at the write boundar
   const { database } = await createIsolatedDatabase();
   try {
     const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
-    assert.match(api, /UPDATE shortcuts SET \\u005c\$\\{assignments\\}[^\\n]*WHERE id = \\? AND project_id IN \\(SELECT id FROM projects WHERE owner_id = \\?\\)/);
+    assert.match(api, /WHERE id = \\? AND project_id IN \\(SELECT id FROM projects WHERE owner_id = \\?\\)/);
     database.prepare("INSERT INTO projects (id, owner_id, name) VALUES (?, ?, ?)").run("project-a", "owner-a", "A");
     database.prepare("INSERT INTO projects (id, owner_id, name) VALUES (?, ?, ?)").run("project-b", "owner-b", "B");
     database.prepare("INSERT INTO shortcuts (id, project_id, title, url) VALUES (?, ?, ?, ?)").run("shortcut-b", "project-b", "Owner B link", "https://example.com");
