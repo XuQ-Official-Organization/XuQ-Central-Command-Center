@@ -160,3 +160,23 @@ test("Cloudflare Access rejects tampered signatures", async () => {
     assert.equal(mock.calls.length, 1);
   } finally { mock.restore(); }
 });
+
+test("Cloudflare Access rejects signing keys with incompatible JWK metadata", async () => {
+  const { authenticate } = await loadAuth();
+  const signed = await makeToken();
+  const invalidKeys = [
+    { ...signed.jwk, alg: "RS512" },
+    { ...signed.jwk, use: "enc" },
+    { ...signed.jwk, key_ops: ["encrypt"] },
+    { ...signed.jwk, kty: "EC" }
+  ];
+  for (const jwk of invalidKeys) {
+    const mock = mockJwks(jwk);
+    try {
+      assert.equal(await authenticate(new Request("https://command.example", {
+        headers: { "Cf-Access-Jwt-Assertion": signed.token }
+      }), env), null);
+      assert.equal(mock.calls.length, 1);
+    } finally { mock.restore(); }
+  }
+});
