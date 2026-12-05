@@ -1369,7 +1369,10 @@ $("#ai-provider-connection-form").addEventListener("submit", async (event) => {
   const button = form.querySelector('button[type="submit"]');
   button.disabled = true;
   try {
-    await api("/api/ai-provider-connections", { method: "POST", body: JSON.stringify(data) });
+    await api("/api/ai-provider-connections", {
+      method: "POST", body: JSON.stringify(data),
+      headers: await approvalHeadersFor("ai_provider.connection.create", "ai_provider_catalog", data.provider_key)
+    });
     form.reset();
     $("#ai-providers-notice").textContent = "Provider connection metadata saved as unverified. No provider request was sent.";
     await loadAIProviders();
