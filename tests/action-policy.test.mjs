@@ -79,10 +79,10 @@ test("staging and production writes remain separately disabled until explicitly 
 
 test("external execution and paid AI require both an explicit approval and their independent feature gates", async () => {
   const { evaluateActionPolicy } = await loadPolicy();
-  const external = { ...base(), requiredCapability: "mcp:execute", action: "mcp.run", risk: "external_execution", environment: "development", approval: approval({ action: "mcp.run" }) };
+  const external = { ...base(), requiredCapability: "mcp:execute", action: "mcp.run", risk: "external_execution", environment: "development", approval: approval({ action: "mcp.run", risk: "external_execution", environment: "development" }) };
   assert.equal(evaluateActionPolicy(external).reasonCode, "external_execution_disabled");
   assert.equal(evaluateActionPolicy({ ...external, flags: { ...external.flags, externalExecutionEnabled: true } }).reasonCode, "allowed_approved_action");
-  const paid = { ...base(), requiredCapability: "ai:paid", action: "ai.invoke_paid", risk: "paid_ai", environment: "development", approval: approval({ action: "ai.invoke_paid" }) };
+  const paid = { ...base(), requiredCapability: "ai:paid", action: "ai.invoke_paid", risk: "paid_ai", environment: "development", approval: approval({ action: "ai.invoke_paid", risk: "paid_ai", environment: "development" }) };
   assert.equal(evaluateActionPolicy(paid).reasonCode, "paid_ai_disabled");
   assert.equal(evaluateActionPolicy({ ...paid, flags: { ...paid.flags, paidAiEnabled: true } }).reasonCode, "allowed_approved_action");
 });
