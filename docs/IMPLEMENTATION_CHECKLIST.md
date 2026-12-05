@@ -6,9 +6,9 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 
 - [x] Backup import requires a consumed, exact-workspace one-time owner approval before any D1 batch write.
 - [x] Backup import approval request typing and the regression test target are corrected.
-- [x] Latest verified implementation branch head: `d0bf7324c3a4efa48d9befddd5cae2b17c4547a2`.
+- [x] Latest verified implementation branch head: `f0a6eeac3986f0fb33a1b9fc69f9aa081cc7f40a`.
 - [x] Cloudflare Access authentication uses cryptographic RSA/JWKS verification and rejects invalid identity claims, wrong issuer/audience, expiry/not-before violations, unsupported algorithms, missing/unknown key IDs, unavailable JWKS, tampered signatures, and signing keys with incompatible JWK metadata (`kty`, `alg`, `use`, and `key_ops`).
-- [x] CI passed for the exact verified implementation head: TypeScript typecheck, all 255 automated tests (255 passed, 0 failed), browser JavaScript syntax validation, formatting/whitespace validation, and two Playwright Chromium E2E tests (2 passed, 0 failed).
+- [x] CI passed for the exact verified implementation head: TypeScript typecheck, all 256 automated tests (256 passed, 0 failed), browser JavaScript syntax validation, formatting/whitespace validation, and two Playwright Chromium E2E tests (2 passed, 0 failed).
 - [x] Production Build Artifact passed for the exact verified implementation head: typecheck/tests, dependency audit, Wrangler Worker bundle build, and artifact upload; no deployment occurred.
 - [x] Playwright Chromium browser E2E covers dashboard startup, no page errors, project dialog open/close, 390px mobile viewport overflow, Administration navigation, and Approval Center navigation.
 - [x] Repository Security passed for the exact verified implementation head: dependency audit and full-history secret scanning.
@@ -16,6 +16,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] MCP server revocation is now exposed in the Android-responsive registry UI and uses exact-target destructive owner approval; the API consumes the approval before revoking the server and removing its credential. UI/source synchronization and the revocation flow have regression coverage.
 - [x] Migration integrity tests execute all 23 migrations against a fresh in-memory SQLite database and check foreign-key integrity.
 - [x] Migration source audit detects duplicate SQLite table/index/trigger names; the duplicate AI model identity trigger in migration 0020 was consolidated so the effective trigger also protects `display_name`.
+- [x] Static SQL binding integrity test scans TypeScript Worker source and verifies positional placeholder counts match chained `.bind()` argument counts; no mismatches remain.
 - [x] Migration integrity regression verifies the applied AI model identity trigger includes `display_name` protection and rejects duplicate object definitions before migration execution.
 - [x] Provider credential connection API now requires a consumed, exact-account owner approval before encrypted credential storage; the UI creates and decides the approval and includes its ID in the connect request.
 - [x] Provider connection approval regression verifies missing approval is rejected without creating a provider connection; UI/API approval contract and synchronized Worker app asset are covered by CI.
