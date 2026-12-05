@@ -21,6 +21,7 @@
       <nav class="primary-nav" aria-label="Workspace views">
         <button class="nav-item" data-view="organization"><span class="nav-icon">◎</span><span>Organization</span></button>
         <button class="nav-item" data-view="github"><span class="nav-icon">⌘</span><span>GitHub</span></button>
+        <button class="nav-item" data-view="security"><span class="nav-icon">◇</span><span>Security &amp; Audit</span></button>
         <button class="nav-item active" data-view="all"><span class="nav-icon">▦</span><span>All projects</span><span class="nav-count" id="nav-project-count">—</span></button>
         <button class="nav-item" data-view="favorites"><span class="nav-icon">☆</span><span>Favorites</span></button>
         <button class="nav-item" data-view="recent"><span class="nav-icon">↺</span><span>Recently opened</span></button>
@@ -156,6 +157,37 @@
           <div class="integration-block-heading"><div><h3 id="github-repositories-title">Repository inventory</h3><p>Repositories discovered from the connected organization installations.</p></div></div>
           <div id="github-repositories" class="github-repositories"><div class="loading">Loading repository inventory…</div></div>
         </section>
+      </section>
+
+      <section id="security-section" class="security-section" hidden aria-labelledby="security-title">
+        <div class="integrations-heading">
+          <div><span class="section-kicker">CENTRAL GOVERNANCE</span><h2 id="security-title">Security &amp; Audit</h2><p>Read-only security posture and recent ecosystem/provider audit activity for this Command Center.</p></div>
+          <button id="refresh-security" class="secondary-button" type="button">↻ Refresh security</button>
+        </div>
+        <div id="security-notice" class="notice" role="status" aria-live="polite"></div>
+        <div class="security-boundary"><strong>Command Center security boundary</strong><span>This dashboard reports controls and audit summaries. It does not grant access, change permissions, approve actions, or enable external execution.</span></div>
+        <div id="security-summary" class="integration-summary">
+          <div class="integration-summary-card"><span>PROVIDER CONNECTIONS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>REAUTHORIZATION</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>SYNC ATTENTION</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>RECENT AUDIT EVENTS</span><strong>—</strong></div>
+        </div>
+        <section class="integration-block" aria-labelledby="security-controls-title">
+          <div class="integration-block-heading"><div><h3 id="security-controls-title">Security control baseline</h3><p>Implementation status documented in the Command Center source and automated tests.</p></div></div>
+          <div class="security-controls">
+            <article class="security-control-card"><strong>Identity validation</strong><span>Cloudflare Access JWT validation at the Worker API boundary.</span></article>
+            <article class="security-control-card"><strong>Owner isolation</strong><span>Owner-scoped database queries and ownership integrity constraints.</span></article>
+            <article class="security-control-card"><strong>Request protection</strong><span>Same-origin JSON checks, bounded request bodies, and mutation rate limits.</span></article>
+            <article class="security-control-card"><strong>Credential handling</strong><span>Server-side encrypted provider credential storage; secrets are not returned to browser clients.</span></article>
+            <article class="security-control-card"><strong>External execution</strong><span>Disabled by default; no implicit provider, AI, or MCP execution.</span></article>
+            <article class="security-control-card"><strong>Audit integrity</strong><span>Owner-scoped audit summaries with append-only event history where defined.</span></article>
+          </div>
+        </section>
+        <section class="integration-block" aria-labelledby="security-events-title">
+          <div class="integration-block-heading"><div><h3 id="security-events-title">Recent security and provider events</h3><p>Latest redacted audit summaries. Sensitive credential and detail payloads are excluded.</p></div></div>
+          <div id="security-events" class="integration-list"><div class="loading">Loading audit events…</div></div>
+        </section>
+        <p id="security-checked" class="integrations-checked">Security diagnostics have not run yet.</p>
       </section>
 
       <section id="task-section" class="task-section" hidden aria-labelledby="tasks-title">
