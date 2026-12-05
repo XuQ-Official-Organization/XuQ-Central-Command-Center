@@ -756,3 +756,15 @@ body.compact .admin-grid{gap:9px}
 .organization-owner-row a:hover{text-decoration:underline}
 .organization-card-footer{border-top:1px solid var(--line-soft);padding-top:9px}
 @media(max-width:640px){.organization-owner-row{grid-template-columns:1fr auto}.organization-owner-row span{grid-column:1}.organization-owner-row a{grid-column:2;grid-row:1 / span 2}}
+
+.github-heading-actions{display:flex;gap:8px;align-items:center}
+.github-repositories{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.github-repository-card{display:grid;gap:10px;min-width:0;padding:13px;border:1px solid var(--line);border-radius:10px;background:var(--bg-soft)}
+.github-repository-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.github-repository-heading>div{display:grid;gap:5px;min-width:0}
+.github-repository-heading strong{font-size:12px;overflow-wrap:anywhere}
+.github-repository-heading small{font-size:10px;color:var(--muted);line-height:1.5;overflow-wrap:anywhere}
+.github-repository-meta{display:flex;flex-wrap:wrap;gap:8px;color:var(--muted);font-size:10px}
+.github-repository-card>a{font-size:10px;color:var(--accent);text-decoration:none}
+.github-repository-card>a:hover{text-decoration:underline}
+@media(max-width:700px){.github-repositories{grid-template-columns:1fr}.github-heading-actions{flex-wrap:wrap}}
