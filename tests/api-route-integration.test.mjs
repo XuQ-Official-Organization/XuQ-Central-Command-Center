@@ -420,3 +420,44 @@ test("project routes enforce tenant isolation on list, update, delete, and paren
     database.close();
   }
 });
+
+test("Knowledge routes enforce tenant isolation for documents, versions, events, and updates", async () => {
+  const { database, env } = await setup();
+  try {
+    database.prepare(
+      "INSERT INTO knowledge_documents (id, owner_id, title, description, content, source_type, status, tags_json, current_version) VALUES (?, ?, ?, ?, ?, 'note', 'draft', '[]', 1)"
+    ).run("knowledge-b", "owner-b", "Owner B confidential notes", "Private description", "Private knowledge content");
+    database.prepare(
+      "INSERT INTO knowledge_versions (id, owner_id, document_id, version_number, title, description, content, source_type, created_by) VALUES (?, ?, ?, 1, ?, ?, ?, 'note', ?)"
+    ).run("knowledge-version-b", "owner-b", "knowledge-b", "Owner B confidential notes", "Private description", "Private knowledge content", "owner-b");
+    database.prepare(
+      "INSERT INTO knowledge_events (id, owner_id, document_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?)"
+    ).run("knowledge-event-b", "owner-b", "knowledge-b", "owner-b", "knowledge.created", "{}");
+
+    const { handleApi } = await loadHandleApi();
+    const base = "https://command.example";
+    const ownerAList = await handleApi(new Request(base + "/api/knowledge"), env, "owner-a");
+    assert.equal(ownerAList.status, 200);
+    assert.deepEqual((await ownerAList.json()).documents, []);
+
+    const ownerBList = await handleApi(new Request(base + "/api/knowledge"), env, "owner-b");
+    assert.equal(ownerBList.status, 200);
+    assert.deepEqual((await ownerBList.json()).documents.map((document) => document.id), ["knowledge-b"]);
+
+    for (const suffix of ["", "/versions", "/events"]) {
+      const response = await handleApi(new Request(base + "/api/knowledge/knowledge-b" + suffix), env, "owner-a");
+      assert.equal(response.status, 404, "cross-owner read must be hidden for " + suffix);
+    }
+
+    const update = await handleApi(
+      jsonRequest(base + "/api/knowledge/knowledge-b", "PATCH", { title: "Owner A takeover" }),
+      env, "owner-a"
+    );
+    assert.equal(update.status, 404);
+    assert.equal(database.prepare("SELECT title FROM knowledge_documents WHERE id = 'knowledge-b'").get().title, "Owner B confidential notes");
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM knowledge_versions WHERE document_id = 'knowledge-b'").get().total, 1);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM knowledge_events WHERE document_id = 'knowledge-b'").get().total, 1);
+  } finally {
+    database.close();
+  }
+});
