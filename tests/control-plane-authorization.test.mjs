@@ -12,6 +12,7 @@ test("credential and provider-disconnect routes are behind the shared owner-appr
     "ai_provider.credential.store",
     "ai_provider.credential.revoke",
     "provider.connection.disconnect",
+    "provider.connection.install",
     "mcp.server.review",
     "mcp.server.revoke"
   ]) {
@@ -26,6 +27,8 @@ test("credential and provider-disconnect routes are behind the shared owner-appr
   assert.match(api, /SELECT id FROM mcp_servers WHERE id = \? AND owner_id = \?/);
   assert.match(api, /authorizeCredentialChange\("ai_provider.connection.create", "ai_provider_catalog", provider.key\)/);
   assert.match(api, /getAIProviderDefinition\(providerKey\)/);
+  assert.match(api, /authorizeCredentialChange\("provider.connection.install", "provider_catalog", "github"\)/);
+  assert.match(api, /github_installations\/start/);
 });
 
 test("credential management policy keeps production, staging, paid AI and external execution disabled", async () => {
