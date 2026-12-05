@@ -467,7 +467,8 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   }
 
   // All MCP state changes share the same-origin JSON CSRF boundary, including credential and revocation routes.
-  if (/^\\/api\\/mcp(?:\\/|$)|^\\/api\\/mcp-servers(?:\\/|$)/.test(path) &&
+  if ((path === "/api/mcp" || path.startsWith("/api/mcp/") ||
+       path === "/api/mcp-servers" || path.startsWith("/api/mcp-servers/")) &&
       ["POST", "PUT", "PATCH", "DELETE"].includes(request.method) &&
       !isSameOriginJson(request, url)) {
     return json({ error: "Same-origin JSON requests are required for MCP changes." }, 403);
