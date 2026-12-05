@@ -276,3 +276,58 @@ test("MCP credential storage route requires exact-target approval and persists c
     database.close();
   }
 });
+
+
+test("AI provider credential storage route requires exact-target approval and encrypts credentials", async () => {
+  const { database, env } = await setup();
+  try {
+    const { handleApi } = await loadHandleApi();
+    env.PROVIDER_CREDENTIAL_ENCRYPTION_KEY = Buffer.alloc(32, 23).toString("base64url");
+    database.prepare(
+      "INSERT INTO ai_provider_connections (id, owner_id, provider_key, display_name, account_label, status, created_by) VALUES (?, ?, 'openai', ?, ?, 'connected', ?)"
+    ).run("ai-connection-a", "owner-a", "Owner A OpenAI", "isolated-test", "owner-a");
+    const base = "https://command.example";
+    const createApproval = async (targetId) => {
+      const response = await handleApi(jsonRequest(base + "/api/approvals", "POST", {
+        action: "ai_provider.credential.store", target_type: "ai_provider_connection", target_id: targetId,
+        risk_level: "sensitive", environment: "other", justification: "AI provider credential integration test"
+      }), env, "owner-a");
+      assert.equal(response.status, 201);
+      return (await response.json()).id;
+    };
+    const approve = async (id) => {
+      const response = await handleApi(jsonRequest(base + "/api/approvals/" + id + "/decision", "POST", { decision: "approved" }), env, "owner-a");
+      assert.equal(response.status, 200);
+    };
+    const plaintext = "test-only-ai-provider-key-never-persist-plaintext";
+    const wrong = await createApproval("other-ai-connection");
+    await approve(wrong);
+    const denied = await handleApi(jsonRequest(base + "/api/ai-provider-connections/ai-connection-a/credential", "PUT", {
+      credential: plaintext, approval_id: wrong
+    }), env, "owner-a");
+    assert.equal(denied.status, 403);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM ai_provider_credentials WHERE connection_id = 'ai-connection-a'").get().total, 0);
+    assert.equal(database.prepare("SELECT status FROM action_approvals WHERE id = ?").get(wrong).status, "approved");
+
+    const exact = await createApproval("ai-connection-a");
+    await approve(exact);
+    const stored = await handleApi(jsonRequest(base + "/api/ai-provider-connections/ai-connection-a/credential", "PUT", {
+      credential: plaintext, approval_id: exact
+    }), env, "owner-a");
+    assert.equal(stored.status, 200);
+    assert.deepEqual(await stored.json(), { credential_stored: true, execution_enabled: false });
+    const row = database.prepare("SELECT ciphertext_b64, iv_b64, algorithm, key_version FROM ai_provider_credentials WHERE connection_id = 'ai-connection-a'").get();
+    assert.ok(row.ciphertext_b64);
+    assert.notEqual(row.ciphertext_b64, plaintext);
+    assert.equal(row.algorithm, "AES-256-GCM");
+    assert.equal(row.key_version, 1);
+    assert.ok(database.prepare("SELECT credential_ref FROM ai_provider_connections WHERE id = 'ai-connection-a'").get().credential_ref);
+    assert.equal(database.prepare("SELECT execution_enabled FROM ai_provider_connections WHERE id = 'ai-connection-a'").get().execution_enabled, 0);
+    assert.equal(database.prepare("SELECT paid_ai_enabled FROM ai_provider_policy WHERE owner_id = 'owner-a'").get()?.paid_ai_enabled ?? 0, 0);
+    assert.equal(database.prepare("SELECT status FROM action_approvals WHERE id = ?").get(exact).status, "consumed");
+    const eventDetails = database.prepare("SELECT details_json FROM ai_provider_events WHERE connection_id = 'ai-connection-a' ORDER BY created_at DESC LIMIT 1").get();
+    assert.doesNotMatch(eventDetails.details_json, new RegExp(plaintext));
+  } finally {
+    database.close();
+  }
+});
