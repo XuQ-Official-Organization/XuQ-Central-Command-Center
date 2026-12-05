@@ -461,3 +461,35 @@ test("Knowledge routes enforce tenant isolation for documents, versions, events,
     database.close();
   }
 });
+
+test("Analytics snapshot routes return only the authenticated owner's immutable snapshots", async () => {
+  const { database, env } = await setup();
+  try {
+    const ownerBMetrics = JSON.stringify({ generatedAt: "2026-01-01T00:00:00.000Z", totals: { tasks: 7 } });
+    database.prepare("INSERT INTO analytics_snapshots (id, owner_id, metrics_json) VALUES (?, ?, ?)")
+      .run("analytics-snapshot-b", "owner-b", ownerBMetrics);
+
+    const { handleApi } = await loadHandleApi();
+    const base = "https://command.example";
+    const ownerARead = await handleApi(new Request(base + "/api/analytics/snapshots"), env, "owner-a");
+    assert.equal(ownerARead.status, 200);
+    assert.deepEqual((await ownerARead.json()).snapshots, []);
+
+    const ownerBRead = await handleApi(new Request(base + "/api/analytics/snapshots"), env, "owner-b");
+    assert.equal(ownerBRead.status, 200);
+    const snapshots = (await ownerBRead.json()).snapshots;
+    assert.deepEqual(snapshots.map((snapshot) => snapshot.id), ["analytics-snapshot-b"]);
+    assert.equal(snapshots[0].metrics.totals.tasks, 7);
+
+    const created = await handleApi(
+      jsonRequest(base + "/api/analytics/snapshots", "POST", {}),
+      env, "owner-a"
+    );
+    assert.equal(created.status, 201);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM analytics_snapshots WHERE owner_id = 'owner-a'").get().total, 1);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM analytics_snapshots WHERE owner_id = 'owner-b'").get().total, 1);
+    assert.throws(() => database.prepare("DELETE FROM analytics_snapshots WHERE id = 'analytics-snapshot-b'").run(), /append-only/);
+  } finally {
+    database.close();
+  }
+});
