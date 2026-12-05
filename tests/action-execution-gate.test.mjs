@@ -19,6 +19,7 @@ const baseInput = (overrides = {}) => ({
   grantedCapabilities: ["workers:write"],
   requiredCapability: "workers:write",
   action: "worker.update",
+  targetType: "worker",
   targetId: "worker-1",
   risk: "sensitive",
   environment: "development",
@@ -38,6 +39,7 @@ const approval = (overrides = {}) => ({
   ownerId: "owner-1",
   actorId: "agent-1",
   action: "worker.update",
+  targetType: "worker",
   targetId: "worker-1",
   risk: "sensitive",
   environment: "development",
@@ -90,6 +92,7 @@ test("a valid exact-target approval is consumed once before authorization return
   assert.equal(calls[0][1].ownerId, "owner-1");
   assert.equal(calls[0][1].actorId, "agent-1");
   assert.equal(calls[0][1].action, "worker.update");
+  assert.equal(calls[0][1].targetType, "worker");
   assert.equal(calls[0][1].targetId, "worker-1");
   assert.equal(calls[0][1].riskLevel, "sensitive");
   assert.equal(calls[0][1].environment, "development");
