@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 
 test("Analytics read model aggregates owner-scoped canonical module records only", async () => {
   const service = await readFile(new URL("../src/operations/analytics-service.ts", import.meta.url), "utf8");
-  for (const table of ["tasks", "agent_profiles", "knowledge_documents", "orchestration_plans", "task_runs", "provider_connections", "resource_inventory", "task_events", "task_run_events", "agent_events", "knowledge_events", "orchestration_events", "audit_events"]) {
+  for (const table of ["tasks", "agent_profiles", "knowledge_documents", "orchestration_plans", "task_runs", "provider_connections", "resource_inventory", "task_events", "task_run_events", "agent_events", "knowledge_events", "orchestration_events", "audit_events", "ai_office_events", "conversation_events", "automation_events", "ai_provider_events", "mcp_events", "monitoring_incident_events", "admin_audit_events", "action_approval_events"]) {
     assert.ok(service.includes("FROM " + table), "missing analytics source " + table);
   }
   assert.match(service, /WHERE owner_id = \?/);
