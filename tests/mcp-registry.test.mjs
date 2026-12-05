@@ -105,3 +105,16 @@ test("MCP server revocation is exposed in the UI and uses exact-target destructi
   assert.match(api, /targetId: mcpRevokeMatch\[1\]/);
   assert.match(api, /await revokeMCPServer\(env, ownerId, ownerId, mcpRevokeMatch\[1\]\)/);
 });
+
+
+test("every MCP state-changing API route is protected by the shared same-origin JSON CSRF boundary", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const guard = api.indexOf("All MCP state changes share the same-origin JSON CSRF boundary");
+  const firstRoute = api.indexOf('if (request.method === "GET" && path === "/api/mcp")');
+  assert.ok(guard >= 0 && guard < firstRoute, "MCP CSRF guard must run before every MCP route");
+  const block = api.slice(guard, firstRoute);
+  assert.match(block, /\^\\\/api\\\/mcp\(\?:\\\/\|\$\)\|\^\\\/api\\\/mcp-servers/);
+  assert.match(block, /\["POST", "PUT", "PATCH", "DELETE"\]/);
+  assert.match(block, /!isSameOriginJson\(request, url\)/);
+  assert.match(block, /return json\(\{ error: "Same-origin JSON requests are required for MCP changes\." \}, 403\)/);
+});
