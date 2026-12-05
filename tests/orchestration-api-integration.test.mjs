@@ -265,7 +265,8 @@ test("sensitive credential and provider revocation APIs reject missing or mismat
       [base + "/api/mcp-servers/mcp-a/revoke", "POST", { approval_id: "missing-approval" }],
       [base + "/api/ai-provider-connections/ai-a/credential", "PUT", { credential: "sensitive-ai-credential", approval_id: "missing-approval" }],
       [base + "/api/ai-provider-connections/ai-a/credential", "DELETE", { approval_id: "missing-approval" }],
-      [base + "/api/provider-connections/provider-a", "DELETE", { approval_id: "missing-approval" }]
+      [base + "/api/provider-connections/provider-a", "DELETE", { approval_id: "missing-approval" }],
+      [base + "/api/provider-connections", "POST", { provider_key: "cloudflare", token: "unverified-provider-token", external_account_id: "owner-a-account" }]
     ];
     for (const [url, method, body] of attempts) {
       const response = await handleApi(request(url, method, body), env, "owner-a");
@@ -276,6 +277,7 @@ test("sensitive credential and provider revocation APIs reject missing or mismat
     assert.equal(database.prepare("SELECT COUNT(*) AS count FROM ai_provider_credentials WHERE owner_id = 'owner-a'").get().count, 0);
     assert.equal(database.prepare("SELECT status FROM mcp_servers WHERE id = 'mcp-a' AND owner_id = 'owner-a'").get().status, "configured");
     assert.equal(database.prepare("SELECT status FROM provider_connections WHERE id = 'provider-a' AND owner_id = 'owner-a'").get().status, "connected");
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM provider_connections WHERE owner_id = 'owner-a'").get().count, 1);
     assert.equal(database.prepare("SELECT COUNT(*) AS count FROM mcp_server_credentials WHERE owner_id = 'owner-b'").get().count, 0);
     assert.equal(database.prepare("SELECT status FROM mcp_servers WHERE id = 'mcp-b' AND owner_id = 'owner-b'").get().status, "configured");
   } finally {
