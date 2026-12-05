@@ -391,6 +391,51 @@ test("Cloudflare provider connection succeeds only after an exact-target approva
     assert.equal(database.prepare("SELECT COUNT(*) AS total FROM provider_connections WHERE owner_id = 'owner-a' AND provider_key = 'cloudflare'").get().total, 1);
     assert.equal(database.prepare("SELECT COUNT(*) AS total FROM audit_events WHERE owner_id = 'owner-a' AND action = 'provider.connection.connect'").get().total, 1);
     assert.equal(calls.length, 6);
+
+    const disconnectApprovalResponse = await handleApi(
+      request(base + "/api/approvals", "POST", {
+        action: "provider.connection.disconnect",
+        target_type: "provider_connection",
+        target_id: connection.id,
+        risk_level: "sensitive",
+        environment: "other",
+        justification: "Owner approved local credential removal and disconnect; upstream token revocation is not claimed."
+      }),
+      env, "owner-a"
+    );
+    assert.equal(disconnectApprovalResponse.status, 201);
+    const disconnectApproval = await disconnectApprovalResponse.json();
+    const disconnectDecision = await handleApi(
+      request(base + "/api/approvals/" + disconnectApproval.id + "/decision", "POST", {
+        decision: "approved", reason: "Confirmed by the owner."
+      }),
+      env, "owner-a"
+    );
+    assert.equal(disconnectDecision.status, 200);
+    const disconnected = await handleApi(
+      request(base + "/api/provider-connections/" + connection.id, "DELETE", {
+        approval_id: disconnectApproval.id
+      }),
+      env, "owner-a"
+    );
+    assert.equal(disconnected.status, 200);
+    assert.deepEqual(await disconnected.json(), { status: "disconnected", upstream_token_revoked: false });
+    assert.equal(database.prepare(
+      "SELECT status FROM provider_connections WHERE owner_id = 'owner-a' AND id = ?"
+    ).get(connection.id).status, "disconnected");
+    assert.equal(database.prepare(
+      "SELECT COUNT(*) AS total FROM provider_credentials WHERE owner_id = 'owner-a' AND connection_id = ?"
+    ).get(connection.id).total, 0);
+    assert.equal(database.prepare(
+      "SELECT COUNT(*) AS total FROM audit_events WHERE owner_id = 'owner-a' AND action = 'provider.connection.disconnect'"
+    ).get().total, 1);
+    const disconnectReplay = await handleApi(
+      request(base + "/api/provider-connections/" + connection.id, "DELETE", {
+        approval_id: disconnectApproval.id
+      }),
+      env, "owner-a"
+    );
+    assert.equal(disconnectReplay.status, 404);
   } finally {
     globalThis.fetch = originalFetch;
     database.close();
