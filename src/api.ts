@@ -1527,6 +1527,10 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     if (!/^[a-z0-9-]{1,100}$/.test(slug) || !env.GITHUB_APP_ID || !env.GITHUB_APP_PRIVATE_KEY) {
       return json({ error: "GitHub App installation is not configured on this Worker." }, 503);
     }
+    // The owner approves the installation intent before leaving for GitHub.
+    // The one-time OAuth state created below carries that authorization to the callback.
+    const blocked = await authorizeCredentialChange("provider.connection.install", "provider_catalog", "github");
+    if (blocked) return blocked;
     const stateBytes = crypto.getRandomValues(new Uint8Array(32));
     let binary = "";
     for (const byte of stateBytes) binary += String.fromCharCode(byte);
