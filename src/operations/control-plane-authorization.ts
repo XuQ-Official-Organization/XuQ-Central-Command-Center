@@ -35,7 +35,7 @@ export async function authorizeControlPlaneChange(
     targetId: input.targetId,
     risk: "sensitive",
     environment: "other",
-    approvalId: input.approvalId,
+    ...(input.approvalId === undefined ? {} : { approvalId: input.approvalId }),
     approverId: input.ownerId,
     flags: {
       stagingWritesEnabled: false,
