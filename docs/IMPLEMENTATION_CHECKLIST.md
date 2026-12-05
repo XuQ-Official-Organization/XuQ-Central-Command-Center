@@ -6,9 +6,9 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 
 - [x] Backup import requires a consumed, exact-workspace one-time owner approval before any D1 batch write.
 - [x] Backup import approval request typing and the regression test target are corrected.
-- [x] Latest verified branch head: `10489522c2ac3efa4da20dd4fde60dca2e8ae5aa`.
+- [x] Latest verified branch head: `93f8465885c1776e0226d9a13f799bb537eeb37d`.
 - [x] Cloudflare Access authentication uses cryptographic RSA/JWKS verification and rejects invalid identity claims, wrong issuer/audience, expiry/not-before violations, unsupported algorithms, missing/unknown key IDs, unavailable JWKS, tampered signatures, and signing keys with incompatible JWK metadata (`kty`, `alg`, `use`, and `key_ops`).
-- [x] CI passed for the exact verified head: TypeScript typecheck, all 212 automated tests (212 passed, 0 failed), browser JavaScript syntax validation, and formatting/whitespace validation.
+- [x] CI passed for the exact verified head: TypeScript typecheck, all 214 automated tests (214 passed, 0 failed), browser JavaScript syntax validation, and formatting/whitespace validation.
 - [x] Production Build Artifact passed for the exact verified head: typecheck/tests, dependency audit, Wrangler Worker bundle build, and artifact upload; no deployment occurred.
 - [x] Repository Security passed for the exact verified head: dependency audit and full-history secret scanning.
 - [x] The JWT tampered-signature regression test was corrected to alter actual signature bytes; the previous failure was a test mutation issue caused by changing only a trailing Base64URL character.
@@ -16,6 +16,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Migration integrity tests execute all 23 migrations against a fresh in-memory SQLite database and check foreign-key integrity.
 - [x] Migration upgrade tests apply 0001–0003, seed representative existing project/shortcut records, apply 0004–0023, and verify preservation plus foreign-key integrity.
 - [x] Task Engine tenant-isolation tests execute the checked-in migrations against in-memory SQLite and verify owner A cannot read owner B's task/run history, create a run for owner B's task, or mutate owner B's run; the database remains unchanged after denied operations.
+- [x] Approval-service integration tests execute against migrated in-memory SQLite and verify non-owner approval decisions are rejected, approvals are bound to the exact owner/actor/action/target, concurrent replay attempts yield exactly one successful consumption, and another owner cannot read or consume the approval.
 - [x] Read-only production D1 inspection confirms only migrations 0001–0003 are applied. The query reported zero rows written and no database change.
 - [ ] Migrations 0004–0023 still require final schema/operational review, a production backup/restore rehearsal, and explicit production approval before any application.
 - [ ] Full Worker-route integration tests against isolated D1, owner A/B cross-tenant denial tests, and browser end-to-end smoke tests remain required; migration and authentication unit tests do not substitute for route integration.
