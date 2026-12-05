@@ -1068,7 +1068,10 @@ $("#provider-catalog").addEventListener("click", async (event) => {
   if (button.dataset.connectProvider === "github") {
     button.disabled = true;
     try {
-      const result = await api("/api/github/installations/start", { method: "POST", body: JSON.stringify({}) });
+      const result = await api("/api/github/installations/start", {
+        method: "POST", body: JSON.stringify({}),
+        headers: await approvalHeadersFor("provider.connection.install", "provider_catalog", "github")
+      });
       window.location.assign(result.installation_url);
     } catch (error) {
       showNotice(error.message);
