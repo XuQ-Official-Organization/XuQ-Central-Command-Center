@@ -52,7 +52,7 @@ async function setup() {
   const database = new DatabaseSync(":memory:");
   database.exec("PRAGMA foreign_keys = ON");
   const directory = new URL("../migrations/", import.meta.url);
-  const names = (await readdir(directory)).filter((name) => /^\\d{4}_[a-z0-9_]+\\.sql$/.test(name)).sort();
+  const names = (await readdir(directory)).filter((name) => /^\d{4}_[a-z0-9_]+\.sql$/.test(name)).sort();
   for (const name of names) database.exec(await readFile(new URL(name, directory), "utf8"));
   database.prepare(
     "INSERT INTO conversations (id, owner_id, title, status, created_by) VALUES (?, ?, ?, 'active', ?)"
