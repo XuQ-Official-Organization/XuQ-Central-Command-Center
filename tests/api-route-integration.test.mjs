@@ -223,3 +223,56 @@ test("MCP server revocation route requires exact-target approval before changing
     database.close();
   }
 });
+
+
+test("MCP credential storage route requires exact-target approval and persists ciphertext only", async () => {
+  const { database, env } = await setup();
+  try {
+    const { handleApi } = await loadHandleApi();
+    env.PROVIDER_CREDENTIAL_ENCRYPTION_KEY = Buffer.alloc(32, 19).toString("base64url");
+    database.prepare(
+      "INSERT INTO mcp_servers (id, owner_id, name, transport, endpoint_url, trust_level, health_status, status, created_by) VALUES (?, ?, ?, 'streamable_http', ?, 'unreviewed', 'unverified', 'configured', ?)"
+    ).run("server-secret", "owner-a", "Credential test server", "https://mcp.example.com/credential-test", "owner-a");
+    const base = "https://command.example";
+    const createApproval = async (targetId) => {
+      const response = await handleApi(jsonRequest(base + "/api/approvals", "POST", {
+        action: "mcp.credential.store", target_type: "mcp_server", target_id: targetId,
+        risk_level: "sensitive", environment: "other", justification: "Credential storage integration test"
+      }), env, "owner-a");
+      assert.equal(response.status, 201);
+      return (await response.json()).id;
+    };
+    const approve = async (id) => {
+      const response = await handleApi(jsonRequest(base + "/api/approvals/" + id + "/decision", "POST", { decision: "approved" }), env, "owner-a");
+      assert.equal(response.status, 200);
+    };
+    const plaintext = "test-only-secret-credential-never-persist-plaintext";
+    const wrong = await createApproval("different-server");
+    await approve(wrong);
+    const denied = await handleApi(jsonRequest(base + "/api/mcp/servers/server-secret/credential", "PUT", {
+      credential: plaintext, approval_id: wrong
+    }), env, "owner-a");
+    assert.equal(denied.status, 403);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM mcp_server_credentials WHERE server_id = 'server-secret'").get().total, 0);
+    assert.equal(database.prepare("SELECT status FROM action_approvals WHERE id = ?").get(wrong).status, "approved");
+
+    const exact = await createApproval("server-secret");
+    await approve(exact);
+    const stored = await handleApi(jsonRequest(base + "/api/mcp/servers/server-secret/credential", "PUT", {
+      credential: plaintext, approval_id: exact
+    }), env, "owner-a");
+    assert.equal(stored.status, 200);
+    assert.deepEqual(await stored.json(), { credential_stored: true, execution_enabled: false });
+    const row = database.prepare("SELECT ciphertext_b64, iv_b64, algorithm, key_version FROM mcp_server_credentials WHERE server_id = 'server-secret'").get();
+    assert.ok(row.ciphertext_b64);
+    assert.notEqual(row.ciphertext_b64, plaintext);
+    assert.equal(row.algorithm, "AES-256-GCM");
+    assert.equal(row.key_version, 1);
+    assert.equal(database.prepare("SELECT execution_enabled FROM mcp_servers WHERE id = 'server-secret'").get().execution_enabled, 0);
+    assert.equal(database.prepare("SELECT status FROM action_approvals WHERE id = ?").get(exact).status, "consumed");
+    const eventDetails = database.prepare("SELECT details_json FROM mcp_events WHERE server_id = 'server-secret' ORDER BY created_at DESC LIMIT 1").get();
+    assert.doesNotMatch(eventDetails.details_json, new RegExp(plaintext));
+  } finally {
+    database.close();
+  }
+});
