@@ -43,7 +43,7 @@ export async function authorizeControlPlaneChange(
       externalExecutionEnabled: false,
       paidAiEnabled: false
     },
-    now: input.now
+    ...(input.now === undefined ? {} : { now: input.now })
   }, {
     evaluate: evaluateActionPolicy,
     getApproval: (approvalInput) => getUsableActionApproval(env, approvalInput),
