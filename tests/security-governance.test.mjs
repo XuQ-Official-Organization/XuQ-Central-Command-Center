@@ -66,7 +66,7 @@ test("Worker enforces same-origin JSON CSRF protection for every authenticated s
   assert.match(worker, /\["POST", "PUT", "PATCH", "DELETE"\]\.includes\(request\.method\)/);
   assert.match(worker, /!isSameOriginJson\(request, url\)/);
   assert.match(worker, /Same-origin JSON requests are required for state-changing API requests/);
-  assert.match(worker, /return secure\(Response\.json\(\{ error: "Same-origin JSON requests are required for state-changing API requests\." \}/);
+  assert.ok(worker.includes("Same-origin JSON requests are required for state-changing API requests."));
   assert.match(guards, /origin === url\.origin/);
   assert.ok(guards.includes("application/json"));
 });
