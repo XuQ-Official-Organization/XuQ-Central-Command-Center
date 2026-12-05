@@ -926,3 +926,70 @@ test("Task Engine run routes isolate histories, enforce idempotency, and keep ag
     database.close();
   }
 });
+
+test("Central Agent overview and intake are owner-scoped, idempotent, and non-executing", async () => {
+  const { database, env } = await setup();
+  try {
+    database.prepare(
+      "INSERT INTO central_agent_profiles (owner_id, display_name, system_boundaries_json) VALUES (?, ?, ?)"
+    ).run("owner-b", "Owner B Central Agent", JSON.stringify({
+      may_create_tasks: true, may_read_owner_context: true, may_assign_agents: false,
+      may_execute_agents: false, may_execute_automations: false, may_call_external_mcp: false, may_use_paid_ai: false
+    }));
+    database.prepare(
+      "INSERT INTO central_agent_intakes (id, owner_id, submitted_by, request_text, idempotency_key) VALUES (?, ?, ?, ?, ?)"
+    ).run("intake-b", "owner-b", "owner-b", "Owner B private request", "owner-b-intake-key");
+    database.prepare(
+      "INSERT INTO central_agent_events (id, owner_id, intake_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?)"
+    ).run("central-event-b", "owner-b", "intake-b", "owner-b", "central_agent.private", "{}");
+    database.prepare(
+      "INSERT INTO projects (id, owner_id, name) VALUES (?, ?, ?)"
+    ).run("project-b", "owner-b", "Owner B");
+    database.prepare(
+      "INSERT INTO tasks (id, owner_id, workspace_id, title, status, priority) VALUES (?, ?, ?, ?, 'ready', 'high')"
+    ).run("task-b", "owner-b", "project-b", "Owner B private task");
+
+    const { handleApi } = await loadHandleApi();
+    const base = "https://command.example";
+    const overviewAResponse = await handleApi(new Request(base + "/api/central-agent/overview"), env, "owner-a");
+    assert.equal(overviewAResponse.status, 200);
+    const overviewA = await overviewAResponse.json();
+    assert.equal(overviewA.profile.operating_mode, "manual_only");
+    assert.equal(overviewA.overview.execution.enabled, false);
+    assert.equal(overviewA.overview.execution.provider_calls_enabled, false);
+    assert.equal(overviewA.overview.execution.paid_ai_enabled, false);
+    assert.equal(overviewA.overview.execution.external_mcp_enabled, false);
+    assert.deepEqual(overviewA.overview.context.open_tasks, []);
+    assert.deepEqual(overviewA.intakes, []);
+    assert.doesNotMatch(JSON.stringify(overviewA), /Owner B|intake-b|task-b/);
+
+    const createIntake = () => handleApi(
+      jsonRequest(base + "/api/central-agent/intakes", "POST", {
+        title: "Review owner tasks", request_text: "Review my current priorities", priority: "high",
+        idempotency_key: "owner-a-central-intake-1"
+      }), env, "owner-a"
+    );
+    const first = await createIntake();
+    assert.equal(first.status, 201);
+    const firstIntake = (await first.json()).intake;
+    assert.equal(firstIntake.task_status, "inbox");
+    const replay = await createIntake();
+    assert.equal(replay.status, 201);
+    const replayIntake = (await replay.json()).intake;
+    assert.equal(replayIntake.id, firstIntake.id);
+    assert.equal(replayIntake.task_id, firstIntake.task_id);
+
+    const overviewBResponse = await handleApi(new Request(base + "/api/central-agent/overview"), env, "owner-b");
+    assert.equal(overviewBResponse.status, 200);
+    const overviewB = await overviewBResponse.json();
+    assert.equal(overviewB.profile.display_name, "Owner B Central Agent");
+    assert.deepEqual(overviewB.intakes.map((intake) => intake.id), ["intake-b"]);
+    assert.deepEqual(overviewB.overview.context.open_tasks.map((task) => task.id), ["task-b"]);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM central_agent_intakes WHERE owner_id = 'owner-a'").get().total, 1);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM tasks WHERE owner_id = 'owner-a'").get().total, 1);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM central_agent_events WHERE id = 'central-event-b'").get().total, 1);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM tasks WHERE id = 'task-b' AND owner_id = 'owner-b'").get().total, 1);
+  } finally {
+    database.close();
+  }
+});
