@@ -396,3 +396,88 @@ test("Cloudflare provider connection succeeds only after an exact-target approva
     database.close();
   }
 });
+
+
+test("AI Provider credential storage requires consumed exact-target approval and keeps paid execution disabled", async () => {
+  const { database, env } = await setup();
+  try {
+    env.PROVIDER_CREDENTIAL_ENCRYPTION_KEY = Buffer.alloc(32, 13).toString("base64url");
+    const { handleApi } = await loadHandleApi();
+    const base = "https://command.example";
+    const created = await handleApi(
+      request(base + "/api/ai-provider-connections", "POST", {
+        provider_key: "openai",
+        display_name: "Owner A OpenAI",
+        account_label: "owner-a-openai"
+      }),
+      env, "owner-a"
+    );
+    assert.equal(created.status, 201);
+    const { connection } = await created.json();
+    assert.equal(connection.execution_enabled, 0);
+
+    const approvalResponse = await handleApi(
+      request(base + "/api/approvals", "POST", {
+        action: "ai_provider.credential.store",
+        target_type: "ai_provider_connection",
+        target_id: connection.id,
+        risk_level: "sensitive",
+        environment: "other",
+        justification: "Owner approved encrypted storage of this provider credential; execution remains disabled."
+      }),
+      env, "owner-a"
+    );
+    assert.equal(approvalResponse.status, 201);
+    const approval = await approvalResponse.json();
+    const decision = await handleApi(
+      request(base + "/api/approvals/" + approval.id + "/decision", "POST", {
+        decision: "approved", reason: "Confirmed by the owner."
+      }),
+      env, "owner-a"
+    );
+    assert.equal(decision.status, 200);
+
+    const credential = "openai-test-key-" + "x".repeat(40);
+    const stored = await handleApi(
+      request(base + "/api/ai-provider-connections/" + connection.id + "/credential", "PUT", {
+        credential, approval_id: approval.id
+      }),
+      env, "owner-a"
+    );
+    assert.equal(stored.status, 200);
+    assert.deepEqual(await stored.json(), { credential_stored: true, execution_enabled: false });
+
+    const record = database.prepare(
+      "SELECT ciphertext_b64, iv_b64, algorithm FROM ai_provider_credentials WHERE owner_id = 'owner-a' AND connection_id = ?"
+    ).get(connection.id);
+    assert.ok(record);
+    assert.equal(record.algorithm, "AES-256-GCM");
+    assert.doesNotMatch(JSON.stringify(record), new RegExp(credential));
+    const profile = database.prepare(
+      "SELECT status, execution_enabled, credential_ref FROM ai_provider_connections WHERE owner_id = 'owner-a' AND id = ?"
+    ).get(connection.id);
+    assert.equal(profile.status, "unverified");
+    assert.equal(profile.execution_enabled, 0);
+    assert.ok(profile.credential_ref);
+
+    const consumed = database.prepare(
+      "SELECT status, consumed_at, consumed_by FROM action_approvals WHERE id = ? AND owner_id = 'owner-a'"
+    ).get(approval.id);
+    assert.equal(consumed.status, "consumed");
+    assert.ok(consumed.consumed_at);
+    assert.equal(consumed.consumed_by, "owner-a");
+
+    const replay = await handleApi(
+      request(base + "/api/ai-provider-connections/" + connection.id + "/credential", "PUT", {
+        credential: "replacement-key-" + "y".repeat(40), approval_id: approval.id
+      }),
+      env, "owner-a"
+    );
+    assert.equal(replay.status, 403);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM ai_provider_credentials WHERE owner_id = 'owner-a' AND connection_id = ?").get(connection.id).total, 1);
+    assert.equal(database.prepare("SELECT execution_enabled FROM ai_provider_connections WHERE owner_id = 'owner-a' AND id = ?").get(connection.id).execution_enabled, 0);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM audit_events WHERE owner_id = 'owner-a' AND action = 'ai_provider.credential.store'").get().total, 1);
+  } finally {
+    database.close();
+  }
+});
