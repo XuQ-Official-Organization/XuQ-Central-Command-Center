@@ -375,7 +375,7 @@ test("Cloudflare provider connection succeeds only after an exact-target approva
     const consumed = database.prepare(
       "SELECT status, consumed_at, consumed_by FROM action_approvals WHERE id = ? AND owner_id = 'owner-a'"
     ).get(approval.id);
-    assert.equal(consumed.status, "approved");
+    assert.equal(consumed.status, "consumed");
     assert.ok(consumed.consumed_at);
     assert.equal(consumed.consumed_by, "owner-a");
 
