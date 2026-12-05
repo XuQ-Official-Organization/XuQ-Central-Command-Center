@@ -319,7 +319,7 @@ The following source inventory was checked against the active PR branch. Every r
 - [ ] Verify concurrent approval-consumption races and end-to-end denial at each real side-effect boundary before enabling any such operation.
 - [x] Add owner-scoped atomic D1 mutation rate limiting with separate credential, approval, Administration, MCP, and Task policies; return HTTP 429 with Retry-After and fail closed if migration 0023 is unavailable.
 - [x] Add rate-limit regression tests for owner/window scoping, route policies, retention cleanup, and fail-closed API enforcement.
-- [x] Add regression coverage for owner scoping, MCP endpoint SSRF validation, encrypted credential handling, immutable audit records, disabled execution, and secret scanning.
+- [x] Add regression coverage for Cloudflare Access JWT signature/issuer/audience/expiry verification, owner scoping, MCP endpoint SSRF validation, encrypted credential handling, immutable audit records, disabled execution, and secret scanning.
 - [ ] Complete explicit CSRF, DOM-XSS, injection, CSP nonce/hash, abuse, and full-route IDOR security testing.
 - [x] Run dependency audit and secret scanning in CI; apply CSP and security headers at the Worker boundary.
 - [ ] Complete supply-chain provenance review, audit retention, incident response, backup/restore recovery, and security-event monitoring.
