@@ -180,3 +180,24 @@ test("approval records are not visible or consumable by a different owner", asyn
     database.close();
   }
 });
+
+
+test("shortcut update SQL itself enforces project ownership at the write boundary", async () => {
+  const { database } = await createIsolatedDatabase();
+  try {
+    const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+    assert.match(api, /UPDATE shortcuts SET \\u005c\$\\{assignments\\}[^\\n]*WHERE id = \\? AND project_id IN \\(SELECT id FROM projects WHERE owner_id = \\?\\)/);
+    database.prepare("INSERT INTO projects (id, owner_id, name) VALUES (?, ?, ?)").run("project-a", "owner-a", "A");
+    database.prepare("INSERT INTO projects (id, owner_id, name) VALUES (?, ?, ?)").run("project-b", "owner-b", "B");
+    database.prepare("INSERT INTO shortcuts (id, project_id, title, url) VALUES (?, ?, ?, ?)").run("shortcut-b", "project-b", "Owner B link", "https://example.com");
+    const update = database.prepare("UPDATE shortcuts SET title = ? WHERE id = ? AND project_id IN (SELECT id FROM projects WHERE owner_id = ?)");
+    const denied = update.run("Changed by A", "shortcut-b", "owner-a");
+    assert.equal(Number(denied.changes), 0);
+    assert.equal(database.prepare("SELECT title FROM shortcuts WHERE id = ?").get("shortcut-b").title, "Owner B link");
+    const allowed = update.run("Changed by B", "shortcut-b", "owner-b");
+    assert.equal(Number(allowed.changes), 1);
+    assert.equal(database.prepare("SELECT title FROM shortcuts WHERE id = ?").get("shortcut-b").title, "Changed by B");
+  } finally {
+    database.close();
+  }
+});
