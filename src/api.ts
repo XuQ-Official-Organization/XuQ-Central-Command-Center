@@ -2134,7 +2134,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   }
 
   if (request.method === "POST" && path === "/api/import") {
-    let body: { version?: unknown; projects?: unknown };
+    let body: { version?: unknown; projects?: unknown; approval_id?: unknown };
     try {
       body = await request.json() as { version?: unknown; projects?: unknown };
     } catch {
