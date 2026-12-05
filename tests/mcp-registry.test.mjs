@@ -87,3 +87,21 @@ test("MCP registry never returns encrypted credential material or enables tool e
   assert.match(sql, /enabled INTEGER NOT NULL DEFAULT 0 CHECK\(enabled = 0\)/);
   assert.match(sql, /external_execution_enabled INTEGER NOT NULL DEFAULT 0 CHECK\(external_execution_enabled = 0\)/);
 });
+
+
+test("MCP server revocation is exposed in the UI and uses exact-target destructive owner approval", async () => {
+  const [ui, source, api] = await Promise.all([
+    readFile(new URL("../public/app.js", import.meta.url), "utf8"),
+    readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8"),
+    readFile(new URL("../src/api.ts", import.meta.url), "utf8")
+  ]);
+  assert.equal(ui, source, "served browser asset and source module must remain synchronized");
+  assert.match(ui, /data-revoke-mcp-server/);
+  assert.match(ui, /action: "mcp\.server\.revoke"/);
+  assert.match(ui, /risk_level: "destructive"/);
+  assert.match(ui, /\/api\/mcp\/servers\/.*\/revoke/);
+  assert.match(api, /action: "mcp\.server\.revoke"/);
+  assert.match(api, /requiredCapability: "mcp\.server\.manage"/);
+  assert.match(api, /targetId: mcpRevokeMatch\[1\]/);
+  assert.match(api, /await revokeMCPServer\(env, ownerId, ownerId, mcpRevokeMatch\[1\]\)/);
+});
