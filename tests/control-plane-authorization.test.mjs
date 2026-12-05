@@ -18,6 +18,7 @@ test("credential and provider-disconnect routes are behind the shared owner-appr
   assert.match(helper, /getUsableActionApproval/);
   assert.match(helper, /consumeActionApproval/);
   assert.match(helper, /risk: "sensitive"/);
+  assert.match(helper, /targetType: input.targetType/);
   assert.match(helper, /environment: "other"/);
 });
 
