@@ -554,6 +554,50 @@ test("MCP credential storage requires exact-target approval and never enables ex
     assert.equal(database.prepare(
       "SELECT execution_enabled FROM mcp_servers WHERE owner_id = 'owner-a' AND id = 'mcp-a'"
     ).get().execution_enabled, 0);
+
+    const revokeApprovalResponse = await handleApi(
+      request(base + "/api/approvals", "POST", {
+        action: "mcp.server.revoke",
+        target_type: "mcp_server",
+        target_id: "mcp-a",
+        risk_level: "destructive",
+        environment: "other",
+        justification: "Owner approved revocation of this MCP server and removal of its stored credential."
+      }),
+      env, "owner-a"
+    );
+    assert.equal(revokeApprovalResponse.status, 201);
+    const revokeApproval = await revokeApprovalResponse.json();
+    const revokeDecision = await handleApi(
+      request(base + "/api/approvals/" + revokeApproval.id + "/decision", "POST", {
+        decision: "approved", reason: "Confirmed by the owner."
+      }),
+      env, "owner-a"
+    );
+    assert.equal(revokeDecision.status, 200);
+    const revoked = await handleApi(
+      request(base + "/api/mcp-servers/mcp-a/revoke", "POST", { approval_id: revokeApproval.id }),
+      env, "owner-a"
+    );
+    assert.equal(revoked.status, 200);
+    assert.deepEqual(await revoked.json(), { revoked: true, execution_enabled: false });
+    assert.equal(database.prepare(
+      "SELECT status, execution_enabled FROM mcp_servers WHERE owner_id = 'owner-a' AND id = 'mcp-a'"
+    ).get().status, "revoked");
+    assert.equal(database.prepare(
+      "SELECT COUNT(*) AS total FROM mcp_server_credentials WHERE owner_id = 'owner-a' AND server_id = 'mcp-a'"
+    ).get().total, 0);
+    assert.equal(database.prepare(
+      "SELECT COUNT(*) AS total FROM mcp_events WHERE owner_id = 'owner-a' AND event_type = 'mcp.server.revoked'"
+    ).get().total, 1);
+    const revokeReplay = await handleApi(
+      request(base + "/api/mcp-servers/mcp-a/revoke", "POST", { approval_id: revokeApproval.id }),
+      env, "owner-a"
+    );
+    assert.equal(revokeReplay.status, 403);
+    assert.equal(database.prepare(
+      "SELECT status FROM mcp_servers WHERE owner_id = 'owner-a' AND id = 'mcp-a'"
+    ).get().status, "revoked");
   } finally {
     database.close();
   }
