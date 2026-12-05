@@ -80,3 +80,18 @@ test("Provider disconnect consumes an exact-target one-time owner approval befor
   assert.match(app, /decision:"approved"/);
   assert.match(app, /approval_id:request\.id/);
 });
+
+
+test("Workspace deletion requires a consumed exact-target destructive owner approval", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const route = api.slice(api.indexOf('if (projectMatch && request.method === "DELETE")'), api.indexOf('if (request.method === "POST" && path === "/api/shortcuts")'));
+  assert.match(route, /action: "workspace\.project\.delete"/);
+  assert.match(route, /targetId: id/);
+  assert.match(route, /risk: "destructive"/);
+  assert.match(route, /consumeActionApproval\(env, input\)/);
+  assert.ok(route.indexOf("if (!gate.allowed)") < route.indexOf('DELETE FROM projects'));
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /action:"workspace\.project\.delete"/);
+  assert.match(app, /decision:"approved"/);
+  assert.match(app, /approval_id:request\.id/);
+});
