@@ -10,7 +10,9 @@ test("credential and provider-disconnect routes are behind the shared owner-appr
     "mcp.credential.revoke",
     "ai_provider.credential.store",
     "ai_provider.credential.revoke",
-    "provider.connection.disconnect"
+    "provider.connection.disconnect",
+    "mcp.server.review",
+    "mcp.server.revoke"
   ]) {
     assert.ok(api.includes(`authorizeCredentialChange("${action}"`), `missing authorization for ${action}`);
   }
@@ -20,6 +22,7 @@ test("credential and provider-disconnect routes are behind the shared owner-appr
   assert.match(helper, /risk: "sensitive"/);
   assert.match(helper, /targetType: input.targetType/);
   assert.match(helper, /environment: "other"/);
+  assert.match(api, /SELECT id FROM mcp_servers WHERE id = \? AND owner_id = \?/);
 });
 
 test("credential management policy keeps production, staging, paid AI and external execution disabled", async () => {
