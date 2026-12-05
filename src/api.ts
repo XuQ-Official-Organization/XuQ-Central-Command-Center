@@ -1970,6 +1970,22 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     if (!(await ownsProject(env, ownerId, id))) return json({ error: "Project not found." }, 404);
     const children = await env.DB.prepare("SELECT COUNT(*) AS total FROM projects WHERE parent_id = ? AND owner_id = ?").bind(id, ownerId).first<{total:number}>();
     if ((children?.total ?? 0) > 0) return json({ error: "Move or delete child workspaces before deleting this workspace." }, 409);
+    const body = await readSmallJson(request);
+    if (!body || typeof body.approval_id !== "string") return json({ error: "An exact-target owner approval is required to delete a workspace." }, 403);
+    const gate = await authorizeActionExecution({
+      ownerId, actorId: ownerId, connectionOwnerId: ownerId,
+      connectionStatus: "connected", grantedCapabilities: ["workspace.project.delete"],
+      requiredCapability: "workspace.project.delete",
+      action: "workspace.project.delete", targetId: id,
+      risk: "destructive", environment: "development",
+      flags: { stagingWritesEnabled: false, productionWritesEnabled: false, externalExecutionEnabled: false, paidAiEnabled: false },
+      approvalId: body.approval_id, approverId: ownerId
+    }, {
+      evaluate: evaluateActionPolicy,
+      getApproval: (input) => getUsableActionApproval(env, input),
+      consumeApproval: (input) => consumeActionApproval(env, input)
+    });
+    if (!gate.allowed) return json({ error: "The exact-target approval is missing, expired, mismatched, or already used. No workspace was deleted.", reason: gate.reasonCode }, 403);
     await env.DB.prepare("DELETE FROM projects WHERE id = ? AND owner_id = ?").bind(id, ownerId).run();
     return json({ ok: true });
   }
