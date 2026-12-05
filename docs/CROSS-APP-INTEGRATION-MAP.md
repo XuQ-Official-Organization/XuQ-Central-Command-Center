@@ -1,101 +1,86 @@
 # Cross-Application Integration Map
 
-**Status:** Architecture contract — implementation pending  
+**Status:** Target ownership contract; code extraction and runtime integration pending  
 **Applications:** XûQ Central Command Center and aûXQént AI Office  
 **Last reviewed:** 2026-12-05
 
-## 1. Purpose
+## 1. Product ownership
 
-This document defines safe integration boundaries between the two existing applications. It does not consolidate them, move features, select one application as the exclusive owner of overlapping capabilities, or authorize runtime execution.
+The applications are separate first-class products with separate repositories, Workers, databases, authentication boundaries, and release lifecycles. Their target responsibilities are distinct; the Command Center is not a second AI Office.
 
-Both applications remain first-class products:
+### XûQ Central Command Center owns
+- XûQ ecosystem Organization governance and owner-authorized membership visibility.
+- Ecosystem Projects/portfolio hierarchy and links to product-owned workspaces.
+- GitHub organization/repository oversight and installation visibility.
+- Provider connections, normalized resource inventory, and authorized read-only discovery (GitHub, Cloudflare, Supabase, Vercel, and approved future providers).
+- Central navigation and ecosystem resource directory.
+- Ecosystem-wide monitoring/analytics, central administration, access governance, audit, and security.
 
-- **XûQ Central Command Center** keeps its current portfolio/navigation experience and every existing AI Operations module, route, service, migration, and UI.
-- **aûXQént AI Office** keeps its own Organization, Projects, AI Workforce, Central Agent, Orchestrator, Task Engine, AI Offices, Messenger, Knowledge, Automation, AI Providers, MCP, Analytics, Monitoring, Administration, and Security implementation.
-- The applications retain separate repositories, Workers, databases, authentication boundaries, and release lifecycles.
+### aûXQént AI Office owns
+- AI Workforce and agent assignment.
+- Central Agent and AI intake/planning.
+- Orchestrator and orchestration plans.
+- Task Engine and task execution lifecycle.
+- AI Offices, Messenger, and Knowledge.
+- Automation workflows and execution.
+- AI Provider runtime/model configuration and credential use.
+- MCP registry, tool grants, and execution controls.
+- AI operational analytics, monitoring, administration, and security controls.
 
-## 2. Non-negotiable boundaries
+AI Office owns its internal Organization and Projects records. Command Center's Organization/Projects are ecosystem governance and portfolio references; they must not silently mirror or mutate AI Office's internal records.
 
-1. No feature, route, service, table, or migration is deleted or hidden merely because the other application has an equivalent.
-2. No direct cross-application database access or writes.
-3. No implicit synchronization of mutable records.
-4. No duplicate active execution for the same task, agent assignment, automation run, or MCP action.
-5. A link or read-only status panel is not evidence that a cross-app API or runtime integration exists.
-6. No credentials, session tokens, or provider secrets are passed through URLs, browser storage, or cross-app navigation.
-7. Every future cross-app API requires explicit service authentication, tenant/organization mapping, least privilege, audit correlation, replay protection, and documented failure behavior.
-8. High-impact actions continue to require the owning application's existing authorization and approval gates. A Command Center approval must not silently authorize an AI Office action, or vice versa.
+## 2. Current code status — do not misrepresent
 
-## 3. Domain-by-domain status
+The transfer branch `auXQent-AI-Office:transfer/command-center-ai-operations` preserves 72 unique source files from the Command Center feature branch. That is a source snapshot, not proof of functional integration into AI Office.
 
-| Domain | Command Center | AI Office | Current record authority | Integration status |
-|---|---|---|---|---|
-| Organization | Existing workspace/portfolio hierarchy and owner boundary | Existing organization and membership model | Separate database records; semantics are not yet mapped | No synchronization |
-| Projects | Ecosystem portfolio references and navigation | AI Office's internal project/workspace records | Each application owns its own records | Link/reference only is the safe interim |
-| GitHub | Provider connection and read-only resource inventory foundation | Repository integration/workspace capabilities retained in AI Office | Provider remains source of truth for GitHub objects; each app owns its local connection metadata | No cross-app connection sharing |
-| AI Workforce | Existing module and data model retained | Existing agent directory/configuration and assignment workflows retained | Separate application records and execution boundaries | No shared agents or dispatch |
-| Central Agent | Existing module retained | Existing planning/intake workspace retained | Separate plans/intakes and approval records | No cross-app plan/task handoff |
-| Orchestrator | Existing module retained | Existing orchestration planning retained | Separate orchestration state | No shared execution |
-| Task Engine | Existing task register and lifecycle retained | Existing task consumer foundation retained; execution feature-gated | Separate task records; no cross-app task identity contract | No task mirroring or dispatch |
-| AI Offices | Existing directory/module retained | Existing department/room workspace retained | Separate office records | Navigation only until responsibilities are agreed |
-| Messenger | Existing module retained | Existing conversation and notification workspace retained | Separate messages and participants | No message federation |
-| Knowledge | Existing module retained | Existing document/brain library retained | Separate documents, permissions, and revisions | No shared search/index or ingestion |
-| Automation | Existing module retained | Existing definitions and pending-run scheduler foundation retained | Separate automation definitions and run histories | No shared scheduler or action execution |
-| AI Providers | Existing provider control-plane foundation retained | Existing provider/model registry and encrypted credential preparation retained | Each app owns its provider metadata and credentials; no credential sharing | No provider invocation or cross-app routing |
-| MCP | Existing registry and controls retained | Existing MCP registry and controls retained | Separate tool grants and policy records | External execution remains disabled |
-| Analytics | Existing module retained | Existing analytics foundation retained | Separate metrics and snapshots | No combined reporting yet |
-| Monitoring | Existing diagnostics/incidents retained | Existing monitoring foundations retained | Separate incidents and health histories | No cross-app alert routing |
-| Administration | Existing owner/admin module retained | Existing administration controls retained | Each app owns its account settings | No remote administration |
-| Security | Existing security and approval controls retained | Existing security and vault controls retained | Each app enforces its own boundary | No shared identity/session assumption |
+The current Command Center feature base still contains legacy AI Operations routes, services, UI, tests, and migrations. A new isolated branch `feat/true-xuq-central-command-center` has been created to reconcile this code. No overlapping runtime modules have yet been extracted from the Command Center branch. The checklist must remain open until source parity, dependencies, schema ownership, and test coverage are verified.
 
-**Interpretation:** “Separate record authority” is an interim safety rule, not a final decision that the same business concept must permanently exist twice. A future owner-approved domain decision may define a canonical record and a read-only reference in the peer application. That decision must include a migration/compatibility plan and preserve existing data and behavior.
+## 3. Non-negotiable boundaries
+
+1. No direct cross-application database access or writes.
+2. No implicit synchronization of mutable records.
+3. No duplicate active execution for the same task, agent assignment, automation run, or MCP action.
+4. A navigation link or read-only status panel is not evidence that an authenticated API integration exists.
+5. No credentials, session tokens, provider secrets, or sensitive task payloads in URLs or browser storage.
+6. Each app enforces its own authorization and approval policy. A Command Center approval never silently authorizes an AI Office action, or vice versa.
+7. No paid AI, autonomous AI execution, or external MCP execution without separate explicit approval.
+8. Never apply AI Office migrations to Command Center D1 or vice versa.
 
 ## 4. Interim user experience
 
-Until a secure API contract exists:
+Until a versioned service API is implemented:
+- Provide canonical navigation links between the applications only.
+- Each link opens the peer application's canonical URL and relies on its own authentication.
+- Do not show fabricated live health or operational status.
+- Do not pass credentials, tokens, secrets, or sensitive payloads between applications.
+- Keep each application's data and execution workflows local to that application.
 
-- The Command Center may contain a clearly labeled project/resource link to the AI Office.
-- AI Office may link back to the Command Center.
-- Links must open the canonical application URL and rely on that application's own authentication.
-- Do not pass access tokens, credential values, organization secrets, or sensitive task payloads in link parameters.
-- Do not display invented live status. If there is no authenticated status API, show a navigation link only.
-- Keep overlapping modules accessible in both applications. Do not remove a module from navigation as a shortcut to resolving architecture.
+## 5. Future API contract — required before implementation
 
-## 5. Future integration contract — required before implementation
-
-Any proposed cross-app API must define and test:
-
-- Stable application and tenant identifiers, with explicit owner-approved mapping.
-- Service-to-service authentication and key rotation; no browser-held shared secret.
+Any cross-app API must define and test:
+- Stable application and organization identifiers, with explicit owner-approved mapping.
+- Service-to-service authentication, key rotation, least-privilege scopes, and replay protection.
 - Read scopes and write scopes separately.
-- Resource identifiers and version/revision semantics.
-- Idempotency keys and duplicate-request handling.
+- Resource IDs, version/revision semantics, idempotency, and duplicate-request handling.
 - Audit correlation IDs and redacted event payloads.
 - Timeout, retry, rate-limit, partial-failure, and reconciliation behavior.
 - Data minimization, retention, export, deletion, and backup implications.
-- A single execution authority for each action, enforced server-side.
-- Contract tests, negative authorization tests, tenant-isolation tests, and end-to-end verification.
+- A single server-enforced execution authority for every action.
+- Contract, negative-authorization, tenant-isolation, audit, and end-to-end tests.
 - Rollback and compatibility behavior for both applications.
 
-## 6. Decisions still required
+## 6. Acceptance gates
 
-These are deliberately unresolved and must not be inferred by implementation:
+- [x] Separate repositories, Workers, databases, authentication boundaries, and release lifecycles documented.
+- [x] Target ownership for ecosystem management and AI Operations documented.
+- [x] Navigation-only interim integration and prohibited data-sharing patterns documented.
+- [x] A separate Command Center development branch created for the ownership reset.
+- [ ] All 72 transferred source files compared with AI Office native code and open PRs.
+- [ ] Every overlapping API route, UI view, service, type, test, and migration classified.
+- [ ] AI Office destination parity and migration compatibility verified.
+- [ ] AI Office-owned modules safely extracted from the Command Center branch with regression coverage.
+- [ ] Command Center ecosystem modules verified after extraction.
+- [ ] Versioned authenticated cross-app read-only API implemented only if approved.
+- [ ] Android/browser smoke tests, security review, and release gates passed.
 
-1. For each overlapping domain, whether the long-term model is independent, linked, read-only replicated, or API-federated.
-2. Whether the Command Center should eventually provide a consolidated read-only operational overview of AI Office.
-3. Which application is authoritative for each shared identity, organization, project, and resource identifier.
-4. Which application is authorized to initiate each future cross-app action.
-5. Whether any module should ever be deprecated or consolidated. No such deprecation is approved now.
-
-## 7. Acceptance gates
-
-- [x] Both applications and their existing modules are explicitly preserved.
-- [x] Separate repositories, databases, authentication boundaries, and release lifecycles are documented.
-- [x] Interim navigation-only integration is defined.
-- [x] Direct database sharing, implicit mutable synchronization, shared credentials, and duplicate execution are prohibited.
-- [ ] Owner-approved domain ownership decisions are recorded for every overlap.
-- [ ] A versioned service-to-service API and tenant-mapping contract is implemented.
-- [ ] Contract, tenant-isolation, authorization, idempotency, audit, and end-to-end tests pass.
-- [ ] Cross-app navigation and any approved read-only status panels are verified on Android.
-- [ ] Security review and owner approval are complete before enabling any cross-app write or execution.
-
-**Release note:** This document is an architecture contract only. It does not connect the applications, change either database, grant access, enable provider execution, or authorize production deployment.
+**Release note:** This is an architecture contract. It does not itself move code, connect the applications, modify either database, grant access, enable provider execution, or authorize deployment.
