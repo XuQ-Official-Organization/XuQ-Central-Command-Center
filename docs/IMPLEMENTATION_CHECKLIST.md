@@ -11,7 +11,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Implemented read-only dynamic GitHub organization owner discovery endpoint and Organization view; role membership is fetched live using GitHub's `admin` role, not a hard-coded list.
 - [ ] Verify the GitHub App installation has Members: read permission and validate the owner list against the live organization after authorization.
 - [ ] Inventory every API route, UI view, service, migration, type, test, and workflow in the Command Center branch; classify as Command Center, AI Office, shared contract, or obsolete.
-- [ ] Verify the 72-file AI Office transfer snapshot against AI Office native `main` and open PRs; identify existing implementations and missing dependencies without duplicate work.
+- [x] Verify the 72-file transfer snapshot exists in AI Office and inspect native `main` plus related feature branches; record domain-by-domain parity gaps in `docs/AI-OFFICE-DESTINATION-PARITY-AUDIT.md`. Native parity is incomplete, so extraction remains blocked.
 - [ ] Reconcile AI Office schema/migration sequence in its own branch; do not apply imported migrations to Command Center D1.
 - [ ] Extract AI Office-owned API routes/services/UI/tests/migrations from the Command Center branch only after destination parity and compatibility checks pass.
 - [ ] Preserve and test Command Center ecosystem features while removing duplicate AI Operations execution ownership.
