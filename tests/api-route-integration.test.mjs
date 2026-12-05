@@ -1270,7 +1270,7 @@ test("Messenger creation, agent membership, reply boundaries, archive behavior, 
       jsonRequest(base + "/api/conversations", "POST", { title: "Owner A discussion", agent_ids: ["messenger-agent-a"] }),
       env, "owner-a"
     );
-    assert.equal(create.status, 201);
+    assert.equal(create.status, 201, JSON.stringify(await create.clone().json()));
     const conversationId = (await create.json()).conversation.id;
     assert.equal(database.prepare("SELECT COUNT(*) AS total FROM conversation_participants WHERE conversation_id = ? AND owner_id = 'owner-a' AND status = 'active'").bind(conversationId).get().total, 2);
 
