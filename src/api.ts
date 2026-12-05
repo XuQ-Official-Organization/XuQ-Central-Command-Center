@@ -2136,7 +2136,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   if (request.method === "POST" && path === "/api/import") {
     let body: { version?: unknown; projects?: unknown; approval_id?: unknown };
     try {
-      body = await request.json() as { version?: unknown; projects?: unknown };
+      body = await request.json() as { version?: unknown; projects?: unknown; approval_id?: unknown };
     } catch {
       return json({ error: "Backup must contain valid JSON." }, 400);
     }
