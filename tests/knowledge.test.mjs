@@ -47,6 +47,15 @@ test("Knowledge APIs support bounded 50 KiB content, owner-scoped versions, and 
   assert.doesNotMatch(service, /fetch\(/);
 });
 
+test("Knowledge writes keep document, immutable version, and audit event changes atomic and concurrency-guarded", async () => {
+  const source = await readFile(new URL("../src/operations/knowledge-service.ts", import.meta.url), "utf8");
+  assert.match(source, /env\.DB\.batch\(\[/);
+  assert.match(source, /current_version = \? AND status = \?/);
+  assert.match(source, /changes\(\) > 0/);
+  assert.match(source, /knowledge_update_conflict/);
+  assert.doesNotMatch(source, /appendKnowledgeVersion|appendKnowledgeEvent/);
+});
+
 test("Knowledge UI exposes owner-scoped document editing and version history without auto-fetching sources", async () => {
   const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
   const app = await readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8");
