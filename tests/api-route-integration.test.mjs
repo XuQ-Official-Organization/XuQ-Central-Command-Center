@@ -1101,3 +1101,53 @@ test("Task comments and reusable templates remain isolated to their task owner",
     database.close();
   }
 });
+
+test("Approval API isolates owner queues/events and denies cross-owner decisions", async () => {
+  const { database, env } = await setup();
+  try {
+    database.prepare(
+      "INSERT INTO action_approvals (id, owner_id, requester_id, action, target_type, target_id, risk_level, environment, expires_at) VALUES (?, ?, ?, ?, ?, ?, 'sensitive', 'development', datetime('now', '+1 hour'))"
+    ).run("approval-b", "owner-b", "owner-b", "provider.credential.store", "provider", "provider-b");
+    const { handleApi } = await loadHandleApi();
+    const base = "https://command.example";
+
+    const ownerAQueue = await handleApi(new Request(base + "/api/approvals"), env, "owner-a");
+    assert.equal(ownerAQueue.status, 200);
+    assert.deepEqual((await ownerAQueue.json()).approvals, []);
+    const ownerAEvents = await handleApi(new Request(base + "/api/approval-events"), env, "owner-a");
+    assert.equal(ownerAEvents.status, 200);
+    assert.deepEqual((await ownerAEvents.json()).events, []);
+
+    const foreignDecision = await handleApi(
+      jsonRequest(base + "/api/approvals/approval-b/decision", "POST", { decision: "approved", reason: "Unauthorized" }),
+      env, "owner-a"
+    );
+    assert.equal(foreignDecision.status, 409);
+    assert.equal(database.prepare("SELECT status FROM action_approvals WHERE id = 'approval-b'").get().status, "pending");
+
+    const create = await handleApi(
+      jsonRequest(base + "/api/approvals", "POST", {
+        action: "provider.credential.store", target_type: "provider", target_id: "provider-a",
+        risk_level: "sensitive", environment: "development", justification: "Connect an owner-approved provider"
+      }), env, "owner-a"
+    );
+    assert.equal(create.status, 201);
+    const approvalId = (await create.json()).id;
+    const decision = await handleApi(
+      jsonRequest(base + "/api/approvals/" + approvalId + "/decision", "POST", { decision: "approved", reason: "Reviewed by owner" }),
+      env, "owner-a"
+    );
+    assert.equal(decision.status, 200);
+
+    const ownerBQueue = await handleApi(new Request(base + "/api/approvals"), env, "owner-b");
+    assert.deepEqual((await ownerBQueue.json()).approvals.map((approval) => approval.id), ["approval-b"]);
+    const ownerBEvents = await handleApi(new Request(base + "/api/approval-events"), env, "owner-b");
+    assert.equal((await ownerBEvents.json()).events.length, 1);
+    assert.equal(database.prepare("SELECT status FROM action_approvals WHERE id = ? AND owner_id = 'owner-a'").get(approvalId).status, "approved");
+    assert.equal(database.prepare("SELECT status FROM action_approvals WHERE id = 'approval-b'").get().status, "pending");
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM action_approval_events WHERE owner_id = 'owner-a'").get().total, 2);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM action_approval_events WHERE owner_id = 'owner-b'").get().total, 1);
+  } finally {
+    database.close();
+  }
+});
