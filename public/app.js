@@ -25,6 +25,7 @@ const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, 
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
+const projectDialog = $("#project-dialog"), shortcutDialog = $("#shortcut-dialog"), providerDialog = $("#provider-connect-dialog"), approvalDialog = $("#approval-request-dialog"), taskDialog = $("#task-dialog"), agentDialog = $("#agent-dialog"), orchestrationDialog = $("#orchestration-dialog"), knowledgeDialog = $("#knowledge-dialog");
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" })[char]);
 const api = async (path, options = {}) => {
   const response = await fetch(path, { ...options, headers: { "Content-Type": "application/json", ...(options.headers || {}) } });
@@ -1363,7 +1364,6 @@ const now = new Date();
 $("#year").textContent = now.getFullYear();
 $("#today-label").textContent = new Intl.DateTimeFormat(undefined,{weekday:"short",month:"short",day:"numeric"}).format(now).toUpperCase();
 $("#hero-date").textContent = new Intl.DateTimeFormat(undefined,{month:"long",year:"numeric"}).format(now).toUpperCase();
-const projectDialog = $("#project-dialog"), shortcutDialog = $("#shortcut-dialog"), providerDialog = $("#provider-connect-dialog"), approvalDialog = $("#approval-request-dialog"), taskDialog = $("#task-dialog"), agentDialog = $("#agent-dialog"), orchestrationDialog = $("#orchestration-dialog"), knowledgeDialog = $("#knowledge-dialog");
 document.querySelectorAll(".close-dialog").forEach((button) => button.addEventListener("click", () => { projectDialog.close(); shortcutDialog.close(); providerDialog?.close(); approvalDialog?.close(); taskDialog?.close(); agentDialog?.close(); orchestrationDialog?.close(); knowledgeDialog?.close(); }));
 const refreshParentOptions = (selected = "", exclude = "") => {
   const select=$("#project-form").elements.parent_id;
