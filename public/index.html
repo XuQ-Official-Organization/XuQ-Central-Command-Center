@@ -173,14 +173,14 @@
           <div class="integration-summary-card"><span>RECENT AUDIT EVENTS</span><strong>—</strong></div>
         </div>
         <section class="integration-block" aria-labelledby="security-controls-title">
-          <div class="integration-block-heading"><div><h3 id="security-controls-title">Security control baseline</h3><p>Implementation status documented in the Command Center source and automated tests.</p></div></div>
+          <div class="integration-block-heading"><div><h3 id="security-controls-title">Security control inventory</h3><p>Source-level status only. These statements are not a substitute for live verification or independent security review.</p></div></div>
           <div class="security-controls">
-            <article class="security-control-card"><strong>Identity validation</strong><span>Cloudflare Access JWT validation at the Worker API boundary.</span></article>
-            <article class="security-control-card"><strong>Owner isolation</strong><span>Owner-scoped database queries and ownership integrity constraints.</span></article>
-            <article class="security-control-card"><strong>Request protection</strong><span>Same-origin JSON checks, bounded request bodies, and mutation rate limits.</span></article>
-            <article class="security-control-card"><strong>Credential handling</strong><span>Server-side encrypted provider credential storage; secrets are not returned to browser clients.</span></article>
-            <article class="security-control-card"><strong>External execution</strong><span>Disabled by default; no implicit provider, AI, or MCP execution.</span></article>
-            <article class="security-control-card"><strong>Audit integrity</strong><span>Owner-scoped audit summaries with append-only event history where defined.</span></article>
+            <article class="security-control-card"><strong>Identity validation</strong><span>JWT validation is implemented in the Worker. Live owner-session and configuration verification remain release gates.</span></article>
+            <article class="security-control-card"><strong>Owner isolation</strong><span>Owner-scoped query patterns and integrity checks are implemented; full-route IDOR and cross-owner tests remain outstanding.</span></article>
+            <article class="security-control-card"><strong>Request protection</strong><span>Request guards and rate limits are implemented; explicit CSRF, DOM-XSS, injection, CSP nonce/hash, and abuse testing remain outstanding.</span></article>
+            <article class="security-control-card"><strong>Credential handling</strong><span>Credential encryption and redacted response patterns are implemented; provider authorization and secret-handling review remain outstanding.</span></article>
+            <article class="security-control-card"><strong>External execution</strong><span>External provider, AI, and MCP execution remains disabled pending approval and security review.</span></article>
+            <article class="security-control-card"><strong>Audit integrity</strong><span>Owner-scoped audit summaries exist; retention, integrity, monitoring, and incident-response review remain outstanding.</span></article>
           </div>
         </section>
         <section class="integration-block" aria-labelledby="security-events-title">
