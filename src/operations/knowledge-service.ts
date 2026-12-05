@@ -57,28 +57,6 @@ export const KNOWLEDGE_STATUS_TRANSITIONS: Record<KnowledgeStatus, readonly Know
 };
 export const canTransitionKnowledgeStatus = (from: KnowledgeStatus, to: KnowledgeStatus): boolean => from === to || KNOWLEDGE_STATUS_TRANSITIONS[from].includes(to);
 
-const appendKnowledgeEvent = async (
-  env: Env, ownerId: string, actorId: string, documentId: string,
-  eventType: string, details: Record<string, unknown>
-): Promise<void> => {
-  await env.DB.prepare(
-    "INSERT INTO knowledge_events (id, owner_id, document_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?)"
-  ).bind(crypto.randomUUID(), ownerId, documentId, actorId, eventType, JSON.stringify(details)).run();
-};
-
-const appendKnowledgeVersion = async (
-  env: Env, ownerId: string, actorId: string, document: Pick<KnowledgeDocument,
-    "id" | "title" | "description" | "content" | "source_type" | "source_url" | "tags_json" | "current_version">
-): Promise<void> => {
-  await env.DB.prepare(
-    "INSERT INTO knowledge_versions (id, owner_id, document_id, version_number, title, description, content, source_type, source_url, tags_json, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-  ).bind(
-    crypto.randomUUID(), ownerId, document.id, document.current_version,
-    document.title, document.description, document.content, document.source_type,
-    document.source_url, document.tags_json, actorId
-  ).run();
-};
-
 export async function listKnowledgeDocuments(
   env: Env, ownerId: string, query = "", status?: KnowledgeStatus | null, limit = 100
 ): Promise<Array<Omit<KnowledgeDocument, "content">>> {
@@ -117,13 +95,21 @@ export async function createKnowledgeDocument(
   if (!KNOWLEDGE_SOURCE_TYPES.has(sourceType)) throw new Error("knowledge_source_type_invalid");
   if (sourceType === "link" && !sourceUrl) throw new Error("knowledge_source_url_invalid");
   const id = crypto.randomUUID();
-  await env.DB.prepare(
-    "INSERT INTO knowledge_documents (id, owner_id, title, description, content, source_type, source_url, status, tags_json, current_version) VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?, 1)"
-  ).bind(id, ownerId, title, description, content, sourceType, sourceUrl, tagsJson).run();
+  const versionId = crypto.randomUUID();
+  const eventId = crypto.randomUUID();
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO knowledge_documents (id, owner_id, title, description, content, source_type, source_url, status, tags_json, current_version) VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?, 1)"
+    ).bind(id, ownerId, title, description, content, sourceType, sourceUrl, tagsJson),
+    env.DB.prepare(
+      "INSERT INTO knowledge_versions (id, owner_id, document_id, version_number, title, description, content, source_type, source_url, tags_json, created_by) SELECT ?, owner_id, id, current_version, title, description, content, source_type, source_url, tags_json, ? FROM knowledge_documents WHERE id = ? AND owner_id = ? AND current_version = 1"
+    ).bind(versionId, actorId, id, ownerId),
+    env.DB.prepare(
+      "INSERT INTO knowledge_events (id, owner_id, document_id, actor_id, event_type, details_json) SELECT ?, owner_id, id, ?, 'knowledge.created', ? FROM knowledge_documents WHERE id = ? AND owner_id = ? AND current_version = 1 AND changes() > 0"
+    ).bind(eventId, actorId, JSON.stringify({ version: 1, source_type: sourceType }), id, ownerId)
+  ]);
   const document = await getKnowledgeDocument(env, ownerId, id);
   if (!document) throw new Error("knowledge_create_failed");
-  await appendKnowledgeVersion(env, ownerId, actorId, document);
-  await appendKnowledgeEvent(env, ownerId, actorId, id, "knowledge.created", { version: 1, source_type: sourceType });
   return document;
 }
 
@@ -149,17 +135,32 @@ export async function updateKnowledgeDocument(
   const versionChanged = title !== current.title || description !== current.description ||
     content !== current.content || sourceType !== current.source_type ||
     sourceUrl !== current.source_url || tagsJson !== current.tags_json;
+  const statusChanged = status !== current.status;
   const nextVersion = current.current_version + (versionChanged ? 1 : 0);
-  await env.DB.prepare(
-    "UPDATE knowledge_documents SET title = ?, description = ?, content = ?, source_type = ?, source_url = ?, status = ?, tags_json = ?, current_version = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
-  ).bind(title, description, content, sourceType, sourceUrl, status, tagsJson, nextVersion, documentId, ownerId).run();
+  const statements = [
+    env.DB.prepare(
+      "UPDATE knowledge_documents SET title = ?, description = ?, content = ?, source_type = ?, source_url = ?, status = ?, tags_json = ?, current_version = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND current_version = ? AND status = ?"
+    ).bind(title, description, content, sourceType, sourceUrl, status, tagsJson, nextVersion,
+      documentId, ownerId, current.current_version, current.status)
+  ];
+  if (versionChanged) {
+    statements.push(env.DB.prepare(
+      "INSERT INTO knowledge_versions (id, owner_id, document_id, version_number, title, description, content, source_type, source_url, tags_json, created_by) SELECT ?, owner_id, id, ?, ?, ?, ?, ?, ?, ?, ? FROM knowledge_documents WHERE id = ? AND owner_id = ? AND current_version = ? AND changes() > 0"
+    ).bind(crypto.randomUUID(), nextVersion, title, description, content, sourceType, sourceUrl, tagsJson,
+      actorId, documentId, ownerId, nextVersion));
+  }
+  if (versionChanged || statusChanged) {
+    statements.push(env.DB.prepare(
+      "INSERT INTO knowledge_events (id, owner_id, document_id, actor_id, event_type, details_json) SELECT ?, owner_id, id, ?, 'knowledge.updated', ? FROM knowledge_documents WHERE id = ? AND owner_id = ? AND current_version = ? AND status = ? AND changes() > 0"
+    ).bind(crypto.randomUUID(), actorId,
+      JSON.stringify({ version: nextVersion, status: { from: current.status, to: status } }),
+      documentId, ownerId, nextVersion, status));
+  }
+  await env.DB.batch(statements);
   const updated = await getKnowledgeDocument(env, ownerId, documentId);
-  if (!updated) return null;
-  if (versionChanged) await appendKnowledgeVersion(env, ownerId, actorId, updated);
-  if (versionChanged || status !== current.status) {
-    await appendKnowledgeEvent(env, ownerId, actorId, documentId, "knowledge.updated", {
-      version: nextVersion, status: { from: current.status, to: status }
-    });
+  if (!updated) throw new Error("knowledge_update_conflict");
+  if (updated.current_version !== nextVersion || updated.status !== status) {
+    throw new Error("knowledge_update_conflict");
   }
   return updated;
 }
