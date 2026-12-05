@@ -163,3 +163,22 @@ test("global request guard bounds all state-changing JSON bodies without consumi
   const invalidLength = new Request(url, { method: "POST", headers: { "Content-Type": "application/json", "Content-Length": "NaN" }, body: "{}" });
   assert.equal(await hasBoundedJsonBody(invalidLength, 1024), false);
 });
+
+test("organization owner directory is live, owner-scoped, paginated, and permission-aware", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const ownersRoute = api.slice(
+    api.indexOf('if (request.method === "GET" && path === "/api/organization/owners")'),
+    api.indexOf('if (request.method === "GET" && path === "/api/provider-connections")')
+  );
+  assert.ok(ownersRoute.length > 0, "organization owners route must exist");
+  assert.match(ownersRoute, /provider_key = 'github'/);
+  assert.match(ownersRoute, /WHERE owner_id = \?/);
+  assert.match(ownersRoute, /status <> 'disconnected'/);
+  assert.match(ownersRoute, /Number\.isSafeInteger\(pageValue\)/);
+  assert.match(ownersRoute, /pageValue < 1 \|\| pageValue > 10000/);
+  assert.match(ownersRoute, /loadProviderCredential\(env, ownerId, connection\.id\)/);
+  assert.match(ownersRoute, /fetchGitHubOrganizationOwners\(token, connection\.external_account_id, page\)/);
+  assert.match(ownersRoute, /github_members_read_required/);
+  assert.match(ownersRoute, /permission_required/);
+  assert.doesNotMatch(ownersRoute, /INSERT INTO|UPDATE provider_connections|DELETE FROM/);
+});
