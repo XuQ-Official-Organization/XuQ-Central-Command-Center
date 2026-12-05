@@ -31,6 +31,7 @@ import { createConversation, listConversations, listConversationEvents, listConv
 import { cancelAutomationRun, createAutomationTrigger, createAutomationVersion, createAutomationWorkflow, listAutomationVersions, listAutomationRunSteps, listAutomationRuns, listAutomationWorkflows, planAutomationRun, updateAutomationWorkflowStatus } from "./operations/automation-service";
 import type { AutomationStepInput, AutomationTriggerType, AutomationWorkflowStatus } from "./operations/automation-service";
 import { createAIModelProfile, createAIProviderConnection, createAIRoutingProfile, listAIProviderControlPlane, previewAIRoutingProfile, revokeAIProviderCredential, storeAIProviderCredential } from "./ai/providers/service";
+import { getAIProviderDefinition } from "./ai/providers/registry";
 import type { AIProviderKey } from "./ai/providers/registry";
 import type { ConversationContextType, ConversationStatus } from "./operations/messenger-service";
 import { createMCPServer, listMCPRegistry, previewMCPTool, registerMCPToolMetadata, revokeMCPServerCredential, revokeMCPServer, storeMCPServerCredential, updateMCPServerReview } from "./operations/mcp-registry-service";
@@ -619,12 +620,29 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   if (request.method === "POST" && path === "/api/ai-provider-connections") {
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid AI provider connection is required." }, 400);
+    const providerKey = cleanText(body.provider_key, 40);
+    const displayName = cleanText(body.display_name, 121);
+    const accountLabel = cleanText(body.account_label, 161);
+    const baseUrl = body.base_url === null || body.base_url === "" ? null : cleanText(body.base_url, 2049);
+    const provider = getAIProviderDefinition(providerKey);
+    if (!provider) return json({ error: "Choose a supported AI provider." }, 400);
+    if (displayName.length < 1 || displayName.length > 120) return json({ error: "Connection name must contain 1–120 characters." }, 400);
+    if (accountLabel.length > 160) return json({ error: "Account label must be 160 characters or fewer." }, 400);
+    if (baseUrl) {
+      let parsed: URL;
+      try { parsed = new URL(baseUrl); } catch { return json({ error: "Custom provider URLs must be valid HTTPS URLs without embedded credentials." }, 400); }
+      if (parsed.protocol !== "https:" || parsed.username || parsed.password || (provider.key === "cloudflare_workers_ai")) {
+        return json({ error: "Custom provider URLs must be valid HTTPS URLs without embedded credentials." }, 400);
+      }
+    }
+    const blocked = await authorizeCredentialChange("ai_provider.connection.create", "ai_provider_catalog", provider.key);
+    if (blocked) return blocked;
     try {
       const connection = await createAIProviderConnection(env, ownerId, ownerId, {
-        providerKey: cleanText(body.provider_key, 40) as AIProviderKey,
-        displayName: cleanText(body.display_name, 121),
-        accountLabel: cleanText(body.account_label, 161),
-        baseUrl: body.base_url === null || body.base_url === "" ? null : cleanText(body.base_url, 2049)
+        providerKey: provider.key as AIProviderKey,
+        displayName,
+        accountLabel,
+        baseUrl
       });
       return json({ connection }, 201);
     } catch (error) {
