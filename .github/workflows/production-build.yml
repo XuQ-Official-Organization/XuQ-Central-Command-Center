@@ -21,7 +21,7 @@ jobs:
         with:
           node-version: 22
       - name: Install dependencies and generate lockfile
-        run: npm ci
+        run: npm install --no-audit --no-fund
       - name: Typecheck and test
         run: npm run check
       - name: Audit resolved dependencies
@@ -37,6 +37,15 @@ jobs:
             package-lock.json
           if-no-files-found: error
           retention-days: 7
+      - name: Commit refreshed dependency lockfile on development branch
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/true-xuq-central-command-center'
+        run: |
+          if git diff --quiet -- package-lock.json; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          git commit -m "build: lock browser E2E dependencies [skip ci]"
+          git push
       - name: Commit reproducible lockfile, Worker bundle, and text modules
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
