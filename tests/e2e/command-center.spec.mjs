@@ -61,12 +61,14 @@ test("dashboard loads, project dialog works, and mobile viewport has no horizont
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.locator("#add-project").click();
   await expect(page.locator("#project-dialog")).toBeVisible();
-  await page.locator("#project-dialog .close-dialog").click();
+  await page.locator("#project-dialog .close-dialog").first().click();
   await expect(page.locator("#project-dialog")).toBeHidden();
   expect(pageErrors).toEqual([]);
 });
 
 test("Administration and Approval Center navigation render their owner-only states", async ({ page }) => {
+  test.setTimeout(15_000);
+  console.log("e2e-nav:start");
   const pageErrors = [];
   const requestFailures = [];
   const scriptResponses = [];
@@ -83,13 +85,18 @@ test("Administration and Approval Center navigation render their owner-only stat
 
   const adminButtonCount = await page.locator('.primary-nav [data-view="admin"]').count();
   expect(adminButtonCount).toBe(1);
+  console.log("e2e-nav:admin-button-found");
   await page.evaluate(() => document.querySelector('.primary-nav [data-view="admin"]').click());
+  console.log("e2e-nav:admin-clicked");
   await expect(page.locator("#admin-section")).toBeVisible();
+  console.log("e2e-nav:admin-visible");
   await expect(page.locator("#admin-notice")).toContainText("Role definitions are read-only");
   await expect(page.locator("#admin-members")).toContainText("OWNER");
+  console.log("e2e-nav:admin-data-ready");
 
   await page.locator('.primary-nav [data-view="approvals"]').click();
   await expect(page.locator("#approvals-section")).toBeVisible();
   await expect(page.locator("#approval-list")).toContainText("No action approval requests");
+  console.log("e2e-nav:approvals-ready");
   expect(pageErrors).toEqual([]);
 });
