@@ -93,7 +93,7 @@ const loadGitHub = async () => {
     const resources = resourceResult.resources || [];
     const organizations = resources.filter((item) => item.resource_type === "organization");
     const repositories = resources.filter((item) => item.resource_type === "repository");
-    const privateCount = repositories.filter((item) => String(item.description || "").toLowerCase().includes("private")).length;
+    const privateCount = repositories.filter((item) => item.metadata?.visibility === "private").length;
     state.githubData = { connections, resources, sync: (syncResult.sync || []).filter((item) => item.provider_key === "github") };
     $("#github-summary").innerHTML = [
       ["ORGANIZATIONS", organizations.length],
@@ -105,7 +105,7 @@ const loadGitHub = async () => {
       '<div class="integration-list-row github-connection-row"><div><strong>'+escapeHtml(item.display_name)+'</strong><small>@'+escapeHtml(item.external_account_id)+' · GitHub App installation</small></div><span class="integration-state '+(item.status === "connected" ? "state-active" : "state-attention")+'">'+escapeHtml(String(item.status).replaceAll("_"," ").toUpperCase())+'</span></div>'
     ).join("") : '<div class="integration-empty">No GitHub organization connection is registered. Use Manage connection to install the XûQ GitHub App.</div>';
     repositoriesNode.innerHTML = repositories.length ? repositories.map((item) =>
-      '<article class="github-repository-card"><div class="github-repository-heading"><div><strong>'+escapeHtml(item.display_name)+'</strong><small>'+escapeHtml(item.description || "No repository description")+'</small></div><span class="integration-state state-catalog">'+escapeHtml(String(item.status || "unknown").toUpperCase())+'</span></div><div class="github-repository-meta"><span>'+escapeHtml(item.environment || "development")+'</span><span>'+escapeHtml(item.updated_at || "Not yet synced")+'</span></div>' +
+      '<article class="github-repository-card"><div class="github-repository-heading"><div><strong>'+escapeHtml(item.metadata?.full_name || item.display_name)+'</strong><small>'+escapeHtml(item.description || "No repository description")+'</small></div><span class="integration-state state-catalog">'+escapeHtml(String(item.status || "unknown").toUpperCase())+'</span></div><div class="github-repository-meta"><span>'+escapeHtml(item.metadata?.visibility || "visibility unknown")+'</span><span>'+escapeHtml(item.metadata?.language || "language unknown")+'</span><span>'+escapeHtml(item.metadata?.default_branch || "branch unknown")+'</span><span>'+escapeHtml(item.metadata?.archived ? "archived" : "active")+'</span></div>' +
       (item.canonical_url ? '<a href="'+escapeHtml(item.canonical_url)+'" target="_blank" rel="noopener noreferrer">Open repository</a>' : '')+'</article>'
     ).join("") : '<div class="integration-empty">No repositories have been discovered yet. Open Integrations, connect the GitHub App, then run repository discovery.</div>';
     notice.textContent = "Inventory is read-only and reflects the last successful GitHub discovery. Use Manage connection to connect or refresh provider inventory.";
