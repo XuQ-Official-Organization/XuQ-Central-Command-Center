@@ -508,6 +508,21 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     }
   }
   if (mcpCredentialMatch && request.method === "DELETE") {
+    const body = await readSmallJson(request);
+    if (!body || typeof body.approval_id !== "string") return json({ error: "An exact-target owner approval is required to revoke this credential." }, 403);
+    const gate = await authorizeActionExecution({
+      ownerId, actorId: ownerId, connectionOwnerId: ownerId,
+      connectionStatus: "connected", grantedCapabilities: ["mcp.credential.manage"],
+      requiredCapability: "mcp.credential.manage", action: "mcp.credential.revoke",
+      targetId: mcpCredentialMatch[1], risk: "sensitive", environment: "other",
+      flags: { stagingWritesEnabled: false, productionWritesEnabled: false, externalExecutionEnabled: false, paidAiEnabled: false },
+      approvalId: body.approval_id, approverId: ownerId
+    }, {
+      evaluate: evaluateActionPolicy,
+      getApproval: (input) => getUsableActionApproval(env, input),
+      consumeApproval: (input) => consumeActionApproval(env, input)
+    });
+    if (!gate.allowed) return json({ error: "The exact-target approval is missing, expired, mismatched, or already used. No credential was changed.", reason: gate.reasonCode }, 403);
     try {
       await revokeMCPServerCredential(env, ownerId, ownerId, mcpCredentialMatch[1]);
       return json({ credential_revoked: true, execution_enabled: false });
@@ -615,6 +630,21 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     }
   }
   if (aiProviderCredentialMatch && request.method === "DELETE") {
+    const body = await readSmallJson(request);
+    if (!body || typeof body.approval_id !== "string") return json({ error: "An exact-target owner approval is required to revoke this credential." }, 403);
+    const gate = await authorizeActionExecution({
+      ownerId, actorId: ownerId, connectionOwnerId: ownerId,
+      connectionStatus: "connected", grantedCapabilities: ["ai_provider.credential.manage"],
+      requiredCapability: "ai_provider.credential.manage", action: "ai_provider.credential.revoke",
+      targetId: aiProviderCredentialMatch[1], risk: "sensitive", environment: "other",
+      flags: { stagingWritesEnabled: false, productionWritesEnabled: false, externalExecutionEnabled: false, paidAiEnabled: false },
+      approvalId: body.approval_id, approverId: ownerId
+    }, {
+      evaluate: evaluateActionPolicy,
+      getApproval: (input) => getUsableActionApproval(env, input),
+      consumeApproval: (input) => consumeActionApproval(env, input)
+    });
+    if (!gate.allowed) return json({ error: "The exact-target approval is missing, expired, mismatched, or already used. No credential was changed.", reason: gate.reasonCode }, 403);
     try {
       await revokeAIProviderCredential(env, ownerId, ownerId, aiProviderCredentialMatch[1]);
       return json({ credential_revoked: true, execution_enabled: false });
