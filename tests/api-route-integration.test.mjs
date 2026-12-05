@@ -1246,3 +1246,93 @@ test("Provider disconnect requires an exact-target approval and never changes an
     database.close();
   }
 });
+
+test("Messenger creation, agent membership, reply boundaries, archive behavior, and immutable history are enforced", async () => {
+  const { database, env } = await setup();
+  try {
+    database.prepare(
+      "INSERT INTO agent_profiles (id, owner_id, display_name, role, description, agent_type, status, operating_mode) VALUES (?, ?, ?, ?, '', 'ai', 'available', 'manual_only')"
+    ).run("messenger-agent-a", "owner-a", "Owner A assistant", "Assistant");
+    database.prepare(
+      "INSERT INTO agent_profiles (id, owner_id, display_name, role, description, agent_type, status, operating_mode) VALUES (?, ?, ?, ?, '', 'ai', 'available', 'manual_only')"
+    ).run("messenger-agent-b", "owner-b", "Owner B assistant", "Assistant");
+
+    const { handleApi } = await loadHandleApi();
+    const base = "https://command.example";
+    const foreignAgentCreate = await handleApi(
+      jsonRequest(base + "/api/conversations", "POST", { title: "Invalid participants", agent_ids: ["messenger-agent-b"] }),
+      env, "owner-a"
+    );
+    assert.equal(foreignAgentCreate.status, 400);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM conversations WHERE owner_id = 'owner-a'").get().total, 0);
+
+    const create = await handleApi(
+      jsonRequest(base + "/api/conversations", "POST", { title: "Owner A discussion", agent_ids: ["messenger-agent-a"] }),
+      env, "owner-a"
+    );
+    assert.equal(create.status, 201);
+    const conversationId = (await create.json()).conversation.id;
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM conversation_participants WHERE conversation_id = ? AND owner_id = 'owner-a' AND status = 'active'").bind(conversationId).get().total, 2);
+
+    const firstMessage = await handleApi(
+      jsonRequest(base + "/api/conversations/" + conversationId + "/messages", "POST", { body: "First message" }),
+      env, "owner-a"
+    );
+    assert.equal(firstMessage.status, 201);
+    const firstMessageId = (await firstMessage.json()).message.id;
+
+    const secondConversation = await handleApi(
+      jsonRequest(base + "/api/conversations", "POST", { title: "Separate discussion" }),
+      env, "owner-a"
+    );
+    assert.equal(secondConversation.status, 201);
+    const secondConversationId = (await secondConversation.json()).conversation.id;
+    const otherMessage = await handleApi(
+      jsonRequest(base + "/api/conversations/" + secondConversationId + "/messages", "POST", { body: "Different thread" }),
+      env, "owner-a"
+    );
+    assert.equal(otherMessage.status, 201);
+    const otherMessageId = (await otherMessage.json()).message.id;
+
+    const crossThreadReply = await handleApi(
+      jsonRequest(base + "/api/conversations/" + conversationId + "/messages", "POST", { body: "Invalid cross-thread reply", reply_to_id: otherMessageId }),
+      env, "owner-a"
+    );
+    assert.equal(crossThreadReply.status, 400);
+    assert.match((await crossThreadReply.json()).error, /reply target/i);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM messages WHERE conversation_id = ?").bind(conversationId).get().total, 1);
+
+    const validReply = await handleApi(
+      jsonRequest(base + "/api/conversations/" + conversationId + "/messages", "POST", { body: "Valid reply", reply_to_id: firstMessageId }),
+      env, "owner-a"
+    );
+    assert.equal(validReply.status, 201);
+    assert.equal((await validReply.json()).message.reply_to_id, firstMessageId);
+
+    const archive = await handleApi(
+      jsonRequest(base + "/api/conversations/" + conversationId, "PATCH", { status: "archived" }),
+      env, "owner-a"
+    );
+    assert.equal(archive.status, 200);
+    const afterArchive = await handleApi(
+      jsonRequest(base + "/api/conversations/" + conversationId + "/messages", "POST", { body: "Must not be sent" }),
+      env, "owner-a"
+    );
+    assert.equal(afterArchive.status, 400);
+    assert.match((await afterArchive.json()).error, /archived/i);
+
+    assert.throws(
+      () => database.prepare("UPDATE messages SET body = 'tampered' WHERE id = ?").run(firstMessageId),
+      /immutable/
+    );
+    assert.throws(
+      () => database.prepare("UPDATE conversation_events SET details_json = '{}' WHERE conversation_id = ?").run(conversationId),
+      /append-only/
+    );
+    assert.equal(database.prepare("SELECT body FROM messages WHERE id = ?").get(firstMessageId).body, "First message");
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM conversation_events WHERE conversation_id = ?").bind(conversationId).get().total, 4);
+    assert.equal(database.prepare("SELECT status FROM conversations WHERE id = ?").get(conversationId).status, "archived");
+  } finally {
+    database.close();
+  }
+});
