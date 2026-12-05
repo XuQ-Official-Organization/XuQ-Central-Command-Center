@@ -48,7 +48,10 @@ export async function authenticate(request: Request, env: Env): Promise<AccessId
     if (!response.ok) return null;
     const jwks = await response.json() as JwkSet;
     const jwk = jwks.keys.find((key) => key.kid === header.kid);
-    if (!jwk) return null;
+    if (!jwk || jwk.kty !== "RSA" ||
+      (jwk.alg !== undefined && jwk.alg !== "RS256") ||
+      (jwk.use !== undefined && jwk.use !== "sig") ||
+      (jwk.key_ops !== undefined && !jwk.key_ops.includes("verify"))) return null;
 
     const publicKey = await crypto.subtle.importKey(
       "jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]
