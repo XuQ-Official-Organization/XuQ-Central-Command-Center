@@ -228,7 +228,7 @@ The following source inventory was checked against the active PR branch. Every r
 - [ ] Custom reporting, exports, and scheduled analytics remain incomplete.
 
 ## Monitoring foundation
-- [x] Owner-scoped health read model checks provider reauthorization/degraded states, failed/stale syncs, failed task runs, overdue tasks, and failed audit actions.
+- [x] Owner-scoped health read model checks legacy provider reauthorization/degraded states and AI Provider control-plane unverified/degraded/disconnected states, plus failed/stale syncs, failed task runs, overdue tasks, and failed audit actions.
 - [x] Intentional provider disconnections are excluded from warning counts.
 - [x] Monitoring API returns bounded status and redacted issue summaries without exposing provider error payloads.
 - [x] Responsive Monitoring dashboard supports health status, issue counts, and manual refresh.
