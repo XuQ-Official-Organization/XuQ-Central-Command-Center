@@ -2,13 +2,13 @@
 
 Status key: [x] implemented and verified in source, automated checks, or Cloudflare configuration; [~] deployed/configured but owner-session runtime verification remains; [ ] not yet verified.
 
-## Latest release-readiness checkpoint — 2026-12-05
+## Latest release-readiness checkpoint — 2026-12-06
 
 - [x] Backup import requires a consumed, exact-workspace one-time owner approval before any D1 batch write.
 - [x] Backup import approval request typing and the regression test target are corrected.
-- [x] Latest verified branch head: `361b5e836a2b0de22c2fc19d4ab9224fe4fd68d9`.
+- [x] Latest verified branch head: `5d5efc45c25bb34b78d61a468f21eb8edd7dbc07`.
 - [x] Cloudflare Access authentication uses cryptographic RSA/JWKS verification and rejects invalid identity claims, wrong issuer/audience, expiry/not-before violations, unsupported algorithms, missing/unknown key IDs, unavailable JWKS, tampered signatures, and signing keys with incompatible JWK metadata (`kty`, `alg`, `use`, and `key_ops`).
-- [x] CI passed for the exact verified head: TypeScript typecheck, all 226 automated tests (226 passed, 0 failed), browser JavaScript syntax validation, and formatting/whitespace validation.
+- [x] CI passed for the exact verified head: TypeScript typecheck, all 227 automated tests (227 passed, 0 failed), browser JavaScript syntax validation, and formatting/whitespace validation.
 - [x] Production Build Artifact passed for the exact verified head: typecheck/tests, dependency audit, Wrangler Worker bundle build, and artifact upload; no deployment occurred.
 - [x] Repository Security passed for the exact verified head: dependency audit and full-history secret scanning.
 - [x] The JWT tampered-signature regression test was corrected to alter actual signature bytes; the previous failure was a test mutation issue caused by changing only a trailing Base64URL character.
@@ -19,7 +19,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Approval-service integration tests execute against migrated in-memory SQLite and verify non-owner approval decisions are rejected, approvals are bound to the exact owner/actor/action/target, concurrent replay attempts yield exactly one successful consumption, and another owner cannot read or consume the approval.
 - [x] Mutation rate-limit integration tests execute against migrated SQLite and verify route-class limits and independent per-owner buckets: exhausting owner A's task limit does not throttle owner B.
 - [x] Shortcut PATCH now scopes the SQL UPDATE itself through the owning project, not only a preceding ownership read. A migrated SQLite regression test confirms owner A's attempted write to owner B's shortcut changes zero rows, while owner B's write succeeds.
-- [x] API route integration tests bundle the actual API handler and execute it against all 23 migrations on isolated in-memory SQLite. They verify owner-scoped task reads, cross-owner task/run/shortcut mutation denial, unchanged foreign records after denial, and CSRF rejection before owner initialization or writes.
+- [x] API route integration tests bundle the actual API handler and execute it against all 23 migrations on isolated in-memory SQLite. They verify owner-scoped task reads, cross-owner task/run/shortcut/project mutation denial, project list isolation, rejection of cross-owner parent assignment, unchanged foreign records after denial, and CSRF rejection before owner initialization or writes.
 - [x] Worker entrypoint integration tests bundle the real Worker and verify missing/malformed Access JWTs are rejected before API routing, valid RS256 Cloudflare Access identity reaches the health route, and security headers are applied.
 - [x] Workspace deletion route integration tests create and approve requests through the real API, verify a wrong-target approval is denied and left unconsumed, and verify only the exact-target approval permits deletion and is then consumed.
 - [x] MCP server revocation route integration tests verify wrong-target approval is denied without changing the server or credential, while exact-target approval revokes the server, deletes its credential, preserves execution-disabled state, and is consumed.
@@ -28,7 +28,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] AI provider credential revocation route integration tests verify mismatched approval is denied, exact-target approval deletes only the owner's encrypted credential, clears the connection reference, and leaves execution disabled.
 - [x] Read-only production D1 inspection confirms only migrations 0001–0003 are applied. The query reported zero rows written and no database change.
 - [ ] Migrations 0004–0023 still require final schema/operational review, a production backup/restore rehearsal, and explicit production approval before any application.
-- [ ] Expand isolated-D1 route integration coverage across every module and sensitive mutation; current runtime tests cover task, task-run, shortcut, workspace deletion, MCP revocation, Worker Access authentication, and CSRF boundaries. Complete owner A/B tests for all resource families and browser end-to-end smoke tests remain required.
+- [ ] Expand isolated-D1 route integration coverage across every module and sensitive mutation; current runtime tests cover task, task-run, shortcut, project, workspace deletion, MCP revocation, Worker Access authentication, and CSRF boundaries. Complete owner A/B tests for all resource families and browser end-to-end smoke tests remain required.
 - [ ] Scope ownership remains unresolved: the 72-file AI Operations transfer is a preservation snapshot, not completed destination parity or code extraction. Do not modify the AI Office repository under the current scope restriction.
 - [ ] No staging environment is available in this release path. Staging setup or writes require separate explicit owner approval.
 - [ ] Independent security review, owner-session verification, production migration/rollback plan, and post-deployment smoke test remain release gates.
