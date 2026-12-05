@@ -246,6 +246,39 @@ const loadIntegrations = async (append = false) => {
     notice.textContent=error.message+" If the provider inventory migration has not been approved and applied, these tables are not available yet.";
   }
 };
+const loadSecurity = async () => {
+  const notice = $("#security-notice");
+  try {
+    const [audit, connections, sync] = await Promise.all([
+      api("/api/audit-events"),
+      api("/api/provider-connections"),
+      api("/api/provider-sync-state")
+    ]);
+    const events = audit.events || [];
+    const accounts = connections.connections || [];
+    const syncRows = sync.sync || [];
+    const reauth = accounts.filter((item) => ["reauthorization_required","credential_unavailable","temporarily_unavailable"].includes(item.status)).length;
+    const syncAttention = syncRows.filter((item) => ["failed","error","degraded","stale"].includes(String(item.status).toLowerCase())).length;
+    $("#security-summary").innerHTML = [
+      ["PROVIDER CONNECTIONS", accounts.length],
+      ["REAUTHORIZATION REQUIRED", reauth],
+      ["SYNC ATTENTION", syncAttention],
+      ["RECENT AUDIT EVENTS", events.length]
+    ].map(([label,value]) => '<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
+    $("#security-events").innerHTML = events.length ? events.map((item) =>
+      '<article class="integration-row"><div><strong>'+escapeHtml(item.action || "Audit event")+'</strong><small>'+escapeHtml(item.target_type || "System")+' · '+escapeHtml(item.target_id || "—")+' · '+escapeHtml(item.provider_key || "Internal")+' · '+escapeHtml(item.created_at || "Unknown time")+'</small></div><span class="integration-state state-'+escapeHtml(item.result || "unknown")+'">'+escapeHtml(String(item.result || "unknown").replaceAll("_"," ").toUpperCase())+'</span></article>'
+    ).join("") : '<div class="integration-empty">No provider or ecosystem audit events have been recorded.</div>';
+    filterSecurity();
+    $("#security-checked").textContent = "Last checked: "+new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"short"}).format(new Date());
+    notice.textContent = reauth || syncAttention ? "Attention is required for one or more provider connections or synchronization records." : "Security summaries loaded. This is a read-only view; live owner-session security review is still required.";
+  } catch (error) {
+    notice.textContent = error.message+" Provider inventory and audit migrations must be configured before these summaries are available.";
+  }
+};
+const filterSecurity = () => {
+  const query = state.query.trim().toLowerCase();
+  for (const item of $("#security-events").children) item.hidden = Boolean(query) && !item.textContent.toLowerCase().includes(query);
+};
 const loadApprovals = async () => {
   const notice=$("#approvals-notice");
   try {
@@ -991,6 +1024,7 @@ const setView = (view) => {
   document.querySelectorAll("[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === view));
   const organization = view === "organization";
   const github = view === "github";
+  const security = view === "security";
   const integrations = view === "integrations";
   const approvals = view === "approvals";
   const tasks = view === "tasks";
@@ -1006,9 +1040,10 @@ const setView = (view) => {
   const aiProviders = view === "ai-providers";
   const mcp = view === "mcp";
   const admin = view === "admin";
-  $(".projects-section").hidden = organization || github || integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger || automation || aiProviders || mcp || admin;
+  $(".projects-section").hidden = organization || github || security || integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger || automation || aiProviders || mcp || admin;
   $("#organization-section").hidden = !organization;
   $("#github-section").hidden = !github;
+  $("#security-section").hidden = !security;
   $("#integrations-section").hidden = !integrations;
   $("#approvals-section").hidden = !approvals;
   $("#task-section").hidden = !tasks;
@@ -1024,7 +1059,7 @@ const setView = (view) => {
   $("#ai-providers-section").hidden = !aiProviders;
   $("#mcp-section").hidden = !mcp;
   $("#admin-section").hidden = !admin;
-  $("#add-project").hidden = organization || integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger || automation || aiProviders || mcp || admin;
+  $("#add-project").hidden = organization || security || integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger || automation || aiProviders || mcp || admin;
   $("#add-task").hidden = !tasks;
   $("#add-agent").hidden = !workforce;
   $("#add-orchestration-plan").hidden = !orchestrator;
@@ -1037,6 +1072,7 @@ const setView = (view) => {
   $("#add-mcp-server").hidden = !mcp;
   if (organization) { loadOrganization(); return; }
   if (github) { loadGitHub(); return; }
+  if (security) { loadSecurity(); return; }
   if (integrations) { loadIntegrations(); return; }
   if (approvals) { loadApprovals(); return; }
   if (tasks) { loadTasks(); return; }
@@ -1126,10 +1162,11 @@ const reorder = async (items, currentId, direction, endpoint) => {
   await Promise.all(ordered.map((item,order)=>api(endpoint(item.id),{method:"PATCH",body:JSON.stringify({sort_order:order})})));
   await load();
 };
-$("#search").addEventListener("input", (event) => { state.query = event.target.value; if (state.view === "organization") filterOrganization(); else if (state.view === "github") filterGitHub(); else if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else if (state.view === "orchestrator") filterOrchestrator(); else if (state.view === "analytics") filterAnalytics(); else if (state.view === "monitoring") filterMonitoring(); else if (state.view === "knowledge") renderKnowledge(); else if (state.view === "central-agent") loadCentralAgent(); else if (state.view === "ai-offices") filterAIOffices(); else if (state.view === "messenger") filterMessenger(); else if (state.view === "automation") filterAutomation(); else if (state.view === "ai-providers") filterAIProviders(); else if (state.view === "mcp") filterMCP(); else if (state.view === "admin") filterAdmin(); else render(); });
+$("#search").addEventListener("input", (event) => { state.query = event.target.value; if (state.view === "organization") filterOrganization(); else if (state.view === "github") filterGitHub(); else if (state.view === "security") filterSecurity(); else if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else if (state.view === "orchestrator") filterOrchestrator(); else if (state.view === "analytics") filterAnalytics(); else if (state.view === "monitoring") filterMonitoring(); else if (state.view === "knowledge") renderKnowledge(); else if (state.view === "central-agent") loadCentralAgent(); else if (state.view === "ai-offices") filterAIOffices(); else if (state.view === "messenger") filterMessenger(); else if (state.view === "automation") filterAutomation(); else if (state.view === "ai-providers") filterAIProviders(); else if (state.view === "mcp") filterMCP(); else if (state.view === "admin") filterAdmin(); else render(); });
 $("#category-filter").addEventListener("change", (event) => { state.category = event.target.value; render(); });
 $("#environment-filter").addEventListener("change", (event) => { state.environment = event.target.value; render(); });
 $("#refresh-operations").addEventListener("click", loadOperations);
+$("#refresh-security").addEventListener("click", loadSecurity);
 $("#refresh-integrations").addEventListener("click", () => { state._resourceRows = null; state.resourceOffset = 0; loadIntegrations(); });
 $("#refresh-approvals").addEventListener("click", loadApprovals);
 $("#refresh-tasks").addEventListener("click", loadTasks);
