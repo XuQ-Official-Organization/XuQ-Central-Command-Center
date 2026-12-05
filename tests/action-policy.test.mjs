@@ -37,6 +37,8 @@ const approval = (overrides = {}) => ({
   actorId: "owner-1",
   action: "resource.deploy",
   targetId: "resource-1",
+  risk: "reversible",
+  environment: "development",
   approvedAt: 1_799_999_900_000,
   expiresAt: 1_800_000_060_000,
   consumedAt: null,
@@ -58,6 +60,8 @@ test("every non-read action requires an exact, explicit, unexpired and unused ap
   assert.equal(evaluateActionPolicy({ ...input, approval: approval({ targetId: "other-resource" }) }).reasonCode, "approval_mismatch");
   assert.equal(evaluateActionPolicy({ ...input, approval: approval({ actorId: "other-actor" }) }).reasonCode, "approval_mismatch");
   assert.equal(evaluateActionPolicy({ ...input, approval: approval({ action: "resource.delete" }) }).reasonCode, "approval_mismatch");
+  assert.equal(evaluateActionPolicy({ ...input, approval: approval({ risk: "destructive" }) }).reasonCode, "approval_mismatch");
+  assert.equal(evaluateActionPolicy({ ...input, approval: approval({ environment: "production" }) }).reasonCode, "approval_mismatch");
   assert.equal(evaluateActionPolicy({ ...input, approval: approval({ consumedAt: 1_799_999_999_000 }) }).reasonCode, "approval_already_consumed");
   assert.equal(evaluateActionPolicy({ ...input, approval: approval({ expiresAt: 1_799_999_999_999 }) }).reasonCode, "approval_expired");
   assert.deepEqual(evaluateActionPolicy({ ...input, approval: approval() }), { allowed: true, reasonCode: "allowed_approved_action" });
@@ -65,12 +69,12 @@ test("every non-read action requires an exact, explicit, unexpired and unused ap
 
 test("staging and production writes remain separately disabled until explicitly enabled", async () => {
   const { evaluateActionPolicy } = await loadPolicy();
-  const baseWrite = { ...base(), requiredCapability: "database:write", action: "database.migrate", risk: "sensitive", approval: approval({ action: "database.migrate" }) };
+  const baseWrite = { ...base(), requiredCapability: "database:write", action: "database.migrate", risk: "sensitive", approval: approval({ action: "database.migrate", risk: "sensitive", environment: "development" }) };
   assert.equal(evaluateActionPolicy({ ...baseWrite, environment: "staging" }).reasonCode, "staging_writes_disabled");
   assert.equal(evaluateActionPolicy({ ...baseWrite, environment: "production" }).reasonCode, "production_writes_disabled");
   assert.equal(evaluateActionPolicy({ ...baseWrite, environment: "development", risk: "production" }).reasonCode, "production_writes_disabled");
   assert.equal(evaluateActionPolicy({ ...baseWrite, environment: "development" }).reasonCode, "allowed_approved_action");
-  assert.equal(evaluateActionPolicy({ ...baseWrite, environment: "staging", flags: { ...baseWrite.flags, stagingWritesEnabled: true } }).reasonCode, "allowed_approved_action");
+  assert.equal(evaluateActionPolicy({ ...baseWrite, environment: "staging", flags: { ...baseWrite.flags, stagingWritesEnabled: true }, approval: approval({ action: "database.migrate", risk: "sensitive", environment: "staging" }) }).reasonCode, "allowed_approved_action");
 });
 
 test("external execution and paid AI require both an explicit approval and their independent feature gates", async () => {
