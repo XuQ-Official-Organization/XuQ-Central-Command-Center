@@ -198,9 +198,10 @@ The following source inventory was checked against the active PR branch. Every r
 - [x] D1 migration 0010 defines owner-scoped knowledge documents, immutable version history, and append-only activity events.
 - [x] Database triggers enforce document/version/event ownership and immutable version/event history.
 - [x] Knowledge service supports bounded document create/list/read/update, version history, activity history, tags, and safe HTTPS references.
+- [x] Knowledge document writes, immutable version inserts, and audit events use atomic D1 batches with optimistic version/status guards; failed concurrent updates are rejected without partial history.
 - [x] Knowledge publication lifecycle validates draft, published, and archived transitions.
 - [x] Authenticated Knowledge APIs and responsive UI support document management and version review.
-- [x] Automated tests cover schema constraints, status transitions, HTTPS validation, owner-scoped APIs, and no automatic source fetching.
+- [x] Automated tests cover schema constraints, status transitions, HTTPS validation, owner-scoped APIs, atomic-write/concurrency guards, and no automatic source fetching.
 - [ ] Full-text indexing, collections, semantic retrieval, and approved provider-backed knowledge ingestion.
 - [ ] Apply migration 0010 to production only after explicit owner approval and release review.
 
@@ -253,8 +254,10 @@ The following source inventory was checked against the active PR branch. Every r
 ## Messenger
 - [x] Define owner-scoped conversations, owner/agent participants, immutable messages, read state, and append-only message activity.
 - [x] Implement authenticated conversation/message APIs, bounded input validation, reply-target checks, and owner-isolation tests.
+- [x] Commit conversation lifecycle status changes and their append-only audit events in one D1 batch; reject optimistic-concurrency conflicts.
 - [x] Build responsive desktop and Android inbox/thread views with unread counts and read-state updates.
 - [x] Link conversations to canonical Task Engine, AI Office, and Orchestrator records; agent participants reference Workforce profiles.
+- [x] Add regression coverage for atomic lifecycle/audit writes and concurrent status updates.
 - [ ] Define retention, export, and owner-controlled archival/deletion policy without violating immutable audit requirements.
 - [ ] Add incident context references, notification views, and notification routing.
 - [ ] Add real-time delivery only after authorization, reconnect behavior, and delivery guarantees are tested.
