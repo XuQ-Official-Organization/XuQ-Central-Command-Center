@@ -156,6 +156,7 @@ The following source inventory was checked against the active PR branch. Every r
 - [x] Approval service creates bounded requests, restricts decisions to the authenticated owner, retrieves exact-match unconsumed approvals, and consumes them with a conditional replay-safe update.
 - [x] Owner-scoped approval request, review, and history APIs are exposed with same-origin protections.
 - [x] Approval Center UI is available on desktop and Android with request creation, pending review, approve/reject actions, and append-only history display.
+- [x] Execution approvals are bound to the exact owner, requester, action, target, risk level, and environment; lookup and one-time consumption enforce the same risk/environment values, with regression tests for privilege-escalation mismatches.
 - [ ] Wire approval retrieval, policy evaluation, and atomic consumption into every sensitive provider mutation and external/internal execution path. Routine owner-scoped workspace metadata CRUD remains separately protected by Access, CSRF, ownership, validation, and audit controls.
 - [ ] Route every future provider/internal mutation through the central action-policy gate; no provider mutation endpoint is enabled yet.
 - [ ] Provider-specific resource detail and central operations actions, guarded by capability and risk policy.
