@@ -1198,6 +1198,9 @@ test("Provider disconnect requires an exact-target approval and never changes an
     database.prepare(
       "INSERT INTO provider_connections (id, owner_id, provider_key, display_name, external_account_id, status, scopes_json) VALUES (?, ?, 'cloudflare', ?, ?, 'connected', '[]')"
     ).run("provider-connection-a", "owner-a", "Owner A Cloudflare", "account-a");
+    database.prepare(
+      "INSERT INTO provider_connections (id, owner_id, provider_key, display_name, external_account_id, status, scopes_json) VALUES (?, ?, 'cloudflare', ?, ?, 'connected', '[]')"
+    ).run("provider-connection-b", "owner-b", "Owner B Cloudflare", "account-b");
     const approvalNow = new Date();
     const decidedAt = approvalNow.toISOString();
     const expiresAt = new Date(approvalNow.getTime() + 60 * 60 * 1000).toISOString();
