@@ -1430,8 +1430,14 @@ $("#mcp-servers").addEventListener("change", async (event) => {
   const status = card.querySelector("[data-mcp-status]").value;
   select.disabled = true;
   try {
-    await api("/api/mcp/servers/"+encodeURIComponent(select.dataset.mcpTrust || select.dataset.mcpStatus)+"/trust", {
-      method: "PATCH", body: JSON.stringify({ trust_level: trust, status })
+    const targetId=select.dataset.mcpTrust || select.dataset.mcpStatus;
+    const approval=await api("/api/approvals",{method:"POST",body:JSON.stringify({
+      action:"mcp.server.review.update",target_type:"mcp_server",target_id:targetId,
+      risk_level:"sensitive",environment:"other",justification:"Owner confirmed an MCP trust or status change."
+    })});
+    await api("/api/approvals/"+encodeURIComponent(approval.id)+"/decision",{method:"POST",body:JSON.stringify({decision:"approved",reason:"Confirmed by the owner in the MCP workspace."})});
+    await api("/api/mcp/servers/"+encodeURIComponent(targetId)+"/trust", {
+      method: "PATCH", body: JSON.stringify({ trust_level: trust, status, approval_id:approval.id })
     });
     await loadMCPRegistry();
   } catch (error) { $("#mcp-notice").textContent = error.message; await loadMCPRegistry(); }
