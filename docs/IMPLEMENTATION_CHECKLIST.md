@@ -6,7 +6,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 
 - [x] Backup import requires a consumed, exact-workspace one-time owner approval before any D1 batch write.
 - [x] Backup import approval request typing and the regression test target are corrected.
-- [x] Latest verified implementation branch head: `f290c080e8a0ac5a83abc3f38c82772955691022`.
+- [x] Latest verified implementation branch head: `f88bf578bffde269598d78d5f7f3379df55b2526`.
 - [x] Cloudflare Access authentication uses cryptographic RSA/JWKS verification and rejects invalid identity claims, wrong issuer/audience, expiry/not-before violations, unsupported algorithms, missing/unknown key IDs, unavailable JWKS, tampered signatures, and signing keys with incompatible JWK metadata (`kty`, `alg`, `use`, and `key_ops`).
 - [x] CI passed for the exact verified implementation head: TypeScript typecheck, all 259 automated tests (259 passed, 0 failed), browser JavaScript syntax validation, formatting/whitespace validation, and two Playwright Chromium E2E tests (2 passed, 0 failed).
 - [x] Production Build Artifact passed for the exact verified implementation head: typecheck/tests, dependency audit, Wrangler Worker bundle build, and artifact upload; no deployment occurred.
@@ -21,7 +21,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Provider credential connection API now requires a consumed, exact-account owner approval before encrypted credential storage; the UI creates and decides the approval and includes its ID in the connect request.
 - [x] Cloudflare provider connection integration test verifies token/account validation, owner approval creation and decision, encrypted credential storage, exact-target approval consumption, and replay rejection without duplicate connection or audit writes.
 - [x] AI Provider credential API integration verifies exact-target approval consumption, encrypted credential storage, replay rejection, and the invariant that paid/external AI execution remains disabled.
-- [x] MCP credential API integration verifies exact-target approval consumption, encrypted credential storage, replay rejection, and the invariant that external MCP execution remains disabled.
+- [x] MCP credential and server revocation integration verifies exact-target approval consumption, encrypted credential storage, credential removal on approved revocation, replay rejection, and the invariant that external MCP execution remains disabled.
 - [x] Provider connection approval regression verifies missing approval is rejected without creating a provider connection; UI/API approval contract and synchronized Worker app asset are covered by CI.
 
 - [x] Migration upgrade tests apply 0001–0003, seed representative existing project/shortcut records, apply 0004–0023, and verify preservation plus foreign-key integrity.
