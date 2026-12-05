@@ -126,11 +126,12 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     return json({ ok: true, app: env.APP_NAME ?? "XûQ Central Command Center" });
   }
 
-  const authorizeCredentialChange = async (action: string, targetId: string): Promise<Response | null> => {
+  const authorizeCredentialChange = async (action: string, targetType: string, targetId: string): Promise<Response | null> => {
     try {
       const decision = await authorizeControlPlaneChange(env, {
         ownerId,
         action,
+        targetType,
         targetId,
         approvalId: request.headers.get("X-Action-Approval-Id")
       });
@@ -513,7 +514,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     const target = await env.DB.prepare("SELECT id FROM mcp_servers WHERE id = ? AND owner_id = ?")
       .bind(mcpCredentialMatch[1], ownerId).first<{ id: string }>();
     if (!target) return json({ error: "MCP server not found." }, 404);
-    const blocked = await authorizeCredentialChange("mcp.credential.store", mcpCredentialMatch[1]);
+    const blocked = await authorizeCredentialChange("mcp.credential.store", "mcp_server", mcpCredentialMatch[1]);
     if (blocked) return blocked;
     try {
       await storeMCPServerCredential(env, ownerId, ownerId, mcpCredentialMatch[1], body.credential);
@@ -531,7 +532,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     const target = await env.DB.prepare("SELECT id FROM mcp_servers WHERE id = ? AND owner_id = ?")
       .bind(mcpCredentialMatch[1], ownerId).first<{ id: string }>();
     if (!target) return json({ error: "MCP server not found." }, 404);
-    const blocked = await authorizeCredentialChange("mcp.credential.revoke", mcpCredentialMatch[1]);
+    const blocked = await authorizeCredentialChange("mcp.credential.revoke", "mcp_server", mcpCredentialMatch[1]);
     if (blocked) return blocked;
     try {
       await revokeMCPServerCredential(env, ownerId, ownerId, mcpCredentialMatch[1]);
@@ -629,7 +630,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     const target = await env.DB.prepare("SELECT id FROM ai_provider_connections WHERE id = ? AND owner_id = ?")
       .bind(aiProviderCredentialMatch[1], ownerId).first<{ id: string }>();
     if (!target) return json({ error: "AI provider connection not found." }, 404);
-    const blocked = await authorizeCredentialChange("ai_provider.credential.store", aiProviderCredentialMatch[1]);
+    const blocked = await authorizeCredentialChange("ai_provider.credential.store", "ai_provider_connection", aiProviderCredentialMatch[1]);
     if (blocked) return blocked;
     try {
       await storeAIProviderCredential(env, ownerId, ownerId, aiProviderCredentialMatch[1], body.credential);
@@ -648,7 +649,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     const target = await env.DB.prepare("SELECT id FROM ai_provider_connections WHERE id = ? AND owner_id = ?")
       .bind(aiProviderCredentialMatch[1], ownerId).first<{ id: string }>();
     if (!target) return json({ error: "AI provider connection not found." }, 404);
-    const blocked = await authorizeCredentialChange("ai_provider.credential.revoke", aiProviderCredentialMatch[1]);
+    const blocked = await authorizeCredentialChange("ai_provider.credential.revoke", "ai_provider_connection", aiProviderCredentialMatch[1]);
     if (blocked) return blocked;
     try {
       await revokeAIProviderCredential(env, ownerId, ownerId, aiProviderCredentialMatch[1]);
@@ -1651,7 +1652,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       "SELECT id, provider_key FROM provider_connections WHERE id = ? AND owner_id = ?"
     ).bind(disconnectMatch[1], ownerId).first<{ id: string; provider_key: string }>();
     if (!connection || !["cloudflare", "github", "supabase", "vercel"].includes(connection.provider_key)) return json({ error: "Provider connection not found." }, 404);
-    const blocked = await authorizeCredentialChange("provider.connection.disconnect", disconnectMatch[1]);
+    const blocked = await authorizeCredentialChange("provider.connection.disconnect", "provider_connection", disconnectMatch[1]);
     if (blocked) return blocked;
     await deleteProviderCredential(env, ownerId, connection.id);
     await env.DB.batch([
