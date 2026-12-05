@@ -10,6 +10,9 @@ test("Analytics read model aggregates owner-scoped canonical module records only
   assert.match(service, /WHERE owner_id = \?/);
   assert.match(service, /julianday\(due_at\) < julianday\('now'\)/);
   assert.match(service, /activityEvents7d/);
+  for (const event of ["aiOfficeEvents", "conversationEvents", "automationEvents", "aiProviderEvents", "mcpEvents", "monitoringIncidentEvents", "adminAuditEvents", "approvalEvents"]) {
+    assert.ok(service.includes("Number(" + event + "?.count || 0)"), "missing activity total for " + event);
+  }
   assert.doesNotMatch(service, /INSERT INTO|UPDATE |DELETE FROM|fetch\(/);
 });
 
