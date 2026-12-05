@@ -20,6 +20,7 @@
       <div class="side-caption">WORKSPACE</div>
       <nav class="primary-nav" aria-label="Workspace views">
         <button class="nav-item" data-view="organization"><span class="nav-icon">◎</span><span>Organization</span></button>
+        <button class="nav-item" data-view="github"><span class="nav-icon">⌘</span><span>GitHub</span></button>
         <button class="nav-item active" data-view="all"><span class="nav-icon">▦</span><span>All projects</span><span class="nav-count" id="nav-project-count">—</span></button>
         <button class="nav-item" data-view="favorites"><span class="nav-icon">☆</span><span>Favorites</span></button>
         <button class="nav-item" data-view="recent"><span class="nav-icon">↺</span><span>Recently opened</span></button>
@@ -131,6 +132,29 @@
           <div class="integration-block-heading"><div><h3 id="organization-owners-title">Current organization owners</h3><p>Membership is derived from the live GitHub organization role, not a manually maintained allowlist.</p></div></div>
           <div id="organization-list" class="organization-list"><div class="loading">Loading organization owners…</div></div>
           <button id="organization-next-page" class="secondary-button" type="button" hidden>Load more owners</button>
+        </section>
+      </section>
+
+      <section id="github-section" class="github-section" hidden aria-labelledby="github-title">
+        <div class="integrations-heading">
+          <div><span class="section-kicker">SOURCE CONTROL OVERSIGHT</span><h2 id="github-title">GitHub</h2><p>Read-only overview of connected GitHub organizations and repositories discovered into the ecosystem inventory.</p></div>
+          <div class="github-heading-actions"><button id="github-open-integrations" class="secondary-button" type="button">Manage connection</button><button id="refresh-github" class="secondary-button" type="button">↻ Refresh</button></div>
+        </div>
+        <div id="github-notice" class="notice" role="status" aria-live="polite"></div>
+        <div class="workforce-boundary"><strong>Read-only GitHub inventory</strong><span>This page displays the last successfully discovered organization and repository metadata. It does not change repositories, branches, permissions, issues, pull requests, or workflows.</span></div>
+        <div id="github-summary" class="integration-summary">
+          <div class="integration-summary-card"><span>ORGANIZATIONS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>REPOSITORIES</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>PRIVATE REPOSITORIES</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>CONNECTED APPS</span><strong>—</strong></div>
+        </div>
+        <section class="integration-block" aria-labelledby="github-connections-title">
+          <div class="integration-block-heading"><div><h3 id="github-connections-title">GitHub organization connections</h3><p>Verified GitHub App installations registered in this workspace.</p></div></div>
+          <div id="github-connections" class="integration-list"><div class="loading">Loading GitHub connections…</div></div>
+        </section>
+        <section class="integration-block" aria-labelledby="github-repositories-title">
+          <div class="integration-block-heading"><div><h3 id="github-repositories-title">Repository inventory</h3><p>Repositories discovered from the connected organization installations.</p></div></div>
+          <div id="github-repositories" class="github-repositories"><div class="loading">Loading repository inventory…</div></div>
         </section>
       </section>
 
