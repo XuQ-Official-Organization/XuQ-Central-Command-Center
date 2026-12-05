@@ -1151,3 +1151,43 @@ test("Approval API isolates owner queues/events and denies cross-owner decisions
     database.close();
   }
 });
+
+test("GitHub installation callback state is hashed, owner-bound, and consumed only once", async () => {
+  const { database, env } = await setup();
+  try {
+    const state = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(state));
+    const stateHash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    database.prepare(
+      "INSERT INTO github_installation_states (state_hash, owner_id, expires_at) VALUES (?, ?, datetime('now', '+10 minutes'))"
+    ).run(stateHash, "owner-b");
+
+    const { handleApi } = await loadHandleApi();
+    const base = "https://command.example";
+    const foreignCallback = await handleApi(
+      new Request(base + "/api/github/installations/callback?state=" + state + "&setup_action=cancel"),
+      env, "owner-a"
+    );
+    assert.equal(foreignCallback.status, 303);
+    assert.match(foreignCallback.headers.get("Location"), /github_install=failed/);
+    assert.equal(database.prepare("SELECT consumed_at FROM github_installation_states WHERE state_hash = ?").get(stateHash).consumed_at, null);
+
+    const ownerCallback = await handleApi(
+      new Request(base + "/api/github/installations/callback?state=" + state + "&setup_action=cancel"),
+      env, "owner-b"
+    );
+    assert.equal(ownerCallback.status, 303);
+    assert.match(ownerCallback.headers.get("Location"), /github_install=cancelled/);
+    assert.notEqual(database.prepare("SELECT consumed_at FROM github_installation_states WHERE state_hash = ?").get(stateHash).consumed_at, null);
+
+    const replay = await handleApi(
+      new Request(base + "/api/github/installations/callback?state=" + state + "&setup_action=cancel"),
+      env, "owner-b"
+    );
+    assert.equal(replay.status, 303);
+    assert.match(replay.headers.get("Location"), /github_install=failed/);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM provider_connections WHERE provider_key = 'github'").get().total, 0);
+  } finally {
+    database.close();
+  }
+});
