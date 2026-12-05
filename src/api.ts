@@ -8,6 +8,7 @@ import { createGitHubInstallationToken, fetchGitHubInstallation } from "./integr
 import { createSupabaseAdapter, verifySupabaseToken } from "./integrations/supabase-adapter";
 import { createVercelAdapter, verifyVercelToken } from "./integrations/vercel-adapter";
 import { createActionApproval, decideActionApproval } from "./operations/approval-service";
+import { authorizeControlPlaneChange } from "./operations/control-plane-authorization";
 import { addTaskDependency, createManualTaskRun, createTask, listTaskDependencies, listTaskEvents, listTaskRunEvents, listTaskRuns, listTasks, updateTask, updateTaskRunStatus } from "./operations/task-service";
 import type { TaskPriority, TaskRunStatus, TaskStatus } from "./operations/task-service";
 import { createTaskComment, createTaskFromTemplate, createTaskTemplateFromTask, deleteTaskTemplate, listTaskComments, listTaskTemplates } from "./operations/task-enhancements-service";
@@ -124,6 +125,23 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   if (request.method === "GET" && path === "/api/health") {
     return json({ ok: true, app: env.APP_NAME ?? "XûQ Central Command Center" });
   }
+
+  const authorizeCredentialChange = async (action: string, targetId: string): Promise<Response | null> => {
+    try {
+      const decision = await authorizeControlPlaneChange(env, {
+        ownerId,
+        action,
+        targetId,
+        approvalId: request.headers.get("X-Action-Approval-Id")
+      });
+      return decision.allowed ? null : json({
+        error: "A matching, unexpired owner approval is required for this credential change.",
+        code: decision.reasonCode
+      }, 403);
+    } catch {
+      return json({ error: "The approval service is unavailable; the credential change was blocked." }, 503);
+    }
+  };
 
   // Apply one CSRF boundary to every state-changing API route, including workspace and backup operations.
   if (!["GET", "HEAD", "OPTIONS"].includes(request.method)) {
@@ -490,6 +508,8 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
 
   const mcpCredentialMatch = path.match(/^\/api\/mcp-servers\/([\w-]+)\/credential$/) || path.match(/^\/api\/mcp\/servers\/([\w-]+)\/credential$/);
   if (mcpCredentialMatch && request.method === "PUT") {
+    const blocked = await authorizeCredentialChange("mcp.credential.store", mcpCredentialMatch[1]);
+    if (blocked) return blocked;
     const body = await readSmallJson(request, 24_000);
     if (!body || typeof body.credential !== "string") return json({ error: "A valid MCP credential is required." }, 400);
     try {
@@ -505,6 +525,8 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     }
   }
   if (mcpCredentialMatch && request.method === "DELETE") {
+    const blocked = await authorizeCredentialChange("mcp.credential.revoke", mcpCredentialMatch[1]);
+    if (blocked) return blocked;
     try {
       await revokeMCPServerCredential(env, ownerId, ownerId, mcpCredentialMatch[1]);
       return json({ credential_revoked: true, execution_enabled: false });
@@ -596,6 +618,8 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
 
   const aiProviderCredentialMatch = path.match(/^\/api\/ai-provider-connections\/([\w-]+)\/credential$/);
   if (aiProviderCredentialMatch && request.method === "PUT") {
+    const blocked = await authorizeCredentialChange("ai_provider.credential.store", aiProviderCredentialMatch[1]);
+    if (blocked) return blocked;
     const body = await readSmallJson(request, 24_000);
     if (!body || typeof body.credential !== "string") return json({ error: "A valid provider credential is required." }, 400);
     try {
@@ -612,6 +636,8 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     }
   }
   if (aiProviderCredentialMatch && request.method === "DELETE") {
+    const blocked = await authorizeCredentialChange("ai_provider.credential.revoke", aiProviderCredentialMatch[1]);
+    if (blocked) return blocked;
     try {
       await revokeAIProviderCredential(env, ownerId, ownerId, aiProviderCredentialMatch[1]);
       return json({ credential_revoked: true, execution_enabled: false });
@@ -1608,6 +1634,8 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
 
   const disconnectMatch = path.match(/^\/api\/provider-connections\/([\w-]+)$/);
   if (disconnectMatch && request.method === "DELETE") {
+    const blocked = await authorizeCredentialChange("provider.connection.disconnect", disconnectMatch[1]);
+    if (blocked) return blocked;
     if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
     const connection = await env.DB.prepare(
       "SELECT id, provider_key FROM provider_connections WHERE id = ? AND owner_id = ?"
