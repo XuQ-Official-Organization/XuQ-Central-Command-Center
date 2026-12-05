@@ -19,6 +19,7 @@
       </a>
       <div class="side-caption">WORKSPACE</div>
       <nav class="primary-nav" aria-label="Workspace views">
+        <button class="nav-item" data-view="organization"><span class="nav-icon">◎</span><span>Organization</span></button>
         <button class="nav-item active" data-view="all"><span class="nav-icon">▦</span><span>All projects</span><span class="nav-count" id="nav-project-count">—</span></button>
         <button class="nav-item" data-view="favorites"><span class="nav-icon">☆</span><span>Favorites</span></button>
         <button class="nav-item" data-view="recent"><span class="nav-icon">↺</span><span>Recently opened</span></button>
@@ -111,6 +112,26 @@
           <div class="operation-status"><span class="operation-indicator pending"></span><div><strong>Checking workspace services</strong><small>Waiting for the first diagnostics response.</small></div></div>
         </div>
         <p id="operations-checked" class="operations-checked">Diagnostics have not run yet.</p>
+      </section>
+
+      <section id="organization-section" class="organization-section" hidden aria-labelledby="organization-title">
+        <div class="integrations-heading">
+          <div><span class="section-kicker">XÛQ ORGANIZATION GOVERNANCE</span><h2 id="organization-title">Organization</h2><p>Current GitHub organization owners, retrieved live from the connected organization. No fixed owner list is stored in the application.</p></div>
+          <button id="refresh-organization" class="secondary-button" type="button">↻ Refresh owners</button>
+        </div>
+        <div id="organization-notice" class="notice" role="status" aria-live="polite"></div>
+        <div class="workforce-boundary"><strong>Read-only owner directory · Live GitHub roles</strong><span>Only accounts currently returned by GitHub with the organization admin/owner role are listed. Changes in GitHub ownership are reflected on refresh. This view does not invite, remove, or change organization members.</span></div>
+        <div id="organization-summary" class="integration-summary">
+          <div class="integration-summary-card"><span>CONNECTED ORGANIZATIONS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>CURRENT OWNERS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>ACCESS STATUS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>DATA SOURCE</span><strong>GitHub API</strong></div>
+        </div>
+        <section class="integration-block" aria-labelledby="organization-owners-title">
+          <div class="integration-block-heading"><div><h3 id="organization-owners-title">Current organization owners</h3><p>Membership is derived from the live GitHub organization role, not a manually maintained allowlist.</p></div></div>
+          <div id="organization-list" class="organization-list"><div class="loading">Loading organization owners…</div></div>
+          <button id="organization-next-page" class="secondary-button" type="button" hidden>Load more owners</button>
+        </section>
       </section>
 
       <section id="task-section" class="task-section" hidden aria-labelledby="tasks-title">
