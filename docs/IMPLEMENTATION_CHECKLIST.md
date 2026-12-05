@@ -8,6 +8,8 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Defined the target split: Command Center owns ecosystem organization governance, portfolio/projects, GitHub oversight, provider integrations/inventory, central administration, access/security, ecosystem monitoring and analytics.
 - [x] Defined AI Office ownership: AI Workforce, Central Agent, Orchestrator, Task Engine, AI Offices, Messenger, Knowledge, Automation, AI Provider runtime/configuration, MCP, and AI operational monitoring/analytics/administration.
 - [x] Documented that the source snapshot transfer is preservation only; functional integration and code-level extraction are not yet complete.
+- [x] Implemented read-only dynamic GitHub organization owner discovery endpoint and Organization view; role membership is fetched live using GitHub's `admin` role, not a hard-coded list.
+- [ ] Verify the GitHub App installation has Members: read permission and validate the owner list against the live organization after authorization.
 - [ ] Inventory every API route, UI view, service, migration, type, test, and workflow in the Command Center branch; classify as Command Center, AI Office, shared contract, or obsolete.
 - [ ] Verify the 72-file AI Office transfer snapshot against AI Office native `main` and open PRs; identify existing implementations and missing dependencies without duplicate work.
 - [ ] Reconcile AI Office schema/migration sequence in its own branch; do not apply imported migrations to Command Center D1.
