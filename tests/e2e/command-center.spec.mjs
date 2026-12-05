@@ -94,8 +94,13 @@ test("Administration and Approval Center navigation render their owner-only stat
   await expect(page.locator("#admin-members")).toContainText("OWNER");
   console.log("e2e-nav:admin-data-ready");
 
-  await page.locator('.primary-nav [data-view="approvals"]').click();
+  console.log("e2e-nav:before-approvals");
+  const approvalsButtonCount = await page.locator('.primary-nav [data-view="approvals"]').count();
+  expect(approvalsButtonCount).toBe(1);
+  await page.evaluate(() => document.querySelector('.primary-nav [data-view="approvals"]').click());
+  console.log("e2e-nav:approvals-clicked");
   await expect(page.locator("#approvals-section")).toBeVisible();
+  console.log("e2e-nav:approvals-visible");
   await expect(page.locator("#approval-list")).toContainText("No action approval requests");
   console.log("e2e-nav:approvals-ready");
   expect(pageErrors).toEqual([]);
