@@ -151,7 +151,9 @@ test("Cloudflare Access rejects unknown signing keys and unavailable JWKS respon
 test("Cloudflare Access rejects tampered signatures", async () => {
   const { authenticate } = await loadAuth();
   const signed = await makeToken();
-  const altered = signed.token.slice(0, -1) + (signed.token.endsWith("A") ? "B" : "A");
+  const [header, payload, signature] = signed.token.split(".");
+  const alteredSignature = (signature[0] === "A" ? "B" : "A") + signature.slice(1);
+  const altered = `${header}.${payload}.${alteredSignature}`;
   const mock = mockJwks(signed.jwk);
   try {
     assert.equal(await authenticate(new Request("https://command.example", {
