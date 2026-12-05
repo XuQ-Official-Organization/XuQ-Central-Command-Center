@@ -879,3 +879,50 @@ test("AI Workforce routes isolate agent profiles/events and reject cross-owner a
     database.close();
   }
 });
+
+test("Task Engine run routes isolate histories, enforce idempotency, and keep agent/automation execution disabled", async () => {
+  const { database, env } = await setup();
+  try {
+    database.prepare("INSERT INTO projects (id, owner_id, name) VALUES (?, ?, ?)").run("project-a", "owner-a", "Owner A");
+    database.prepare(
+      "INSERT INTO tasks (id, owner_id, workspace_id, title, status, priority) VALUES (?, ?, ?, ?, 'ready', 'normal')"
+    ).run("task-a", "owner-a", "project-a", "Owner A task");
+
+    const { handleApi } = await loadHandleApi();
+    const base = "https://command.example";
+    const foreignRuns = await handleApi(new Request(base + "/api/tasks/task-b/runs"), env, "owner-a");
+    assert.equal(foreignRuns.status, 404);
+    const foreignRunEvents = await handleApi(new Request(base + "/api/task-runs/run-b/events"), env, "owner-a");
+    assert.equal(foreignRunEvents.status, 404);
+
+    const foreignRunCreate = await handleApi(
+      jsonRequest(base + "/api/tasks/task-b/runs", "POST", { execution_mode: "manual", idempotency_key: "owner-a-foreign" }),
+      env, "owner-a"
+    );
+    assert.equal(foreignRunCreate.status, 404);
+
+    const disabledExecution = await handleApi(
+      jsonRequest(base + "/api/tasks/task-a/runs", "POST", { execution_mode: "automation" }),
+      env, "owner-a"
+    );
+    assert.equal(disabledExecution.status, 403);
+
+    const createRun = () => handleApi(
+      jsonRequest(base + "/api/tasks/task-a/runs", "POST", { execution_mode: "manual", idempotency_key: "owner-a-task-a-run-1" }),
+      env, "owner-a"
+    );
+    const first = await createRun();
+    assert.equal(first.status, 201);
+    const firstRun = (await first.json()).run;
+    assert.equal(firstRun.status, "queued");
+    const replay = await createRun();
+    assert.equal(replay.status, 201);
+    const replayRun = (await replay.json()).run;
+    assert.equal(replayRun.id, firstRun.id);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM task_runs WHERE owner_id = 'owner-a' AND task_id = 'task-a'").get().total, 1);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM task_run_events WHERE owner_id = 'owner-a' AND run_id = ?").get(firstRun.id).total, 1);
+    assert.equal(database.prepare("SELECT status FROM task_runs WHERE id = 'run-b'").get().status, "queued");
+  } finally {
+    database.close();
+  }
+});
