@@ -87,6 +87,7 @@ export async function getUsableActionApproval(
     approverId: string;
     approvalId: string;
     action: string;
+    targetType: string;
     targetId: string;
     riskLevel: ApprovalRisk;
     environment: ApprovalEnvironment;
@@ -96,13 +97,13 @@ export async function getUsableActionApproval(
   if (!input.ownerId || input.approverId !== input.ownerId) return null;
   const now = input.now ?? Date.now();
   const row = await env.DB.prepare(
-    "SELECT id, owner_id, requester_id, approver_id, action, target_id, risk_level, environment, decided_at, expires_at, consumed_at FROM action_approvals WHERE id = ? AND owner_id = ? AND requester_id = ? AND approver_id = ? AND action = ? AND target_id = ? AND risk_level = ? AND environment = ? AND status = 'approved' AND consumed_at IS NULL AND expires_at > ?"
+    "SELECT id, owner_id, requester_id, approver_id, action, target_type, target_id, risk_level, environment, decided_at, expires_at, consumed_at FROM action_approvals WHERE id = ? AND owner_id = ? AND requester_id = ? AND approver_id = ? AND action = ? AND target_type = ? AND target_id = ? AND risk_level = ? AND environment = ? AND status = 'approved' AND consumed_at IS NULL AND expires_at > ?"
   ).bind(
     input.approvalId, input.ownerId, input.actorId, input.approverId,
-    input.action, input.targetId, input.riskLevel, input.environment, new Date(now).toISOString()
+    input.action, input.targetType, input.targetId, input.riskLevel, input.environment, new Date(now).toISOString()
   ).first<{
     id: string; owner_id: string; requester_id: string; approver_id: string;
-    action: string; target_id: string; risk_level: ApprovalRisk; environment: ApprovalEnvironment; decided_at: string; expires_at: string; consumed_at: string | null;
+    action: string; target_type: string; target_id: string; risk_level: ApprovalRisk; environment: ApprovalEnvironment; decided_at: string; expires_at: string; consumed_at: string | null;
   }>();
   if (!row) return null;
   return {
@@ -110,6 +111,7 @@ export async function getUsableActionApproval(
     ownerId: row.owner_id,
     actorId: row.requester_id,
     action: row.action,
+    targetType: row.target_type,
     targetId: row.target_id,
     risk: row.risk_level,
     environment: row.environment,
@@ -131,6 +133,7 @@ export async function consumeActionApproval(
     approverId: string;
     approvalId: string;
     action: string;
+    targetType: string;
     targetId: string;
     riskLevel: ApprovalRisk;
     environment: ApprovalEnvironment;
@@ -140,10 +143,10 @@ export async function consumeActionApproval(
   if (!input.ownerId || input.approverId !== input.ownerId) return false;
   const nowIso = new Date(input.now ?? Date.now()).toISOString();
   const result = await env.DB.prepare(
-    "UPDATE action_approvals SET status = 'consumed', consumed_at = ?, consumed_by = ? WHERE id = ? AND owner_id = ? AND requester_id = ? AND approver_id = ? AND action = ? AND target_id = ? AND risk_level = ? AND environment = ? AND status = 'approved' AND consumed_at IS NULL AND expires_at > ?"
+    "UPDATE action_approvals SET status = 'consumed', consumed_at = ?, consumed_by = ? WHERE id = ? AND owner_id = ? AND requester_id = ? AND approver_id = ? AND action = ? AND target_type = ? AND target_id = ? AND risk_level = ? AND environment = ? AND status = 'approved' AND consumed_at IS NULL AND expires_at > ?"
   ).bind(
     nowIso, input.actorId, input.approvalId, input.ownerId, input.actorId,
-    input.approverId, input.action, input.targetId, input.riskLevel, input.environment, nowIso
+    input.approverId, input.action, input.targetType, input.targetId, input.riskLevel, input.environment, nowIso
   ).run();
   return result.meta.changes === 1;
 }
