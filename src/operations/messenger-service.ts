@@ -115,12 +115,14 @@ export async function updateConversationStatus(
     .bind(conversationId, ownerId).first<{ status: ConversationStatus }>();
   if (!current) return null;
   if (status !== current.status) {
-    const result = await env.DB.prepare("UPDATE conversations SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?")
-      .bind(status, conversationId, ownerId, current.status).run();
-    if ((result.meta?.changes ?? 0) !== 1) throw new Error("conversation_status_conflict");
-    await env.DB.prepare(
-      "INSERT INTO conversation_events (id, owner_id, conversation_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, 'messenger.conversation.status.changed', ?)"
-    ).bind(crypto.randomUUID(), ownerId, conversationId, actorId, JSON.stringify({ from: current.status, to: status })).run();
+    const results = await env.DB.batch([
+      env.DB.prepare("UPDATE conversations SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?")
+        .bind(status, conversationId, ownerId, current.status),
+      env.DB.prepare(
+        "INSERT INTO conversation_events (id, owner_id, conversation_id, actor_id, event_type, details_json) SELECT ?, owner_id, id, ?, 'messenger.conversation.status.changed', ? FROM conversations WHERE id = ? AND owner_id = ? AND status = ? AND changes() > 0"
+      ).bind(crypto.randomUUID(), actorId, JSON.stringify({ from: current.status, to: status }), conversationId, ownerId, status)
+    ]);
+    if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("conversation_status_conflict");
   }
   return await env.DB.prepare("SELECT * FROM conversations WHERE id = ? AND owner_id = ?")
     .bind(conversationId, ownerId).first<Record<string, unknown>>();
