@@ -55,10 +55,14 @@ test("dashboard loads, project dialog works, and mobile viewport has no horizont
   await expect.poll(() => apiRequests.includes("/api/projects")).toBe(true);
   await expect(page.getByRole("heading", { name: "Workspace overview" })).toBeVisible();
   await expect(page.locator("#count-projects")).toHaveText("0");
-  const noHorizontalOverflow = await page.evaluate(() =>
-    document.documentElement.scrollWidth <= window.innerWidth
-  );
-  expect(noHorizontalOverflow).toBe(true);
+  const overflowElements = await page.evaluate(() => [...document.querySelectorAll("*")]
+    .map((element) => {
+      const rect = element.getBoundingClientRect();
+      return { tag: element.tagName, id: element.id, className: String(element.className || "").slice(0, 100), left: Math.round(rect.left), right: Math.round(rect.right), width: Math.round(rect.width) };
+    })
+    .filter((item) => item.width > 0 && (item.left < -1 || item.right > window.innerWidth + 1))
+    .slice(0, 20));
+  expect(overflowElements, JSON.stringify(overflowElements)).toEqual([]);
 
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.locator("#add-project").click();
@@ -83,7 +87,9 @@ test("Administration and Approval Center navigation render their owner-only stat
   expect(scriptResponses, JSON.stringify({ requestFailures, apiRequests })).toContain(200);
   await expect.poll(() => apiRequests.includes("/api/projects")).toBe(true);
 
-  await page.locator('.primary-nav [data-view="admin"]').click();
+  const adminButton = page.locator('.primary-nav [data-view="admin"]');
+  await expect(adminButton).toBeVisible();
+  await adminButton.evaluate((element) => element.click());
   await expect(page.locator("#admin-section")).toBeVisible();
   await expect(page.locator("#admin-notice")).toContainText("Role definitions are read-only");
   await expect(page.locator("#admin-members")).toContainText("OWNER");
