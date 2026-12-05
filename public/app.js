@@ -1443,7 +1443,13 @@ $("#mcp-servers").addEventListener("click", async (event) => {
   if (!window.confirm("Revoke and remove this encrypted MCP credential?")) return;
   button.disabled = true;
   try {
-    await api("/api/mcp/servers/"+encodeURIComponent(button.dataset.revokeMcpCredential)+"/credential", { method: "DELETE" });
+    const targetId=button.dataset.revokeMcpCredential;
+    const approval=await api("/api/approvals",{method:"POST",body:JSON.stringify({
+      action:"mcp.credential.revoke",target_type:"mcp_server",target_id:targetId,
+      risk_level:"sensitive",environment:"other",justification:"Owner confirmed removal of the encrypted MCP credential."
+    })});
+    await api("/api/approvals/"+encodeURIComponent(approval.id)+"/decision",{method:"POST",body:JSON.stringify({decision:"approved",reason:"Confirmed by the owner in the MCP workspace."})});
+    await api("/api/mcp/servers/"+encodeURIComponent(targetId)+"/credential", { method: "DELETE",body:JSON.stringify({approval_id:approval.id}) });
     $("#mcp-notice").textContent = "MCP credential revoked. Server execution remains disabled.";
     await loadMCPRegistry();
   } catch (error) { $("#mcp-notice").textContent = error.message; }
@@ -1549,7 +1555,13 @@ $("#ai-provider-connections").addEventListener("click", async (event) => {
   if (!window.confirm("Revoke and remove this encrypted provider credential?")) return;
   button.disabled = true;
   try {
-    await api("/api/ai-provider-connections/"+encodeURIComponent(button.dataset.revokeAiProviderCredential)+"/credential", { method: "DELETE" });
+    const targetId=button.dataset.revokeAiProviderCredential;
+    const approval=await api("/api/approvals",{method:"POST",body:JSON.stringify({
+      action:"ai_provider.credential.revoke",target_type:"ai_provider_connection",target_id:targetId,
+      risk_level:"sensitive",environment:"other",justification:"Owner confirmed removal of the encrypted AI provider credential."
+    })});
+    await api("/api/approvals/"+encodeURIComponent(approval.id)+"/decision",{method:"POST",body:JSON.stringify({decision:"approved",reason:"Confirmed by the owner in the AI Providers workspace."})});
+    await api("/api/ai-provider-connections/"+encodeURIComponent(targetId)+"/credential", { method: "DELETE",body:JSON.stringify({approval_id:approval.id}) });
     $("#ai-providers-notice").textContent = "Encrypted credential revoked. Model execution remains disabled.";
     await loadAIProviders();
   } catch (error) { $("#ai-providers-notice").textContent = error.message; }
