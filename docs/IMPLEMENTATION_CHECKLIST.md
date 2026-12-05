@@ -32,7 +32,7 @@ The following source inventory was checked against the active PR branch. Every r
 | Analytics | `0014_analytics_snapshots.sql` | `src/operations/analytics-service.ts`, `src/operations/analytics-snapshot-service.ts` | `analytics` | `tests/analytics.test.mjs` |
 | Monitoring | `0013_monitoring_incidents.sql` | `src/operations/monitoring-service.ts`, `src/operations/monitoring-incident-service.ts` | `monitoring` | `tests/monitoring.test.mjs` |
 | Administration | `0022_administration_control_plane.sql` | `src/operations/admin-service.ts` | `admin` | `tests/admin-control-plane.test.mjs`, `tests/administration.test.mjs` |
-| Security | `0023_api_rate_limiting.sql` plus request/action policy modules | `src/security/request-guards.ts`, `src/security/rate-limit.ts`, `src/operations/action-policy.ts`, `src/operations/action-execution-gate.ts` | Shared API/security boundary and approval controls | `tests/security-governance.test.mjs`, `tests/rate-limit.test.mjs`, `tests/action-policy.test.mjs`, `tests/action-execution-gate.test.mjs` |
+| Security | `0023_api_rate_limiting.sql` plus request/action policy modules | `src/security/request-guards.ts`, `src/security/rate-limit.ts`, `src/operations/action-policy.ts`, `src/operations/action-execution-gate.ts`, `src/operations/control-plane-authorization.ts` | Shared API/security boundary and approval controls | `tests/security-governance.test.mjs`, `tests/rate-limit.test.mjs`, `tests/action-policy.test.mjs`, `tests/action-execution-gate.test.mjs`, `tests/control-plane-authorization.test.mjs` |
 
 **Boundary of this verification:** the inventory proves that these modules remain present in the Command Center source tree and are included in the branch's automated verification surface. It does not prove live provider authorization, production migration application, end-to-end cross-app integration, or that deferred agent/automation/MCP execution is enabled. Those remain separately gated.
 
@@ -156,8 +156,9 @@ The following source inventory was checked against the active PR branch. Every r
 - [x] Approval service creates bounded requests, restricts decisions to the authenticated owner, retrieves exact-match unconsumed approvals, and consumes them with a conditional replay-safe update.
 - [x] Owner-scoped approval request, review, and history APIs are exposed with same-origin protections.
 - [x] Approval Center UI is available on desktop and Android with request creation, pending review, approve/reject actions, and append-only history display.
-- [x] Execution approvals are bound to the exact owner, requester, action, target, risk level, and environment; lookup and one-time consumption enforce the same risk/environment values, with regression tests for privilege-escalation mismatches.
-- [ ] Wire approval retrieval, policy evaluation, and atomic consumption into every sensitive provider mutation and external/internal execution path. Routine owner-scoped workspace metadata CRUD remains separately protected by Access, CSRF, ownership, validation, and audit controls.
+- [x] Execution approvals are bound to the exact owner, requester, action, target type, target ID, risk level, and environment; lookup and one-time consumption enforce every field, with regression tests for mismatches.
+- [x] Integrate the shared approval gate into MCP credential storage/revocation, AI-provider credential storage/revocation, and provider-connection disconnection. The UI selects a matching approved record and sends its one-time approval ID; target existence and credential payload bounds are checked before approval consumption.
+- [ ] Extend the shared gate to initial provider connection creation and GitHub App installation callback, then to privileged Administration, automation, agent, task, orchestration, and any future provider-side execution. All unintegrated execution paths remain disabled. Routine owner-scoped workspace metadata CRUD remains separately protected by Access, CSRF, ownership, validation, and audit controls.
 - [ ] Route every future provider/internal mutation through the central action-policy gate; no provider mutation endpoint is enabled yet.
 - [ ] Provider-specific resource detail and central operations actions, guarded by capability and risk policy.
 - [ ] Apply migrations 0004 through 0014 to production only after explicit owner approval, Worker secret readiness review, and release review.
@@ -307,7 +308,7 @@ The following source inventory was checked against the active PR branch. Every r
 
 ## Security and governance
 - [x] Complete a development threat model covering authentication, authorization, tenant isolation, providers, AI execution, MCP, automation, and data retention gaps.
-- [x] Implement and unit-test the shared action-policy and one-time approval execution gate with exact owner/actor/action/target binding, expiry, and replay-safe conditional consumption. Direct behavioral tests cover read bypass, missing/mismatched/expired approvals, successful consumption, and replay/concurrency denial (186 tests pass).
+- [x] Implement and unit-test the shared action-policy and one-time approval execution gate with exact owner/actor/action/target-type/target-ID binding, expiry, and replay-safe conditional consumption. Direct behavioral tests cover read bypass, missing/mismatched/expired approvals, successful consumption, and replay/concurrency denial.
 - [ ] Integrate the shared gate into every future sensitive mutation and execution boundary; no provider, AI, or MCP execution route is enabled today.
 - [ ] Verify concurrent approval-consumption races and end-to-end denial at each real side-effect boundary before enabling any such operation.
 - [x] Add owner-scoped atomic D1 mutation rate limiting with separate credential, approval, Administration, MCP, and Task policies; return HTTP 429 with Retry-After and fail closed if migration 0023 is unavailable.
