@@ -7,6 +7,8 @@ export interface ActionApprovalLookup {
   approvalId: string;
   action: string;
   targetId: string;
+  riskLevel: Exclude<ActionPolicyInput["risk"], "read">;
+  environment: ActionPolicyInput["environment"];
 }
 export interface ActionApprovalConsumption extends ActionApprovalLookup {}
 
@@ -43,7 +45,9 @@ export async function authorizeActionExecution(
     approverId,
     approvalId,
     action: policyInput.action,
-    targetId: policyInput.targetId
+    targetId: policyInput.targetId,
+    riskLevel: policyInput.risk,
+    environment: policyInput.environment
   };
   const approval = await dependencies.getApproval(approvalInput);
   const decision = dependencies.evaluate({ ...policyInput, approval });
