@@ -987,3 +987,72 @@ test("Central Agent overview and intake are owner-scoped, idempotent, and non-ex
     database.close();
   }
 });
+
+test("AI Office routes isolate offices, memberships, resources, events, and handoffs across owners", async () => {
+  const { database, env } = await setup();
+  try {
+    database.prepare(
+      "INSERT INTO agent_profiles (id, owner_id, display_name, role, description, agent_type, status, operating_mode) VALUES (?, ?, ?, ?, '', 'ai', 'available', 'manual_only')"
+    ).run("office-agent-b", "owner-b", "Owner B agent", "Private role");
+    database.prepare(
+      "INSERT INTO ai_offices (id, owner_id, name, slug, description, responsibilities, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)"
+    ).run("office-b", "owner-b", "Owner B Office", "owner-b-office", "Private office", "Private responsibilities", "owner-b");
+    database.prepare(
+      "INSERT INTO ai_office_memberships (id, owner_id, office_id, agent_id, membership_role, status, created_by) VALUES (?, ?, ?, ?, 'lead', 'active', ?)"
+    ).run("office-member-b", "owner-b", "office-b", "office-agent-b", "owner-b");
+    database.prepare(
+      "INSERT INTO ai_office_resources (id, owner_id, office_id, resource_type, resource_id, added_by) VALUES (?, ?, ?, 'task', ?, ?)"
+    ).run("office-resource-b", "owner-b", "office-b", "task-b", "owner-b");
+    database.prepare(
+      "INSERT INTO ai_office_events (id, owner_id, office_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?)"
+    ).run("office-event-b", "owner-b", "office-b", "owner-b", "office.private", "{}");
+
+    const { handleApi } = await loadHandleApi();
+    const base = "https://command.example";
+    const ownerAList = await handleApi(new Request(base + "/api/ai-offices"), env, "owner-a");
+    assert.equal(ownerAList.status, 200);
+    const ownerA = await ownerAList.json();
+    assert.deepEqual(ownerA.offices, []);
+    assert.deepEqual(ownerA.handoffs, []);
+    assert.doesNotMatch(JSON.stringify(ownerA), /Owner B Office|office-b|task-b/);
+
+    const foreignEvents = await handleApi(new Request(base + "/api/ai-offices/office-b/events"), env, "owner-a");
+    assert.equal(foreignEvents.status, 200);
+    assert.deepEqual((await foreignEvents.json()).events, []);
+    const foreignMembers = await handleApi(new Request(base + "/api/ai-offices/office-b/members"), env, "owner-a");
+    assert.equal(foreignMembers.status, 200);
+    assert.deepEqual((await foreignMembers.json()).members, []);
+    const foreignStatus = await handleApi(
+      jsonRequest(base + "/api/ai-offices/office-b", "PATCH", { status: "paused" }), env, "owner-a"
+    );
+    assert.equal(foreignStatus.status, 404);
+
+    const createOffice = await handleApi(
+      jsonRequest(base + "/api/ai-offices", "POST", { name: "Owner A Office", description: "Owner A workspace" }),
+      env, "owner-a"
+    );
+    assert.equal(createOffice.status, 201);
+    const officeId = (await createOffice.json()).office.id;
+
+    const foreignResource = await handleApi(
+      jsonRequest(base + "/api/ai-offices/" + officeId + "/resources", "POST", { resource_type: "task", resource_id: "task-b" }),
+      env, "owner-a"
+    );
+    assert.equal(foreignResource.status, 400);
+    assert.match((await foreignResource.json()).error, /not found in this account/i);
+
+    const foreignAgent = await handleApi(
+      jsonRequest(base + "/api/ai-offices/" + officeId + "/members", "POST", { agent_id: "office-agent-b", membership_role: "member" }),
+      env, "owner-a"
+    );
+    assert.equal(foreignAgent.status, 400);
+    assert.match((await foreignAgent.json()).error, /not found in this account/i);
+
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM ai_office_resources WHERE owner_id = 'owner-a'").get().total, 0);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM ai_office_memberships WHERE owner_id = 'owner-a'").get().total, 0);
+    assert.equal(database.prepare("SELECT status FROM ai_offices WHERE id = 'office-b'").get().status, "active");
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM ai_office_events WHERE id = 'office-event-b'").get().total, 1);
+  } finally {
+    database.close();
+  }
+});
