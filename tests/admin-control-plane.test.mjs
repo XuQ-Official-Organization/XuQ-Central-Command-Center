@@ -124,3 +124,30 @@ test("AI provider credential revocation requires exact-target one-time owner app
   assert.match(app, /action:"ai_provider\.credential\.revoke"/);
   assert.match(app, /approval_id:approval\.id/);
 });
+
+
+test("MCP trust and status updates require exact-target one-time approval", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const start = api.indexOf("const mcpReviewMatch");
+  const end = api.indexOf("const mcpRevokeMatch", start);
+  const route = api.slice(start, end);
+  assert.match(route, /action: "mcp\.server\.review\.update"/);
+  assert.match(route, /targetId: mcpReviewMatch\[1\]/);
+  assert.match(route, /consumeActionApproval\(env, input\)/);
+  assert.ok(route.indexOf("if (!gate.allowed)") < route.indexOf("updateMCPServerReview"));
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /action:"mcp\.server\.review\.update"/);
+  assert.match(app, /approval_id:approval\.id/);
+});
+
+test("MCP server revocation requires exact-target destructive approval", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const start = api.indexOf("const mcpRevokeMatch");
+  const end = api.indexOf("const mcpToolsMatch", start);
+  const route = api.slice(start, end);
+  assert.match(route, /action: "mcp\.server\.revoke"/);
+  assert.match(route, /targetId: mcpRevokeMatch\[1\]/);
+  assert.match(route, /risk: "destructive"/);
+  assert.match(route, /consumeActionApproval\(env, input\)/);
+  assert.ok(route.indexOf("if (!gate.allowed)") < route.indexOf("revokeMCPServer"));
+});
