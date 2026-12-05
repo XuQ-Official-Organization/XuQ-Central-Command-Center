@@ -151,3 +151,24 @@ test("MCP server revocation requires exact-target destructive approval", async (
   assert.match(route, /consumeActionApproval\(env, input\)/);
   assert.ok(route.indexOf("if (!gate.allowed)") < route.indexOf("revokeMCPServer"));
 });
+
+
+test("MCP credential storage requires exact-target one-time approval before encrypted write", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const start = api.indexOf('if (mcpCredentialMatch && request.method === "PUT")');
+  const end = api.indexOf('if (mcpCredentialMatch && request.method === "DELETE")', start);
+  const route = api.slice(start, end);
+  assert.match(route, /action: "mcp\.credential\.store"/);
+  assert.match(route, /targetId: mcpCredentialMatch\[1\]/);
+  assert.ok(route.indexOf("if (!gate.allowed)") < route.indexOf("storeMCPServerCredential"));
+});
+
+test("AI provider credential storage requires exact-target one-time approval before encrypted write", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const start = api.indexOf('if (aiProviderCredentialMatch && request.method === "PUT")');
+  const end = api.indexOf('if (aiProviderCredentialMatch && request.method === "DELETE")', start);
+  const route = api.slice(start, end);
+  assert.match(route, /action: "ai_provider\.credential\.store"/);
+  assert.match(route, /targetId: aiProviderCredentialMatch\[1\]/);
+  assert.ok(route.indexOf("if (!gate.allowed)") < route.indexOf("storeAIProviderCredential"));
+});
