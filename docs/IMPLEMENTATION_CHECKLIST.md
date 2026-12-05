@@ -6,9 +6,9 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 
 - [x] Backup import requires a consumed, exact-workspace one-time owner approval before any D1 batch write.
 - [x] Backup import approval request typing and the regression test target are corrected.
-- [x] Latest verified branch head: `fff6b213569f4a81eb2cddb2420a1e1753cf4fc7`.
+- [x] Latest verified branch head: `02625ae9c2502c08a7c8bd33dc49e37310bbe300`.
 - [x] Cloudflare Access authentication uses cryptographic RSA/JWKS verification and rejects invalid identity claims, wrong issuer/audience, expiry/not-before violations, unsupported algorithms, missing/unknown key IDs, unavailable JWKS, tampered signatures, and signing keys with incompatible JWK metadata (`kty`, `alg`, `use`, and `key_ops`).
-- [x] CI passed for the exact verified head: TypeScript typecheck, all 221 automated tests (221 passed, 0 failed), browser JavaScript syntax validation, and formatting/whitespace validation.
+- [x] CI passed for the exact verified head: TypeScript typecheck, all 222 automated tests (222 passed, 0 failed), browser JavaScript syntax validation, and formatting/whitespace validation.
 - [x] Production Build Artifact passed for the exact verified head: typecheck/tests, dependency audit, Wrangler Worker bundle build, and artifact upload; no deployment occurred.
 - [x] Repository Security passed for the exact verified head: dependency audit and full-history secret scanning.
 - [x] The JWT tampered-signature regression test was corrected to alter actual signature bytes; the previous failure was a test mutation issue caused by changing only a trailing Base64URL character.
@@ -24,7 +24,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] MCP server revocation route integration tests verify wrong-target approval is denied without changing the server or credential, while exact-target approval revokes the server, deletes its credential, preserves execution-disabled state, and is consumed.
 - [x] Read-only production D1 inspection confirms only migrations 0001–0003 are applied. The query reported zero rows written and no database change.
 - [ ] Migrations 0004–0023 still require final schema/operational review, a production backup/restore rehearsal, and explicit production approval before any application.
-- [ ] Full Worker-route integration tests against isolated D1, owner A/B cross-tenant denial tests, and browser end-to-end smoke tests remain required; migration and authentication unit tests do not substitute for route integration.
+- [ ] Expand isolated-D1 route integration coverage across every module and sensitive mutation; current runtime tests cover task, task-run, shortcut, workspace deletion, MCP revocation, Worker Access authentication, and CSRF boundaries. Complete owner A/B tests for all resource families and browser end-to-end smoke tests remain required.
 - [ ] Scope ownership remains unresolved: the 72-file AI Operations transfer is a preservation snapshot, not completed destination parity or code extraction. Do not modify the AI Office repository under the current scope restriction.
 - [ ] No staging environment is available in this release path. Staging setup or writes require separate explicit owner approval.
 - [ ] Independent security review, owner-session verification, production migration/rollback plan, and post-deployment smoke test remain release gates.
