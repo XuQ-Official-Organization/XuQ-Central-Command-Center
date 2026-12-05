@@ -29,6 +29,27 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
       }
     }
 
+    // SQLite silently ignores duplicate CREATE ... IF NOT EXISTS object names.
+    // Detect collisions in source migrations before applying them.
+    const objectNames = new Map();
+    for (const name of names) {
+      const sql = await readFile(new URL(name, directory), "utf8");
+      const objectPattern = /CREATE\\s+(?:UNIQUE\\s+)?(TABLE|INDEX|TRIGGER)\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?([A-Za-z_][A-Za-z0-9_]*)/gi;
+      for (const match of sql.matchAll(objectPattern)) {
+        const key = match[1].toLowerCase() + ":" + match[2].toLowerCase();
+        assert.ok(!objectNames.has(key),
+          "duplicate SQLite object " + key + " in " + name + " (first defined in " + objectNames.get(key) + ")");
+        objectNames.set(key, name);
+      }
+    }
+
+    const aiModelIdentityTrigger = database.prepare(
+      "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = ?"
+    ).get("ai_model_profiles_identity_immutable");
+    assert.ok(aiModelIdentityTrigger, "AI model identity immutability trigger must exist");
+    assert.match(aiModelIdentityTrigger.sql, /display_name/,
+      "AI model identity trigger must protect display_name changes");
+
     const violations = database.prepare("PRAGMA foreign_key_check").all();
     assert.deepEqual(violations, [], "fresh schema must have no foreign-key violations");
 
