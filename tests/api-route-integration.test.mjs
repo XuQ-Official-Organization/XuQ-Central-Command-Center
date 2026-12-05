@@ -1191,3 +1191,52 @@ test("GitHub installation callback state is hashed, owner-bound, and consumed on
     database.close();
   }
 });
+
+test("Provider disconnect requires an exact-target approval and never changes another owner's connection", async () => {
+  const { database, env } = await setup();
+  try {
+    database.prepare(
+      "INSERT INTO provider_connections (id, owner_id, provider_key, display_name, external_account_id, status, scopes_json) VALUES (?, ?, 'cloudflare', ?, ?, 'connected', '[]')"
+    ).run("provider-connection-a", "owner-a", "Owner A Cloudflare", "account-a");
+    database.prepare(
+      "INSERT INTO action_approvals (id, owner_id, requester_id, approver_id, action, target_type, target_id, risk_level, environment, status, decided_at, expires_at) VALUES (?, ?, ?, ?, 'provider.connection.disconnect', 'provider_connection', ?, 'sensitive', 'other', 'approved', CURRENT_TIMESTAMP, datetime('now', '+1 hour'))"
+    ).run("disconnect-wrong-target", "owner-a", "owner-a", "owner-a", "another-connection");
+    database.prepare(
+      "INSERT INTO action_approvals (id, owner_id, requester_id, approver_id, action, target_type, target_id, risk_level, environment, status, decided_at, expires_at) VALUES (?, ?, ?, ?, 'provider.connection.disconnect', 'provider_connection', ?, 'sensitive', 'other', 'approved', CURRENT_TIMESTAMP, datetime('now', '+1 hour'))"
+    ).run("disconnect-exact-target", "owner-a", "owner-a", "owner-a", "provider-connection-a");
+
+    const { handleApi } = await loadHandleApi();
+    const base = "https://command.example";
+    const foreignTarget = await handleApi(
+      jsonRequest(base + "/api/provider-connections/provider-connection-b", "DELETE", { approval_id: "disconnect-exact-target" }),
+      env, "owner-a"
+    );
+    assert.equal(foreignTarget.status, 404);
+
+    const noApproval = await handleApi(
+      jsonRequest(base + "/api/provider-connections/provider-connection-a", "DELETE", {}),
+      env, "owner-a"
+    );
+    assert.equal(noApproval.status, 403);
+    const wrongApproval = await handleApi(
+      jsonRequest(base + "/api/provider-connections/provider-connection-a", "DELETE", { approval_id: "disconnect-wrong-target" }),
+      env, "owner-a"
+    );
+    assert.equal(wrongApproval.status, 403);
+    assert.equal(database.prepare("SELECT status FROM provider_connections WHERE id = 'provider-connection-a'").get().status, "connected");
+
+    const disconnect = await handleApi(
+      jsonRequest(base + "/api/provider-connections/provider-connection-a", "DELETE", { approval_id: "disconnect-exact-target" }),
+      env, "owner-a"
+    );
+    assert.equal(disconnect.status, 200);
+    assert.deepEqual(await disconnect.json(), { status: "disconnected", upstream_token_revoked: false });
+    assert.equal(database.prepare("SELECT status FROM provider_connections WHERE id = 'provider-connection-a'").get().status, "disconnected");
+    assert.equal(database.prepare("SELECT status FROM provider_connections WHERE id = 'provider-connection-b'").get().status, "connected");
+    assert.equal(database.prepare("SELECT status FROM action_approvals WHERE id = 'disconnect-exact-target'").get().status, "consumed");
+    assert.equal(database.prepare("SELECT status FROM action_approvals WHERE id = 'disconnect-wrong-target'").get().status, "approved");
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM audit_events WHERE owner_id = 'owner-a' AND action = 'provider.connection.disconnect'").get().total, 1);
+  } finally {
+    database.close();
+  }
+});
