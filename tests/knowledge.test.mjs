@@ -42,7 +42,8 @@ test("Knowledge APIs support bounded 50 KiB content, owner-scoped versions, and 
   assert.match(api, /getKnowledgeDocument\(env, ownerId/);
   assert.match(api, /listKnowledgeVersions\(env, ownerId/);
   assert.match(service, /WHERE id = \? AND owner_id = \?/);
-  assert.match(service, /appendKnowledgeVersion/);
+  assert.match(service, /INSERT INTO knowledge_versions/);
+  assert.match(service, /env\.DB\.batch\(\[/);
   assert.match(service, /LIKE \? ESCAPE/);
   assert.doesNotMatch(service, /fetch\(/);
 });
