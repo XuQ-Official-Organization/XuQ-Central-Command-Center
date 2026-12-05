@@ -15,6 +15,8 @@ export interface ActionApproval {
   actorId: string;
   action: string;
   targetId: string;
+  risk: Exclude<ActionRisk, "read">;
+  environment: ActionEnvironment;
   approvedAt: number;
   expiresAt: number;
   consumedAt: number | null;
@@ -98,7 +100,9 @@ export function evaluateActionPolicy(input: ActionPolicyInput): ActionPolicyDeci
     approval.ownerId !== input.ownerId ||
     approval.actorId !== input.actorId ||
     approval.action !== input.action ||
-    approval.targetId !== input.targetId
+    approval.targetId !== input.targetId ||
+    approval.risk !== input.risk ||
+    approval.environment !== input.environment
   ) return deny("approval_mismatch");
   if (approval.consumedAt !== null) return deny("approval_already_consumed");
 
