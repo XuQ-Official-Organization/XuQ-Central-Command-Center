@@ -95,3 +95,32 @@ test("Workspace deletion requires a consumed exact-target destructive owner appr
   assert.match(app, /decision:"approved"/);
   assert.match(app, /approval_id:request\.id/);
 });
+
+
+test("MCP credential revocation requires exact-target one-time owner approval", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const start = api.indexOf('if (mcpCredentialMatch && request.method === "DELETE")');
+  const end = api.indexOf("const mcpReviewMatch", start);
+  const route = api.slice(start, end);
+  assert.match(route, /action: "mcp\.credential\.revoke"/);
+  assert.match(route, /targetId: mcpCredentialMatch\[1\]/);
+  assert.match(route, /consumeActionApproval\(env, input\)/);
+  assert.ok(route.indexOf("if (!gate.allowed)") < route.indexOf("revokeMCPServerCredential"));
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /action:"mcp\.credential\.revoke"/);
+  assert.match(app, /approval_id:approval\.id/);
+});
+
+test("AI provider credential revocation requires exact-target one-time owner approval", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const start = api.indexOf('if (aiProviderCredentialMatch && request.method === "DELETE")');
+  const end = api.indexOf('if (request.method === "POST" && path === "/api/ai-model-profiles")', start);
+  const route = api.slice(start, end);
+  assert.match(route, /action: "ai_provider\.credential\.revoke"/);
+  assert.match(route, /targetId: aiProviderCredentialMatch\[1\]/);
+  assert.match(route, /consumeActionApproval\(env, input\)/);
+  assert.ok(route.indexOf("if (!gate.allowed)") < route.indexOf("revokeAIProviderCredential"));
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /action:"ai_provider\.credential\.revoke"/);
+  assert.match(app, /approval_id:approval\.id/);
+});
