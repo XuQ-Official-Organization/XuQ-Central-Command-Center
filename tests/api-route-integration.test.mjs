@@ -635,3 +635,73 @@ test("Command Center provider connections, resource inventory, sync state, and a
     database.close();
   }
 });
+
+test("Administration routes isolate profiles, preferences, notifications, memberships, and audit events by owner", async () => {
+  const { database, env } = await setup();
+  try {
+    database.prepare(
+      "INSERT INTO admin_account_profiles (owner_id, organization_display_name, contact_label, timezone) VALUES (?, ?, ?, ?)"
+    ).run("owner-b", "Owner B Organization", "Owner B Contact", "Asia/Manila");
+    database.prepare(
+      "INSERT INTO admin_preferences (owner_id, theme, density, date_format, default_landing_view) VALUES (?, 'dark', 'compact', 'DD/MM/YYYY', 'favorites')"
+    ).run("owner-b");
+    database.prepare(
+      "INSERT INTO admin_notification_preferences (owner_id, in_app_tasks, in_app_approvals, in_app_security, in_app_automation) VALUES (?, 0, 1, 0, 1)"
+    ).run("owner-b");
+    database.prepare(
+      "INSERT INTO admin_memberships (owner_id, subject_id, role, status, created_by) VALUES (?, ?, 'owner', 'active', ?)"
+    ).run("owner-b", "owner-b", "owner-b");
+    database.prepare(
+      "INSERT INTO admin_audit_events (id, owner_id, actor_id, event_type, target_type, target_id, details_json) VALUES (?, ?, ?, ?, ?, ?, ?)"
+    ).run("admin-event-b", "owner-b", "owner-b", "admin.test.private", "account", "owner-b", JSON.stringify({ private: true }));
+
+    const { handleApi } = await loadHandleApi();
+    const base = "https://command.example";
+    const ownerAResponse = await handleApi(new Request(base + "/api/admin"), env, "owner-a");
+    assert.equal(ownerAResponse.status, 200);
+    const ownerA = await ownerAResponse.json();
+    assert.equal(ownerA.profile.organization_display_name, "XûQ");
+    assert.deepEqual(ownerA.members.map((member) => member.subject_id), ["owner-a"]);
+    assert.deepEqual(ownerA.events, []);
+    assert.doesNotMatch(JSON.stringify(ownerA), /Owner B Organization|Owner B Contact|admin-event-b/);
+
+    const profileUpdate = await handleApi(
+      jsonRequest(base + "/api/admin/profile", "PATCH", {
+        organization_display_name: "Owner A Organization", contact_label: "Owner A Contact", timezone: "Asia/Manila"
+      }), env, "owner-a"
+    );
+    assert.equal(profileUpdate.status, 200);
+    const preferenceUpdate = await handleApi(
+      jsonRequest(base + "/api/admin/preferences", "PATCH", {
+        theme: "light", density: "comfortable", date_format: "MM/DD/YYYY", default_landing_view: "recent"
+      }), env, "owner-a"
+    );
+    assert.equal(preferenceUpdate.status, 200);
+    const notificationUpdate = await handleApi(
+      jsonRequest(base + "/api/admin/notifications", "PATCH", {
+        tasks: false, approvals: false, security: true, automation: false
+      }), env, "owner-a"
+    );
+    assert.equal(notificationUpdate.status, 200);
+
+    const ownerBResponse = await handleApi(new Request(base + "/api/admin"), env, "owner-b");
+    assert.equal(ownerBResponse.status, 200);
+    const ownerB = await ownerBResponse.json();
+    assert.equal(ownerB.profile.organization_display_name, "Owner B Organization");
+    assert.equal(ownerB.profile.contact_label, "Owner B Contact");
+    assert.equal(ownerB.preferences.theme, "dark");
+    assert.equal(ownerB.preferences.default_landing_view, "favorites");
+    assert.equal(ownerB.notifications.in_app_tasks, 0);
+    assert.deepEqual(ownerB.members.map((member) => member.subject_id), ["owner-b"]);
+    assert.equal(ownerB.events.length, 1);
+    assert.equal(ownerB.events[0].id, "admin-event-b");
+
+    assert.equal(database.prepare("SELECT organization_display_name FROM admin_account_profiles WHERE owner_id = 'owner-b'").get().organization_display_name, "Owner B Organization");
+    assert.equal(database.prepare("SELECT theme FROM admin_preferences WHERE owner_id = 'owner-b'").get().theme, "dark");
+    assert.equal(database.prepare("SELECT in_app_tasks FROM admin_notification_preferences WHERE owner_id = 'owner-b'").get().in_app_tasks, 0);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM admin_audit_events WHERE owner_id = 'owner-a'").get().total, 3);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM admin_audit_events WHERE owner_id = 'owner-b'").get().total, 1);
+  } finally {
+    database.close();
+  }
+});
