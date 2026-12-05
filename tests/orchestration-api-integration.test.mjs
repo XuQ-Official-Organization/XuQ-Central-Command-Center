@@ -481,3 +481,80 @@ test("AI Provider credential storage requires consumed exact-target approval and
     database.close();
   }
 });
+
+
+test("MCP credential storage requires exact-target approval and never enables external execution", async () => {
+  const { database, env } = await setup();
+  try {
+    env.PROVIDER_CREDENTIAL_ENCRYPTION_KEY = Buffer.alloc(32, 17).toString("base64url");
+    database.prepare(
+      "INSERT INTO mcp_servers (id, owner_id, name, transport, endpoint_url, created_by) VALUES (?, ?, ?, ?, ?, ?)"
+    ).run("mcp-a", "owner-a", "Owner A MCP", "streamable_http", "https://mcp.example/api", "owner-a");
+    const { handleApi } = await loadHandleApi();
+    const base = "https://command.example";
+    const approvalResponse = await handleApi(
+      request(base + "/api/approvals", "POST", {
+        action: "mcp.credential.store",
+        target_type: "mcp_server",
+        target_id: "mcp-a",
+        risk_level: "sensitive",
+        environment: "other",
+        justification: "Owner approved encrypted storage only; external MCP execution remains disabled."
+      }),
+      env, "owner-a"
+    );
+    assert.equal(approvalResponse.status, 201);
+    const approval = await approvalResponse.json();
+    const decision = await handleApi(
+      request(base + "/api/approvals/" + approval.id + "/decision", "POST", {
+        decision: "approved", reason: "Confirmed by the owner."
+      }),
+      env, "owner-a"
+    );
+    assert.equal(decision.status, 200);
+
+    const secret = "mcp-test-credential-" + "x".repeat(36);
+    const stored = await handleApi(
+      request(base + "/api/mcp-servers/mcp-a/credential", "PUT", {
+        credential: secret, approval_id: approval.id
+      }),
+      env, "owner-a"
+    );
+    assert.equal(stored.status, 200);
+    assert.deepEqual(await stored.json(), { credential_stored: true, execution_enabled: false });
+
+    const credential = database.prepare(
+      "SELECT ciphertext_b64, iv_b64, algorithm FROM mcp_server_credentials WHERE owner_id = 'owner-a' AND server_id = 'mcp-a'"
+    ).get();
+    assert.ok(credential);
+    assert.equal(credential.algorithm, "AES-256-GCM");
+    assert.doesNotMatch(JSON.stringify(credential), new RegExp(secret));
+    const server = database.prepare(
+      "SELECT status, execution_enabled FROM mcp_servers WHERE owner_id = 'owner-a' AND id = 'mcp-a'"
+    ).get();
+    assert.equal(server.status, "configured");
+    assert.equal(server.execution_enabled, 0);
+    assert.equal(database.prepare(
+      "SELECT COUNT(*) AS total FROM mcp_events WHERE owner_id = 'owner-a' AND event_type = 'mcp.credential.stored'"
+    ).get().total, 1);
+    assert.equal(database.prepare(
+      "SELECT status FROM action_approvals WHERE owner_id = 'owner-a' AND id = ?"
+    ).get(approval.id).status, "consumed");
+
+    const replay = await handleApi(
+      request(base + "/api/mcp-servers/mcp-a/credential", "PUT", {
+        credential: "replacement-mcp-credential-" + "y".repeat(32), approval_id: approval.id
+      }),
+      env, "owner-a"
+    );
+    assert.equal(replay.status, 403);
+    assert.equal(database.prepare(
+      "SELECT COUNT(*) AS total FROM mcp_server_credentials WHERE owner_id = 'owner-a' AND server_id = 'mcp-a'"
+    ).get().total, 1);
+    assert.equal(database.prepare(
+      "SELECT execution_enabled FROM mcp_servers WHERE owner_id = 'owner-a' AND id = 'mcp-a'"
+    ).get().execution_enabled, 0);
+  } finally {
+    database.close();
+  }
+});
