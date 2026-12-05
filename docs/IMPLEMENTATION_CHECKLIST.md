@@ -6,7 +6,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 
 - [x] Backup import requires a consumed, exact-workspace one-time owner approval before any D1 batch write.
 - [x] Backup import approval request typing and the regression test target are corrected.
-- [x] Latest verified implementation branch head: `797254a9539c2908fb83a365fbd75e54d5ae5833`.
+- [x] Latest verified implementation branch head: `d0bf7324c3a4efa48d9befddd5cae2b17c4547a2`.
 - [x] Cloudflare Access authentication uses cryptographic RSA/JWKS verification and rejects invalid identity claims, wrong issuer/audience, expiry/not-before violations, unsupported algorithms, missing/unknown key IDs, unavailable JWKS, tampered signatures, and signing keys with incompatible JWK metadata (`kty`, `alg`, `use`, and `key_ops`).
 - [x] CI passed for the exact verified implementation head: TypeScript typecheck, all 255 automated tests (255 passed, 0 failed), browser JavaScript syntax validation, formatting/whitespace validation, and two Playwright Chromium E2E tests (2 passed, 0 failed).
 - [x] Production Build Artifact passed for the exact verified implementation head: typecheck/tests, dependency audit, Wrangler Worker bundle build, and artifact upload; no deployment occurred.
@@ -39,6 +39,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Task comments and reusable-template API integration test verifies foreign task comments cannot be read or posted, foreign templates cannot be listed/deleted/used to create tasks, and owner B's comment/template records remain unchanged.
 - [x] Approval API integration test verifies owner-scoped approval queues and immutable event histories, rejects cross-owner approval decisions, and permits only the authenticated owner to create and decide their own approval request.
 - [x] GitHub App callback integration tests verify SHA-256-only state persistence, owner binding, cancellation consumption, replay rejection, and a successful mocked installation flow that encrypts the installation reference, mints short-lived installation tokens, discovers organization owners, paginates/resumes repository inventory, enforces owner isolation, and never returns token material.
+- [x] GitHub repository discovery route integration verifies pagination resume across two pages, owner-scoped inventory and sync state, cross-owner discovery denial before token minting, and no installation token disclosure.
 - [x] Provider disconnect API integration test verifies a missing or wrong-target approval cannot disconnect a connection, exact-target approval is consumed once, only the authenticated owner's connection is disconnected, and foreign provider records remain connected.
 - [x] Messenger lifecycle integration test verifies cross-owner agent membership is rejected, valid owner/agent conversations and messages are created, cross-conversation reply targets are rejected, archived conversations reject new messages, and message/event history immutability triggers are enforced.
 - [x] AI Workforce API integration test verifies owner-scoped agent and event reads and rejects assignment of another owner's available agent to the authenticated owner's task without creating an assignment or changing the task.
