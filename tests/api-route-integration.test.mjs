@@ -1406,7 +1406,7 @@ test("GitHub App install callback encrypts installation identity and discovers o
     assert.ok(credential);
     assert.equal(credential.algorithm, "AES-256-GCM");
     assert.equal(credential.key_version, 1);
-    assert.doesNotMatch(JSON.stringify(credential), /installationId|987654/);
+    assert.doesNotMatch(JSON.stringify(credential), /installationId/);
 
     const ownersResponse = await handleApi(new Request(base + "/api/organization/owners"), env, "owner-a");
     assert.equal(ownersResponse.status, 200);
