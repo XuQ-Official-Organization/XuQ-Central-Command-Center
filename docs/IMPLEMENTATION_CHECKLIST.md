@@ -6,10 +6,11 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 
 - [x] Backup import requires a consumed, exact-workspace one-time owner approval before any D1 batch write.
 - [x] Backup import approval request typing and the regression test target are corrected.
-- [x] Latest verified implementation branch head: `869601950b52b86ede28bb01381a3213d8670d8d`.
+- [x] Latest verified implementation branch head: `fd13542651d68b7a6d6f995b21765c46a7a18803`.
 - [x] Cloudflare Access authentication uses cryptographic RSA/JWKS verification and rejects invalid identity claims, wrong issuer/audience, expiry/not-before violations, unsupported algorithms, missing/unknown key IDs, unavailable JWKS, tampered signatures, and signing keys with incompatible JWK metadata (`kty`, `alg`, `use`, and `key_ops`).
-- [x] CI passed for the exact verified implementation head: TypeScript typecheck, all 254 automated tests (254 passed, 0 failed), browser JavaScript syntax validation, and formatting/whitespace validation.
+- [x] CI passed for the exact verified implementation head: TypeScript typecheck, all 254 automated tests (254 passed, 0 failed), browser JavaScript syntax validation, formatting/whitespace validation, and two Playwright Chromium E2E tests (2 passed, 0 failed).
 - [x] Production Build Artifact passed for the exact verified implementation head: typecheck/tests, dependency audit, Wrangler Worker bundle build, and artifact upload; no deployment occurred.
+- [x] Playwright Chromium browser E2E covers dashboard startup, no page errors, project dialog open/close, 390px mobile viewport overflow, Administration navigation, and Approval Center navigation.
 - [x] Repository Security passed for the exact verified implementation head: dependency audit and full-history secret scanning.
 - [x] The JWT tampered-signature regression test was corrected to alter actual signature bytes; the previous failure was a test mutation issue caused by changing only a trailing Base64URL character.
 - [x] MCP server revocation is now exposed in the Android-responsive registry UI and uses exact-target destructive owner approval; the API consumes the approval before revoking the server and removing its credential. UI/source synchronization and the revocation flow have regression coverage.
@@ -51,7 +52,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [ ] Migrations 0004–0023 still require final schema/operational review, a production backup/restore rehearsal, and explicit production approval before any application.
 - [ ] Administration member invitations, membership lifecycle, and delegated role/permission enforcement remain intentionally disabled; complete the identity invitation flow and end-to-end authorization before claiming full Administration release.
 
-- [ ] Expand isolated-D1 route integration coverage across every module and sensitive mutation; current runtime tests cover task, task-run, shortcut, project, Knowledge documents/versions/events, Analytics snapshots, Monitoring incidents/events, workspace deletion, MCP revocation, AI provider credential storage/revocation, Worker Access authentication, and CSRF boundaries. Complete owner A/B tests for all resource families and browser end-to-end smoke tests remain required.
+- [ ] Expand isolated-D1 route integration coverage across every module and sensitive mutation; current runtime tests cover task, task-run, shortcut, project, Knowledge documents/versions/events, Analytics snapshots, Monitoring incidents/events, workspace deletion, MCP revocation, AI provider credential storage/revocation, Worker Access authentication, and CSRF boundaries. Complete owner A/B tests for all resource families and live owner-session Android browser smoke tests remain required; two mocked Chromium E2E tests now pass.
 - [ ] Scope ownership remains unresolved: the 72-file AI Operations transfer is a preservation snapshot, not completed destination parity or code extraction. Do not modify the AI Office repository under the current scope restriction.
 - [ ] No staging environment is available in this release path. Staging setup or writes require separate explicit owner approval.
 - [ ] Independent security review, owner-session verification, production migration/rollback plan, and post-deployment smoke test remain release gates.
