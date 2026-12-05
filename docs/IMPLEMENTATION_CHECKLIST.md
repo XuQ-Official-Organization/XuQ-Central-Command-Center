@@ -2,6 +2,22 @@
 
 Status key: [x] implemented and verified in source, automated checks, or Cloudflare configuration; [~] deployed/configured but owner-session runtime verification remains; [ ] not yet verified.
 
+## Latest release-readiness checkpoint — 2026-12-05
+
+- [x] Backup import now requires a consumed, exact-workspace one-time owner approval before any D1 batch write.
+- [x] Backup import approval request typing and the regression test target were corrected after CI exposed a stale assertion.
+- [x] Latest verified branch head at checkpoint: `cd8a035df8d862b7769f7795816908fcd4165b92`.
+- [x] Production Build Artifact passed for that branch head.
+- [x] Repository Security passed for that branch head.
+- [ ] CI for that branch head is still pending; do not treat it as passed until its conclusion is success.
+- [ ] Current automated tests are primarily unit/source-contract tests. Full Worker-route integration tests against isolated D1, owner A/B cross-tenant denial tests, and browser end-to-end smoke tests remain required.
+- [ ] Production schema is not release-ready for the current feature set: the verified production history only confirms migrations 0002 and 0003; later application migrations must be reviewed, ordered, and applied only after explicit production approval.
+- [ ] Scope ownership remains unresolved for legacy AI Operations modules still present in this branch. The intended Command Center/AI Office boundary and cross-application contract must be finalized without changing another repository under the current scope restriction.
+- [ ] No staging environment is available in this release path. Staging writes or setup require separate explicit owner approval.
+- [ ] Independent security review, owner-session verification, production migration plan, rollback plan, and post-deployment smoke test remain release gates.
+
+**Checkpoint truth:** this branch is not yet production-release-ready. Production remains unchanged; no merge, deployment, migration, paid AI, or external MCP execution has been performed.
+
 ## True Central Command Center ownership reset — 2026-12-05
 
 - [x] Created isolated development branch `feat/true-xuq-central-command-center` from the verified PR #17 feature head; no production/main changes.
