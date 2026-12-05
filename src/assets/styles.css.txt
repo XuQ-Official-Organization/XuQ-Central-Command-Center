@@ -768,3 +768,13 @@ body.compact .admin-grid{gap:9px}
 .github-repository-card>a{font-size:10px;color:var(--accent);text-decoration:none}
 .github-repository-card>a:hover{text-decoration:underline}
 @media(max-width:700px){.github-repositories{grid-template-columns:1fr}.github-heading-actions{flex-wrap:wrap}}
+.security-boundary{display:flex;flex-direction:column;gap:5px;padding:16px 18px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.security-boundary strong{font-size:12px;color:var(--text)}
+.security-boundary span{font-size:11px;line-height:1.6;color:var(--muted)}
+.security-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.security-control-card{display:flex;flex-direction:column;gap:7px;padding:16px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.security-control-card strong{font-size:12px;color:var(--text)}
+.security-control-card span{font-size:11px;line-height:1.6;color:var(--muted)}
+@media(max-width:900px){.security-controls{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.security-controls{grid-template-columns:1fr}}
+
