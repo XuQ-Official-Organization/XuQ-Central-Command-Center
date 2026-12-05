@@ -64,3 +64,19 @@ test("Administration view is wired into the Android-responsive workspace and syn
   assert.equal(css, cssAsset);
   assert.match(css, /\.admin-grid/);
 });
+
+
+test("Provider disconnect consumes an exact-target one-time owner approval before removing credentials", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  assert.match(api, /authorizeActionExecution\(/);
+  assert.match(api, /action: "provider\.connection\.disconnect"/);
+  assert.match(api, /targetId: connection\.id/);
+  assert.match(api, /getUsableActionApproval\(env, input\)/);
+  assert.match(api, /consumeActionApproval\(env, input\)/);
+  assert.match(api, /if \(!gate\.allowed\)[\s\S]*?No provider change was made/);
+  assert.ok(api.indexOf("if (!gate.allowed)") < api.indexOf("await deleteProviderCredential(env, ownerId, connection.id)"));
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /action:"provider\.connection\.disconnect"/);
+  assert.match(app, /decision:"approved"/);
+  assert.match(app, /approval_id:request\.id/);
+});
