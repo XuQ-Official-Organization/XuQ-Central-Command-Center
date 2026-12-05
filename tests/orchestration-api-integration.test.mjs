@@ -155,3 +155,54 @@ test("Administration API keeps profiles, preferences, notifications, and audit e
     database.close();
   }
 });
+
+
+test("Automation API isolates workflows and permits only owner-scoped dry-run planning", async () => {
+  const { database, env } = await setup();
+  try {
+    const { handleApi } = await loadHandleApi();
+    database.prepare("INSERT INTO automation_workflows (id, owner_id, name, status, current_version, created_by) VALUES (?, ?, ?, 'ready', 1, ?)").run("workflow-b", "owner-b", "Owner B private workflow", "owner-b");
+    database.prepare("INSERT INTO automation_versions (id, owner_id, workflow_id, version_number, definition_json, definition_hash, created_by) VALUES (?, ?, ?, 1, ?, ?, ?)").run("version-b", "owner-b", "workflow-b", JSON.stringify({ schema_version: 1, steps: [{ action_type: "knowledge.read" }] }), "b".repeat(64), "owner-b");
+    database.prepare("INSERT INTO automation_triggers (id, owner_id, workflow_id, trigger_type, config_json, enabled, created_by) VALUES (?, ?, ?, 'manual', '{}', 0, ?)").run("trigger-b", "owner-b", "workflow-b", "owner-b");
+
+    const base = "https://command.example";
+    const list = await handleApi(request(base + "/api/automations"), env, "owner-a");
+    assert.equal(list.status, 200);
+    assert.deepEqual((await list.json()).workflows, []);
+
+    const foreignRuns = await handleApi(request(base + "/api/automations/workflow-b/runs"), env, "owner-a");
+    assert.equal(foreignRuns.status, 404);
+    const foreignPlan = await handleApi(request(base + "/api/automations/workflow-b/runs", "POST", {
+      idempotency_key: "owner-a-foreign-workflow-attempt"
+    }), env, "owner-a");
+    assert.equal(foreignPlan.status, 400);
+
+    const created = await handleApi(request(base + "/api/automations", "POST", {
+      name: "Owner A dry-run workflow",
+      steps: [{ action_type: "task.create", payload: { title: "Planned task only" } }]
+    }), env, "owner-a");
+    assert.equal(created.status, 201);
+    const workflow = (await created.json()).workflow;
+    assert.equal(workflow.owner_id, "owner-a");
+
+    const ready = await handleApi(request(base + "/api/automations/" + workflow.id, "PATCH", { status: "ready" }), env, "owner-a");
+    assert.equal(ready.status, 200);
+    const planned = await handleApi(request(base + "/api/automations/" + workflow.id + "/runs", "POST", {
+      idempotency_key: "owner-a-dry-run-001"
+    }), env, "owner-a");
+    assert.equal(planned.status, 201);
+    const run = (await planned.json()).run;
+    assert.equal(run.execution_mode, "dry_run");
+    assert.equal(run.status, "planned");
+    assert.equal(run.requires_approval, 1);
+
+    const steps = await handleApi(request(base + "/api/automation-runs/" + run.id + "/steps"), env, "owner-a");
+    assert.equal(steps.status, 200);
+    assert.equal((await steps.json()).steps.length, 1);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM automation_runs WHERE owner_id = 'owner-a' AND execution_mode <> 'dry_run'").get().count, 0);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM automation_runs WHERE owner_id = 'owner-b'").get().count, 0);
+    assert.equal(database.prepare("SELECT status FROM automation_workflows WHERE id = 'workflow-b'").get().status, "ready");
+  } finally {
+    database.close();
+  }
+});
