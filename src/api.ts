@@ -510,6 +510,9 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   if (mcpCredentialMatch && request.method === "PUT") {
     const body = await readSmallJson(request, 24_000);
     if (!body || typeof body.credential !== "string" || new TextEncoder().encode(body.credential).byteLength < 1 || new TextEncoder().encode(body.credential).byteLength > 16_384) return json({ error: "A valid MCP credential is required." }, 400);
+    const target = await env.DB.prepare("SELECT id FROM mcp_servers WHERE id = ? AND owner_id = ?")
+      .bind(mcpCredentialMatch[1], ownerId).first<{ id: string }>();
+    if (!target) return json({ error: "MCP server not found." }, 404);
     const blocked = await authorizeCredentialChange("mcp.credential.store", mcpCredentialMatch[1]);
     if (blocked) return blocked;
     try {
@@ -525,6 +528,9 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     }
   }
   if (mcpCredentialMatch && request.method === "DELETE") {
+    const target = await env.DB.prepare("SELECT id FROM mcp_servers WHERE id = ? AND owner_id = ?")
+      .bind(mcpCredentialMatch[1], ownerId).first<{ id: string }>();
+    if (!target) return json({ error: "MCP server not found." }, 404);
     const blocked = await authorizeCredentialChange("mcp.credential.revoke", mcpCredentialMatch[1]);
     if (blocked) return blocked;
     try {
@@ -620,6 +626,9 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   if (aiProviderCredentialMatch && request.method === "PUT") {
     const body = await readSmallJson(request, 24_000);
     if (!body || typeof body.credential !== "string" || new TextEncoder().encode(body.credential).byteLength < 1 || new TextEncoder().encode(body.credential).byteLength > 16_384) return json({ error: "A valid provider credential is required." }, 400);
+    const target = await env.DB.prepare("SELECT id FROM ai_provider_connections WHERE id = ? AND owner_id = ?")
+      .bind(aiProviderCredentialMatch[1], ownerId).first<{ id: string }>();
+    if (!target) return json({ error: "AI provider connection not found." }, 404);
     const blocked = await authorizeCredentialChange("ai_provider.credential.store", aiProviderCredentialMatch[1]);
     if (blocked) return blocked;
     try {
@@ -636,6 +645,9 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     }
   }
   if (aiProviderCredentialMatch && request.method === "DELETE") {
+    const target = await env.DB.prepare("SELECT id FROM ai_provider_connections WHERE id = ? AND owner_id = ?")
+      .bind(aiProviderCredentialMatch[1], ownerId).first<{ id: string }>();
+    if (!target) return json({ error: "AI provider connection not found." }, 404);
     const blocked = await authorizeCredentialChange("ai_provider.credential.revoke", aiProviderCredentialMatch[1]);
     if (blocked) return blocked;
     try {
@@ -1634,13 +1646,13 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
 
   const disconnectMatch = path.match(/^\/api\/provider-connections\/([\w-]+)$/);
   if (disconnectMatch && request.method === "DELETE") {
-    const blocked = await authorizeCredentialChange("provider.connection.disconnect", disconnectMatch[1]);
-    if (blocked) return blocked;
     if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
     const connection = await env.DB.prepare(
       "SELECT id, provider_key FROM provider_connections WHERE id = ? AND owner_id = ?"
     ).bind(disconnectMatch[1], ownerId).first<{ id: string; provider_key: string }>();
     if (!connection || !["cloudflare", "github", "supabase", "vercel"].includes(connection.provider_key)) return json({ error: "Provider connection not found." }, 404);
+    const blocked = await authorizeCredentialChange("provider.connection.disconnect", disconnectMatch[1]);
+    if (blocked) return blocked;
     await deleteProviderCredential(env, ownerId, connection.id);
     await env.DB.batch([
       env.DB.prepare(
