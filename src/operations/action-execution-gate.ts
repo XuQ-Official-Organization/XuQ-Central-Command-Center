@@ -6,6 +6,7 @@ export interface ActionApprovalLookup {
   approverId: string;
   approvalId: string;
   action: string;
+  targetType: string;
   targetId: string;
   riskLevel: Exclude<ActionPolicyInput["risk"], "read">;
   environment: ActionPolicyInput["environment"];
@@ -45,6 +46,7 @@ export async function authorizeActionExecution(
     approverId,
     approvalId,
     action: policyInput.action,
+    targetType: policyInput.targetType,
     targetId: policyInput.targetId,
     riskLevel: policyInput.risk,
     environment: policyInput.environment
