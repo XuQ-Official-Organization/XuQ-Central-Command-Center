@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
+import { generateKeyPairSync } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { build } from "esbuild";
 
@@ -1333,6 +1334,105 @@ test("Messenger creation, agent membership, reply boundaries, archive behavior, 
     assert.equal(database.prepare("SELECT COUNT(*) AS total FROM conversation_events WHERE conversation_id = ?").get(conversationId).total, 4);
     assert.equal(database.prepare("SELECT status FROM conversations WHERE id = ?").get(conversationId).status, "archived");
   } finally {
+    database.close();
+  }
+});
+
+
+test("GitHub App install callback encrypts installation identity and discovers owners through a short-lived token", async () => {
+  const { database, env } = await setup();
+  const originalFetch = globalThis.fetch;
+  try {
+    const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    env.GITHUB_APP_ID = "123456";
+    env.GITHUB_APP_PRIVATE_KEY = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+    env.PROVIDER_CREDENTIAL_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64url");
+
+    const state = "abcdefghijklmnopqrstuvwxyz0123456789ABCD";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(state));
+    const stateHash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    database.prepare(
+      "INSERT INTO github_installation_states (state_hash, owner_id, expires_at) VALUES (?, ?, datetime('now', '+10 minutes'))"
+    ).run(stateHash, "owner-a");
+
+    const calls = [];
+    globalThis.fetch = async (input, init = {}) => {
+      const url = String(input);
+      const method = init.method || "GET";
+      calls.push({ url, method, authorization: init.headers?.Authorization });
+      if (url === "https://api.github.com/app/installations/987654" && method === "GET") {
+        return new Response(JSON.stringify({
+          id: 987654, app_id: 123456,
+          account: { id: 7654321, login: "XUQ-Official-Organization", type: "Organization" }
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      if (url === "https://api.github.com/app/installations/987654/access_tokens" && method === "POST") {
+        return new Response(JSON.stringify({
+          token: "ghs_" + "x".repeat(40),
+          expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString()
+        }), { status: 201, headers: { "Content-Type": "application/json" } });
+      }
+      if (url.startsWith("https://api.github.com/orgs/XUQ-Official-Organization/members?role=admin") && method === "GET") {
+        assert.equal(init.headers.Authorization, "Bearer " + "ghs_" + "x".repeat(40));
+        return new Response(JSON.stringify([
+          { id: 10, login: "owner-one", type: "User", avatar_url: "https://avatars.githubusercontent.com/u/10", html_url: "https://github.com/owner-one" },
+          { id: 11, login: "owner-two", type: "User", avatar_url: "https://avatars.githubusercontent.com/u/11", html_url: "https://github.com/owner-two" },
+          { id: 12, login: "bot-account", type: "Bot" }
+        ]), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      return new Response(JSON.stringify({ message: "unexpected test request" }), { status: 500 });
+    };
+
+    const { handleApi } = await loadHandleApi();
+    const base = "https://command.example";
+    const callback = await handleApi(
+      new Request(base + "/api/github/installations/callback?state=" + state + "&installation_id=987654&setup_action=install"),
+      env, "owner-a"
+    );
+    assert.equal(callback.status, 303);
+    assert.match(callback.headers.get("Location"), /github_install=connected/);
+
+    const connection = database.prepare(
+      "SELECT id, status, external_account_id, credential_ref FROM provider_connections WHERE owner_id = 'owner-a' AND provider_key = 'github'"
+    ).get();
+    assert.ok(connection);
+    assert.equal(connection.status, "connected");
+    assert.equal(connection.external_account_id, "XUQ-Official-Organization");
+    assert.ok(connection.credential_ref);
+
+    const credential = database.prepare(
+      "SELECT ciphertext_b64, iv_b64, algorithm, key_version FROM provider_credentials WHERE owner_id = 'owner-a' AND connection_id = ?"
+    ).get(connection.id);
+    assert.ok(credential);
+    assert.equal(credential.algorithm, "AES-256-GCM");
+    assert.equal(credential.key_version, 1);
+    assert.doesNotMatch(JSON.stringify(credential), /installationId|987654/);
+
+    const ownersResponse = await handleApi(new Request(base + "/api/organization/owners"), env, "owner-a");
+    assert.equal(ownersResponse.status, 200);
+    const owners = await ownersResponse.json();
+    assert.equal(owners.organizations.length, 1);
+    assert.equal(owners.organizations[0].status, "connected");
+    assert.deepEqual(owners.organizations[0].owners.map((owner) => owner.login), ["owner-one", "owner-two"]);
+    assert.equal(owners.organizations[0].complete, true);
+
+    const ownerBResponse = await handleApi(new Request(base + "/api/organization/owners"), env, "owner-b");
+    assert.equal(ownerBResponse.status, 200);
+    assert.deepEqual((await ownerBResponse.json()).organizations, []);
+
+    const replay = await handleApi(
+      new Request(base + "/api/github/installations/callback?state=" + state + "&installation_id=987654&setup_action=install"),
+      env, "owner-a"
+    );
+    assert.equal(replay.status, 303);
+    assert.match(replay.headers.get("Location"), /github_install=failed/);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM provider_connections WHERE owner_id = 'owner-a' AND provider_key = 'github'").get().total, 1);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM provider_credentials WHERE owner_id = 'owner-a'").get().total, 1);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM audit_events WHERE owner_id = 'owner-a' AND action = 'provider.connection.connect'").get().total, 1);
+    assert.equal(calls.filter((call) => call.url.endsWith("/access_tokens")).length, 1);
+    assert.equal(calls.some((call) => call.authorization?.includes("ghs_")), true);
+  } finally {
+    globalThis.fetch = originalFetch;
     database.close();
   }
 });
