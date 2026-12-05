@@ -786,3 +786,50 @@ test("Automation routes enforce tenant isolation and reject cross-owner task ref
     database.close();
   }
 });
+
+test("Orchestration routes enforce tenant isolation and reject cross-owner task assignment", async () => {
+  const { database, env } = await setup();
+  try {
+    database.prepare(
+      "INSERT INTO orchestration_plans (id, owner_id, title, description, status, created_by) VALUES (?, ?, ?, ?, 'draft', ?)"
+    ).run("orchestration-b", "owner-b", "Owner B plan", "Private plan", "owner-b");
+    database.prepare(
+      "INSERT INTO orchestration_plan_steps (id, owner_id, plan_id, task_id, position) VALUES (?, ?, ?, ?, 0)"
+    ).run("orchestration-step-b", "owner-b", "orchestration-b", "task-b");
+    database.prepare(
+      "INSERT INTO orchestration_events (id, owner_id, plan_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?)"
+    ).run("orchestration-event-b", "owner-b", "orchestration-b", "owner-b", "orchestration.test.private", "{}");
+
+    const { handleApi } = await loadHandleApi();
+    const base = "https://command.example";
+    const ownerAList = await handleApi(new Request(base + "/api/orchestration-plans"), env, "owner-a");
+    assert.equal(ownerAList.status, 200);
+    assert.deepEqual((await ownerAList.json()).plans, []);
+
+    const ownerBList = await handleApi(new Request(base + "/api/orchestration-plans"), env, "owner-b");
+    assert.equal(ownerBList.status, 200);
+    const ownerBPlans = (await ownerBList.json()).plans;
+    assert.deepEqual(ownerBPlans.map((plan) => plan.id), ["orchestration-b"]);
+    assert.deepEqual(ownerBPlans[0].steps.map((step) => step.task_id), ["task-b"]);
+
+    const foreignEvents = await handleApi(new Request(base + "/api/orchestration-plans/orchestration-b/events"), env, "owner-a");
+    assert.equal(foreignEvents.status, 404);
+    const foreignStatusUpdate = await handleApi(
+      jsonRequest(base + "/api/orchestration-plans/orchestration-b", "PATCH", { status: "cancelled" }), env, "owner-a"
+    );
+    assert.equal(foreignStatusUpdate.status, 404);
+
+    const createWithForeignTask = await handleApi(
+      jsonRequest(base + "/api/orchestration-plans", "POST", {
+        title: "Cross-owner plan", task_ids: ["task-b"]
+      }), env, "owner-a"
+    );
+    assert.equal(createWithForeignTask.status, 404);
+    assert.match((await createWithForeignTask.json()).error, /not found in this account/i);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM orchestration_plans WHERE owner_id = 'owner-a'").get().total, 0);
+    assert.equal(database.prepare("SELECT status FROM orchestration_plans WHERE id = 'orchestration-b'").get().status, "draft");
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM orchestration_events WHERE id = 'orchestration-event-b'").get().total, 1);
+  } finally {
+    database.close();
+  }
+});
