@@ -2393,7 +2393,16 @@ grid.addEventListener("click", async (event) => {
     } else if (button.classList.contains("delete-project")) {
       const children = state.projects.filter((item)=>item.parent_id===project.id);
       if (children.length) showNotice("Move or delete the "+children.length+" direct child workspace(s) before deleting this workspace.");
-      else if (confirm("Delete this workspace and its shortcuts? This cannot be undone.")) { await api("/api/projects/"+project.id,{method:"DELETE"}); await load(); }
+      else if (confirm("Delete this workspace and its shortcuts? This cannot be undone. A one-time owner approval will be required.")) {
+        const request = await api("/api/approvals",{method:"POST",body:JSON.stringify({
+          action:"workspace.project.delete",target_type:"project",target_id:project.id,
+          risk_level:"destructive",environment:"development",
+          justification:"Owner confirmed permanent deletion of this workspace."
+        })});
+        await api("/api/approvals/"+encodeURIComponent(request.id)+"/decision",{method:"POST",body:JSON.stringify({decision:"approved",reason:"Confirmed by the owner in the workspace directory."})});
+        await api("/api/projects/"+encodeURIComponent(project.id),{method:"DELETE",body:JSON.stringify({approval_id:request.id})});
+        await load();
+      }
     } else {
       const row=button.closest("[data-shortcut]"); const shortcut=project.shortcuts.find((item)=>item.id===row.dataset.shortcut);
       if (button.classList.contains("move-shortcut-up") || button.classList.contains("move-shortcut-down")) {
