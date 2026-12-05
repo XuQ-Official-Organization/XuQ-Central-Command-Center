@@ -14,6 +14,7 @@ export interface ActionApproval {
   ownerId: string;
   actorId: string;
   action: string;
+  targetType: string;
   targetId: string;
   risk: Exclude<ActionRisk, "read">;
   environment: ActionEnvironment;
@@ -30,6 +31,7 @@ export interface ActionPolicyInput {
   grantedCapabilities: readonly string[];
   requiredCapability: string;
   action: string;
+  targetType: string;
   targetId: string;
   risk: ActionRisk;
   environment: ActionEnvironment;
@@ -100,6 +102,7 @@ export function evaluateActionPolicy(input: ActionPolicyInput): ActionPolicyDeci
     approval.ownerId !== input.ownerId ||
     approval.actorId !== input.actorId ||
     approval.action !== input.action ||
+    approval.targetType !== input.targetType ||
     approval.targetId !== input.targetId ||
     approval.risk !== input.risk ||
     approval.environment !== input.environment
