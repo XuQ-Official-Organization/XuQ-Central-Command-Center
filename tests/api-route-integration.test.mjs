@@ -591,8 +591,8 @@ test("Command Center provider connections, resource inventory, sync state, and a
   const { database, env } = await setup();
   try {
     database.prepare(
-      "INSERT INTO provider_connections (id, owner_id, provider_key, display_name, external_account_id, status, scopes_json, credential_ref) VALUES (?, ?, 'cloudflare', ?, ?, 'connected', '[\"workers.read\"]', ?)"
-    ).run("provider-connection-b", "owner-b", "Owner B Cloudflare", "account-b", "secret-ref-b");
+      "INSERT INTO provider_connections (id, owner_id, provider_key, display_name, external_account_id, status, scopes_json) VALUES (?, ?, 'cloudflare', ?, ?, 'connected', '[\"workers.read\"]')"
+    ).run("provider-connection-b", "owner-b", "Owner B Cloudflare", "account-b");
     database.prepare(
       "INSERT INTO resource_inventory (id, owner_id, connection_id, provider_key, resource_type, external_resource_id, display_name, description, canonical_url, metadata_json) VALUES (?, ?, ?, 'cloudflare', 'worker', ?, ?, ?, ?, ?)"
     ).run("resource-b", "owner-b", "provider-connection-b", "worker-b", "Owner B private Worker", "Private description", "https://example.com/worker-b", JSON.stringify({ login: "owner-b", secret_token: "must-not-leak" }));
@@ -617,7 +617,9 @@ test("Command Center provider connections, resource inventory, sync state, and a
       assert.deepEqual((await ownerA.json())[key], [], "owner A must not read owner B's " + key);
       const ownerB = await handleApi(new Request(base + route), env, "owner-b");
       assert.equal(ownerB.status, 200);
-      assert.equal((await ownerB.json())[key].length, 1, "owner B must read its own " + key);
+      const ownerBPayload = await ownerB.json();
+      assert.equal(ownerBPayload[key].length, 1, "owner B must read its own " + key);
+      if (key === "connections") assert.doesNotMatch(JSON.stringify(ownerBPayload), /credential_ref|secret-ref/);
     }
 
     const resourceResponse = await handleApi(new Request(base + "/api/resources"), env, "owner-b");
@@ -628,7 +630,7 @@ test("Command Center provider connections, resource inventory, sync state, and a
 
     const auditResponse = await handleApi(new Request(base + "/api/audit-events"), env, "owner-b");
     assert.doesNotMatch(JSON.stringify(await auditResponse.json()), /details_json|must-not-leak|secret_token/);
-    assert.equal(database.prepare("SELECT credential_ref FROM provider_connections WHERE id = 'provider-connection-b'").get().credential_ref, "secret-ref-b");
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM provider_connections WHERE id = 'provider-connection-b' AND owner_id = 'owner-b'").get().total, 1);
   } finally {
     database.close();
   }
