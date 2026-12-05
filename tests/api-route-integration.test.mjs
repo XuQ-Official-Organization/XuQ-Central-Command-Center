@@ -1486,6 +1486,16 @@ test("GitHub App install callback encrypts installation identity and discovers o
     );
     assert.equal(ownerBInventory.status, 200);
     assert.equal((await ownerBInventory.json()).total, 0);
+
+    const foreignDiscovery = await handleApi(
+      jsonRequest(base + "/api/provider-connections/" + connection.id + "/discover", "POST", { resource_type: "repository" }),
+      env, "owner-b"
+    );
+    assert.equal(foreignDiscovery.status, 404);
+    const ownerBSync = await handleApi(new Request(base + "/api/provider-sync-state"), env, "owner-b");
+    assert.deepEqual((await ownerBSync.json()).sync, []);
+    assert.equal(calls.filter((call) => call.url.endsWith("/access_tokens")).length, 3,
+      "foreign owner discovery must not mint an installation token");
     assert.equal(database.prepare("SELECT status FROM provider_sync_state WHERE owner_id = 'owner-a' AND connection_id = ? AND resource_type = 'repository'").get(connection.id).status, "succeeded");
     assert.equal(database.prepare("SELECT COUNT(*) AS total FROM audit_events WHERE owner_id = 'owner-a' AND action = 'provider.resource.discover'").get().total, 2);
 
