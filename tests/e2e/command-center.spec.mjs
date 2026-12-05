@@ -1,8 +1,9 @@
 import { test, expect } from "@playwright/test";
 
-const installApiMocks = async (page) => {
+const installApiMocks = async (page, apiRequests = []) => {
   await page.route("**/api/**", async (route) => {
     const pathname = new URL(route.request().url()).pathname;
+    apiRequests.push(pathname);
     let payload = {};
     if (pathname === "/api/projects") {
       payload = { projects: [] };
@@ -40,10 +41,13 @@ const installApiMocks = async (page) => {
 test("dashboard loads, project dialog works, and mobile viewport has no horizontal overflow", async ({ page }) => {
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
-  await installApiMocks(page);
+  const apiRequests = [];
+  await installApiMocks(page, apiRequests);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await expect(page).toHaveTitle("XûQ Central Command Center");
+  await expect.poll(() => apiRequests.includes("/api/projects")).toBe(true);
+  expect(pageErrors, pageErrors.join("\\n")).toEqual([]);
   await expect(page.getByRole("heading", { name: "Workspace overview" })).toBeVisible();
   await expect(page.locator("#count-projects")).toHaveText("0");
   const noHorizontalOverflow = await page.evaluate(() =>
@@ -62,9 +66,12 @@ test("dashboard loads, project dialog works, and mobile viewport has no horizont
 test("Administration and Approval Center navigation render their owner-only states", async ({ page }) => {
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
-  await installApiMocks(page);
+  const apiRequests = [];
+  await installApiMocks(page, apiRequests);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/");
+  await expect.poll(() => apiRequests.includes("/api/projects")).toBe(true);
+  expect(pageErrors, pageErrors.join("\\n")).toEqual([]);
 
   await page.locator('.primary-nav [data-view="admin"]').click();
   await expect(page.locator("#admin-section")).toBeVisible();
