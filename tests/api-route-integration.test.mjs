@@ -1260,14 +1260,14 @@ test("Messenger creation, agent membership, reply boundaries, archive behavior, 
     const { handleApi } = await loadHandleApi();
     const base = "https://command.example";
     const foreignAgentCreate = await handleApi(
-      jsonRequest(base + "/api/conversations", "POST", { title: "Invalid participants", agent_ids: ["messenger-agent-b"] }),
+      jsonRequest(base + "/api/conversations", "POST", { title: "Invalid participants", context_type: null, context_id: null, agent_ids: ["messenger-agent-b"] }),
       env, "owner-a"
     );
     assert.equal(foreignAgentCreate.status, 400);
     assert.equal(database.prepare("SELECT COUNT(*) AS total FROM conversations WHERE owner_id = 'owner-a'").get().total, 0);
 
     const create = await handleApi(
-      jsonRequest(base + "/api/conversations", "POST", { title: "Owner A discussion", agent_ids: ["messenger-agent-a"] }),
+      jsonRequest(base + "/api/conversations", "POST", { title: "Owner A discussion", context_type: null, context_id: null, agent_ids: ["messenger-agent-a"] }),
       env, "owner-a"
     );
     assert.equal(create.status, 201, JSON.stringify(await create.clone().json()));
@@ -1282,7 +1282,7 @@ test("Messenger creation, agent membership, reply boundaries, archive behavior, 
     const firstMessageId = (await firstMessage.json()).message.id;
 
     const secondConversation = await handleApi(
-      jsonRequest(base + "/api/conversations", "POST", { title: "Separate discussion" }),
+      jsonRequest(base + "/api/conversations", "POST", { title: "Separate discussion", context_type: null, context_id: null }),
       env, "owner-a"
     );
     assert.equal(secondConversation.status, 201);
