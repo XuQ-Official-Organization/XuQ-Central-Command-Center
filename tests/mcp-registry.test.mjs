@@ -113,7 +113,10 @@ test("every MCP state-changing API route is protected by the shared same-origin 
   const firstRoute = api.indexOf('if (request.method === "GET" && path === "/api/mcp")');
   assert.ok(guard >= 0 && guard < firstRoute, "MCP CSRF guard must run before every MCP route");
   const block = api.slice(guard, firstRoute);
-  assert.match(block, /path === "\/api\/mcp"/);\n  assert.match(block, /path\.startsWith\("\/api\/mcp\/"\)/);\n  assert.match(block, /path === "\/api\/mcp-servers"/);\n  assert.match(block, /path\.startsWith\("\/api\/mcp-servers\/"\)/);
+  assert.match(block, /path === "\/api\/mcp"/);
+  assert.match(block, /path\.startsWith\("\/api\/mcp\/"\)/);
+  assert.match(block, /path === "\/api\/mcp-servers"/);
+  assert.match(block, /path\.startsWith\("\/api\/mcp-servers\/"\)/);
   assert.match(block, /\["POST", "PUT", "PATCH", "DELETE"\]/);
   assert.match(block, /!isSameOriginJson\(request, url\)/);
   assert.match(block, /return json\(\{ error: "Same-origin JSON requests are required for MCP changes\." \}, 403\)/);
