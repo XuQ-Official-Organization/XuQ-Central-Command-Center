@@ -331,3 +331,53 @@ test("AI provider credential storage route requires exact-target approval and en
     database.close();
   }
 });
+
+
+test("AI provider credential revocation route requires exact-target approval and removes only the owner's credential", async () => {
+  const { database, env } = await setup();
+  try {
+    const { handleApi } = await loadHandleApi();
+    database.prepare(
+      "INSERT INTO ai_provider_connections (id, owner_id, provider_key, display_name, account_label, status, created_by) VALUES (?, ?, 'openai', ?, ?, 'connected', ?)"
+    ).run("ai-connection-revoke", "owner-a", "Owner A provider", "revoke-test", "owner-a");
+    database.prepare(
+      "INSERT INTO ai_provider_credentials (id, owner_id, connection_id, ciphertext_b64, iv_b64, algorithm, key_version) VALUES (?, ?, ?, ?, ?, 'AES-256-GCM', 1)"
+    ).run("ai-credential-revoke", "owner-a", "ai-connection-revoke", "A".repeat(24), "B".repeat(16));
+    database.prepare("UPDATE ai_provider_connections SET credential_ref = ? WHERE id = ? AND owner_id = ?")
+      .run("ai-credential-revoke", "ai-connection-revoke", "owner-a");
+    const base = "https://command.example";
+    const createApproval = async (targetId) => {
+      const response = await handleApi(jsonRequest(base + "/api/approvals", "POST", {
+        action: "ai_provider.credential.revoke", target_type: "ai_provider_connection", target_id: targetId,
+        risk_level: "sensitive", environment: "other", justification: "AI provider credential revocation test"
+      }), env, "owner-a");
+      assert.equal(response.status, 201);
+      return (await response.json()).id;
+    };
+    const approve = async (id) => {
+      const response = await handleApi(jsonRequest(base + "/api/approvals/" + id + "/decision", "POST", { decision: "approved" }), env, "owner-a");
+      assert.equal(response.status, 200);
+    };
+    const wrong = await createApproval("different-ai-connection");
+    await approve(wrong);
+    const denied = await handleApi(jsonRequest(base + "/api/ai-provider-connections/ai-connection-revoke/credential", "DELETE", {
+      approval_id: wrong
+    }), env, "owner-a");
+    assert.equal(denied.status, 403);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM ai_provider_credentials WHERE connection_id = 'ai-connection-revoke'").get().total, 1);
+
+    const exact = await createApproval("ai-connection-revoke");
+    await approve(exact);
+    const revoked = await handleApi(jsonRequest(base + "/api/ai-provider-connections/ai-connection-revoke/credential", "DELETE", {
+      approval_id: exact
+    }), env, "owner-a");
+    assert.equal(revoked.status, 200);
+    assert.deepEqual(await revoked.json(), { credential_revoked: true, execution_enabled: false });
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM ai_provider_credentials WHERE connection_id = 'ai-connection-revoke'").get().total, 0);
+    assert.equal(database.prepare("SELECT credential_ref FROM ai_provider_connections WHERE id = 'ai-connection-revoke'").get().credential_ref, null);
+    assert.equal(database.prepare("SELECT execution_enabled FROM ai_provider_connections WHERE id = 'ai-connection-revoke'").get().execution_enabled, 0);
+    assert.equal(database.prepare("SELECT status FROM action_approvals WHERE id = ?").get(exact).status, "consumed");
+  } finally {
+    database.close();
+  }
+});
