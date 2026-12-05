@@ -4,10 +4,12 @@ import { readFile } from "node:fs/promises";
 
 test("Monitoring computes owner-scoped operational health signals without mutating provider or task records", async () => {
   const service = await readFile(new URL("../src/operations/monitoring-service.ts", import.meta.url), "utf8");
-  for (const table of ["provider_connections", "provider_sync_state", "task_runs", "tasks", "audit_events"]) {
+  for (const table of ["provider_connections", "ai_provider_connections", "provider_sync_state", "task_runs", "tasks", "audit_events"]) {
     assert.ok(service.includes("FROM " + table), "missing monitoring source " + table);
   }
   assert.match(service, /WHERE owner_id = \?/);
+  assert.match(service, /unverified/);
+  assert.match(service, /ai_provider_connections/);
   assert.match(service, /provider_sync_failed/);
   assert.match(service, /provider_sync_stale/);
   assert.match(service, /failedTaskRuns24h/);
