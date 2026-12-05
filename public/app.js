@@ -101,6 +101,7 @@ const loadOrganization = async (page = 1) => {
     list.innerHTML = organizations.length ? organizations.map((organization) => {
       const stateLabel = {
         connected: "LIVE",
+        pending: "PENDING SETUP",
         permission_required: "MEMBERS: READ REQUIRED",
         reauthorization_required: "REAUTHORIZE",
         credential_unavailable: "CREDENTIAL UNAVAILABLE",
