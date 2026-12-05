@@ -6,7 +6,8 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 
 - [x] Backup import requires a consumed, exact-workspace one-time owner approval before any D1 batch write.
 - [x] Backup import approval request typing and the regression test target are corrected.
-- [x] Latest verified branch head: `3feda745581800b1f96de0e03e59aecc451c8d05`.
+- [x] Latest verified branch head: `b61af80b2ee6b6cb72d43427df18871e6aee070a`.
+- [x] Cloudflare Access authentication has cryptographic RSA/JWKS tests for valid identity, issuer/audience, expiry/not-before, algorithm, key ID, unknown key, unavailable JWKS, and signature tampering.
 - [x] CI (typecheck, automated tests, browser JavaScript syntax, whitespace validation) passed for that exact branch head.
 - [x] Production Build Artifact (dependency audit, Wrangler dry-run bundle, artifact upload) passed for that exact branch head; no deployment occurred.
 - [x] Repository Security passed for that exact branch head.
@@ -14,7 +15,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 - [x] Migration upgrade tests apply 0001–0003, seed representative existing project/shortcut records, apply 0004–0023, and verify preservation plus foreign-key integrity.
 - [x] Read-only production D1 inspection confirms only migrations 0001–0003 are applied. The query reported zero rows written and no database change.
 - [ ] Migrations 0004–0023 still require final schema/operational review, a production backup/restore rehearsal, and explicit production approval before any application.
-- [ ] Full Worker-route integration tests against isolated D1, owner A/B cross-tenant denial tests, and browser end-to-end smoke tests remain required; existing migration tests do not substitute for route integration.
+- [ ] Full Worker-route integration tests against isolated D1, owner A/B cross-tenant denial tests, and browser end-to-end smoke tests remain required; migration and authentication unit tests do not substitute for route integration.
 - [ ] Scope ownership remains unresolved: the 72-file AI Operations transfer is a preservation snapshot, not completed destination parity or code extraction. Do not modify the AI Office repository under the current scope restriction.
 - [ ] No staging environment is available in this release path. Staging setup or writes require separate explicit owner approval.
 - [ ] Independent security review, owner-session verification, production migration/rollback plan, and post-deployment smoke test remain release gates.
