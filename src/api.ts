@@ -8,7 +8,9 @@ import { createGitHubInstallationToken, fetchGitHubInstallation } from "./integr
 import { fetchGitHubOrganizationOwners } from "./integrations/github-organization-owners";
 import { createSupabaseAdapter, verifySupabaseToken } from "./integrations/supabase-adapter";
 import { createVercelAdapter, verifyVercelToken } from "./integrations/vercel-adapter";
-import { createActionApproval, decideActionApproval } from "./operations/approval-service";
+import { createActionApproval, decideActionApproval, getUsableActionApproval, consumeActionApproval } from "./operations/approval-service";
+import { evaluateActionPolicy } from "./operations/action-policy";
+import { authorizeActionExecution } from "./operations/action-execution-gate";
 import { addTaskDependency, createManualTaskRun, createTask, listTaskDependencies, listTaskEvents, listTaskRunEvents, listTaskRuns, listTasks, updateTask, updateTaskRunStatus } from "./operations/task-service";
 import type { TaskPriority, TaskRunStatus, TaskStatus } from "./operations/task-service";
 import { createTaskComment, createTaskFromTemplate, createTaskTemplateFromTask, deleteTaskTemplate, listTaskComments, listTaskTemplates } from "./operations/task-enhancements-service";
@@ -1660,10 +1662,26 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   const disconnectMatch = path.match(/^\/api\/provider-connections\/([\w-]+)$/);
   if (disconnectMatch && request.method === "DELETE") {
     if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request);
+    if (!body || typeof body.approval_id !== "string") return json({ error: "An exact-target owner approval is required to disconnect a provider." }, 403);
     const connection = await env.DB.prepare(
-      "SELECT id, provider_key FROM provider_connections WHERE id = ? AND owner_id = ?"
+      "SELECT id, provider_key FROM provider_connections WHERE id = ? AND owner_id = ? AND status <> 'disconnected'"
     ).bind(disconnectMatch[1], ownerId).first<{ id: string; provider_key: string }>();
     if (!connection || !["cloudflare", "github", "supabase", "vercel"].includes(connection.provider_key)) return json({ error: "Provider connection not found." }, 404);
+    const gate = await authorizeActionExecution({
+      ownerId, actorId: ownerId, connectionOwnerId: ownerId,
+      connectionStatus: "connected", grantedCapabilities: ["provider.connection.manage"],
+      requiredCapability: "provider.connection.manage",
+      action: "provider.connection.disconnect", targetId: connection.id,
+      risk: "sensitive", environment: "other",
+      flags: { stagingWritesEnabled: false, productionWritesEnabled: false, externalExecutionEnabled: false, paidAiEnabled: false },
+      approvalId: body.approval_id, approverId: ownerId
+    }, {
+      evaluate: evaluateActionPolicy,
+      getApproval: (input) => getUsableActionApproval(env, input),
+      consumeApproval: (input) => consumeActionApproval(env, input)
+    });
+    if (!gate.allowed) return json({ error: "The exact-target approval is missing, expired, mismatched, or already used. No provider change was made.", reason: gate.reasonCode }, 403);
     await deleteProviderCredential(env, ownerId, connection.id);
     await env.DB.batch([
       env.DB.prepare(
