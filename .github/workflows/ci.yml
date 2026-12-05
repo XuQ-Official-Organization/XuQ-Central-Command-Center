@@ -18,7 +18,7 @@ jobs:
   validate:
     name: Typecheck and tests
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -32,6 +32,10 @@ jobs:
         run: npm run typecheck
       - name: Tests
         run: npm test
+      - name: Install Chromium for browser E2E
+        run: npx playwright install --with-deps chromium
+      - name: Run browser and mobile E2E
+        run: npm run test:e2e
       - name: Validate browser JavaScript syntax
         run: node --check public/app.js
       - name: Validate formatting and whitespace
