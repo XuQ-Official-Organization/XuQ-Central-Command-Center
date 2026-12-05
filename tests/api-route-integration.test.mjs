@@ -127,3 +127,53 @@ test("state-changing API requests without a same-origin JSON Origin are rejected
     database.close();
   }
 });
+
+
+test("workspace deletion route consumes only an approved exact-target owner approval", async () => {
+  const { database, env } = await setup();
+  try {
+    const { handleApi } = await loadHandleApi();
+    const base = "https://command.example";
+    const projectsResponse = await handleApi(new Request(base + "/api/projects"), env, "owner-a");
+    assert.equal(projectsResponse.status, 200);
+    const projects = (await projectsResponse.json()).projects;
+    const target = projects.find((project) => project.name === "StickX");
+    assert.ok(target, "seeded owner workspace target should exist");
+
+    const createApproval = async (targetId) => {
+      const response = await handleApi(jsonRequest(base + "/api/approvals", "POST", {
+        action: "workspace.project.delete", target_type: "project", target_id: targetId,
+        risk_level: "destructive", environment: "development",
+        justification: "Isolated route integration test"
+      }), env, "owner-a");
+      assert.equal(response.status, 201);
+      return (await response.json()).id;
+    };
+    const approve = async (id) => {
+      const response = await handleApi(jsonRequest(base + "/api/approvals/" + id + "/decision", "POST", {
+        decision: "approved", reason: "Approved by the authenticated owner in isolated test"
+      }), env, "owner-a");
+      assert.equal(response.status, 200);
+    };
+
+    const wrongTargetApproval = await createApproval("different-project");
+    await approve(wrongTargetApproval);
+    const denied = await handleApi(jsonRequest(base + "/api/projects/" + target.id, "DELETE", {
+      approval_id: wrongTargetApproval
+    }), env, "owner-a");
+    assert.equal(denied.status, 403);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM projects WHERE id = ? AND owner_id = 'owner-a'").get(target.id).total, 1);
+    assert.equal(database.prepare("SELECT status FROM action_approvals WHERE id = ?").get(wrongTargetApproval).status, "approved");
+
+    const exactApproval = await createApproval(target.id);
+    await approve(exactApproval);
+    const deleted = await handleApi(jsonRequest(base + "/api/projects/" + target.id, "DELETE", {
+      approval_id: exactApproval
+    }), env, "owner-a");
+    assert.equal(deleted.status, 200);
+    assert.equal(database.prepare("SELECT COUNT(*) AS total FROM projects WHERE id = ? AND owner_id = 'owner-a'").get(target.id).total, 0);
+    assert.equal(database.prepare("SELECT status FROM action_approvals WHERE id = ?").get(exactApproval).status, "consumed");
+  } finally {
+    database.close();
+  }
+});
