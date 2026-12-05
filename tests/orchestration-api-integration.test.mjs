@@ -110,3 +110,48 @@ test("Orchestrator API enforces owner isolation for plans, task references, even
     database.close();
   }
 });
+
+
+test("Administration API keeps profiles, preferences, notifications, and audit events owner-scoped", async () => {
+  const { database, env } = await setup();
+  try {
+    const { handleApi } = await loadHandleApi();
+    database.prepare("INSERT INTO admin_account_profiles (owner_id, organization_display_name, contact_label, timezone) VALUES (?, ?, ?, ?)").run("owner-b", "Owner B Org", "Private contact", "Asia/Manila");
+    database.prepare("INSERT INTO admin_preferences (owner_id, theme, density, date_format, default_landing_view) VALUES (?, 'dark', 'compact', 'DD/MM/YYYY', 'recent')").run("owner-b");
+    database.prepare("INSERT INTO admin_notification_preferences (owner_id, in_app_tasks, in_app_approvals, in_app_security, in_app_automation) VALUES (?, 0, 0, 0, 0)").run("owner-b");
+    database.prepare("INSERT INTO admin_memberships (owner_id, subject_id, role, status, created_by) VALUES (?, ?, 'owner', 'active', ?)").run("owner-b", "owner-b", "owner-b");
+
+    const base = "https://command.example";
+    const overview = await handleApi(request(base + "/api/admin/overview"), env, "owner-a");
+    assert.equal(overview.status, 200);
+    const overviewBody = await overview.json();
+    assert.equal(overviewBody.profile.organization_display_name, "XûQ");
+    assert.equal(overviewBody.members.length, 1);
+    assert.equal(overviewBody.members[0].subject_id, "owner-a");
+    assert.equal(overviewBody.events.length, 0);
+
+    const profile = await handleApi(request(base + "/api/admin/profile", "PATCH", {
+      organization_display_name: "Owner A Workspace", contact_label: "Owner A", timezone: "Asia/Manila"
+    }), env, "owner-a");
+    assert.equal(profile.status, 200);
+    assert.equal((await profile.json()).profile.organization_display_name, "Owner A Workspace");
+
+    const preferences = await handleApi(request(base + "/api/admin/preferences", "PATCH", {
+      theme: "light", density: "comfortable", date_format: "YYYY-MM-DD", default_landing_view: "favorites"
+    }), env, "owner-a");
+    assert.equal(preferences.status, 200);
+
+    const notifications = await handleApi(request(base + "/api/admin/notifications", "PATCH", {
+      tasks: false, approvals: true, security: false, automation: true
+    }), env, "owner-a");
+    assert.equal(notifications.status, 200);
+
+    assert.equal(database.prepare("SELECT organization_display_name FROM admin_account_profiles WHERE owner_id = 'owner-b'").get().organization_display_name, "Owner B Org");
+    assert.equal(database.prepare("SELECT theme FROM admin_preferences WHERE owner_id = 'owner-b'").get().theme, "dark");
+    assert.equal(database.prepare("SELECT in_app_tasks FROM admin_notification_preferences WHERE owner_id = 'owner-b'").get().in_app_tasks, 0);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM admin_audit_events WHERE owner_id = 'owner-a'").get().count, 3);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM admin_audit_events WHERE owner_id = 'owner-b'").get().count, 0);
+  } finally {
+    database.close();
+  }
+});
