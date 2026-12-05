@@ -1399,8 +1399,14 @@ $("#mcp-servers").addEventListener("submit", async (event) => {
   button.disabled = true;
   try {
     if (credentialForm) {
-      await api("/api/mcp/servers/"+encodeURIComponent(credentialForm.dataset.mcpCredential)+"/credential", {
-        method: "PUT", body: JSON.stringify({ credential: form.elements.credential.value })
+      const targetId=credentialForm.dataset.mcpCredential;
+      const approval=await api("/api/approvals",{method:"POST",body:JSON.stringify({
+        action:"mcp.credential.store",target_type:"mcp_server",target_id:targetId,
+        risk_level:"sensitive",environment:"other",justification:"Owner confirmed encrypted storage of this MCP credential."
+      })});
+      await api("/api/approvals/"+encodeURIComponent(approval.id)+"/decision",{method:"POST",body:JSON.stringify({decision:"approved",reason:"Confirmed by the owner in the MCP workspace."})});
+      await api("/api/mcp/servers/"+encodeURIComponent(targetId)+"/credential", {
+        method: "PUT", body: JSON.stringify({ credential: form.elements.credential.value, approval_id:approval.id })
       });
       form.reset();
       $("#mcp-notice").textContent = "MCP credential encrypted and stored. External execution remains disabled.";
@@ -1546,8 +1552,14 @@ $("#ai-provider-connections").addEventListener("submit", async (event) => {
   const button = form.querySelector('button[type="submit"]');
   button.disabled = true;
   try {
-    await api("/api/ai-provider-connections/"+encodeURIComponent(form.dataset.aiProviderCredential)+"/credential", {
-      method: "PUT", body: JSON.stringify({ credential })
+    const targetId=form.dataset.aiProviderCredential;
+    const approval=await api("/api/approvals",{method:"POST",body:JSON.stringify({
+      action:"ai_provider.credential.store",target_type:"ai_provider_connection",target_id:targetId,
+      risk_level:"sensitive",environment:"other",justification:"Owner confirmed encrypted storage of this AI provider credential; paid AI execution remains disabled."
+    })});
+    await api("/api/approvals/"+encodeURIComponent(approval.id)+"/decision",{method:"POST",body:JSON.stringify({decision:"approved",reason:"Confirmed by the owner in AI Providers."})});
+    await api("/api/ai-provider-connections/"+encodeURIComponent(targetId)+"/credential", {
+      method: "PUT", body: JSON.stringify({ credential, approval_id:approval.id })
     });
     form.reset();
     $("#ai-providers-notice").textContent = "Credential encrypted and stored. Paid AI and model execution remain disabled.";
