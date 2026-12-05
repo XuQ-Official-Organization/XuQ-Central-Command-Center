@@ -2,6 +2,23 @@
 
 Status key: [x] implemented and verified in source, automated checks, or Cloudflare configuration; [~] deployed/configured but owner-session runtime verification remains; [ ] not yet verified.
 
+## True Central Command Center ownership reset — 2026-12-05
+
+- [x] Created isolated development branch `feat/true-xuq-central-command-center` from the verified PR #17 feature head; no production/main changes.
+- [x] Defined the target split: Command Center owns ecosystem organization governance, portfolio/projects, GitHub oversight, provider integrations/inventory, central administration, access/security, ecosystem monitoring and analytics.
+- [x] Defined AI Office ownership: AI Workforce, Central Agent, Orchestrator, Task Engine, AI Offices, Messenger, Knowledge, Automation, AI Provider runtime/configuration, MCP, and AI operational monitoring/analytics/administration.
+- [x] Documented that the source snapshot transfer is preservation only; functional integration and code-level extraction are not yet complete.
+- [ ] Inventory every API route, UI view, service, migration, type, test, and workflow in the Command Center branch; classify as Command Center, AI Office, shared contract, or obsolete.
+- [ ] Verify the 72-file AI Office transfer snapshot against AI Office native `main` and open PRs; identify existing implementations and missing dependencies without duplicate work.
+- [ ] Reconcile AI Office schema/migration sequence in its own branch; do not apply imported migrations to Command Center D1.
+- [ ] Extract AI Office-owned API routes/services/UI/tests/migrations from the Command Center branch only after destination parity and compatibility checks pass.
+- [ ] Preserve and test Command Center ecosystem features while removing duplicate AI Operations execution ownership.
+- [ ] Implement versioned, authenticated cross-app contracts only for explicitly approved read-only integration; no shared credentials or direct database access.
+- [ ] Run full typecheck, unit/integration/security tests, migration tests, production build artifact, and Android owner-session smoke tests on the final branch head.
+- [ ] Complete staging verification (requires separate owner approval for staging writes), security review, production readiness review, and post-deployment verification.
+
+**Current truthful status:** ownership is now documented and the isolated branch exists. Code-level extraction, functional integration, and release verification remain open. No production deployment, merge, production database mutation, settings/secret change, paid AI activation, or external MCP execution was performed.
+
 ## Scope boundary — release blocker
 
 - [x] Command Center ownership is defined as the ecosystem portfolio directory, resource navigation, provider connection metadata, read-only provider inventory, connection health, and diagnostics for the Command Center itself.
