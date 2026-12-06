@@ -20,7 +20,7 @@ test("credential vault uses AES-256-GCM, random IVs, and owner-bound authenticat
   const vault = await readFile(new URL("../src/integrations/credential-vault.ts", import.meta.url), "utf8");
   assert.match(vault, /name: "AES-GCM"/);
   assert.match(vault, /crypto\.getRandomValues\(new Uint8Array\(12\)\)/);
-  assert.match(vault, /additionalData: associatedData\(ownerId, connectionId, scope\)/);
+  assert.match(vault, /additionalData: associatedData\(ownerId, connectionId, keyVersion, scope\)/);
   assert.match(vault, /"xuq-central-command-center"[\s\S]*scope[\s\S]*ownerId[\s\S]*connectionId/);
   assert.match(vault, /scope = "provider-credential"/);
   assert.match(vault, /tagLength: 128/);
@@ -93,7 +93,7 @@ test("credential vault supports versioned keys and safe re-encryption without br
     const bytes = crypto.getRandomValues(new Uint8Array(32));
     let binary = "";
     for (const byte of bytes) binary += String.fromCharCode(byte);
-    return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+    return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
   };
   const keyV1 = makeKey();
   const keyV2 = makeKey();
