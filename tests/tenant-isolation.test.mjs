@@ -88,3 +88,65 @@ test("Knowledge update cannot read or mutate a document owned by another tenant"
   assert.match(DB.queries[0].sql, /WHERE id = \? AND owner_id = \?/);
   assert.deepEqual(DB.queries[0].values, ["document-owned-by-a", "owner-b"]);
 });
+
+
+test("AI Office membership status mutation cannot update a foreign-owner membership", async () => {
+  const service = await loadService("src/operations/ai-office-service.ts");
+  const DB = missingOwnerRecordDb();
+  const result = await service.updateAIOfficeMemberStatus({ DB }, "owner-b", "owner-b", "membership-owned-by-a", "removed");
+  assert.equal(result, null);
+  assert.equal(DB.queries.length, 1);
+  assert.match(DB.queries[0].sql, /WHERE id = \? AND owner_id = \?/);
+  assert.deepEqual(DB.queries[0].values, ["membership-owned-by-a", "owner-b"]);
+});
+
+test("AI Office handoff status mutation cannot update a foreign-owner handoff", async () => {
+  const service = await loadService("src/operations/ai-office-service.ts");
+  const DB = missingOwnerRecordDb();
+  const result = await service.updateAIOfficeHandoffStatus({ DB }, "owner-b", "owner-b", "handoff-owned-by-a", "cancelled");
+  assert.equal(result, null);
+  assert.equal(DB.queries.length, 1);
+  assert.match(DB.queries[0].sql, /WHERE id = \? AND owner_id = \?/);
+  assert.deepEqual(DB.queries[0].values, ["handoff-owned-by-a", "owner-b"]);
+});
+
+test("Messenger conversation status mutation cannot change a foreign-owner conversation", async () => {
+  const service = await loadService("src/operations/messenger-service.ts");
+  const DB = missingOwnerRecordDb();
+  const result = await service.updateConversationStatus({ DB }, "owner-b", "owner-b", "conversation-owned-by-a", "archived");
+  assert.equal(result, null);
+  assert.equal(DB.queries.length, 1);
+  assert.match(DB.queries[0].sql, /WHERE id = \? AND owner_id = \?/);
+  assert.deepEqual(DB.queries[0].values, ["conversation-owned-by-a", "owner-b"]);
+});
+
+test("Messenger read marker update remains constrained to the authenticated owner", async () => {
+  const service = await loadService("src/operations/messenger-service.ts");
+  const DB = missingOwnerRecordDb();
+  const result = await service.markConversationRead({ DB }, "owner-b", "owner-b", "conversation-owned-by-a");
+  assert.equal(result, false);
+  assert.equal(DB.queries.length, 1);
+  assert.match(DB.queries[0].sql, /WHERE owner_id = \? AND conversation_id = \?/);
+  assert.match(DB.queries[0].sql, /EXISTS \(SELECT 1 FROM conversations c WHERE c\.id = conversation_id AND c\.owner_id = \?\)/);
+  assert.deepEqual(DB.queries[0].values, ["owner-b", "conversation-owned-by-a", "owner-b", "owner-b"]);
+});
+
+test("Knowledge version history query is scoped to the authenticated owner", async () => {
+  const service = await loadService("src/operations/knowledge-service.ts");
+  const DB = missingOwnerRecordDb();
+  const result = await service.listKnowledgeVersions({ DB }, "owner-b", "document-owned-by-a");
+  assert.deepEqual(result, []);
+  assert.equal(DB.queries.length, 1);
+  assert.match(DB.queries[0].sql, /WHERE owner_id = \? AND document_id = \?/);
+  assert.deepEqual(DB.queries[0].values, ["owner-b", "document-owned-by-a"]);
+});
+
+test("Knowledge event history query is scoped to the authenticated owner", async () => {
+  const service = await loadService("src/operations/knowledge-service.ts");
+  const DB = missingOwnerRecordDb();
+  const result = await service.listKnowledgeEvents({ DB }, "owner-b", "document-owned-by-a");
+  assert.deepEqual(result, []);
+  assert.equal(DB.queries.length, 1);
+  assert.match(DB.queries[0].sql, /WHERE owner_id = \? AND document_id = \?/);
+  assert.deepEqual(DB.queries[0].values, ["owner-b", "document-owned-by-a"]);
+});
