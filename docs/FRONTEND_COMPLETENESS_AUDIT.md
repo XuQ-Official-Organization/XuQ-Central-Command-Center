@@ -162,3 +162,5 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Audit every static HTML form against its browser submit handler and add a regression test so new forms cannot ship without a wired submit workflow.
 
 - [x] Audit static button IDs against browser interaction code and add a regression guard against unreferenced primary controls.
+
+- [x] Label all nine native dialogs and verify every non-hidden input/select/textarea has an accessible label; corrected missing accessible names on Project and Shortcut dialogs.
