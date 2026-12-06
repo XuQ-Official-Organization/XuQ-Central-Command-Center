@@ -77,7 +77,7 @@ test("every user-facing literal backend route has a browser UI caller", () => {
 
 test("Security exposes accurate current capability boundaries with module links", () => {
   assert.match(html, /id="security-capability-boundaries"/);
-  for (const name of ["Task Engine","AI Workforce & Central Agent","Orchestrator","Automation","AI Providers","MCP","Monitoring","Administration","Messenger","Knowledge","AI Offices"]) {
+  for (const name of ["Task Engine","AI Workforce","Central Agent","Orchestrator","Automation","AI Providers","MCP","Monitoring","Administration","Messenger","Knowledge","AI Offices"]) {
     assert.ok(js.includes('module:"' + name + '"'), "Missing capability boundary for " + name);
   }
   assert.match(js, /schedules and event triggers remain disabled/i);
