@@ -78,9 +78,9 @@
       <section class="hero">
         <div class="hero-copy">
           <div class="eyebrow"><span class="eyebrow-line"></span> THE XÛQ ECOSYSTEM · PRIVATE WORKSPACE</div>
-          <h1>Everything in its place.<br><span>Everything in command.</span></h1>
-          <p>Your projects, platforms, and essential destinations — brought together in one clear view.</p>
-          <div class="hero-meta"><span class="live-pulse"></span> YOUR WORKSPACE IS READY <span class="meta-divider">/</span> <span id="hero-date">PERSONAL COMMAND SPACE</span></div>
+          <h1>One center.<br><span>Every project in reach.</span></h1>
+          <p>Manage your portfolio, connected platforms, operations, and owner decisions across the XûQ ecosystem from one secure workspace.</p>
+          <div class="hero-meta"><span class="live-pulse"></span> PRIVATE OWNER WORKSPACE <span class="meta-divider">/</span> <span id="hero-date">LIVE STATUS BELOW</span></div>
         </div>
         <div class="hero-art" aria-hidden="true">
           <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orbit orbit-three"></div>
@@ -89,6 +89,24 @@
           <i class="orbit-point point-one"></i><i class="orbit-point point-two"></i><i class="orbit-point point-three"></i>
         </div>
         <div class="hero-index">01 <span>—</span> CENTRAL COMMAND</div>
+      </section>
+
+      <section id="command-center" class="command-center" aria-labelledby="command-center-title">
+        <div class="command-center-heading">
+          <div><span class="section-kicker">OWNER CONTROL PLANE</span><h2 id="command-center-title">Your ecosystem, at a glance</h2><p>Start here. See what needs attention, check connected systems, and jump directly to the work.</p></div>
+          <div class="command-center-tools"><span class="command-freshness" id="command-checked">Checking current workspace state…</span><button id="refresh-command-center" class="secondary-button" type="button">↻ Refresh command center</button></div>
+        </div>
+        <div class="command-quick-actions" aria-label="Command shortcuts">
+          <button type="button" data-command-view="integrations"><span>＋</span><strong>Connect a platform</strong><small>GitHub · Cloudflare · Supabase · Vercel</small></button>
+          <button type="button" data-command-view="approvals"><span>✓</span><strong>Review approvals</strong><small>Inspect requested sensitive actions</small></button>
+          <button type="button" data-command-view="tasks"><span>☷</span><strong>Open Task Engine</strong><small>Review priorities and blocked work</small></button>
+          <button type="button" data-command-view="monitoring"><span>◉</span><strong>Open monitoring</strong><small>Inspect current health signals</small></button>
+        </div>
+        <div class="command-center-grid">
+          <section class="command-panel command-actions-panel" aria-labelledby="command-actions-title"><div class="command-panel-heading"><div><span class="section-kicker">PRIORITY QUEUE</span><h3 id="command-actions-title">Needs your attention</h3></div><span class="command-panel-index">01</span></div><div id="command-action-queue" class="command-action-queue" aria-live="polite"><div class="command-loading">Checking owner actions…</div></div></section>
+          <section class="command-panel" aria-labelledby="command-pulse-title"><div class="command-panel-heading"><div><span class="section-kicker">LIVE WORKSPACE SIGNALS</span><h3 id="command-pulse-title">Ecosystem pulse</h3></div><span class="command-panel-index">02</span></div><div id="command-platform-pulse" class="command-platform-pulse" aria-live="polite"><div class="command-loading">Checking connected systems…</div></div></section>
+          <section class="command-panel command-activity-panel" aria-labelledby="command-activity-title"><div class="command-panel-heading"><div><span class="section-kicker">AUDIT TRAIL</span><h3 id="command-activity-title">Recent workspace activity</h3></div><button type="button" class="command-text-link" data-command-view="integrations">View integrations ↗</button></div><div id="command-recent-activity" class="command-recent-activity" aria-live="polite"><div class="command-loading">Loading recent activity…</div></div></section>
+        </div>
       </section>
 
       <section class="overview" aria-label="Workspace overview">
@@ -604,24 +622,6 @@
           <div class="dialog-actions"><button class="secondary-button close-dialog" type="button">Cancel</button><button class="primary-button" type="submit">Create request</button></div>
         </form>
       </dialog>
-
-      <section id="command-center" class="command-center" aria-labelledby="command-center-title">
-        <div class="command-center-heading">
-          <div><span class="section-kicker">OWNER CONTROL PLANE</span><h2 id="command-center-title">Your ecosystem, at a glance</h2><p>Start here. See what needs attention, check connected systems, and jump directly to the work.</p></div>
-          <div class="command-center-tools"><span class="command-freshness" id="command-checked">Checking current workspace state…</span><button id="refresh-command-center" class="secondary-button" type="button">↻ Refresh command center</button></div>
-        </div>
-        <div class="command-quick-actions" aria-label="Command shortcuts">
-          <button type="button" data-command-view="integrations"><span>＋</span><strong>Connect a platform</strong><small>GitHub · Cloudflare · Supabase · Vercel</small></button>
-          <button type="button" data-command-view="approvals"><span>✓</span><strong>Review approvals</strong><small>Inspect requested sensitive actions</small></button>
-          <button type="button" data-command-view="tasks"><span>☷</span><strong>Open Task Engine</strong><small>Review priorities and blocked work</small></button>
-          <button type="button" data-command-view="monitoring"><span>◉</span><strong>Open monitoring</strong><small>Inspect current health signals</small></button>
-        </div>
-        <div class="command-center-grid">
-          <section class="command-panel command-actions-panel" aria-labelledby="command-actions-title"><div class="command-panel-heading"><div><span class="section-kicker">PRIORITY QUEUE</span><h3 id="command-actions-title">Needs your attention</h3></div><span class="command-panel-index">01</span></div><div id="command-action-queue" class="command-action-queue" aria-live="polite"><div class="command-loading">Checking owner actions…</div></div></section>
-          <section class="command-panel" aria-labelledby="command-pulse-title"><div class="command-panel-heading"><div><span class="section-kicker">LIVE WORKSPACE SIGNALS</span><h3 id="command-pulse-title">Ecosystem pulse</h3></div><span class="command-panel-index">02</span></div><div id="command-platform-pulse" class="command-platform-pulse" aria-live="polite"><div class="command-loading">Checking connected systems…</div></div></section>
-          <section class="command-panel command-activity-panel" aria-labelledby="command-activity-title"><div class="command-panel-heading"><div><span class="section-kicker">AUDIT TRAIL</span><h3 id="command-activity-title">Recent workspace activity</h3></div><button type="button" class="command-text-link" data-command-view="integrations">View integrations ↗</button></div><div id="command-recent-activity" class="command-recent-activity" aria-live="polite"><div class="command-loading">Loading recent activity…</div></div></section>
-        </div>
-      </section>
 
       <section class="projects-section">
         <div class="section-toolbar">
