@@ -2,6 +2,8 @@
 
 Status key: [x] implemented and verified in source, automated checks, or Cloudflare configuration; [~] deployed/configured but owner-session runtime verification remains; [ ] not yet verified.
 
+**Production schema update — 2026-12-06:** migrations 0004–0023 were applied sequentially under explicit owner approval after a completed D1 export. The ledger now records migrations 0001–0023; `PRAGMA foreign_key_check` returned no violations; existing portfolio totals remain 17 projects and 0 shortcuts. `PROVIDER_CREDENTIAL_ENCRYPTION_KEY` is configured as a Worker secret. The PR code remains unmerged and undeployed.
+
 ## Scope boundary — release blocker
 
 - [x] Command Center ownership is defined as the ecosystem portfolio directory, resource navigation, provider connection metadata, read-only provider inventory, connection health, and diagnostics for the Command Center itself.
@@ -138,7 +140,7 @@ The following source inventory was checked against the active PR branch. Every r
 - [x] Credential store/delete service operations are owner-scoped and append redacted audit summaries without logging credential payloads.
 - [x] Runtime AES-GCM tests verify encrypt/decrypt round-trip, fresh IVs, tamper rejection, owner/connection substitution rejection, missing-key failure, and payload size limits.
 - [x] Credential encryption key is defined as an optional Worker-only secret binding and is absent from browser assets and API responses.
-- [ ] Configure the Worker encryption secret only after explicit owner approval; no secret has been created or changed.
+- [~] Configure and verify the Worker encryption secret under explicit owner approval; encrypted credential round-trip and key-rotation verification remain pending.
 - [ ] Exercise encrypted credential round-trip and key-rotation procedures in an approved non-production environment.
 - [~] GitHub App authorization and read-only discovery code is implemented; live setup and owner-session verification remain pending.
 - [x] Supabase Management API PAT verification uses the official organizations endpoint and returns bounded organization metadata only.
@@ -161,7 +163,7 @@ The following source inventory was checked against the active PR branch. Every r
 - [ ] Extend the shared gate to privileged Administration, automation, agent, task, orchestration, and any future provider-side execution. All unintegrated execution paths remain disabled. Routine owner-scoped workspace metadata CRUD remains separately protected by Access, CSRF, ownership, validation, and audit controls.
 - [ ] Route every future provider/internal mutation through the central action-policy gate; no provider mutation endpoint is enabled yet.
 - [ ] Provider-specific resource detail and central operations actions, guarded by capability and risk policy.
-- [ ] Apply migrations 0004 through 0014 to production only after explicit owner approval, Worker secret readiness review, and release review.
+- [x] Apply migrations 0004 through 0023 to production under explicit owner approval after D1 export; verify ledger, preserved portfolio totals, and foreign-key integrity (2026-12-06).
 
 ## Task Engine foundation
 - [x] D1 migration 0008 defines owner-scoped tasks, dependencies, task-run records, and append-only task events.
@@ -180,7 +182,7 @@ The following source inventory was checked against the active PR branch. Every r
 - [x] Manual task-run records, status transitions, idempotency, and append-only run events are implemented; this records manual work only and does not execute agents or automations.
 - [x] Manual task-run status updates now verify `execution_mode = manual` before any transition; agent and automation run records are rejected by the manual endpoint with an explicit disabled-execution response and regression coverage.
 - [ ] Agent/automation execution-run lifecycle with provider authorization, central action policy, and one-time approval consumption.
-- [ ] Apply migration 0008 to production only after explicit owner approval and release review.
+- [x] Apply migration 0008 to production under explicit owner approval (2026-12-06).
 
 ## AI Workforce foundation
 - [x] D1 migration 0009 defines owner-scoped agent profiles, task assignments, and append-only workforce events.
@@ -192,7 +194,7 @@ The following source inventory was checked against the active PR branch. Every r
 - [x] Task Engine cards can propose and update agent assignments through the shared assignment APIs.
 - [ ] Provider authorization, model routing, agent execution runtime, budgets, evaluation, and observability.
 - [ ] Wire any future agent execution to the central action policy and exact-target one-time approval gate; no model calls or agent execution are enabled.
-- [ ] Apply migration 0009 to production only after explicit owner approval and release review.
+- [x] Apply migration 0009 to production under explicit owner approval (2026-12-06).
 
 ## Knowledge foundation
 - [x] D1 migration 0010 defines owner-scoped knowledge documents, immutable version history, and append-only activity events.
@@ -203,7 +205,7 @@ The following source inventory was checked against the active PR branch. Every r
 - [x] Authenticated Knowledge APIs and responsive UI support document management and version review.
 - [x] Automated tests cover schema constraints, status transitions, HTTPS validation, owner-scoped APIs, atomic-write/concurrency guards, and no automatic source fetching.
 - [ ] Full-text indexing, collections, semantic retrieval, and approved provider-backed knowledge ingestion.
-- [ ] Apply migration 0010 to production only after explicit owner approval and release review.
+- [x] Apply migration 0010 to production under explicit owner approval (2026-12-06).
 
 ## Orchestrator planning foundation
 - [x] D1 migration 0012 defines owner-scoped orchestration plans, ordered references to existing tasks, and append-only plan events.
@@ -214,7 +216,7 @@ The following source inventory was checked against the active PR branch. Every r
 - [x] Authenticated APIs expose plan listing, creation, status changes, and event history.
 - [x] Responsive Orchestrator UI supports ordered task selection, plan review, and lifecycle controls.
 - [ ] Agent dispatch, automation execution, provider actions, and approval-gated orchestration remain disabled.
-- [ ] Apply migration 0012 to production only after explicit owner approval and release review.
+- [x] Apply migration 0012 to production under explicit owner approval (2026-12-06).
 
 ## Analytics foundation
 - [x] Owner-scoped read model aggregates canonical Task Engine, AI Workforce, Knowledge, Orchestrator, provider connection, resource inventory, and recent activity records.
@@ -224,7 +226,7 @@ The following source inventory was checked against the active PR branch. Every r
 - [x] Automated tests verify owner-scoped source queries, read-only behavior, API wiring, and UI controls.
 - [x] Owner-scoped immutable Analytics snapshots capture canonical cross-module metrics and provide bounded 90-record history.
 - [x] Analytics UI supports manual snapshot capture and comparison with the previous snapshot.
-- [ ] Apply migration 0014 to production only after explicit owner approval and release review.
+- [x] Apply migration 0014 to production under explicit owner approval (2026-12-06).
 - [ ] Custom reporting, exports, and scheduled analytics remain incomplete.
 
 ## Monitoring foundation
@@ -235,7 +237,7 @@ The following source inventory was checked against the active PR branch. Every r
 - [x] Persistent incident evaluation creates or refreshes owner-scoped incidents, preserves acknowledgements, and resolves signals that clear.
 - [x] Incident lifecycle supports acknowledgement, resolution, and append-only event history with concurrency-safe transitions.
 - [x] Responsive Monitoring UI supports incident evaluation, status actions, and per-incident history.
-- [ ] Apply migration 0013 to production only after explicit owner approval and release review.
+- [x] Apply migration 0013 to production under explicit owner approval (2026-12-06).
 - [x] Automated tests verify owner-scoped read-only queries, API wiring, and safe UI summaries.
 - [ ] Persisted incident lifecycle, alert routing, notification channels, and scheduled health probes remain incomplete.
 
