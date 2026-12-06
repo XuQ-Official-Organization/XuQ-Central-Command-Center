@@ -1,5 +1,3 @@
-  assert.match(api, /task_update_conflict: "This task changed in another request/);
-  assert.match(api, /code === "task_update_conflict" \? 409/);
 import test from "node:test";
 import assert from "node:assert/strict";
 import ts from "typescript";
@@ -70,6 +68,8 @@ test("Task Engine service is owner-scoped and records auditable events without a
   assert.match(service, /task_run_execution_disabled/);
   assert.match(service, /task_run\.status\.changed/);
   assert.match(service, /task_run_idempotency_conflict/);
+  assert.match(api, /task_update_conflict: "This task changed in another request/);
+  assert.match(api, /code === "task_update_conflict" \? 409/);
   assert.match(service, /idempotency_key = \?/);
   assert.match(service, /listTaskRunEvents/);
   assert.doesNotMatch(service, /fetch\(|dispatchAgent|executeTask|runWorkflow/);
