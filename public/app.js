@@ -101,6 +101,20 @@ const globalSearchSources = [
   { path:"/api/audit-events", key:"events", kind:"Audit event", view:"integrations" },
   { path:"/api/approval-events", key:"events", kind:"Approval event", view:"approvals" }
 ];
+const mapWithConcurrency = async (items, limit, mapper) => {
+  const results = new Array(items.length);
+  let cursor = 0;
+  const workerCount = Math.min(Math.max(1, Number(limit) || 1), items.length);
+  const workers = Array.from({ length: workerCount }, async () => {
+    while (cursor < items.length) {
+      const index = cursor++;
+      try { results[index] = await mapper(items[index], index); }
+      catch (error) { results[index] = { error }; }
+    }
+  });
+  await Promise.all(workers);
+  return results;
+};
 const safeGlobalSearchText = (record) => Object.entries(record || {})
   .filter(([key,value]) => !/(credential|secret|token|password|private|encrypted|details_json)/i.test(key) && ["string","number","boolean"].includes(typeof value))
   .map(([key,value]) => key + " " + String(value)).join(" ").toLowerCase();
@@ -723,25 +737,34 @@ const loadCentralAgent = async () => {
 const loadAIOffices = async () => {
   const notice = $("#ai-offices-notice");
   try {
-    const [officeResult, agentResult, taskResult, knowledgeResult, planResult] = await Promise.all([
+    const [officeResult, agentResult, taskResult, knowledgeResult, planResult] = await Promise.allSettled([
       api("/api/ai-offices"), api("/api/agents"), api("/api/tasks?limit=100"),
       api("/api/knowledge?limit=100"), api("/api/orchestration-plans")
     ]);
-    state.aiOffices = officeResult.offices || [];
-    state.aiOfficeHandoffs = officeResult.handoffs || [];
-    state.aiOfficeAgents = agentResult.agents || [];
-    state.aiOfficeTasks = taskResult.tasks || [];
-    state.aiOfficeKnowledge = knowledgeResult.documents || [];
-    state.aiOfficePlans = planResult.plans || [];
-    const officeData = await Promise.all(state.aiOffices.map(async (office) => {
-      const [members, resources, events] = await Promise.all([
+    if (officeResult.status !== "fulfilled") throw officeResult.reason;
+    state.aiOffices = officeResult.value.offices || [];
+    state.aiOfficeHandoffs = officeResult.value.handoffs || [];
+    state.aiOfficeAgents = agentResult.status === "fulfilled" ? agentResult.value.agents || [] : [];
+    state.aiOfficeTasks = taskResult.status === "fulfilled" ? taskResult.value.tasks || [] : [];
+    state.aiOfficeKnowledge = knowledgeResult.status === "fulfilled" ? knowledgeResult.value.documents || [] : [];
+    state.aiOfficePlans = planResult.status === "fulfilled" ? planResult.value.plans || [] : [];
+    const officeData = await mapWithConcurrency(state.aiOffices, 4, async (office) => {
+      const [members, resources, events] = await Promise.allSettled([
         api("/api/ai-offices/" + encodeURIComponent(office.id) + "/members"),
         api("/api/ai-offices/" + encodeURIComponent(office.id) + "/resources"),
         api("/api/ai-offices/" + encodeURIComponent(office.id) + "/events")
       ]);
-      return [office.id, { members: members.members || [], resources: resources.resources || [], events: events.events || [] }];
-    }));
-    state.aiOfficeData = Object.fromEntries(officeData);
+      return [office.id, {
+        members: members.status === "fulfilled" ? members.value.members || [] : [],
+        resources: resources.status === "fulfilled" ? resources.value.resources || [] : [],
+        events: events.status === "fulfilled" ? events.value.events || [] : [],
+        partial: [members,resources,events].some((result) => result.status === "rejected")
+      }];
+    });
+    state.aiOfficeData = Object.fromEntries(officeData.filter((item) => Array.isArray(item)));
+    const officeDataIssues = Object.values(state.aiOfficeData).filter((item) => item.partial).length;
+    const supportingIssues = [agentResult,taskResult,knowledgeResult,planResult].filter((result) => result.status === "rejected").length;
+
     const activeMembers = Object.values(state.aiOfficeData).reduce((sum, item) => sum + item.members.filter((member) => member.status === "active").length, 0);
     const resourceCount = Object.values(state.aiOfficeData).reduce((sum, item) => sum + item.resources.length, 0);
     const openHandoffs = state.aiOfficeHandoffs.filter((item) => ["proposed", "accepted"].includes(item.status)).length;
@@ -771,14 +794,14 @@ const loadAIOffices = async () => {
       const resources = data.resources.length ? data.resources.map((item) => '<div class="ai-office-resource"><strong>'+escapeHtml(item.resource_type.replaceAll("_"," "))+'</strong><small>'+escapeHtml(item.resource_id)+'</small></div>').join("") : '<div class="integration-empty">No shared resources linked.</div>';
       const eventRows = data.events.slice(0,6).map((item) => '<div class="ai-office-event"><strong>'+escapeHtml(item.event_type)+'</strong><small>'+escapeHtml(item.created_at)+'</small></div>').join("");
       const statusOptions = ["active","paused","archived"].map((value)=>'<option value="'+value+'" '+(office.status===value?"selected":"")+'>'+value.toUpperCase()+'</option>').join("");
-      return '<article class="ai-office-card" data-ai-office-card="'+escapeHtml(office.id)+'"><div class="ai-office-card-heading"><div><span class="agent-type">'+escapeHtml(office.slug)+'</span><h3>'+escapeHtml(office.name)+'</h3><p>'+escapeHtml(office.description || "No description provided.")+'</p></div><span class="integration-state state-'+escapeHtml(office.status)+'">'+escapeHtml(office.status.toUpperCase())+'</span></div><p class="ai-office-responsibilities">'+escapeHtml(office.responsibilities || "Responsibilities not defined.")+'</p><div class="ai-office-metrics"><span>'+escapeHtml(office.active_member_count)+' active members</span><span>'+escapeHtml(office.resource_count)+' linked resources</span><span>'+escapeHtml(office.open_handoff_count)+' open handoffs</span></div><label class="ai-office-status"><span>OFFICE STATUS</span><select data-ai-office-status="'+escapeHtml(office.id)+'">'+statusOptions+'</select></label><details class="ai-office-details"><summary>Members ('+data.members.length+')</summary><div class="ai-office-detail-content">'+members+'<form class="ai-office-inline-form" data-office-member-form="'+escapeHtml(office.id)+'"><select name="agent_id" required><option value="">Invite an agent</option>'+memberOptions+'</select><select name="membership_role"><option value="member">Member</option><option value="lead">Lead</option><option value="specialist">Specialist</option></select><button class="mini-button" type="submit" '+(!memberOptions?"disabled":"")+'>Invite</button></form></div></details><details class="ai-office-details"><summary>Shared resources ('+data.resources.length+')</summary><div class="ai-office-detail-content">'+resources+'<form class="ai-office-inline-form" data-office-resource-form="'+escapeHtml(office.id)+'"><select name="resource_type"><option value="task">Task</option><option value="knowledge">Knowledge</option><option value="orchestration_plan">Orchestration plan</option></select><select name="resource_id" required><option value="">Choose canonical record</option>'+resourceOptions+'</select><button class="mini-button" type="submit">Link</button></form></div></details><details class="ai-office-details"><summary>Recent office activity</summary><div class="ai-office-detail-content">'+(eventRows || '<div class="integration-empty">No office events yet.</div>')+'</div></details></article>';
+      return '<article class="ai-office-card" data-ai-office-card="'+escapeHtml(office.id)+'"><div class="ai-office-card-heading"><div><span class="agent-type">'+escapeHtml(office.slug)+'</span><h3>'+escapeHtml(office.name)+'</h3><p>'+escapeHtml(office.description || "No description provided.")+'</p></div><span class="integration-state state-'+escapeHtml(office.status)+'">'+escapeHtml(office.status.toUpperCase())+'</span></div>'+(data.partial?'<p class="command-data-note">Some office details are unavailable. Refresh to retry these records.</p>':'<p class="ai-office-responsibilities">'+escapeHtml(office.responsibilities || "Responsibilities not defined.")+'</p>')+(data.partial?'<p class="ai-office-responsibilities">'+escapeHtml(office.responsibilities || "Responsibilities not defined.")+'</p>':'')<div class="ai-office-metrics"><span>'+escapeHtml(office.active_member_count)+' active members</span><span>'+escapeHtml(office.resource_count)+' linked resources</span><span>'+escapeHtml(office.open_handoff_count)+' open handoffs</span></div><label class="ai-office-status"><span>OFFICE STATUS</span><select data-ai-office-status="'+escapeHtml(office.id)+'">'+statusOptions+'</select></label><details class="ai-office-details"><summary>Members ('+data.members.length+')</summary><div class="ai-office-detail-content">'+members+'<form class="ai-office-inline-form" data-office-member-form="'+escapeHtml(office.id)+'"><select name="agent_id" required><option value="">Invite an agent</option>'+memberOptions+'</select><select name="membership_role"><option value="member">Member</option><option value="lead">Lead</option><option value="specialist">Specialist</option></select><button class="mini-button" type="submit" '+(!memberOptions?"disabled":"")+'>Invite</button></form></div></details><details class="ai-office-details"><summary>Shared resources ('+data.resources.length+')</summary><div class="ai-office-detail-content">'+resources+'<form class="ai-office-inline-form" data-office-resource-form="'+escapeHtml(office.id)+'"><select name="resource_type"><option value="task">Task</option><option value="knowledge">Knowledge</option><option value="orchestration_plan">Orchestration plan</option></select><select name="resource_id" required><option value="">Choose canonical record</option>'+resourceOptions+'</select><button class="mini-button" type="submit">Link</button></form></div></details><details class="ai-office-details"><summary>Recent office activity</summary><div class="ai-office-detail-content">'+(eventRows || '<div class="integration-empty">No office events yet.</div>')+'</div></details></article>';
     }).join("") : '<div class="integration-empty">No AI Offices created yet. Define an office to establish a responsibility boundary.</div>';
     $("#ai-office-handoffs").innerHTML = state.aiOfficeHandoffs.length ? state.aiOfficeHandoffs.map((item) => {
       const options = ["proposed","accepted","declined","cancelled","completed"].map((value)=>'<option value="'+value+'" '+(item.status===value?"selected":"")+'>'+value.toUpperCase()+'</option>').join("");
       return '<article class="integration-row"><div><strong>'+escapeHtml(item.source_office_name)+' → '+escapeHtml(item.target_office_name)+'</strong><small>'+escapeHtml(item.task_title)+' · '+escapeHtml(item.notes || "No handoff notes")+'</small></div><label class="assignment-status-label"><span>HANDOFF</span><select data-office-handoff-status="'+escapeHtml(item.id)+'">'+options+'</select></label><button class="mini-button" type="button" data-save-office-handoff="'+escapeHtml(item.id)+'">Update</button></article>';
     }).join("") : '<div class="integration-empty">No cross-office handoffs have been proposed.</div>';
     filterAIOffices();
-    notice.textContent = "";
+    notice.textContent = officeDataIssues || supportingIssues ? "Some supporting office data could not be loaded ("+officeDataIssues+" office detail set(s), "+supportingIssues+" shared source(s)). Available records remain visible; refresh to retry." : "";
   } catch (error) {
     notice.textContent = error.message + " Confirm migration 0017 is available before using AI Offices.";
   }
@@ -863,15 +886,21 @@ const loadAutomation = async () => {
   try {
     const result = await api("/api/automations");
     state.automationWorkflows = result.workflows || [];
-    const workflowEntries = await Promise.all(state.automationWorkflows.map(async (workflow) => {
-      const [runs, versions] = await Promise.all([
+    const workflowEntries = await mapWithConcurrency(state.automationWorkflows, 4, async (workflow) => {
+      const [runs, versions] = await Promise.allSettled([
         api("/api/automations/" + encodeURIComponent(workflow.id) + "/runs"),
         api("/api/automations/" + encodeURIComponent(workflow.id) + "/versions")
       ]);
-      return [workflow.id, { runs: runs.runs || [], versions: versions.versions || [] }];
-    }));
-    state.automationRuns = Object.fromEntries(workflowEntries.map(([id, data]) => [id, data.runs]));
-    state.automationVersions = Object.fromEntries(workflowEntries.map(([id, data]) => [id, data.versions]));
+      return [workflow.id, {
+        runs: runs.status === "fulfilled" ? runs.value.runs || [] : [],
+        versions: versions.status === "fulfilled" ? versions.value.versions || [] : [],
+        partial: runs.status === "rejected" || versions.status === "rejected"
+      }];
+    });
+    const validWorkflowEntries = workflowEntries.filter((item) => Array.isArray(item));
+    state.automationRuns = Object.fromEntries(validWorkflowEntries.map(([id, data]) => [id, data.runs]));
+    state.automationVersions = Object.fromEntries(validWorkflowEntries.map(([id, data]) => [id, data.versions]));
+    const workflowHistoryIssues = validWorkflowEntries.filter(([,data]) => data.partial).length;
     const runs = Object.values(state.automationRuns).flat();
     $("#automation-summary").innerHTML = [
       ["WORKFLOWS", state.automationWorkflows.length],
@@ -890,10 +919,10 @@ const loadAutomation = async () => {
       const runRows = workflowRuns.length ? workflowRuns.map((run)=>
         '<article class="automation-run"><div><strong>Dry-run plan · '+escapeHtml(run.status.toUpperCase())+'</strong><small>Version '+escapeHtml(run.version_number)+' · '+escapeHtml(run.step_count)+' steps · '+escapeHtml(run.created_at)+'</small><small>'+(Number(run.requires_approval)===1?"Approval required before any future execution.":"Read-only plan; no action executed.")+'</small></div><div class="automation-run-actions"><button class="mini-button" type="button" data-inspect-automation-run="'+escapeHtml(run.id)+'">Inspect</button>'+(run.status==="planned"?'<button class="mini-button" type="button" data-cancel-automation-run="'+escapeHtml(run.id)+'">Cancel</button>':'')+'</div><div class="automation-run-steps" data-automation-run-steps="'+escapeHtml(run.id)+'" hidden></div></article>'
       ).join("") : '<div class="integration-empty">No dry-run plans recorded.</div>';
-      return '<article class="automation-workflow-card" data-automation-card="'+escapeHtml(workflow.id)+'"><div class="automation-workflow-heading"><div><span class="agent-type">VERSION '+escapeHtml(workflow.current_version)+'</span><h3>'+escapeHtml(workflow.name)+'</h3><p>'+escapeHtml(workflow.description || "No description provided.")+'</p></div><span class="integration-state state-'+escapeHtml(workflow.status)+'">'+escapeHtml(workflow.status.toUpperCase())+'</span></div><div class="automation-step-list">'+steps.map((step,index)=>'<div class="automation-step"><span>'+(index+1)+'</span><div><strong>'+escapeHtml(step.action_type)+'</strong><small>'+escapeHtml(step.risk_level)+' · '+escapeHtml(step.timeout_ms)+' ms · '+escapeHtml(step.retry_limit)+' retries</small></div><span class="integration-state '+(step.risk_level==="read"?"state-connected":"state-blocked")+'">'+(step.risk_level==="read"?"PLAN":"BLOCKED")+'</span></div>').join("")+'</div><div class="automation-workflow-controls"><label><span>WORKFLOW STATUS</span><select data-automation-status="'+escapeHtml(workflow.id)+'">'+statusOptions+'</select></label><button class="mini-button" type="button" data-plan-automation="'+escapeHtml(workflow.id)+'" '+(workflow.status!=="ready"?"disabled":"") +'>Create dry-run plan</button></div><details class="automation-version-history"><summary>Version history ('+versions.length+')</summary><div class="automation-version-list">'+versionRows+'</div></details><details class="automation-version-editor"><summary>Create immutable next version</summary><form class="automation-version-form" data-automation-version-form="'+escapeHtml(workflow.id)+'"><textarea name="steps_json" rows="8" spellcheck="false">'+escapeHtml(JSON.stringify(steps,null,2))+'</textarea><button class="mini-button" type="submit" '+(!["draft","paused"].includes(workflow.status)?"disabled":"")+'>Save next version</button><small>Only draft or paused workflows can receive a new version.</small></form></details><form class="automation-trigger-form" data-automation-trigger-form="'+escapeHtml(workflow.id)+'"><select name="trigger_type"><option value="manual">Manual trigger</option><option value="schedule">Schedule trigger</option><option value="event">Event trigger</option></select><input name="config_json" maxlength="2000" value="{}" aria-label="Trigger configuration JSON"><button class="mini-button" type="submit">Add disabled trigger</button></form><div class="automation-runs"><strong>Run history</strong>'+runRows+'</div></article>';
+      return '<article class="automation-workflow-card" data-automation-card="'+escapeHtml(workflow.id)+'"><div class="automation-workflow-heading"><div><span class="agent-type">VERSION '+escapeHtml(workflow.current_version)+'</span><h3>'+escapeHtml(workflow.name)+'</h3><p>'+escapeHtml(workflow.description || "No description provided.")+'</p></div><span class="integration-state state-'+escapeHtml(workflow.status)+'">'+escapeHtml(workflow.status.toUpperCase())+'</span></div>'+(state.automationRuns[workflow.id]===undefined?'':'')+(workflowHistoryIssues&&state.automationVersions[workflow.id]!==undefined?'<p class="command-data-note">Some run or version history is unavailable for this workflow.</p>':'')+'<div class="automation-step-list">'+steps.map((step,index)=>'<div class="automation-step"><span>'+(index+1)+'</span><div><strong>'+escapeHtml(step.action_type)+'</strong><small>'+escapeHtml(step.risk_level)+' · '+escapeHtml(step.timeout_ms)+' ms · '+escapeHtml(step.retry_limit)+' retries</small></div><span class="integration-state '+(step.risk_level==="read"?"state-connected":"state-blocked")+'">'+(step.risk_level==="read"?"PLAN":"BLOCKED")+'</span></div>').join("")+'</div><div class="automation-workflow-controls"><label><span>WORKFLOW STATUS</span><select data-automation-status="'+escapeHtml(workflow.id)+'">'+statusOptions+'</select></label><button class="mini-button" type="button" data-plan-automation="'+escapeHtml(workflow.id)+'" '+(workflow.status!=="ready"?"disabled":"") +'>Create dry-run plan</button></div><details class="automation-version-history"><summary>Version history ('+versions.length+')</summary><div class="automation-version-list">'+versionRows+'</div></details><details class="automation-version-editor"><summary>Create immutable next version</summary><form class="automation-version-form" data-automation-version-form="'+escapeHtml(workflow.id)+'"><textarea name="steps_json" rows="8" spellcheck="false">'+escapeHtml(JSON.stringify(steps,null,2))+'</textarea><button class="mini-button" type="submit" '+(!["draft","paused"].includes(workflow.status)?"disabled":"")+'>Save next version</button><small>Only draft or paused workflows can receive a new version.</small></form></details><form class="automation-trigger-form" data-automation-trigger-form="'+escapeHtml(workflow.id)+'"><select name="trigger_type"><option value="manual">Manual trigger</option><option value="schedule">Schedule trigger</option><option value="event">Event trigger</option></select><input name="config_json" maxlength="2000" value="{}" aria-label="Trigger configuration JSON"><button class="mini-button" type="submit">Add disabled trigger</button></form><div class="automation-runs"><strong>Run history</strong>'+runRows+'</div></article>';
     }).join("") : '<div class="integration-empty">No automation workflows defined. Save a workflow to begin versioned planning.</div>';
     filterAutomation();
-    notice.textContent = "";
+    notice.textContent = workflowHistoryIssues ? workflowHistoryIssues+" workflow history record set(s) could not be fully loaded. Other workflows remain available; refresh to retry." : "";
   } catch (error) {
     notice.textContent = error.message + " Confirm migration 0019 is available before using Automation.";
   }
