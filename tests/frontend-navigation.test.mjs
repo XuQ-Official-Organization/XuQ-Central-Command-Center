@@ -1,0 +1,35 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const root = new URL("../", import.meta.url);
+const [html, js, css] = await Promise.all([
+  readFile(new URL("public/index.html", root), "utf8"),
+  readFile(new URL("src/assets/app.js.txt", root), "utf8"),
+  readFile(new URL("public/styles.css", root), "utf8")
+]);
+
+test("mobile More menu exposes every desktop destination outside the primary tabs", () => {
+  const desktopViews = new Set(
+    [...html.matchAll(/<button class="nav-item(?: active)?" data-view="([^"]+)"/g)].map((match) => match[1])
+  );
+  const dialog = html.match(/<dialog id="mobile-more-dialog"[\s\S]*?<\/dialog>/)?.[0];
+  assert.ok(dialog, "mobile all-modules dialog exists");
+  const mobileViews = new Set([...dialog.matchAll(/data-view="([^"]+)"/g)].map((match) => match[1]));
+  const expected = [...desktopViews].filter((view) => !["all", "favorites", "recent"].includes(view)).sort();
+  assert.deepEqual([...mobileViews].sort(), expected);
+});
+
+test("mobile More menu has accessible controls and closes after a destination is selected", () => {
+  assert.match(html, /id="mobile-more-toggle"[^>]*aria-haspopup="dialog"[^>]*aria-controls="mobile-more-dialog"[^>]*aria-expanded="false"/);
+  assert.match(html, /<dialog id="mobile-more-dialog"[^>]*aria-labelledby="mobile-more-title"/);
+  assert.match(js, /mobileMoreToggle\.addEventListener\("click",\s*\(\)\s*=>\s*\{[\s\S]*?mobileMoreDialog\.showModal\(\)/);
+  assert.match(js, /mobileMoreDialog\.querySelectorAll\("\[data-view\]"\)[\s\S]*?closeMobileMore/);
+  assert.match(js, /mobileMoreDialog\.addEventListener\("close"/);
+});
+
+test("mobile More menu receives a compact responsive bottom-sheet layout", () => {
+  assert.match(css, /\.mobile-more-dialog\s*\{/);
+  assert.match(css, /@media\s*\(max-width:\s*640px\)[\s\S]*?\.mobile-more-dialog\s*\{/);
+  assert.match(css, /@media\s*\(max-width:\s*360px\)[\s\S]*?\.mobile-more-grid\s*\{/);
+});
