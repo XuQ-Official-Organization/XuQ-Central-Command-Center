@@ -902,7 +902,11 @@ const setView = (view) => {
   const aiProviders = view === "ai-providers";
   const mcp = view === "mcp";
   const admin = view === "admin";
-  $(".projects-section").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger || automation || aiProviders || mcp || admin;
+  const portfolioView = ["all", "favorites", "recent"].includes(view);
+  $(".hero").hidden = !portfolioView;
+  $(".overview").hidden = !portfolioView;
+  $(".operations-section").hidden = !portfolioView;
+  $(".projects-section").hidden = !portfolioView;
   $("#integrations-section").hidden = !integrations;
   $("#approvals-section").hidden = !approvals;
   $("#task-section").hidden = !tasks;
