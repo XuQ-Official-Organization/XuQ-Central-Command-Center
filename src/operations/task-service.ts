@@ -245,14 +245,6 @@ export async function updateTask(
   if (workspaceId && !(await ownsProject(env, ownerId, workspaceId))) throw new Error("task_workspace_not_found");
   if (dueAt && (!Number.isFinite(Date.parse(dueAt)) || new Date(dueAt).toISOString() !== dueAt)) throw new Error("task_due_date_invalid");
   const completedAt = nextStatus === "completed" ? (current.completed_at ?? new Date().toISOString()) : null;
-  const update = await env.DB.prepare(
-    "UPDATE tasks SET workspace_id = ?, title = ?, description = ?, status = ?, priority = ?, due_at = ?, completed_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ? AND priority = ? AND title = ? AND description = ? AND workspace_id IS ? AND due_at IS ? AND completed_at IS ? AND updated_at = ?"
-  ).bind(
-    workspaceId, title, description, nextStatus, nextPriority, dueAt, completedAt,
-    taskId, ownerId, current.status, current.priority, current.title, current.description,
-    current.workspace_id, current.due_at, current.completed_at, current.updated_at
-  ).run();
-  if ((update.meta?.changes ?? 0) !== 1) throw new Error("task_update_conflict");
   const changed: Record<string, unknown> = {};
   if (title !== current.title) changed.title = true;
   if (description !== current.description) changed.description = true;
@@ -260,7 +252,22 @@ export async function updateTask(
   if (nextPriority !== current.priority) changed.priority = { from: current.priority, to: nextPriority };
   if (workspaceId !== current.workspace_id) changed.workspace_id = workspaceId;
   if (dueAt !== current.due_at) changed.due_at = dueAt;
-  if (Object.keys(changed).length) await appendEvent(env, ownerId, actorId, taskId, "task.updated", changed);
+  const update = env.DB.prepare(
+    "UPDATE tasks SET workspace_id = ?, title = ?, description = ?, status = ?, priority = ?, due_at = ?, completed_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ? AND priority = ? AND title = ? AND description = ? AND workspace_id IS ? AND due_at IS ? AND completed_at IS ? AND updated_at = ?"
+  ).bind(
+    workspaceId, title, description, nextStatus, nextPriority, dueAt, completedAt,
+    taskId, ownerId, current.status, current.priority, current.title, current.description,
+    current.workspace_id, current.due_at, current.completed_at, current.updated_at
+  );
+  const statements = [update];
+  if (Object.keys(changed).length) {
+    statements.push(env.DB.prepare(
+      "INSERT INTO task_events (id, owner_id, task_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, taskId, actorId, "task.updated", JSON.stringify(changed)));
+  }
+  // The task write and its audit event are committed or rolled back as one D1 transaction.
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("task_update_conflict");
   return await env.DB.prepare("SELECT * FROM tasks WHERE id = ? AND owner_id = ?")
     .bind(taskId, ownerId).first<TaskRecord>();
 }
