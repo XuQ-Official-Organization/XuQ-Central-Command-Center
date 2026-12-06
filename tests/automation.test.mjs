@@ -35,6 +35,18 @@ test("Automation schema enforces immutable versions, disabled triggers, dry-run-
   assert.match(sql, /CHECK\(timeout_ms BETWEEN 100 AND 120000\)/);
 });
 
+test("Automation workflow, trigger, status, and cancellation mutations commit audit events atomically", async () => {
+  const source = await readFile(new URL("../src/operations/automation-service.ts", import.meta.url), "utf8");
+  assert.match(source, /INSERT INTO automation_events[\\s\\S]*?SELECT \\?, \\?, \\?, \\?, \\?, \\? WHERE changes\\(\\) = 1/);
+  assert.match(source, /const results = await env\\.DB\\.batch\\(\\[/);
+  assert.match(source, /automation\\.workflow\\.status\\.changed/);
+  assert.match(source, /automation\\.trigger\\.created/);
+  assert.match(source, /automation\\.run\\.cancelled/);
+  assert.doesNotMatch(source, /appendAutomationEvent/);
+  assert.match(source, /enabled: false/);
+  assert.match(source, /execution_mode: "dry_run"/);
+});
+
 test("Automation workflow lifecycle is explicit and archived workflows are terminal", async () => {
   const service = await loadService();
   assert.equal(service.canTransitionAutomationWorkflow("draft", "ready"), true);
@@ -86,6 +98,7 @@ test("Automation APIs expose workflow definition, disabled triggers, dry-run pla
   assert.ok(api.includes("createAutomationTrigger(env, ownerId, ownerId"));
   assert.ok(api.includes("cancelAutomationRun(env, ownerId, ownerId"));
   assert.ok(!api.includes("executeAutomation"));
+  assert.ok(api.includes('code === "automation_status_conflict" ? 409 : 400'));
 });
 
 test("Automation UI provides bounded workflow definitions and dry-run inspection without execution controls", async () => {
