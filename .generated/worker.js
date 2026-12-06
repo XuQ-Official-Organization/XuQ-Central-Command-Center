@@ -8,10 +8,10 @@ var decodeBase64Url = /* @__PURE__ */ __name((value) => {
   return Uint8Array.from(binary, (char) => char.charCodeAt(0));
 }, "decodeBase64Url");
 var decodeJson = /* @__PURE__ */ __name((value) => JSON.parse(new TextDecoder().decode(decodeBase64Url(value))), "decodeJson");
-async function authenticate(request, env) {
+async function authenticate(request4, env) {
   const domain = env.ACCESS_TEAM_DOMAIN?.trim().replace(/^https?:\/\//, "").replace(/\/+$/, "");
   const audience = env.ACCESS_AUD?.trim();
-  const token = request.headers.get("Cf-Access-Jwt-Assertion");
+  const token = request4.headers.get("Cf-Access-Jwt-Assertion");
   if (!domain || !/^[a-z0-9.-]+$/i.test(domain) || !audience || !token) return null;
   const parts = token.split(".");
   if (parts.length !== 3) return null;
@@ -111,6 +111,3450 @@ async function ownsProject(env, ownerId, projectId) {
 }
 __name(ownsProject, "ownsProject");
 
+// src/integrations/registry.ts
+var PROVIDERS = [
+  {
+    key: "github",
+    name: "GitHub",
+    description: "Source control organization and repository inventory.",
+    resourceTypes: ["organization", "repository"],
+    connectionMode: "installation",
+    implementationStatus: "read_only"
+  },
+  {
+    key: "cloudflare",
+    name: "Cloudflare",
+    description: "Cloudflare Workers and D1 database inventory.",
+    resourceTypes: ["worker", "d1_database"],
+    connectionMode: "api_token",
+    implementationStatus: "read_only"
+  },
+  {
+    key: "supabase",
+    name: "Supabase",
+    description: "Supabase organization and project inventory.",
+    resourceTypes: ["organization", "project"],
+    connectionMode: "api_token",
+    implementationStatus: "read_only"
+  },
+  {
+    key: "vercel",
+    name: "Vercel",
+    description: "Vercel team, personal account, and project inventory.",
+    resourceTypes: ["team", "user", "project"],
+    connectionMode: "api_token",
+    implementationStatus: "read_only"
+  }
+];
+var listProviderDefinitions = /* @__PURE__ */ __name(() => PROVIDERS, "listProviderDefinitions");
+var getProviderDefinition = /* @__PURE__ */ __name((key) => PROVIDERS.find((provider) => provider.key === key), "getProviderDefinition");
+
+// src/integrations/credential-vault.ts
+var LEGACY_KEY_VERSION = 1;
+var SUPPORTED_KEY_VERSIONS = [1, 2];
+var ALGORITHM = "AES-256-GCM";
+var MAX_CREDENTIAL_BYTES = 16384;
+var toArrayBuffer = /* @__PURE__ */ __name((bytes) => {
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  return buffer;
+}, "toArrayBuffer");
+var decodeBase64Url2 = /* @__PURE__ */ __name((value) => {
+  if (!value || !/^[A-Za-z0-9_-]+$/.test(value) || value.length % 4 === 1) {
+    throw new Error("Credential encoding is invalid.");
+  }
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
+  const binary = atob(padded);
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+}, "decodeBase64Url");
+var encodeBase64Url = /* @__PURE__ */ __name((bytes) => {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}, "encodeBase64Url");
+var activeKeyVersion = /* @__PURE__ */ __name((env) => {
+  const configured = env.PROVIDER_CREDENTIAL_ENCRYPTION_KEY_VERSION;
+  if (configured === void 0 || configured === "") return LEGACY_KEY_VERSION;
+  if (configured === "1") return 1;
+  if (configured === "2") return 2;
+  throw new Error("Credential vault key version is invalid.");
+}, "activeKeyVersion");
+var loadVaultKey = /* @__PURE__ */ __name(async (env, version, usage) => {
+  const encoded = version === 1 ? env.PROVIDER_CREDENTIAL_ENCRYPTION_KEY_V1?.trim() || env.PROVIDER_CREDENTIAL_ENCRYPTION_KEY?.trim() : env.PROVIDER_CREDENTIAL_ENCRYPTION_KEY_V2?.trim();
+  if (!encoded) throw new Error(`Provider credential vault key version ${version} is not configured.`);
+  const raw = decodeBase64Url2(encoded);
+  if (raw.byteLength !== 32) throw new Error("Credential vault key is invalid.");
+  return crypto.subtle.importKey("raw", toArrayBuffer(raw), { name: "AES-GCM" }, false, usage);
+}, "loadVaultKey");
+var associatedData = /* @__PURE__ */ __name((ownerId, connectionId, keyVersion, scope = "provider-credential") => toArrayBuffer(new TextEncoder().encode(JSON.stringify([
+  "xuq-central-command-center",
+  scope,
+  keyVersion,
+  ownerId,
+  connectionId
+]))), "associatedData");
+var encryptForVersion = /* @__PURE__ */ __name(async (env, ownerId, connectionId, credentialPayload, keyVersion, scope) => {
+  const key = await loadVaultKey(env, keyVersion, ["encrypt"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ciphertext = await crypto.subtle.encrypt({
+    name: "AES-GCM",
+    iv: toArrayBuffer(iv),
+    additionalData: associatedData(ownerId, connectionId, keyVersion, scope),
+    tagLength: 128
+  }, key, toArrayBuffer(new TextEncoder().encode(credentialPayload)));
+  return {
+    ciphertext_b64: encodeBase64Url(new Uint8Array(ciphertext)),
+    iv_b64: encodeBase64Url(iv),
+    algorithm: ALGORITHM,
+    key_version: keyVersion
+  };
+}, "encryptForVersion");
+async function encryptProviderCredential(env, ownerId, connectionId, credentialPayload, scope = "provider-credential") {
+  if (!ownerId || !connectionId) throw new Error("Credential owner and connection are required.");
+  if (!credentialPayload || new TextEncoder().encode(credentialPayload).byteLength > MAX_CREDENTIAL_BYTES) {
+    throw new Error("Provider credential payload is invalid or too large.");
+  }
+  return encryptForVersion(env, ownerId, connectionId, credentialPayload, activeKeyVersion(env), scope);
+}
+__name(encryptProviderCredential, "encryptProviderCredential");
+async function decryptProviderCredential(env, record, scope = "provider-credential") {
+  if (record.algorithm !== ALGORITHM || !SUPPORTED_KEY_VERSIONS.includes(record.key_version)) {
+    throw new Error("Provider credential uses an unsupported encryption version.");
+  }
+  const keyVersion = record.key_version;
+  const iv = decodeBase64Url2(record.iv_b64);
+  if (iv.byteLength !== 12) throw new Error("Provider credential record is invalid.");
+  const ciphertext = decodeBase64Url2(record.ciphertext_b64);
+  if (ciphertext.byteLength < 17 || ciphertext.byteLength > MAX_CREDENTIAL_BYTES + 16) {
+    throw new Error("Provider credential record is invalid.");
+  }
+  const key = await loadVaultKey(env, keyVersion, ["decrypt"]);
+  try {
+    const plaintext = await crypto.subtle.decrypt({
+      name: "AES-GCM",
+      iv: toArrayBuffer(iv),
+      additionalData: associatedData(record.owner_id, record.connection_id, keyVersion, scope),
+      tagLength: 128
+    }, key, toArrayBuffer(ciphertext));
+    return new TextDecoder().decode(plaintext);
+  } catch {
+    throw new Error("Provider credential could not be decrypted.");
+  }
+}
+__name(decryptProviderCredential, "decryptProviderCredential");
+async function storeProviderCredential(env, ownerId, connectionId, credentialPayload) {
+  const connection = await env.DB.prepare(
+    "SELECT id, provider_key FROM provider_connections WHERE id = ? AND owner_id = ?"
+  ).bind(connectionId, ownerId).first();
+  if (!connection) throw new Error("Provider connection not found.");
+  const encrypted = await encryptProviderCredential(env, ownerId, connectionId, credentialPayload);
+  const id = crypto.randomUUID();
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO provider_credentials (id, owner_id, connection_id, ciphertext_b64, iv_b64, algorithm, key_version) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(owner_id, connection_id) DO UPDATE SET ciphertext_b64 = excluded.ciphertext_b64, iv_b64 = excluded.iv_b64, algorithm = excluded.algorithm, key_version = excluded.key_version, updated_at = CURRENT_TIMESTAMP"
+    ).bind(id, ownerId, connectionId, encrypted.ciphertext_b64, encrypted.iv_b64, encrypted.algorithm, encrypted.key_version),
+    env.DB.prepare(
+      "UPDATE provider_connections SET credential_ref = (SELECT id FROM provider_credentials WHERE owner_id = ? AND connection_id = ?), updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
+    ).bind(ownerId, connectionId, connectionId, ownerId),
+    env.DB.prepare(
+      "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.credential.store", "provider_connection", connectionId, connection.provider_key, "succeeded", JSON.stringify({ algorithm: ALGORITHM, key_version: encrypted.key_version }))
+  ]);
+  const stored = await env.DB.prepare(
+    "SELECT id FROM provider_credentials WHERE owner_id = ? AND connection_id = ?"
+  ).bind(ownerId, connectionId).first();
+  if (!stored) throw new Error("Provider credential could not be stored.");
+  return stored.id;
+}
+__name(storeProviderCredential, "storeProviderCredential");
+async function loadProviderCredential(env, ownerId, connectionId) {
+  const record = await env.DB.prepare(
+    "SELECT id, owner_id, connection_id, ciphertext_b64, iv_b64, algorithm, key_version FROM provider_credentials WHERE owner_id = ? AND connection_id = ?"
+  ).bind(ownerId, connectionId).first();
+  return record ? decryptProviderCredential(env, record) : null;
+}
+__name(loadProviderCredential, "loadProviderCredential");
+async function deleteProviderCredential(env, ownerId, connectionId) {
+  const connection = await env.DB.prepare(
+    "SELECT provider_key FROM provider_connections WHERE id = ? AND owner_id = ?"
+  ).bind(connectionId, ownerId).first();
+  if (!connection) return;
+  await env.DB.batch([
+    env.DB.prepare(
+      "DELETE FROM provider_credentials WHERE owner_id = ? AND connection_id = ?"
+    ).bind(ownerId, connectionId),
+    env.DB.prepare(
+      "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.credential.delete", "provider_connection", connectionId, connection.provider_key, "succeeded", JSON.stringify({ storage: "encrypted_credential_removed" }))
+  ]);
+}
+__name(deleteProviderCredential, "deleteProviderCredential");
+async function encryptMCPServerCredential(env, ownerId, serverId, credentialPayload) {
+  return encryptProviderCredential(env, ownerId, serverId, credentialPayload, "mcp-server-credential");
+}
+__name(encryptMCPServerCredential, "encryptMCPServerCredential");
+
+// src/integrations/cloudflare-adapter.ts
+var API = "https://api.cloudflare.com/client/v4";
+var PAGE_SIZE = 50;
+var safeJson = /* @__PURE__ */ __name(async (response) => {
+  if (!response.ok) throw new Error(response.status === 401 || response.status === 403 ? "cloudflare_authorization_failed" : "cloudflare_request_failed");
+  const body = await response.json();
+  if (body.success !== true || body.result === void 0) {
+    const code = body.errors?.[0]?.code;
+    throw new Error(code === 1e4 ? "cloudflare_authorization_failed" : "cloudflare_response_invalid");
+  }
+  return body;
+}, "safeJson");
+var request = /* @__PURE__ */ __name(async (token, path) => {
+  const response = await fetch(API + path, {
+    method: "GET",
+    headers: { Authorization: "Bearer " + token, Accept: "application/json" },
+    signal: AbortSignal.timeout(12e3)
+  });
+  return safeJson(response);
+}, "request");
+async function verifyCloudflareToken(tokenValue) {
+  const token = typeof tokenValue === "string" ? tokenValue.trim() : "";
+  if (token.length < 20 || token.length > 4096 || /\s/.test(token)) {
+    throw new Error("cloudflare_token_invalid");
+  }
+  const verification = await request(token, "/user/tokens/verify");
+  if (verification.result?.status !== "active" || !verification.result.id) {
+    throw new Error("cloudflare_token_inactive");
+  }
+  const accounts = await request(token, "/accounts?per_page=50&page=1");
+  const normalized = (Array.isArray(accounts.result) ? accounts.result : []).filter((account) => typeof account?.id === "string" && typeof account?.name === "string").slice(0, 50).map((account) => ({ id: account.id.slice(0, 128), name: account.name.slice(0, 120) }));
+  return { tokenId: verification.result.id.slice(0, 128), accounts: normalized };
+}
+__name(verifyCloudflareToken, "verifyCloudflareToken");
+async function discoverCloudflareResources(tokenValue, accountId, resourceType, cursor) {
+  const token = typeof tokenValue === "string" ? tokenValue : "";
+  if (!token || !/^[A-Za-z0-9_-]{1,128}$/.test(accountId)) throw new Error("cloudflare_connection_invalid");
+  if (cursor !== null && !/^\d{1,6}$/.test(cursor)) throw new Error("cloudflare_cursor_invalid");
+  const page = cursor === null ? 1 : Number(cursor);
+  if (!Number.isSafeInteger(page) || page < 1 || page > 1e4) throw new Error("cloudflare_cursor_invalid");
+  let path;
+  if (resourceType === "worker") path = `/accounts/${encodeURIComponent(accountId)}/workers/scripts?page=${page}&per_page=${PAGE_SIZE}`;
+  else if (resourceType === "d1_database") path = `/accounts/${encodeURIComponent(accountId)}/d1/database?page=${page}&per_page=${PAGE_SIZE}`;
+  else throw new Error("cloudflare_resource_type_unsupported");
+  const envelope = await request(token, path);
+  const rows = Array.isArray(envelope.result) ? envelope.result : [];
+  const resources = rows.slice(0, PAGE_SIZE).flatMap((row) => {
+    if (resourceType === "worker") {
+      const name2 = typeof row.id === "string" ? row.id.slice(0, 160) : "";
+      if (!name2) return [];
+      return [{
+        providerKey: "cloudflare",
+        resourceType: "worker",
+        externalResourceId: name2,
+        displayName: name2,
+        description: "Cloudflare Worker script",
+        canonicalUrl: null,
+        environment: "production",
+        status: "unknown",
+        capabilities: ["read", "inspect"],
+        metadata: {
+          ...typeof row.created_on === "string" ? { created_on: row.created_on.slice(0, 40) } : {},
+          ...typeof row.modified_on === "string" ? { modified_on: row.modified_on.slice(0, 40) } : {},
+          ...typeof row.usage_model === "string" ? { usage_model: row.usage_model.slice(0, 40) } : {}
+        }
+      }];
+    }
+    const id = typeof row.uuid === "string" ? row.uuid.slice(0, 160) : "";
+    const name = typeof row.name === "string" ? row.name.slice(0, 160) : "";
+    if (!id || !name) return [];
+    return [{
+      providerKey: "cloudflare",
+      resourceType: "d1_database",
+      externalResourceId: id,
+      displayName: name,
+      description: "Cloudflare D1 database",
+      canonicalUrl: null,
+      environment: "production",
+      status: "unknown",
+      capabilities: ["read", "inspect"],
+      metadata: {
+        ...typeof row.version === "string" ? { version: row.version.slice(0, 40) } : {},
+        ...typeof row.created_at === "string" ? { created_at: row.created_at.slice(0, 40) } : {},
+        ...typeof row.num_tables === "number" && Number.isFinite(row.num_tables) ? { num_tables: row.num_tables } : {}
+      }
+    }];
+  });
+  const totalPages = Number(envelope.result_info?.total_pages ?? page);
+  const hasMore = Number.isFinite(totalPages) && totalPages > page;
+  return { resources, nextCursor: hasMore ? String(page + 1) : null, complete: !hasMore };
+}
+__name(discoverCloudflareResources, "discoverCloudflareResources");
+function createCloudflareAdapter(resolveToken, definition) {
+  if (definition.key !== "cloudflare") throw new Error("Cloudflare provider definition is invalid.");
+  return {
+    definition,
+    async checkHealth(context) {
+      const checkedAt = (/* @__PURE__ */ new Date()).toISOString();
+      try {
+        const token = await resolveToken(context);
+        if (!token) return { status: "needs_reauthorization", checkedAt, messageCode: "credential_unavailable" };
+        await verifyCloudflareToken(token);
+        return { status: "connected", checkedAt };
+      } catch {
+        return { status: "needs_reauthorization", checkedAt, messageCode: "provider_verification_failed" };
+      }
+    },
+    async discoverResources(context, resourceType, cursor) {
+      const token = await resolveToken(context);
+      if (!token) throw new Error("cloudflare_credential_unavailable");
+      const page = await discoverCloudflareResources(token, context.externalAccountId, resourceType, cursor);
+      return { resources: page.resources, nextCursor: page.nextCursor, complete: page.complete };
+    }
+  };
+}
+__name(createCloudflareAdapter, "createCloudflareAdapter");
+
+// src/integrations/github-adapter.ts
+var API2 = "https://api.github.com";
+var PAGE_SIZE2 = 50;
+var ACCEPT = "application/vnd.github+json";
+var validOwner = /* @__PURE__ */ __name((value) => /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37})$/.test(value), "validOwner");
+var pageFromCursor = /* @__PURE__ */ __name((cursor) => {
+  if (cursor === null) return 1;
+  if (!/^\d{1,6}$/.test(cursor)) throw new Error("github_cursor_invalid");
+  const page = Number(cursor);
+  if (!Number.isSafeInteger(page) || page < 1 || page > 1e4) throw new Error("github_cursor_invalid");
+  return page;
+}, "pageFromCursor");
+var githubRequest = /* @__PURE__ */ __name(async (token, path, fetcher) => {
+  const response = await fetcher(API2 + path, {
+    method: "GET",
+    headers: {
+      Authorization: "Bearer " + token,
+      Accept: ACCEPT,
+      "X-GitHub-Api-Version": "2022-11-28"
+    },
+    signal: AbortSignal.timeout(12e3)
+  });
+  if (response.status === 401 || response.status === 403) throw new Error("github_authorization_failed");
+  if (response.status === 404) throw new Error("github_resource_not_found");
+  if (response.status === 429 || response.status >= 500) throw new Error("github_provider_unavailable");
+  if (!response.ok) throw new Error("github_request_failed");
+  const data = await response.json();
+  const link = response.headers.get("Link") ?? "";
+  const next = link.match(/<https:\/\/api\.github\.com\/[^>]*[?&]page=(\d+)[^>]*>;\s*rel="next"/);
+  return { data, nextPage: next ? Number(next[1]) : null };
+}, "githubRequest");
+function createGitHubAdapter(resolveInstallationToken, definition, fetcher = fetch) {
+  if (definition.key !== "github") throw new Error("GitHub provider definition is invalid.");
+  return {
+    definition,
+    async checkHealth(context) {
+      const checkedAt = (/* @__PURE__ */ new Date()).toISOString();
+      try {
+        const token = await resolveInstallationToken(context);
+        if (!token) return { status: "needs_reauthorization", checkedAt, messageCode: "credential_unavailable" };
+        const { data } = await githubRequest(token, "/orgs/" + encodeURIComponent(context.externalAccountId), fetcher);
+        if (!data?.id || !data.login) return { status: "degraded", checkedAt, messageCode: "provider_response_invalid" };
+        return { status: "connected", checkedAt };
+      } catch (error) {
+        const code = error instanceof Error ? error.message : "";
+        return {
+          status: code === "github_authorization_failed" ? "needs_reauthorization" : "degraded",
+          checkedAt,
+          messageCode: code === "github_authorization_failed" ? code : "provider_verification_failed"
+        };
+      }
+    },
+    async discoverResources(context, resourceType, cursor) {
+      const token = await resolveInstallationToken(context);
+      if (!token) throw new Error("github_credential_unavailable");
+      if (!validOwner(context.externalAccountId)) throw new Error("github_connection_invalid");
+      const page = pageFromCursor(cursor);
+      if (resourceType === "organization") {
+        if (page !== 1) return { resources: [], nextCursor: null, complete: true };
+        const { data } = await githubRequest(
+          token,
+          "/orgs/" + encodeURIComponent(context.externalAccountId),
+          fetcher
+        );
+        if (!data?.id || !data.login) throw new Error("github_response_invalid");
+        const resource = {
+          providerKey: "github",
+          resourceType: "organization",
+          externalResourceId: String(data.id),
+          displayName: data.name?.slice(0, 160) || data.login,
+          description: (data.description ?? "GitHub organization").slice(0, 500),
+          canonicalUrl: typeof data.html_url === "string" && data.html_url.startsWith("https://github.com/") ? data.html_url : null,
+          environment: "administration",
+          status: "healthy",
+          capabilities: ["read", "inspect"],
+          metadata: {
+            login: data.login.slice(0, 80),
+            ...typeof data.public_repos === "number" ? { public_repos: data.public_repos } : {},
+            ...typeof data.updated_at === "string" ? { updated_at: data.updated_at.slice(0, 40) } : {}
+          }
+        };
+        return { resources: [resource], nextCursor: null, complete: true };
+      }
+      if (resourceType !== "repository") throw new Error("github_resource_type_unsupported");
+      const result = await githubRequest(
+        token,
+        "/orgs/" + encodeURIComponent(context.externalAccountId) + "/repos?per_page=" + PAGE_SIZE2 + "&page=" + page + "&type=all&sort=updated",
+        fetcher
+      );
+      if (!Array.isArray(result.data)) throw new Error("github_response_invalid");
+      const resources = result.data.slice(0, PAGE_SIZE2).flatMap((repo) => {
+        if (!Number.isSafeInteger(repo.id) || !repo.id || !repo.name || !repo.full_name) return [];
+        const visibility = repo.visibility === "private" || repo.private ? "private" : "public";
+        return [{
+          providerKey: "github",
+          resourceType: "repository",
+          externalResourceId: String(repo.id),
+          displayName: repo.name.slice(0, 160),
+          description: (repo.description ?? "").slice(0, 500),
+          canonicalUrl: typeof repo.html_url === "string" && repo.html_url.startsWith("https://github.com/") ? repo.html_url : null,
+          environment: "development",
+          status: repo.disabled ? "down" : repo.archived ? "attention" : "unknown",
+          capabilities: ["read", "inspect"],
+          metadata: {
+            full_name: repo.full_name.slice(0, 200),
+            visibility,
+            archived: Boolean(repo.archived),
+            ...typeof repo.default_branch === "string" ? { default_branch: repo.default_branch.slice(0, 100) } : {},
+            ...typeof repo.language === "string" ? { language: repo.language.slice(0, 80) } : {},
+            ...typeof repo.updated_at === "string" ? { updated_at: repo.updated_at.slice(0, 40) } : {},
+            ...typeof repo.pushed_at === "string" ? { pushed_at: repo.pushed_at.slice(0, 40) } : {}
+          }
+        }];
+      });
+      const nextCursor = result.nextPage && result.nextPage > page && result.nextPage <= 1e4 ? String(result.nextPage) : null;
+      return { resources, nextCursor, complete: nextCursor === null };
+    }
+  };
+}
+__name(createGitHubAdapter, "createGitHubAdapter");
+
+// src/integrations/github-app-auth.ts
+var API3 = "https://api.github.com";
+var ACCEPT2 = "application/vnd.github+json";
+var encodeBase64Url2 = /* @__PURE__ */ __name((bytes) => {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}, "encodeBase64Url");
+var derLength = /* @__PURE__ */ __name((length) => {
+  if (length < 128) return Uint8Array.of(length);
+  if (length < 256) return Uint8Array.of(129, length);
+  if (length < 65536) return Uint8Array.of(130, length >> 8 & 255, length & 255);
+  throw new Error("github_app_private_key_invalid");
+}, "derLength");
+var concat = /* @__PURE__ */ __name((...parts) => {
+  const output = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+  let offset = 0;
+  for (const part of parts) {
+    output.set(part, offset);
+    offset += part.length;
+  }
+  return output;
+}, "concat");
+var RSA_ALGORITHM_IDENTIFIER = Uint8Array.from([
+  48,
+  13,
+  6,
+  9,
+  42,
+  134,
+  72,
+  134,
+  247,
+  13,
+  1,
+  1,
+  1,
+  5,
+  0
+]);
+var wrapPkcs1AsPkcs8 = /* @__PURE__ */ __name((pkcs1) => {
+  const privateKeyOctets = concat(Uint8Array.of(4), derLength(pkcs1.length), pkcs1);
+  const body = concat(Uint8Array.of(2, 1, 0), RSA_ALGORITHM_IDENTIFIER, privateKeyOctets);
+  return concat(Uint8Array.of(48), derLength(body.length), body);
+}, "wrapPkcs1AsPkcs8");
+var decodePrivateKey = /* @__PURE__ */ __name((pemValue) => {
+  const pem = pemValue.trim();
+  const pkcs8 = pem.match(/^-----BEGIN PRIVATE KEY-----([\s\S]+?)-----END PRIVATE KEY-----$/);
+  const pkcs1 = pem.match(/^-----BEGIN RSA PRIVATE KEY-----([\s\S]+?)-----END RSA PRIVATE KEY-----$/);
+  const match = pkcs8 ?? pkcs1;
+  if (!match) throw new Error("github_app_private_key_invalid");
+  const base64 = match[1].replace(/\s/g, "");
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) throw new Error("github_app_private_key_invalid");
+  let der;
+  try {
+    const binary = atob(base64);
+    der = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+  } catch {
+    throw new Error("github_app_private_key_invalid");
+  }
+  if (der.length < 128 || der.length > 16384) throw new Error("github_app_private_key_invalid");
+  return pkcs1 ? wrapPkcs1AsPkcs8(der) : der;
+}, "decodePrivateKey");
+var importAppPrivateKey = /* @__PURE__ */ __name(async (pem) => {
+  const der = decodePrivateKey(pem);
+  try {
+    return await crypto.subtle.importKey(
+      "pkcs8",
+      der.buffer.slice(der.byteOffset, der.byteOffset + der.byteLength),
+      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+      false,
+      ["sign"]
+    );
+  } catch {
+    throw new Error("github_app_private_key_invalid");
+  }
+}, "importAppPrivateKey");
+var appCredentials = /* @__PURE__ */ __name((env) => {
+  const appId = env.GITHUB_APP_ID?.trim() ?? "";
+  const privateKey = env.GITHUB_APP_PRIVATE_KEY?.trim() ?? "";
+  if (!/^\d{1,20}$/.test(appId) || !privateKey) throw new Error("github_app_not_configured");
+  return { appId, privateKey };
+}, "appCredentials");
+async function createGitHubAppJwt(env, nowMs = Date.now()) {
+  const { appId, privateKey } = appCredentials(env);
+  if (!Number.isFinite(nowMs)) throw new Error("github_app_clock_invalid");
+  const now = Math.floor(nowMs / 1e3);
+  const header = encodeBase64Url2(new TextEncoder().encode(JSON.stringify({ alg: "RS256", typ: "JWT" })));
+  const payload = encodeBase64Url2(new TextEncoder().encode(JSON.stringify({
+    iat: now - 60,
+    exp: now + 540,
+    iss: appId
+  })));
+  const signingInput = header + "." + payload;
+  const key = await importAppPrivateKey(privateKey);
+  const signature = await crypto.subtle.sign(
+    { name: "RSASSA-PKCS1-v1_5" },
+    key,
+    new TextEncoder().encode(signingInput)
+  );
+  return signingInput + "." + encodeBase64Url2(new Uint8Array(signature));
+}
+__name(createGitHubAppJwt, "createGitHubAppJwt");
+async function createGitHubInstallationToken(env, installationId, fetcher = fetch, nowMs = Date.now()) {
+  if (!/^\d{1,20}$/.test(installationId)) throw new Error("github_installation_id_invalid");
+  const jwt = await createGitHubAppJwt(env, nowMs);
+  let response;
+  try {
+    response = await fetcher(API3 + "/app/installations/" + installationId + "/access_tokens", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + jwt,
+        Accept: ACCEPT2,
+        "X-GitHub-Api-Version": "2022-11-28",
+        "Content-Type": "application/json"
+      },
+      body: "{}",
+      signal: AbortSignal.timeout(12e3)
+    });
+  } catch {
+    throw new Error("github_installation_token_unavailable");
+  }
+  if (response.status === 401 || response.status === 403 || response.status === 404) {
+    throw new Error("github_installation_authorization_failed");
+  }
+  if (response.status === 429 || response.status >= 500) {
+    throw new Error("github_provider_unavailable");
+  }
+  if (!response.ok) throw new Error("github_installation_token_unavailable");
+  let body;
+  try {
+    body = await response.json();
+  } catch {
+    throw new Error("github_installation_response_invalid");
+  }
+  if (typeof body.token !== "string" || body.token.length < 20 || body.token.length > 4096 || typeof body.expires_at !== "string" || !Number.isFinite(Date.parse(body.expires_at)) || Date.parse(body.expires_at) <= nowMs) {
+    throw new Error("github_installation_response_invalid");
+  }
+  return { token: body.token, expiresAt: body.expires_at };
+}
+__name(createGitHubInstallationToken, "createGitHubInstallationToken");
+async function fetchGitHubInstallation(env, installationId, fetcher = fetch) {
+  if (!/^\d{1,20}$/.test(installationId)) throw new Error("github_installation_id_invalid");
+  const jwt = await createGitHubAppJwt(env);
+  let response;
+  try {
+    response = await fetcher(API3 + "/app/installations/" + installationId, {
+      method: "GET",
+      headers: {
+        Authorization: "Bearer " + jwt,
+        Accept: ACCEPT2,
+        "X-GitHub-Api-Version": "2022-11-28"
+      },
+      signal: AbortSignal.timeout(12e3)
+    });
+  } catch {
+    throw new Error("github_provider_unavailable");
+  }
+  if (response.status === 401 || response.status === 403 || response.status === 404) {
+    throw new Error("github_installation_authorization_failed");
+  }
+  if (response.status === 429 || response.status >= 500) throw new Error("github_provider_unavailable");
+  if (!response.ok) throw new Error("github_installation_verification_failed");
+  let body;
+  try {
+    body = await response.json();
+  } catch {
+    throw new Error("github_installation_response_invalid");
+  }
+  const appId = env.GITHUB_APP_ID?.trim() ?? "";
+  if (String(body.id) !== installationId || String(body.app_id) !== appId || !Number.isSafeInteger(body.account?.id) || typeof body.account?.login !== "string" || !(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(body.account.login) && body.account.login.length <= 39) || body.account.type !== "Organization") throw new Error("github_installation_response_invalid");
+  return {
+    id: installationId,
+    appId,
+    accountId: String(body.account.id),
+    accountLogin: body.account.login,
+    accountType: "Organization"
+  };
+}
+__name(fetchGitHubInstallation, "fetchGitHubInstallation");
+
+// src/integrations/supabase-adapter.ts
+var API4 = "https://api.supabase.com/v1";
+var PAGE_SIZE3 = 50;
+var validSlug = /* @__PURE__ */ __name((value) => /^[A-Za-z0-9_-]{1,100}$/.test(value), "validSlug");
+var offsetFromCursor = /* @__PURE__ */ __name((cursor) => {
+  if (cursor === null) return 0;
+  if (!/^\d{1,9}$/.test(cursor)) throw new Error("supabase_cursor_invalid");
+  const offset = Number(cursor);
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1e6) throw new Error("supabase_cursor_invalid");
+  return offset;
+}, "offsetFromCursor");
+var request2 = /* @__PURE__ */ __name(async (token, path, fetcher) => {
+  const response = await fetcher(API4 + path, {
+    method: "GET",
+    headers: { Authorization: "Bearer " + token, Accept: "application/json" },
+    signal: AbortSignal.timeout(12e3)
+  });
+  if (response.status === 401 || response.status === 403) throw new Error("supabase_authorization_failed");
+  if (response.status === 404) throw new Error("supabase_resource_not_found");
+  if (response.status === 429 || response.status >= 500) throw new Error("supabase_provider_unavailable");
+  if (!response.ok) throw new Error("supabase_request_failed");
+  return await response.json();
+}, "request");
+async function verifySupabaseToken(tokenValue, fetcher = fetch) {
+  const token = typeof tokenValue === "string" ? tokenValue.trim() : "";
+  if (token.length < 20 || token.length > 4096 || /\s/.test(token)) throw new Error("supabase_token_invalid");
+  const data = await request2(token, "/organizations", fetcher);
+  if (!Array.isArray(data)) throw new Error("supabase_response_invalid");
+  const organizations = data.flatMap((org) => {
+    if (!org || typeof org.slug !== "string" || !validSlug(org.slug) || typeof org.name !== "string") return [];
+    return [{ id: typeof org.id === "string" ? org.id.slice(0, 128) : org.slug, slug: org.slug, name: org.name.slice(0, 120) }];
+  }).slice(0, 100);
+  return { organizations };
+}
+__name(verifySupabaseToken, "verifySupabaseToken");
+function createSupabaseAdapter(resolveToken, definition, fetcher = fetch) {
+  if (definition.key !== "supabase") throw new Error("Supabase provider definition is invalid.");
+  return {
+    definition,
+    async checkHealth(context) {
+      const checkedAt = (/* @__PURE__ */ new Date()).toISOString();
+      try {
+        const token = await resolveToken(context);
+        if (!token) return { status: "needs_reauthorization", checkedAt, messageCode: "credential_unavailable" };
+        if (!validSlug(context.externalAccountId)) return { status: "degraded", checkedAt, messageCode: "connection_invalid" };
+        const org = await request2(token, "/organizations/" + encodeURIComponent(context.externalAccountId), fetcher);
+        if (!org?.slug || org.slug !== context.externalAccountId) return { status: "degraded", checkedAt, messageCode: "provider_response_invalid" };
+        return { status: "connected", checkedAt };
+      } catch (error) {
+        const code = error instanceof Error ? error.message : "";
+        return {
+          status: code === "supabase_authorization_failed" ? "needs_reauthorization" : "degraded",
+          checkedAt,
+          messageCode: code === "supabase_authorization_failed" ? code : "provider_verification_failed"
+        };
+      }
+    },
+    async discoverResources(context, resourceType, cursor) {
+      const token = await resolveToken(context);
+      if (!token) throw new Error("supabase_credential_unavailable");
+      if (!validSlug(context.externalAccountId)) throw new Error("supabase_connection_invalid");
+      const offset = offsetFromCursor(cursor);
+      if (resourceType === "organization") {
+        if (offset !== 0) return { resources: [], nextCursor: null, complete: true };
+        const org = await request2(token, "/organizations/" + encodeURIComponent(context.externalAccountId), fetcher);
+        if (!org?.slug || org.slug !== context.externalAccountId || typeof org.name !== "string") throw new Error("supabase_response_invalid");
+        const resource = {
+          providerKey: "supabase",
+          resourceType: "organization",
+          externalResourceId: org.slug,
+          displayName: org.name.slice(0, 160),
+          description: "Supabase organization",
+          canonicalUrl: "https://supabase.com/dashboard/org/" + encodeURIComponent(org.slug),
+          environment: "administration",
+          status: "healthy",
+          capabilities: ["read", "inspect"],
+          metadata: { slug: org.slug.slice(0, 100), ...typeof org.id === "string" ? { id: org.id.slice(0, 128) } : {} }
+        };
+        return { resources: [resource], nextCursor: null, complete: true };
+      }
+      if (resourceType !== "project") throw new Error("supabase_resource_type_unsupported");
+      const data = await request2(
+        token,
+        "/organizations/" + encodeURIComponent(context.externalAccountId) + "/projects?limit=" + PAGE_SIZE3 + "&offset=" + offset,
+        fetcher
+      );
+      if (!Array.isArray(data)) throw new Error("supabase_response_invalid");
+      const resources = data.slice(0, PAGE_SIZE3).flatMap((project) => {
+        if (!project || typeof project.ref !== "string" || !/^[a-z]{20}$/.test(project.ref) || typeof project.name !== "string") return [];
+        const rawStatus = typeof project.status === "string" ? project.status : "UNKNOWN";
+        const status = rawStatus === "ACTIVE_HEALTHY" ? "healthy" : rawStatus === "ACTIVE_UNHEALTHY" ? "degraded" : rawStatus === "INACTIVE" || rawStatus === "REMOVED" ? "down" : "unknown";
+        return [{
+          providerKey: "supabase",
+          resourceType: "project",
+          externalResourceId: project.ref,
+          displayName: project.name.slice(0, 160),
+          description: "Supabase project",
+          canonicalUrl: "https://supabase.com/dashboard/project/" + project.ref,
+          environment: "production",
+          status,
+          capabilities: ["read", "inspect"],
+          metadata: {
+            organization_slug: (project.organization_slug ?? context.externalAccountId).slice(0, 100),
+            ...typeof project.region === "string" ? { region: project.region.slice(0, 80) } : {},
+            ...typeof project.created_at === "string" ? { created_at: project.created_at.slice(0, 40) } : {},
+            provider_status: rawStatus.slice(0, 40),
+            ...typeof project.database?.version === "string" ? { postgres_version: project.database.version.slice(0, 40) } : {},
+            ...typeof project.database?.postgres_engine === "string" ? { postgres_engine: project.database.postgres_engine.slice(0, 40) } : {}
+          }
+        }];
+      });
+      const nextCursor = data.length === PAGE_SIZE3 ? String(offset + PAGE_SIZE3) : null;
+      return { resources, nextCursor, complete: nextCursor === null };
+    }
+  };
+}
+__name(createSupabaseAdapter, "createSupabaseAdapter");
+
+// src/integrations/vercel-adapter.ts
+var API5 = "https://api.vercel.com";
+var PAGE_SIZE4 = 50;
+var validAccount = /* @__PURE__ */ __name((value) => /^team_[A-Za-z0-9]{6,80}$/.test(value) || /^user:[A-Za-z0-9_-]{6,128}$/.test(value), "validAccount");
+var readCursor = /* @__PURE__ */ __name((cursor) => {
+  if (cursor === null) return null;
+  if (!/^\d{1,16}$/.test(cursor)) throw new Error("vercel_cursor_invalid");
+  const value = Number(cursor);
+  if (!Number.isSafeInteger(value) || value < 1) throw new Error("vercel_cursor_invalid");
+  return String(value);
+}, "readCursor");
+var request3 = /* @__PURE__ */ __name(async (token, path, fetcher) => {
+  const response = await fetcher(API5 + path, {
+    method: "GET",
+    headers: { Authorization: "Bearer " + token, Accept: "application/json" },
+    signal: AbortSignal.timeout(12e3)
+  });
+  if (response.status === 401 || response.status === 403) throw new Error("vercel_authorization_failed");
+  if (response.status === 404) throw new Error("vercel_resource_not_found");
+  if (response.status === 429 || response.status >= 500) throw new Error("vercel_provider_unavailable");
+  if (!response.ok) throw new Error("vercel_request_failed");
+  return await response.json();
+}, "request");
+async function verifyVercelToken(tokenValue, fetcher = fetch) {
+  const token = typeof tokenValue === "string" ? tokenValue.trim() : "";
+  if (token.length < 20 || token.length > 4096 || /\s/.test(token)) throw new Error("vercel_token_invalid");
+  const userResponse = await request3(token, "/v2/user", fetcher);
+  const user = userResponse?.user;
+  if (!user || typeof user.id !== "string" || !/^[A-Za-z0-9_-]{6,128}$/.test(user.id)) {
+    throw new Error("vercel_response_invalid");
+  }
+  const teamsResponse = await request3(token, "/v2/teams?limit=100", fetcher);
+  if (!Array.isArray(teamsResponse?.teams)) throw new Error("vercel_response_invalid");
+  const accounts = [{
+    id: "user:" + user.id,
+    name: (user.name || user.username || "Personal account").slice(0, 120),
+    slug: (user.username || user.id).slice(0, 100),
+    account_type: "personal"
+  }];
+  for (const team of teamsResponse.teams.slice(0, 100)) {
+    if (!team || typeof team.id !== "string" || !/^team_[A-Za-z0-9]{6,80}$/.test(team.id) || typeof team.name !== "string") continue;
+    accounts.push({
+      id: team.id,
+      name: team.name.slice(0, 120),
+      slug: typeof team.slug === "string" ? team.slug.slice(0, 100) : team.id,
+      account_type: "team"
+    });
+  }
+  return { accounts };
+}
+__name(verifyVercelToken, "verifyVercelToken");
+function createVercelAdapter(resolveToken, definition, fetcher = fetch) {
+  if (definition.key !== "vercel") throw new Error("Vercel provider definition is invalid.");
+  return {
+    definition,
+    async checkHealth(context) {
+      const checkedAt = (/* @__PURE__ */ new Date()).toISOString();
+      try {
+        const token = await resolveToken(context);
+        if (!token) return { status: "needs_reauthorization", checkedAt, messageCode: "credential_unavailable" };
+        if (!validAccount(context.externalAccountId)) return { status: "degraded", checkedAt, messageCode: "connection_invalid" };
+        const user = await request3(token, "/v2/user", fetcher);
+        if (!user.user?.id) return { status: "degraded", checkedAt, messageCode: "provider_response_invalid" };
+        if (context.externalAccountId.startsWith("team_")) {
+          const team = await request3(token, "/v2/teams/" + encodeURIComponent(context.externalAccountId), fetcher);
+          if (team.id !== context.externalAccountId) return { status: "degraded", checkedAt, messageCode: "provider_response_invalid" };
+        } else if (context.externalAccountId !== "user:" + user.user.id) {
+          return { status: "degraded", checkedAt, messageCode: "connection_invalid" };
+        }
+        return { status: "connected", checkedAt };
+      } catch (error) {
+        const code = error instanceof Error ? error.message : "";
+        return {
+          status: code === "vercel_authorization_failed" ? "needs_reauthorization" : "degraded",
+          checkedAt,
+          messageCode: code === "vercel_authorization_failed" ? code : "provider_verification_failed"
+        };
+      }
+    },
+    async discoverResources(context, resourceType, cursor) {
+      const token = await resolveToken(context);
+      if (!token) throw new Error("vercel_credential_unavailable");
+      if (!validAccount(context.externalAccountId)) throw new Error("vercel_connection_invalid");
+      const from = readCursor(cursor);
+      const personal = context.externalAccountId.startsWith("user:");
+      if (resourceType === "team" || resourceType === "user") {
+        if (from !== null) return { resources: [], nextCursor: null, complete: true };
+        if (resourceType === "team" && personal) throw new Error("vercel_resource_type_unsupported");
+        if (resourceType === "user" && !personal) throw new Error("vercel_resource_type_unsupported");
+        if (personal) {
+          const response2 = await request3(token, "/v2/user", fetcher);
+          const user = response2.user;
+          if (!user?.id) throw new Error("vercel_response_invalid");
+          return { resources: [{
+            providerKey: "vercel",
+            resourceType: "user",
+            externalResourceId: user.id,
+            displayName: (user.name || user.username || "Personal account").slice(0, 160),
+            description: "Vercel personal account",
+            canonicalUrl: null,
+            environment: "administration",
+            status: "healthy",
+            capabilities: ["read", "inspect"],
+            metadata: { username: (user.username || "").slice(0, 100) }
+          }], nextCursor: null, complete: true };
+        }
+        const response = await request3(
+          token,
+          "/v2/teams/" + encodeURIComponent(context.externalAccountId),
+          fetcher
+        );
+        if (response.id !== context.externalAccountId || typeof response.name !== "string") throw new Error("vercel_response_invalid");
+        return { resources: [{
+          providerKey: "vercel",
+          resourceType: "team",
+          externalResourceId: response.id,
+          displayName: response.name.slice(0, 160),
+          description: "Vercel team",
+          canonicalUrl: typeof response.slug === "string" ? "https://vercel.com/" + encodeURIComponent(response.slug) : null,
+          environment: "administration",
+          status: "healthy",
+          capabilities: ["read", "inspect"],
+          metadata: { slug: (response.slug || "").slice(0, 100) }
+        }], nextCursor: null, complete: true };
+      }
+      if (resourceType !== "project") throw new Error("vercel_resource_type_unsupported");
+      const query = new URLSearchParams({ limit: String(PAGE_SIZE4) });
+      if (from) query.set("from", from);
+      if (!personal) query.set("teamId", context.externalAccountId);
+      const page = await request3(token, "/v10/projects?" + query.toString(), fetcher);
+      if (!Array.isArray(page.projects)) throw new Error("vercel_response_invalid");
+      const resources = page.projects.slice(0, PAGE_SIZE4).flatMap((project) => {
+        if (!project || typeof project.id !== "string" || !/^prj_[A-Za-z0-9_-]{6,128}$/.test(project.id) || typeof project.name !== "string") return [];
+        const latest = Array.isArray(project.latestDeployments) ? project.latestDeployments[0] : void 0;
+        const status = latest?.state === "READY" ? "healthy" : latest?.state === "ERROR" ? "degraded" : "unknown";
+        return [{
+          providerKey: "vercel",
+          resourceType: "project",
+          externalResourceId: project.id,
+          displayName: project.name.slice(0, 160),
+          description: "Vercel project",
+          canonicalUrl: null,
+          environment: "production",
+          status,
+          capabilities: ["read", "inspect"],
+          metadata: {
+            ...typeof project.framework === "string" ? { framework: project.framework.slice(0, 60) } : {},
+            ...typeof project.nodeVersion === "string" ? { node_version: project.nodeVersion.slice(0, 30) } : {},
+            ...typeof project.createdAt === "number" && Number.isFinite(project.createdAt) ? { created_at: project.createdAt } : {},
+            ...typeof project.updatedAt === "number" && Number.isFinite(project.updatedAt) ? { updated_at: project.updatedAt } : {},
+            ...typeof latest?.state === "string" ? { latest_deployment_state: latest.state.slice(0, 30) } : {},
+            ...typeof latest?.target === "string" ? { latest_deployment_target: latest.target.slice(0, 30) } : {}
+          }
+        }];
+      });
+      const next = page.pagination?.next;
+      const nextCursor = next === null || next === void 0 ? null : String(next);
+      if (nextCursor !== null) readCursor(nextCursor);
+      return { resources, nextCursor, complete: nextCursor === null };
+    }
+  };
+}
+__name(createVercelAdapter, "createVercelAdapter");
+
+// src/operations/approval-service.ts
+var clean = /* @__PURE__ */ __name((value, max) => value.trim().slice(0, max), "clean");
+var approvalTtl = /* @__PURE__ */ __name((value) => Number.isFinite(value) ? Math.min(Math.max(Math.trunc(value), 6e4), 864e5) : 9e5, "approvalTtl");
+async function createActionApproval(env, input) {
+  const ownerId = clean(input.ownerId, 200);
+  const requesterId = clean(input.requesterId, 200);
+  const action = clean(input.action, 120);
+  const targetType = clean(input.targetType, 100);
+  const targetId = clean(input.targetId, 240);
+  if (!ownerId || !requesterId || !action || !targetType || !targetId || !["reversible", "sensitive", "production", "destructive", "external_execution", "paid_ai"].includes(input.riskLevel) || !["production", "staging", "development", "other"].includes(input.environment)) {
+    throw new Error("approval_request_invalid");
+  }
+  const now = input.now ?? Date.now();
+  const id = crypto.randomUUID();
+  const requestedAt = new Date(now).toISOString();
+  const expiresAt = new Date(now + 864e5).toISOString();
+  await env.DB.prepare(
+    "INSERT INTO action_approvals (id, owner_id, requester_id, action, target_type, target_id, provider_key, risk_level, environment, justification, status, requested_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)"
+  ).bind(
+    id,
+    ownerId,
+    requesterId,
+    action,
+    targetType,
+    targetId,
+    input.providerKey ? clean(input.providerKey, 64) : null,
+    input.riskLevel,
+    input.environment,
+    clean(input.justification ?? "", 500),
+    requestedAt,
+    expiresAt
+  ).run();
+  return id;
+}
+__name(createActionApproval, "createActionApproval");
+async function decideActionApproval(env, input) {
+  if (!input.ownerId || input.approverId !== input.ownerId) return false;
+  const now = input.now ?? Date.now();
+  const nowIso = new Date(now).toISOString();
+  const expiresAt = new Date(now + approvalTtl(input.ttlMs)).toISOString();
+  const result = await env.DB.prepare(
+    "UPDATE action_approvals SET status = ?, approver_id = ?, decided_at = ?, expires_at = ?, decision_reason = ? WHERE id = ? AND owner_id = ? AND status = 'pending' AND expires_at > ?"
+  ).bind(
+    input.decision,
+    input.approverId,
+    nowIso,
+    expiresAt,
+    clean(input.reason ?? "", 500) || null,
+    input.approvalId,
+    input.ownerId,
+    nowIso
+  ).run();
+  return result.meta.changes === 1;
+}
+__name(decideActionApproval, "decideActionApproval");
+async function getUsableActionApproval(env, input) {
+  if (!input.ownerId || input.approverId !== input.ownerId) return null;
+  const now = input.now ?? Date.now();
+  const row = await env.DB.prepare(
+    "SELECT id, owner_id, requester_id, approver_id, action, target_type, target_id, risk_level, environment, decided_at, expires_at, consumed_at FROM action_approvals WHERE id = ? AND owner_id = ? AND requester_id = ? AND approver_id = ? AND action = ? AND target_type = ? AND target_id = ? AND risk_level = ? AND environment = ? AND status = 'approved' AND consumed_at IS NULL AND expires_at > ?"
+  ).bind(
+    input.approvalId,
+    input.ownerId,
+    input.actorId,
+    input.approverId,
+    input.action,
+    input.targetType,
+    input.targetId,
+    input.riskLevel,
+    input.environment,
+    new Date(now).toISOString()
+  ).first();
+  if (!row) return null;
+  return {
+    id: row.id,
+    ownerId: row.owner_id,
+    actorId: row.requester_id,
+    action: row.action,
+    targetType: row.target_type,
+    targetId: row.target_id,
+    risk: row.risk_level,
+    environment: row.environment,
+    approvedAt: Date.parse(row.decided_at),
+    expiresAt: Date.parse(row.expires_at),
+    consumedAt: row.consumed_at ? Date.parse(row.consumed_at) : null
+  };
+}
+__name(getUsableActionApproval, "getUsableActionApproval");
+async function consumeActionApproval(env, input) {
+  if (!input.ownerId || input.approverId !== input.ownerId) return false;
+  const nowIso = new Date(input.now ?? Date.now()).toISOString();
+  const result = await env.DB.prepare(
+    "UPDATE action_approvals SET status = 'consumed', consumed_at = ?, consumed_by = ? WHERE id = ? AND owner_id = ? AND requester_id = ? AND approver_id = ? AND action = ? AND target_type = ? AND target_id = ? AND risk_level = ? AND environment = ? AND status = 'approved' AND consumed_at IS NULL AND expires_at > ?"
+  ).bind(
+    nowIso,
+    input.actorId,
+    input.approvalId,
+    input.ownerId,
+    input.actorId,
+    input.approverId,
+    input.action,
+    input.targetType,
+    input.targetId,
+    input.riskLevel,
+    input.environment,
+    nowIso
+  ).run();
+  return result.meta.changes === 1;
+}
+__name(consumeActionApproval, "consumeActionApproval");
+
+// src/operations/action-execution-gate.ts
+async function authorizeActionExecution(input, dependencies) {
+  const { approvalId, approverId, ...policyInput } = input;
+  if (policyInput.risk === "read") {
+    return dependencies.evaluate({ ...policyInput, approval: null });
+  }
+  if (!approvalId) {
+    return dependencies.evaluate({ ...policyInput, approval: null });
+  }
+  const approvalInput = {
+    ownerId: policyInput.ownerId,
+    actorId: policyInput.actorId,
+    approverId,
+    approvalId,
+    action: policyInput.action,
+    targetType: policyInput.targetType,
+    targetId: policyInput.targetId,
+    riskLevel: policyInput.risk,
+    environment: policyInput.environment
+  };
+  const approval = await dependencies.getApproval(approvalInput);
+  const decision = dependencies.evaluate({ ...policyInput, approval });
+  if (!decision.allowed) return decision;
+  const consumed = await dependencies.consumeApproval(approvalInput);
+  if (!consumed) {
+    return dependencies.evaluate({
+      ...policyInput,
+      approval: { ...approval, consumedAt: policyInput.now ?? Date.now() }
+    });
+  }
+  return decision;
+}
+__name(authorizeActionExecution, "authorizeActionExecution");
+
+// src/operations/action-policy.ts
+var deny = /* @__PURE__ */ __name((reasonCode) => ({
+  allowed: false,
+  reasonCode
+}), "deny");
+function evaluateActionPolicy(input) {
+  if (!input.ownerId || input.ownerId !== input.connectionOwnerId) return deny("owner_mismatch");
+  if (input.connectionStatus !== "connected") return deny("connection_unavailable");
+  if (!input.requiredCapability || !input.grantedCapabilities.includes(input.requiredCapability)) {
+    return deny("capability_not_granted");
+  }
+  if (input.risk === "read") return { allowed: true, reasonCode: "allowed_read" };
+  if (input.environment === "staging" && !input.flags.stagingWritesEnabled) {
+    return deny("staging_writes_disabled");
+  }
+  if ((input.environment === "production" || input.risk === "production") && !input.flags.productionWritesEnabled) {
+    return deny("production_writes_disabled");
+  }
+  if (input.risk === "external_execution" && !input.flags.externalExecutionEnabled) {
+    return deny("external_execution_disabled");
+  }
+  if (input.risk === "paid_ai" && !input.flags.paidAiEnabled) {
+    return deny("paid_ai_disabled");
+  }
+  const approval = input.approval;
+  if (!approval) return deny("explicit_approval_required");
+  if (!approval.id || approval.ownerId !== input.ownerId || approval.actorId !== input.actorId || approval.action !== input.action || approval.targetType !== input.targetType || approval.targetId !== input.targetId || approval.risk !== input.risk || approval.environment !== input.environment) return deny("approval_mismatch");
+  if (approval.consumedAt !== null) return deny("approval_already_consumed");
+  const now = input.now ?? Date.now();
+  if (!Number.isFinite(approval.approvedAt) || approval.approvedAt > now || !Number.isFinite(approval.expiresAt) || approval.expiresAt <= now) {
+    return deny("approval_expired");
+  }
+  return { allowed: true, reasonCode: "allowed_approved_action" };
+}
+__name(evaluateActionPolicy, "evaluateActionPolicy");
+
+// src/operations/control-plane-authorization.ts
+async function authorizeControlPlaneChange(env, input) {
+  const capability = "control_plane:credential_management";
+  const decision = await authorizeActionExecution({
+    ownerId: input.ownerId,
+    actorId: input.ownerId,
+    connectionOwnerId: input.ownerId,
+    connectionStatus: "connected",
+    grantedCapabilities: [capability],
+    requiredCapability: capability,
+    action: input.action,
+    targetType: input.targetType,
+    targetId: input.targetId,
+    risk: "sensitive",
+    environment: "other",
+    ...input.approvalId === void 0 ? {} : { approvalId: input.approvalId },
+    approverId: input.ownerId,
+    flags: {
+      stagingWritesEnabled: false,
+      productionWritesEnabled: false,
+      externalExecutionEnabled: false,
+      paidAiEnabled: false
+    },
+    ...input.now === void 0 ? {} : { now: input.now }
+  }, {
+    evaluate: evaluateActionPolicy,
+    getApproval: /* @__PURE__ */ __name((approvalInput) => getUsableActionApproval(env, approvalInput), "getApproval"),
+    consumeApproval: /* @__PURE__ */ __name((approvalInput) => consumeActionApproval(env, approvalInput), "consumeApproval")
+  });
+  return decision;
+}
+__name(authorizeControlPlaneChange, "authorizeControlPlaneChange");
+
+// src/operations/task-service.ts
+var TASK_STATUSES = /* @__PURE__ */ new Set(["inbox", "ready", "in_progress", "blocked", "completed", "cancelled"]);
+var TASK_PRIORITIES = /* @__PURE__ */ new Set(["low", "normal", "high", "urgent"]);
+var TASK_TRANSITIONS = {
+  inbox: ["ready", "in_progress", "cancelled"],
+  ready: ["inbox", "in_progress", "blocked", "cancelled"],
+  in_progress: ["ready", "blocked", "completed", "cancelled"],
+  blocked: ["ready", "in_progress", "cancelled"],
+  completed: ["ready"],
+  cancelled: ["inbox"]
+};
+var canTransitionTaskStatus = /* @__PURE__ */ __name((from, to) => from === to || TASK_TRANSITIONS[from].includes(to), "canTransitionTaskStatus");
+var appendEvent = /* @__PURE__ */ __name(async (env, ownerId, actorId, taskId, eventType, details) => {
+  await env.DB.prepare(
+    "INSERT INTO task_events (id, owner_id, task_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?)"
+  ).bind(crypto.randomUUID(), ownerId, taskId, actorId, eventType, JSON.stringify(details)).run();
+}, "appendEvent");
+var TASK_RUN_STATUSES = /* @__PURE__ */ new Set(["queued", "running", "succeeded", "failed", "cancelled"]);
+var TASK_RUN_TRANSITIONS = {
+  queued: ["running", "cancelled"],
+  running: ["succeeded", "failed", "cancelled"],
+  succeeded: [],
+  failed: [],
+  cancelled: []
+};
+var canTransitionTaskRunStatus = /* @__PURE__ */ __name((from, to) => from === to || TASK_RUN_TRANSITIONS[from].includes(to), "canTransitionTaskRunStatus");
+var appendTaskRunEvent = /* @__PURE__ */ __name(async (env, ownerId, taskId, runId, actorId, eventType, details) => {
+  await env.DB.prepare(
+    "INSERT INTO task_run_events (id, owner_id, task_id, run_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?, ?)"
+  ).bind(crypto.randomUUID(), ownerId, taskId, runId, actorId, eventType, JSON.stringify(details)).run();
+}, "appendTaskRunEvent");
+async function listTaskRuns(env, ownerId, taskId) {
+  const result = await env.DB.prepare(
+    "SELECT * FROM task_runs WHERE owner_id = ? AND task_id = ? ORDER BY created_at DESC LIMIT 50"
+  ).bind(ownerId, taskId).all();
+  return result.results;
+}
+__name(listTaskRuns, "listTaskRuns");
+async function createManualTaskRun(env, ownerId, actorId, taskId, idempotencyKey) {
+  const task = await env.DB.prepare(
+    "SELECT id, status FROM tasks WHERE id = ? AND owner_id = ?"
+  ).bind(taskId, ownerId).first();
+  if (!task) throw new Error("task_run_task_not_found");
+  if (task.status === "completed" || task.status === "cancelled") throw new Error("task_run_task_terminal");
+  const suppliedKey = idempotencyKey?.trim() || null;
+  if (suppliedKey && suppliedKey.length > 128) throw new Error("task_run_idempotency_invalid");
+  if (suppliedKey) {
+    const existing = await env.DB.prepare(
+      "SELECT * FROM task_runs WHERE owner_id = ? AND idempotency_key = ?"
+    ).bind(ownerId, suppliedKey).first();
+    if (existing) {
+      if (existing.task_id !== taskId || existing.execution_mode !== "manual") throw new Error("task_run_idempotency_conflict");
+      return existing;
+    }
+  }
+  const key = suppliedKey || crypto.randomUUID();
+  const id = crypto.randomUUID();
+  try {
+    await env.DB.prepare(
+      "INSERT INTO task_runs (id, owner_id, task_id, execution_mode, status, idempotency_key) VALUES (?, ?, ?, 'manual', 'queued', ?)"
+    ).bind(id, ownerId, taskId, key).run();
+  } catch {
+    const existing = await env.DB.prepare(
+      "SELECT * FROM task_runs WHERE owner_id = ? AND idempotency_key = ?"
+    ).bind(ownerId, key).first();
+    if (existing && existing.task_id === taskId && existing.execution_mode === "manual") return existing;
+    throw new Error("task_run_idempotency_conflict");
+  }
+  await appendTaskRunEvent(env, ownerId, taskId, id, actorId, "task_run.created", {
+    execution_mode: "manual",
+    status: "queued"
+  });
+  const run = await env.DB.prepare(
+    "SELECT * FROM task_runs WHERE id = ? AND owner_id = ? AND task_id = ?"
+  ).bind(id, ownerId, taskId).first();
+  if (!run) throw new Error("task_run_create_failed");
+  return run;
+}
+__name(createManualTaskRun, "createManualTaskRun");
+async function updateTaskRunStatus(env, ownerId, actorId, runId, status, resultSummary = "", errorCode = null) {
+  if (!TASK_RUN_STATUSES.has(status)) throw new Error("task_run_status_invalid");
+  const current = await env.DB.prepare(
+    "SELECT * FROM task_runs WHERE id = ? AND owner_id = ?"
+  ).bind(runId, ownerId).first();
+  if (!current) return null;
+  if (current.execution_mode !== "manual") throw new Error("task_run_execution_disabled");
+  if (!canTransitionTaskRunStatus(current.status, status)) throw new Error("task_run_transition_invalid");
+  if (resultSummary.length > 2e3) throw new Error("task_run_summary_invalid");
+  if (errorCode && !/^[a-z0-9_.-]{1,80}$/i.test(errorCode)) throw new Error("task_run_error_code_invalid");
+  if (status !== current.status) {
+    const started = status === "running" ? "started_at = COALESCE(started_at, CURRENT_TIMESTAMP)," : "";
+    const finished = ["succeeded", "failed", "cancelled"].includes(status) ? "finished_at = CURRENT_TIMESTAMP," : "";
+    await env.DB.prepare(
+      "UPDATE task_runs SET status = ?, result_summary = ?, error_code = ?, " + started + " " + finished + " updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
+    ).bind(status, resultSummary.trim(), errorCode, runId, ownerId).run();
+    await appendTaskRunEvent(env, ownerId, current.task_id, runId, actorId, "task_run.status.changed", {
+      from: current.status,
+      to: status,
+      error_code: errorCode
+    });
+  }
+  return await env.DB.prepare(
+    "SELECT * FROM task_runs WHERE id = ? AND owner_id = ?"
+  ).bind(runId, ownerId).first();
+}
+__name(updateTaskRunStatus, "updateTaskRunStatus");
+async function listTaskRunEvents(env, ownerId, runId) {
+  const result = await env.DB.prepare(
+    "SELECT id, task_id, run_id, actor_id, event_type, details_json, created_at FROM task_run_events WHERE owner_id = ? AND run_id = ? ORDER BY created_at DESC LIMIT 100"
+  ).bind(ownerId, runId).all();
+  return result.results.map((row) => {
+    let details = {};
+    try {
+      details = JSON.parse(String(row.details_json ?? "{}"));
+    } catch {
+      details = {};
+    }
+    return { ...row, details };
+  });
+}
+__name(listTaskRunEvents, "listTaskRunEvents");
+async function listTasks(env, ownerId, status, limit = 100) {
+  const requestedLimit = Number.isFinite(limit) ? Math.trunc(limit) : 100;
+  const safeLimit = Math.max(1, Math.min(100, requestedLimit));
+  if (status && !TASK_STATUSES.has(status)) throw new Error("task_status_invalid");
+  const query = status ? "SELECT * FROM tasks WHERE owner_id = ? AND status = ? ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END, sort_order, updated_at DESC LIMIT ?" : "SELECT * FROM tasks WHERE owner_id = ? ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END, sort_order, updated_at DESC LIMIT ?";
+  const result = status ? await env.DB.prepare(query).bind(ownerId, status, safeLimit).all() : await env.DB.prepare(query).bind(ownerId, safeLimit).all();
+  return result.results;
+}
+__name(listTasks, "listTasks");
+async function createTask(env, ownerId, actorId, input) {
+  const title = input.title.trim();
+  const description = (input.description ?? "").trim();
+  const priority = input.priority ?? "normal";
+  const workspaceId = input.workspaceId ?? null;
+  const dueAt = input.dueAt ?? null;
+  if (title.length < 1 || title.length > 120) throw new Error("task_title_invalid");
+  if (description.length > 4e3) throw new Error("task_description_invalid");
+  if (!TASK_PRIORITIES.has(priority)) throw new Error("task_priority_invalid");
+  if (workspaceId && !await ownsProject(env, ownerId, workspaceId)) throw new Error("task_workspace_not_found");
+  if (dueAt && (!Number.isFinite(Date.parse(dueAt)) || new Date(dueAt).toISOString() !== dueAt)) throw new Error("task_due_date_invalid");
+  const id = crypto.randomUUID();
+  await env.DB.prepare(
+    "INSERT INTO tasks (id, owner_id, workspace_id, title, description, status, priority, due_at) VALUES (?, ?, ?, ?, ?, 'inbox', ?, ?)"
+  ).bind(id, ownerId, workspaceId, title, description, priority, dueAt).run();
+  await appendEvent(env, ownerId, actorId, id, "task.created", { status: "inbox", priority, workspace_id: workspaceId });
+  const task = await env.DB.prepare("SELECT * FROM tasks WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
+  if (!task) throw new Error("task_create_failed");
+  return task;
+}
+__name(createTask, "createTask");
+async function updateTask(env, ownerId, actorId, taskId, input) {
+  const current = await env.DB.prepare("SELECT * FROM tasks WHERE id = ? AND owner_id = ?").bind(taskId, ownerId).first();
+  if (!current) return null;
+  const nextStatus = input.status ?? current.status;
+  const nextPriority = input.priority ?? current.priority;
+  if (!TASK_STATUSES.has(nextStatus)) throw new Error("task_status_invalid");
+  if (!TASK_PRIORITIES.has(nextPriority)) throw new Error("task_priority_invalid");
+  if (!canTransitionTaskStatus(current.status, nextStatus)) throw new Error("task_transition_invalid");
+  const title = input.title === void 0 ? current.title : input.title.trim();
+  const description = input.description === void 0 ? current.description : input.description.trim();
+  const workspaceId = input.workspaceId === void 0 ? current.workspace_id : input.workspaceId;
+  const dueAt = input.dueAt === void 0 ? current.due_at : input.dueAt;
+  if (title.length < 1 || title.length > 120) throw new Error("task_title_invalid");
+  if (description.length > 4e3) throw new Error("task_description_invalid");
+  if (workspaceId && !await ownsProject(env, ownerId, workspaceId)) throw new Error("task_workspace_not_found");
+  if (dueAt && (!Number.isFinite(Date.parse(dueAt)) || new Date(dueAt).toISOString() !== dueAt)) throw new Error("task_due_date_invalid");
+  const completedAt = nextStatus === "completed" ? current.completed_at ?? (/* @__PURE__ */ new Date()).toISOString() : null;
+  await env.DB.prepare(
+    "UPDATE tasks SET workspace_id = ?, title = ?, description = ?, status = ?, priority = ?, due_at = ?, completed_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
+  ).bind(workspaceId, title, description, nextStatus, nextPriority, dueAt, completedAt, taskId, ownerId).run();
+  const changed = {};
+  if (title !== current.title) changed.title = true;
+  if (description !== current.description) changed.description = true;
+  if (nextStatus !== current.status) changed.status = { from: current.status, to: nextStatus };
+  if (nextPriority !== current.priority) changed.priority = { from: current.priority, to: nextPriority };
+  if (workspaceId !== current.workspace_id) changed.workspace_id = workspaceId;
+  if (dueAt !== current.due_at) changed.due_at = dueAt;
+  if (Object.keys(changed).length) await appendEvent(env, ownerId, actorId, taskId, "task.updated", changed);
+  return await env.DB.prepare("SELECT * FROM tasks WHERE id = ? AND owner_id = ?").bind(taskId, ownerId).first();
+}
+__name(updateTask, "updateTask");
+async function addTaskDependency(env, ownerId, actorId, taskId, dependsOnTaskId) {
+  if (taskId === dependsOnTaskId) throw new Error("task_dependency_cycle");
+  const [task, blocker] = await Promise.all([
+    env.DB.prepare("SELECT id FROM tasks WHERE id = ? AND owner_id = ?").bind(taskId, ownerId).first(),
+    env.DB.prepare("SELECT id FROM tasks WHERE id = ? AND owner_id = ?").bind(dependsOnTaskId, ownerId).first()
+  ]);
+  if (!task || !blocker) throw new Error("task_not_found");
+  const inserted = await env.DB.prepare(
+    "INSERT OR IGNORE INTO task_dependencies (id, owner_id, task_id, depends_on_task_id) SELECT ?, ?, ?, ? WHERE NOT EXISTS (WITH RECURSIVE reachable(id) AS (SELECT depends_on_task_id FROM task_dependencies WHERE owner_id = ? AND task_id = ? UNION SELECT d.depends_on_task_id FROM task_dependencies d JOIN reachable r ON d.task_id = r.id WHERE d.owner_id = ?) SELECT 1 FROM reachable WHERE id = ?)"
+  ).bind(crypto.randomUUID(), ownerId, taskId, dependsOnTaskId, ownerId, dependsOnTaskId, ownerId, taskId).run();
+  if ((inserted.meta?.changes ?? 0) === 0) {
+    const existing = await env.DB.prepare(
+      "SELECT id FROM task_dependencies WHERE owner_id = ? AND task_id = ? AND depends_on_task_id = ?"
+    ).bind(ownerId, taskId, dependsOnTaskId).first();
+    if (existing) return;
+    throw new Error("task_dependency_cycle");
+  }
+  await appendEvent(env, ownerId, actorId, taskId, "task.dependency.added", { depends_on_task_id: dependsOnTaskId });
+}
+__name(addTaskDependency, "addTaskDependency");
+async function listTaskDependencies(env, ownerId, taskId) {
+  const result = await env.DB.prepare(
+    "SELECT t.id, t.title, t.status FROM task_dependencies d JOIN tasks t ON t.id = d.depends_on_task_id WHERE d.owner_id = ? AND d.task_id = ? AND t.owner_id = ? ORDER BY t.title"
+  ).bind(ownerId, taskId, ownerId).all();
+  return result.results;
+}
+__name(listTaskDependencies, "listTaskDependencies");
+async function listTaskEvents(env, ownerId, taskId) {
+  const result = await env.DB.prepare(
+    "SELECT e.id, e.task_id, e.actor_id, e.event_type, e.details_json, e.created_at FROM task_events e JOIN tasks t ON t.id = e.task_id WHERE e.owner_id = ? AND e.task_id = ? AND t.owner_id = ? ORDER BY e.created_at DESC, e.id DESC LIMIT 100"
+  ).bind(ownerId, taskId, ownerId).all();
+  return result.results.map((row) => {
+    let details = {};
+    try {
+      details = JSON.parse(String(row.details_json ?? "{}"));
+    } catch {
+      details = {};
+    }
+    return { id: row.id, task_id: row.task_id, actor_id: row.actor_id, event_type: row.event_type, details, created_at: row.created_at };
+  });
+}
+__name(listTaskEvents, "listTaskEvents");
+
+// src/operations/task-enhancements-service.ts
+async function listTaskTemplates(env, ownerId) {
+  const result = await env.DB.prepare(
+    "SELECT id, title, description, priority, due_offset_days, created_from_task_id, created_at, updated_at FROM task_templates WHERE owner_id = ? ORDER BY created_at DESC LIMIT 100"
+  ).bind(ownerId).all();
+  return result.results;
+}
+__name(listTaskTemplates, "listTaskTemplates");
+async function createTaskTemplateFromTask(env, ownerId, taskId, dueOffsetDays) {
+  if (dueOffsetDays !== null && (!Number.isInteger(dueOffsetDays) || dueOffsetDays < 0 || dueOffsetDays > 365)) {
+    throw new Error("task_template_due_offset_invalid");
+  }
+  const task = await env.DB.prepare(
+    "SELECT id, title, description, priority FROM tasks WHERE id = ? AND owner_id = ?"
+  ).bind(taskId, ownerId).first();
+  if (!task) throw new Error("task_template_source_not_found");
+  const id = crypto.randomUUID();
+  await env.DB.prepare(
+    "INSERT INTO task_templates (id, owner_id, title, description, priority, due_offset_days, created_from_task_id) VALUES (?, ?, ?, ?, ?, ?, ?)"
+  ).bind(id, ownerId, task.title, task.description, task.priority, dueOffsetDays, task.id).run();
+  const template = await env.DB.prepare(
+    "SELECT id, title, description, priority, due_offset_days, created_from_task_id, created_at, updated_at FROM task_templates WHERE id = ? AND owner_id = ?"
+  ).bind(id, ownerId).first();
+  if (!template) throw new Error("task_template_create_failed");
+  return template;
+}
+__name(createTaskTemplateFromTask, "createTaskTemplateFromTask");
+async function createTaskFromTemplate(env, ownerId, actorId, templateId, workspaceId) {
+  const template = await env.DB.prepare(
+    "SELECT title, description, priority, due_offset_days FROM task_templates WHERE id = ? AND owner_id = ?"
+  ).bind(templateId, ownerId).first();
+  if (!template) throw new Error("task_template_not_found");
+  let dueAt = null;
+  if (template.due_offset_days !== null) {
+    const due = /* @__PURE__ */ new Date();
+    due.setUTCDate(due.getUTCDate() + template.due_offset_days);
+    dueAt = due.toISOString();
+  }
+  return createTask(env, ownerId, actorId, {
+    title: template.title,
+    description: template.description,
+    priority: template.priority,
+    workspaceId,
+    dueAt
+  });
+}
+__name(createTaskFromTemplate, "createTaskFromTemplate");
+async function deleteTaskTemplate(env, ownerId, templateId) {
+  const result = await env.DB.prepare(
+    "DELETE FROM task_templates WHERE id = ? AND owner_id = ?"
+  ).bind(templateId, ownerId).run();
+  return (result.meta?.changes ?? 0) === 1;
+}
+__name(deleteTaskTemplate, "deleteTaskTemplate");
+async function listTaskComments(env, ownerId, taskId) {
+  const result = await env.DB.prepare(
+    "SELECT id, task_id, actor_id, body, created_at FROM task_comments WHERE owner_id = ? AND task_id = ? ORDER BY created_at DESC LIMIT 100"
+  ).bind(ownerId, taskId).all();
+  return result.results;
+}
+__name(listTaskComments, "listTaskComments");
+async function createTaskComment(env, ownerId, actorId, taskId, bodyInput) {
+  const body = bodyInput.trim();
+  if (body.length < 1 || body.length > 2e3) throw new Error("task_comment_body_invalid");
+  const task = await env.DB.prepare(
+    "SELECT id FROM tasks WHERE id = ? AND owner_id = ?"
+  ).bind(taskId, ownerId).first();
+  if (!task) throw new Error("task_comment_task_not_found");
+  const id = crypto.randomUUID();
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO task_comments (id, owner_id, task_id, actor_id, body) VALUES (?, ?, ?, ?, ?)"
+    ).bind(id, ownerId, taskId, actorId, body),
+    env.DB.prepare(
+      "INSERT INTO task_events (id, owner_id, task_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, 'task.comment.added', ?)"
+    ).bind(crypto.randomUUID(), ownerId, taskId, actorId, JSON.stringify({ comment_id: id }))
+  ]);
+  const comment = await env.DB.prepare(
+    "SELECT id, task_id, actor_id, body, created_at FROM task_comments WHERE id = ? AND owner_id = ? AND task_id = ?"
+  ).bind(id, ownerId, taskId).first();
+  if (!comment) throw new Error("task_comment_create_failed");
+  return comment;
+}
+__name(createTaskComment, "createTaskComment");
+
+// src/operations/agent-service.ts
+var AGENT_STATUSES = /* @__PURE__ */ new Set(["draft", "available", "paused", "archived"]);
+var AGENT_TYPES = /* @__PURE__ */ new Set(["ai", "human", "system"]);
+var AGENT_OPERATING_MODES = /* @__PURE__ */ new Set(["manual_only", "approval_required"]);
+var ASSIGNMENT_STATUSES = /* @__PURE__ */ new Set(["proposed", "accepted", "declined", "cancelled", "completed"]);
+var ASSIGNMENT_TRANSITIONS = {
+  proposed: ["accepted", "declined", "cancelled"],
+  accepted: ["completed", "cancelled"],
+  declined: [],
+  cancelled: [],
+  completed: []
+};
+var AGENT_STATUS_TRANSITIONS = {
+  draft: ["available", "paused", "archived"],
+  available: ["paused", "archived"],
+  paused: ["available", "archived"],
+  archived: []
+};
+var canTransitionAgentStatus = /* @__PURE__ */ __name((from, to) => from === to || AGENT_STATUS_TRANSITIONS[from].includes(to), "canTransitionAgentStatus");
+var canTransitionAssignmentStatus = /* @__PURE__ */ __name((from, to) => from === to || ASSIGNMENT_TRANSITIONS[from].includes(to), "canTransitionAssignmentStatus");
+var appendAgentEvent = /* @__PURE__ */ __name(async (env, ownerId, actorId, agentId, eventType, details, taskId = null, assignmentId = null) => {
+  await env.DB.prepare(
+    "INSERT INTO agent_events (id, owner_id, agent_id, task_id, assignment_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+  ).bind(crypto.randomUUID(), ownerId, agentId, taskId, assignmentId, actorId, eventType, JSON.stringify(details)).run();
+}, "appendAgentEvent");
+async function listAgents(env, ownerId) {
+  const result = await env.DB.prepare(
+    "SELECT * FROM agent_profiles WHERE owner_id = ? ORDER BY CASE status WHEN 'available' THEN 0 WHEN 'draft' THEN 1 WHEN 'paused' THEN 2 ELSE 3 END, display_name"
+  ).bind(ownerId).all();
+  return result.results;
+}
+__name(listAgents, "listAgents");
+async function createAgent(env, ownerId, actorId, input) {
+  const displayName = input.displayName.trim();
+  const role = input.role.trim();
+  const description = (input.description ?? "").trim();
+  const agentType = input.agentType ?? "ai";
+  const operatingMode = input.operatingMode ?? "manual_only";
+  const providerKey = input.providerKey?.trim() || null;
+  const modelKey = input.modelKey?.trim() || null;
+  const capabilities = Array.isArray(input.capabilities) ? [...new Set(input.capabilities.map((item) => item.trim()).filter(Boolean))].slice(0, 20) : [];
+  if (displayName.length < 1 || displayName.length > 100) throw new Error("agent_name_invalid");
+  if (role.length < 1 || role.length > 80) throw new Error("agent_role_invalid");
+  if (description.length > 2e3) throw new Error("agent_description_invalid");
+  if (!AGENT_TYPES.has(agentType)) throw new Error("agent_type_invalid");
+  if (!AGENT_OPERATING_MODES.has(operatingMode)) throw new Error("agent_mode_invalid");
+  if (providerKey && !/^[a-z0-9][a-z0-9_-]{0,39}$/i.test(providerKey)) throw new Error("agent_provider_invalid");
+  if (modelKey && !/^[a-z0-9][a-z0-9._:/-]{0,99}$/i.test(modelKey)) throw new Error("agent_model_invalid");
+  const id = crypto.randomUUID();
+  await env.DB.prepare(
+    "INSERT INTO agent_profiles (id, owner_id, display_name, role, description, agent_type, provider_key, model_key, capabilities_json, operating_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+  ).bind(id, ownerId, displayName, role, description, agentType, providerKey, modelKey, JSON.stringify(capabilities), operatingMode).run();
+  await appendAgentEvent(env, ownerId, actorId, id, "agent.created", {
+    agent_type: agentType,
+    status: "draft",
+    operating_mode: operatingMode,
+    capabilities
+  });
+  const agent = await env.DB.prepare("SELECT * FROM agent_profiles WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
+  if (!agent) throw new Error("agent_create_failed");
+  return agent;
+}
+__name(createAgent, "createAgent");
+async function updateAgentStatus(env, ownerId, actorId, agentId, status) {
+  if (!AGENT_STATUSES.has(status)) throw new Error("agent_status_invalid");
+  const current = await env.DB.prepare("SELECT * FROM agent_profiles WHERE id = ? AND owner_id = ?").bind(agentId, ownerId).first();
+  if (!current) return null;
+  if (!canTransitionAgentStatus(current.status, status)) throw new Error("agent_status_transition_invalid");
+  if (status !== current.status) {
+    await env.DB.prepare(
+      "UPDATE agent_profiles SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
+    ).bind(status, agentId, ownerId).run();
+    await appendAgentEvent(env, ownerId, actorId, agentId, "agent.status.changed", { from: current.status, to: status });
+  }
+  return await env.DB.prepare("SELECT * FROM agent_profiles WHERE id = ? AND owner_id = ?").bind(agentId, ownerId).first();
+}
+__name(updateAgentStatus, "updateAgentStatus");
+async function listAgentAssignments(env, ownerId, taskId) {
+  const result = taskId ? await env.DB.prepare(
+    "SELECT x.id, x.task_id, x.agent_id, a.display_name AS agent_name, x.status, x.notes, x.assigned_by, x.created_at, x.updated_at FROM agent_assignments x JOIN tasks t ON t.id = x.task_id JOIN agent_profiles a ON a.id = x.agent_id WHERE x.owner_id = ? AND x.task_id = ? AND t.owner_id = ? AND a.owner_id = ? ORDER BY x.created_at DESC"
+  ).bind(ownerId, taskId, ownerId, ownerId).all() : await env.DB.prepare(
+    "SELECT x.id, x.task_id, x.agent_id, a.display_name AS agent_name, x.status, x.notes, x.assigned_by, x.created_at, x.updated_at FROM agent_assignments x JOIN tasks t ON t.id = x.task_id JOIN agent_profiles a ON a.id = x.agent_id WHERE x.owner_id = ? AND t.owner_id = ? AND a.owner_id = ? ORDER BY x.created_at DESC LIMIT 100"
+  ).bind(ownerId, ownerId, ownerId).all();
+  return result.results;
+}
+__name(listAgentAssignments, "listAgentAssignments");
+async function assignAgentToTask(env, ownerId, actorId, taskId, agentId, notes = "") {
+  const [task, agent] = await Promise.all([
+    env.DB.prepare("SELECT id, status FROM tasks WHERE id = ? AND owner_id = ?").bind(taskId, ownerId).first(),
+    env.DB.prepare("SELECT id, status FROM agent_profiles WHERE id = ? AND owner_id = ?").bind(agentId, ownerId).first()
+  ]);
+  if (!task || !agent) throw new Error("agent_assignment_target_not_found");
+  if (task.status === "completed" || task.status === "cancelled") throw new Error("agent_assignment_task_terminal");
+  if (agent.status !== "available") throw new Error("agent_not_available");
+  const open = await env.DB.prepare(
+    "SELECT id FROM agent_assignments WHERE owner_id = ? AND task_id = ? AND status IN ('proposed','accepted')"
+  ).bind(ownerId, taskId).first();
+  if (open) throw new Error("task_already_assigned");
+  const assignmentId = crypto.randomUUID();
+  await env.DB.prepare(
+    "INSERT INTO agent_assignments (id, owner_id, task_id, agent_id, status, assigned_by, updated_by, notes) VALUES (?, ?, ?, ?, 'proposed', ?, ?, ?)"
+  ).bind(assignmentId, ownerId, taskId, agentId, actorId, actorId, notes.trim().slice(0, 1e3)).run();
+  const assignment = await env.DB.prepare(
+    "SELECT x.id, x.task_id, x.agent_id, a.display_name AS agent_name, x.status, x.notes, x.assigned_by, x.created_at, x.updated_at FROM agent_assignments x JOIN agent_profiles a ON a.id = x.agent_id WHERE x.id = ? AND x.owner_id = ? AND a.owner_id = ?"
+  ).bind(assignmentId, ownerId, ownerId).first();
+  if (!assignment) throw new Error("agent_assignment_failed");
+  return assignment;
+}
+__name(assignAgentToTask, "assignAgentToTask");
+async function updateAgentAssignment(env, ownerId, actorId, assignmentId, status) {
+  if (!ASSIGNMENT_STATUSES.has(status)) throw new Error("agent_assignment_status_invalid");
+  const current = await env.DB.prepare(
+    "SELECT id, task_id, agent_id, status FROM agent_assignments WHERE id = ? AND owner_id = ?"
+  ).bind(assignmentId, ownerId).first();
+  if (!current) return null;
+  if (status !== current.status && !canTransitionAssignmentStatus(current.status, status)) {
+    throw new Error("agent_assignment_transition_invalid");
+  }
+  if (status !== current.status) {
+    await env.DB.prepare(
+      "UPDATE agent_assignments SET status = ?, updated_at = CURRENT_TIMESTAMP, updated_by = ? WHERE id = ? AND owner_id = ?"
+    ).bind(status, actorId, assignmentId, ownerId).run();
+  }
+  return await env.DB.prepare(
+    "SELECT x.id, x.task_id, x.agent_id, a.display_name AS agent_name, x.status, x.notes, x.assigned_by, x.created_at, x.updated_at FROM agent_assignments x JOIN agent_profiles a ON a.id = x.agent_id WHERE x.id = ? AND x.owner_id = ? AND a.owner_id = ?"
+  ).bind(assignmentId, ownerId, ownerId).first();
+}
+__name(updateAgentAssignment, "updateAgentAssignment");
+async function listAgentEvents(env, ownerId) {
+  const result = await env.DB.prepare(
+    "SELECT id, agent_id, task_id, assignment_id, actor_id, event_type, details_json, created_at FROM agent_events WHERE owner_id = ? ORDER BY created_at DESC, id DESC LIMIT 100"
+  ).bind(ownerId).all();
+  return result.results.map((row) => {
+    let details = {};
+    try {
+      details = JSON.parse(String(row.details_json ?? "{}"));
+    } catch {
+      details = {};
+    }
+    return { ...row, details };
+  });
+}
+__name(listAgentEvents, "listAgentEvents");
+
+// src/operations/knowledge-service.ts
+var KNOWLEDGE_STATUSES = /* @__PURE__ */ new Set(["draft", "published", "archived"]);
+var KNOWLEDGE_SOURCE_TYPES = /* @__PURE__ */ new Set(["note", "link"]);
+var validateKnowledgeSourceUrl = /* @__PURE__ */ __name((value) => {
+  if (!value) return null;
+  if (value.length > 2048) throw new Error("knowledge_source_url_invalid");
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error("knowledge_source_url_invalid");
+  }
+  if (url.protocol !== "https:" || !url.hostname || url.username || url.password) {
+    throw new Error("knowledge_source_url_invalid");
+  }
+  return url.toString();
+}, "validateKnowledgeSourceUrl");
+var normalizeTags = /* @__PURE__ */ __name((tags) => {
+  if (!Array.isArray(tags)) return [];
+  return [...new Set(tags.filter((value) => typeof value === "string").map((value) => value.trim().slice(0, 40)).filter(Boolean))].slice(0, 20);
+}, "normalizeTags");
+var KNOWLEDGE_STATUS_TRANSITIONS = {
+  draft: ["published", "archived"],
+  published: ["draft", "archived"],
+  archived: ["draft"]
+};
+var canTransitionKnowledgeStatus = /* @__PURE__ */ __name((from, to) => from === to || KNOWLEDGE_STATUS_TRANSITIONS[from].includes(to), "canTransitionKnowledgeStatus");
+async function listKnowledgeDocuments(env, ownerId, query = "", status, limit = 100) {
+  if (status && !KNOWLEDGE_STATUSES.has(status)) throw new Error("knowledge_status_invalid");
+  const safeQuery = query.trim().slice(0, 120);
+  const safeLimit = Math.max(1, Math.min(100, Number.isFinite(limit) ? Math.trunc(limit) : 100));
+  const pattern = "%" + safeQuery.replace(/[\\%_]/g, "\\$&") + "%";
+  const sql = status ? "SELECT id, owner_id, title, description, source_type, source_url, status, tags_json, current_version, created_at, updated_at FROM knowledge_documents WHERE owner_id = ? AND status = ? AND (title LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\') ORDER BY updated_at DESC LIMIT ?" : "SELECT id, owner_id, title, description, source_type, source_url, status, tags_json, current_version, created_at, updated_at FROM knowledge_documents WHERE owner_id = ? AND (? = '' OR title LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\') ORDER BY updated_at DESC LIMIT ?";
+  const result = status ? await env.DB.prepare(sql).bind(ownerId, status, pattern, pattern, pattern, safeLimit).all() : await env.DB.prepare(sql).bind(ownerId, safeQuery, pattern, pattern, pattern, safeLimit).all();
+  return result.results;
+}
+__name(listKnowledgeDocuments, "listKnowledgeDocuments");
+async function getKnowledgeDocument(env, ownerId, documentId) {
+  return await env.DB.prepare("SELECT * FROM knowledge_documents WHERE id = ? AND owner_id = ?").bind(documentId, ownerId).first();
+}
+__name(getKnowledgeDocument, "getKnowledgeDocument");
+async function createKnowledgeDocument(env, ownerId, actorId, input) {
+  const title = (input.title ?? "").trim();
+  const description = (input.description ?? "").trim();
+  const content = input.content ?? "";
+  const sourceType = input.sourceType ?? "note";
+  const sourceUrl = validateKnowledgeSourceUrl(input.sourceUrl ?? null);
+  const tagsJson = JSON.stringify(normalizeTags(input.tags));
+  if (title.length < 1 || title.length > 160) throw new Error("knowledge_title_invalid");
+  if (description.length > 2e3) throw new Error("knowledge_description_invalid");
+  if (content.length > 5e4) throw new Error("knowledge_content_invalid");
+  if (!KNOWLEDGE_SOURCE_TYPES.has(sourceType)) throw new Error("knowledge_source_type_invalid");
+  if (sourceType === "link" && !sourceUrl) throw new Error("knowledge_source_url_invalid");
+  const id = crypto.randomUUID();
+  const versionId = crypto.randomUUID();
+  const eventId = crypto.randomUUID();
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO knowledge_documents (id, owner_id, title, description, content, source_type, source_url, status, tags_json, current_version) VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?, 1)"
+    ).bind(id, ownerId, title, description, content, sourceType, sourceUrl, tagsJson),
+    env.DB.prepare(
+      "INSERT INTO knowledge_versions (id, owner_id, document_id, version_number, title, description, content, source_type, source_url, tags_json, created_by) SELECT ?, owner_id, id, current_version, title, description, content, source_type, source_url, tags_json, ? FROM knowledge_documents WHERE id = ? AND owner_id = ? AND current_version = 1"
+    ).bind(versionId, actorId, id, ownerId),
+    env.DB.prepare(
+      "INSERT INTO knowledge_events (id, owner_id, document_id, actor_id, event_type, details_json) SELECT ?, owner_id, id, ?, 'knowledge.created', ? FROM knowledge_documents WHERE id = ? AND owner_id = ? AND current_version = 1 AND changes() > 0"
+    ).bind(eventId, actorId, JSON.stringify({ version: 1, source_type: sourceType }), id, ownerId)
+  ]);
+  const document = await getKnowledgeDocument(env, ownerId, id);
+  if (!document) throw new Error("knowledge_create_failed");
+  return document;
+}
+__name(createKnowledgeDocument, "createKnowledgeDocument");
+async function updateKnowledgeDocument(env, ownerId, actorId, documentId, input) {
+  const current = await getKnowledgeDocument(env, ownerId, documentId);
+  if (!current) return null;
+  const title = input.title === void 0 ? current.title : input.title.trim();
+  const description = input.description === void 0 ? current.description : input.description.trim();
+  const content = input.content === void 0 ? current.content : input.content;
+  const sourceType = input.sourceType ?? current.source_type;
+  const sourceUrl = input.sourceUrl === void 0 ? current.source_url : validateKnowledgeSourceUrl(input.sourceUrl);
+  const status = input.status ?? current.status;
+  const tagsJson = input.tags === void 0 ? current.tags_json : JSON.stringify(normalizeTags(input.tags));
+  if (title.length < 1 || title.length > 160) throw new Error("knowledge_title_invalid");
+  if (description.length > 2e3) throw new Error("knowledge_description_invalid");
+  if (content.length > 5e4) throw new Error("knowledge_content_invalid");
+  if (!KNOWLEDGE_SOURCE_TYPES.has(sourceType)) throw new Error("knowledge_source_type_invalid");
+  if (!KNOWLEDGE_STATUSES.has(status)) throw new Error("knowledge_status_invalid");
+  if (!canTransitionKnowledgeStatus(current.status, status)) throw new Error("knowledge_status_transition_invalid");
+  if (sourceType === "link" && !sourceUrl) throw new Error("knowledge_source_url_invalid");
+  const versionChanged = title !== current.title || description !== current.description || content !== current.content || sourceType !== current.source_type || sourceUrl !== current.source_url || tagsJson !== current.tags_json;
+  const statusChanged = status !== current.status;
+  const nextVersion = current.current_version + (versionChanged ? 1 : 0);
+  const statements = [
+    env.DB.prepare(
+      "UPDATE knowledge_documents SET title = ?, description = ?, content = ?, source_type = ?, source_url = ?, status = ?, tags_json = ?, current_version = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND current_version = ? AND status = ?"
+    ).bind(
+      title,
+      description,
+      content,
+      sourceType,
+      sourceUrl,
+      status,
+      tagsJson,
+      nextVersion,
+      documentId,
+      ownerId,
+      current.current_version,
+      current.status
+    )
+  ];
+  if (versionChanged) {
+    statements.push(env.DB.prepare(
+      "INSERT INTO knowledge_versions (id, owner_id, document_id, version_number, title, description, content, source_type, source_url, tags_json, created_by) SELECT ?, owner_id, id, ?, ?, ?, ?, ?, ?, ?, ? FROM knowledge_documents WHERE id = ? AND owner_id = ? AND current_version = ? AND changes() > 0"
+    ).bind(
+      crypto.randomUUID(),
+      nextVersion,
+      title,
+      description,
+      content,
+      sourceType,
+      sourceUrl,
+      tagsJson,
+      actorId,
+      documentId,
+      ownerId,
+      nextVersion
+    ));
+  }
+  if (versionChanged || statusChanged) {
+    statements.push(env.DB.prepare(
+      "INSERT INTO knowledge_events (id, owner_id, document_id, actor_id, event_type, details_json) SELECT ?, owner_id, id, ?, 'knowledge.updated', ? FROM knowledge_documents WHERE id = ? AND owner_id = ? AND current_version = ? AND status = ? AND changes() > 0"
+    ).bind(
+      crypto.randomUUID(),
+      actorId,
+      JSON.stringify({ version: nextVersion, status: { from: current.status, to: status } }),
+      documentId,
+      ownerId,
+      nextVersion,
+      status
+    ));
+  }
+  await env.DB.batch(statements);
+  const updated = await getKnowledgeDocument(env, ownerId, documentId);
+  if (!updated) throw new Error("knowledge_update_conflict");
+  if (updated.current_version !== nextVersion || updated.status !== status) {
+    throw new Error("knowledge_update_conflict");
+  }
+  return updated;
+}
+__name(updateKnowledgeDocument, "updateKnowledgeDocument");
+async function listKnowledgeVersions(env, ownerId, documentId) {
+  const result = await env.DB.prepare(
+    "SELECT id, document_id, version_number, title, description, content, source_type, source_url, tags_json, created_by, created_at FROM knowledge_versions WHERE owner_id = ? AND document_id = ? ORDER BY version_number DESC LIMIT 50"
+  ).bind(ownerId, documentId).all();
+  return result.results.map((row) => {
+    let tags = [];
+    try {
+      tags = JSON.parse(String(row.tags_json ?? "[]"));
+    } catch {
+      tags = [];
+    }
+    return { ...row, tags };
+  });
+}
+__name(listKnowledgeVersions, "listKnowledgeVersions");
+async function listKnowledgeEvents(env, ownerId, documentId) {
+  const result = await env.DB.prepare(
+    "SELECT id, actor_id, event_type, details_json, created_at FROM knowledge_events WHERE owner_id = ? AND document_id = ? ORDER BY created_at DESC LIMIT 100"
+  ).bind(ownerId, documentId).all();
+  return result.results.map((row) => {
+    let details = {};
+    try {
+      details = JSON.parse(String(row.details_json ?? "{}"));
+    } catch {
+      details = {};
+    }
+    return { ...row, details };
+  });
+}
+__name(listKnowledgeEvents, "listKnowledgeEvents");
+
+// src/operations/analytics-service.ts
+async function getAnalyticsOverview(env, ownerId) {
+  const [
+    tasksByStatus,
+    tasksByPriority,
+    overdue,
+    agentsByStatus,
+    knowledgeByStatus,
+    plansByStatus,
+    runsByStatus,
+    connectionsByProvider,
+    resourcesByProvider,
+    taskEvents,
+    taskRunEvents,
+    agentEvents,
+    knowledgeEvents,
+    orchestrationEvents,
+    providerAuditEvents,
+    aiOfficeEvents,
+    conversationEvents,
+    automationEvents,
+    aiProviderEvents,
+    mcpEvents,
+    monitoringIncidentEvents,
+    adminAuditEvents,
+    approvalEvents
+  ] = await Promise.all([
+    env.DB.prepare("SELECT status, COUNT(*) AS count FROM tasks WHERE owner_id = ? GROUP BY status ORDER BY status").bind(ownerId).all(),
+    env.DB.prepare("SELECT priority, COUNT(*) AS count FROM tasks WHERE owner_id = ? GROUP BY priority ORDER BY priority").bind(ownerId).all(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM tasks WHERE owner_id = ? AND due_at IS NOT NULL AND julianday(due_at) < julianday('now') AND status NOT IN ('completed','cancelled')").bind(ownerId).first(),
+    env.DB.prepare("SELECT status, COUNT(*) AS count FROM agent_profiles WHERE owner_id = ? GROUP BY status ORDER BY status").bind(ownerId).all(),
+    env.DB.prepare("SELECT status, COUNT(*) AS count FROM knowledge_documents WHERE owner_id = ? GROUP BY status ORDER BY status").bind(ownerId).all(),
+    env.DB.prepare("SELECT status, COUNT(*) AS count FROM orchestration_plans WHERE owner_id = ? GROUP BY status ORDER BY status").bind(ownerId).all(),
+    env.DB.prepare("SELECT status, COUNT(*) AS count FROM task_runs WHERE owner_id = ? GROUP BY status ORDER BY status").bind(ownerId).all(),
+    env.DB.prepare("SELECT provider_key, status, COUNT(*) AS count FROM provider_connections WHERE owner_id = ? GROUP BY provider_key, status ORDER BY provider_key, status").bind(ownerId).all(),
+    env.DB.prepare("SELECT provider_key, resource_type, COUNT(*) AS count FROM resource_inventory WHERE owner_id = ? GROUP BY provider_key, resource_type ORDER BY provider_key, resource_type").bind(ownerId).all(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM task_events WHERE owner_id = ? AND created_at >= datetime('now','-7 days')").bind(ownerId).first(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM task_run_events WHERE owner_id = ? AND created_at >= datetime('now','-7 days')").bind(ownerId).first(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM agent_events WHERE owner_id = ? AND created_at >= datetime('now','-7 days')").bind(ownerId).first(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM knowledge_events WHERE owner_id = ? AND created_at >= datetime('now','-7 days')").bind(ownerId).first(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM orchestration_events WHERE owner_id = ? AND created_at >= datetime('now','-7 days')").bind(ownerId).first(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM audit_events WHERE owner_id = ? AND created_at >= datetime('now','-7 days')").bind(ownerId).first(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM ai_office_events WHERE owner_id = ? AND created_at >= datetime('now','-7 days')").bind(ownerId).first(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM conversation_events WHERE owner_id = ? AND created_at >= datetime('now','-7 days')").bind(ownerId).first(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM automation_events WHERE owner_id = ? AND created_at >= datetime('now','-7 days')").bind(ownerId).first(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM ai_provider_events WHERE owner_id = ? AND created_at >= datetime('now','-7 days')").bind(ownerId).first(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM mcp_events WHERE owner_id = ? AND created_at >= datetime('now','-7 days')").bind(ownerId).first(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM monitoring_incident_events WHERE owner_id = ? AND created_at >= datetime('now','-7 days')").bind(ownerId).first(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM admin_audit_events WHERE owner_id = ? AND created_at >= datetime('now','-7 days')").bind(ownerId).first(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM action_approval_events WHERE owner_id = ? AND created_at >= datetime('now','-7 days')").bind(ownerId).first()
+  ]);
+  const sum = /* @__PURE__ */ __name((rows) => rows.reduce((total, row) => total + Number(row.count || 0), 0), "sum");
+  const taskCount = sum(tasksByStatus.results);
+  const openTasks = tasksByStatus.results.filter((row) => row.status !== "completed" && row.status !== "cancelled").reduce((total, row) => total + Number(row.count || 0), 0);
+  return {
+    generatedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    totals: {
+      tasks: taskCount,
+      openTasks,
+      overdueTasks: Number(overdue?.count || 0),
+      agents: sum(agentsByStatus.results),
+      knowledgeDocuments: sum(knowledgeByStatus.results),
+      orchestrationPlans: sum(plansByStatus.results),
+      taskRuns: sum(runsByStatus.results),
+      providerConnections: sum(connectionsByProvider.results),
+      discoveredResources: sum(resourcesByProvider.results),
+      activityEvents7d: Number(taskEvents?.count || 0) + Number(agentEvents?.count || 0) + Number(knowledgeEvents?.count || 0) + Number(orchestrationEvents?.count || 0) + Number(taskRunEvents?.count || 0) + Number(providerAuditEvents?.count || 0) + Number(aiOfficeEvents?.count || 0) + Number(conversationEvents?.count || 0) + Number(automationEvents?.count || 0) + Number(aiProviderEvents?.count || 0) + Number(mcpEvents?.count || 0) + Number(monitoringIncidentEvents?.count || 0) + Number(adminAuditEvents?.count || 0) + Number(approvalEvents?.count || 0)
+    },
+    tasksByStatus: tasksByStatus.results,
+    tasksByPriority: tasksByPriority.results,
+    agentsByStatus: agentsByStatus.results,
+    knowledgeByStatus: knowledgeByStatus.results,
+    plansByStatus: plansByStatus.results,
+    runsByStatus: runsByStatus.results,
+    connectionsByProvider: connectionsByProvider.results,
+    resourcesByProvider: resourcesByProvider.results
+  };
+}
+__name(getAnalyticsOverview, "getAnalyticsOverview");
+
+// src/operations/analytics-snapshot-service.ts
+async function captureAnalyticsSnapshot(env, ownerId) {
+  const metrics = await getAnalyticsOverview(env, ownerId);
+  const serialized = JSON.stringify(metrics);
+  if (new TextEncoder().encode(serialized).byteLength > 65536) {
+    throw new Error("analytics_snapshot_too_large");
+  }
+  const id = crypto.randomUUID();
+  const result = await env.DB.prepare(
+    "INSERT INTO analytics_snapshots (id, owner_id, metrics_json) VALUES (?, ?, ?)"
+  ).bind(id, ownerId, serialized).run();
+  if ((result.meta?.changes ?? 0) !== 1) throw new Error("analytics_snapshot_failed");
+  const row = await env.DB.prepare(
+    "SELECT captured_at FROM analytics_snapshots WHERE id = ? AND owner_id = ?"
+  ).bind(id, ownerId).first();
+  if (!row) throw new Error("analytics_snapshot_failed");
+  return { id, captured_at: row.captured_at, metrics };
+}
+__name(captureAnalyticsSnapshot, "captureAnalyticsSnapshot");
+async function listAnalyticsSnapshots(env, ownerId) {
+  const rows = await env.DB.prepare(
+    "SELECT id, captured_at, metrics_json FROM analytics_snapshots WHERE owner_id = ? ORDER BY captured_at DESC LIMIT 90"
+  ).bind(ownerId).all();
+  return rows.results.flatMap((row) => {
+    try {
+      const metrics = JSON.parse(row.metrics_json);
+      if (!metrics || typeof metrics !== "object" || !metrics.totals || typeof metrics.totals.tasks !== "number") return [];
+      return [{ id: row.id, captured_at: row.captured_at, metrics }];
+    } catch {
+      return [];
+    }
+  });
+}
+__name(listAnalyticsSnapshots, "listAnalyticsSnapshots");
+
+// src/operations/monitoring-service.ts
+async function getMonitoringOverview(env, ownerId) {
+  const [connections, failedSyncs, staleSyncs, failedRuns, overdueTasks, failedAudit] = await Promise.all([
+    env.DB.prepare("SELECT (SELECT COUNT(*) FROM provider_connections WHERE owner_id = ? AND status IN ('needs_reauthorization','degraded')) + (SELECT COUNT(*) FROM ai_provider_connections WHERE owner_id = ? AND status IN ('unverified','degraded','disconnected')) AS count").bind(ownerId, ownerId).first(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM provider_sync_state WHERE owner_id = ? AND status = 'failed'").bind(ownerId).first(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM provider_sync_state WHERE owner_id = ? AND status IN ('running','partial') AND COALESCE(last_attempt_at, updated_at) < datetime('now','-24 hours')").bind(ownerId).first(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM task_runs WHERE owner_id = ? AND status = 'failed' AND updated_at >= datetime('now','-24 hours')").bind(ownerId).first(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM tasks WHERE owner_id = ? AND due_at IS NOT NULL AND julianday(due_at) < julianday('now') AND status NOT IN ('completed','cancelled')").bind(ownerId).first(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM audit_events WHERE owner_id = ? AND result = 'failed' AND created_at >= datetime('now','-24 hours')").bind(ownerId).first()
+  ]);
+  const checks = {
+    providerConnectionsNeedingAttention: Number(connections?.count || 0),
+    failedProviderSyncs: Number(failedSyncs?.count || 0),
+    staleProviderSyncs: Number(staleSyncs?.count || 0),
+    failedTaskRuns24h: Number(failedRuns?.count || 0),
+    overdueTasks: Number(overdueTasks?.count || 0),
+    failedAuditActions24h: Number(failedAudit?.count || 0)
+  };
+  const issues = [];
+  if (checks.providerConnectionsNeedingAttention) issues.push({
+    code: "provider_connection_attention",
+    severity: "warning",
+    count: checks.providerConnectionsNeedingAttention,
+    summary: "Provider connections are disconnected, degraded, or need reauthorization."
+  });
+  if (checks.failedProviderSyncs) issues.push({
+    code: "provider_sync_failed",
+    severity: "critical",
+    count: checks.failedProviderSyncs,
+    summary: "Provider synchronization attempts have failed."
+  });
+  if (checks.staleProviderSyncs) issues.push({
+    code: "provider_sync_stale",
+    severity: "warning",
+    count: checks.staleProviderSyncs,
+    summary: "Provider synchronization is running or partial without a recent update."
+  });
+  if (checks.failedTaskRuns24h) issues.push({
+    code: "task_run_failed",
+    severity: "warning",
+    count: checks.failedTaskRuns24h,
+    summary: "Manual task run records were marked failed in the last 24 hours."
+  });
+  if (checks.overdueTasks) issues.push({
+    code: "tasks_overdue",
+    severity: "warning",
+    count: checks.overdueTasks,
+    summary: "Open tasks have passed their due date."
+  });
+  if (checks.failedAuditActions24h) issues.push({
+    code: "audit_action_failed",
+    severity: "warning",
+    count: checks.failedAuditActions24h,
+    summary: "Provider or administrative actions failed in the last 24 hours."
+  });
+  const critical = issues.some((issue) => issue.severity === "critical");
+  return {
+    generatedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    status: critical ? "degraded" : issues.length ? "attention" : "healthy",
+    checks,
+    issues
+  };
+}
+__name(getMonitoringOverview, "getMonitoringOverview");
+
+// src/operations/monitoring-incident-service.ts
+var NEXT = {
+  open: ["acknowledged", "resolved"],
+  acknowledged: ["resolved"],
+  resolved: []
+};
+var canTransitionIncident = /* @__PURE__ */ __name((from, to) => from === to || NEXT[from].includes(to), "canTransitionIncident");
+var eventStatement = /* @__PURE__ */ __name((env, ownerId, actorId, incidentId, eventType, details) => env.DB.prepare(
+  "INSERT INTO monitoring_incident_events (id, owner_id, incident_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1 AND EXISTS (SELECT 1 FROM monitoring_incidents WHERE id = ? AND owner_id = ?)"
+).bind(crypto.randomUUID(), ownerId, incidentId, actorId, eventType, JSON.stringify(details), incidentId, ownerId), "eventStatement");
+async function listMonitoringIncidents(env, ownerId) {
+  const result = await env.DB.prepare(
+    "SELECT id, issue_code, severity, status, occurrence_count, summary, first_seen_at, last_seen_at, acknowledged_at, resolved_at, created_at, updated_at FROM monitoring_incidents WHERE owner_id = ? ORDER BY CASE status WHEN 'open' THEN 0 WHEN 'acknowledged' THEN 1 ELSE 2 END, last_seen_at DESC LIMIT 100"
+  ).bind(ownerId).all();
+  return result.results;
+}
+__name(listMonitoringIncidents, "listMonitoringIncidents");
+async function evaluateMonitoringIncidents(env, ownerId, actorId) {
+  const monitoring = await getMonitoringOverview(env, ownerId);
+  const activeCodes = new Set(monitoring.issues.map((issue) => issue.code));
+  for (const issue of monitoring.issues) {
+    const id = crypto.randomUUID();
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO monitoring_incidents (id, owner_id, issue_code, severity, status, occurrence_count, summary) VALUES (?, ?, ?, ?, 'open', ?, ?) ON CONFLICT(owner_id, issue_code) WHERE status IN ('open','acknowledged') DO UPDATE SET severity = excluded.severity, occurrence_count = excluded.occurrence_count, summary = excluded.summary, last_seen_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP"
+      ).bind(id, ownerId, issue.code, issue.severity, issue.count, issue.summary),
+      env.DB.prepare(
+        "INSERT INTO monitoring_incident_events (id, owner_id, incident_id, actor_id, event_type, details_json) SELECT ?, ?, id, ?, 'monitoring.incident.observed', ? FROM monitoring_incidents WHERE owner_id = ? AND issue_code = ? AND status IN ('open','acknowledged')"
+      ).bind(crypto.randomUUID(), ownerId, actorId, JSON.stringify({ severity: issue.severity, count: issue.count }), ownerId, issue.code)
+    ]);
+  }
+  const active = await env.DB.prepare(
+    "SELECT id, issue_code FROM monitoring_incidents WHERE owner_id = ? AND status IN ('open','acknowledged')"
+  ).bind(ownerId).all();
+  for (const incident of active.results) {
+    if (activeCodes.has(incident.issue_code)) continue;
+    await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE monitoring_incidents SET status = 'resolved', resolved_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status IN ('open','acknowledged')"
+      ).bind(incident.id, ownerId),
+      eventStatement(env, ownerId, actorId, incident.id, "monitoring.incident.auto_resolved", { reason: "The latest health evaluation no longer reports this signal." })
+    ]);
+  }
+  return { monitoring, incidents: await listMonitoringIncidents(env, ownerId) };
+}
+__name(evaluateMonitoringIncidents, "evaluateMonitoringIncidents");
+async function updateMonitoringIncident(env, ownerId, actorId, incidentId, status) {
+  if (!["open", "acknowledged", "resolved"].includes(status)) throw new Error("monitoring_incident_status_invalid");
+  const current = await env.DB.prepare(
+    "SELECT * FROM monitoring_incidents WHERE id = ? AND owner_id = ?"
+  ).bind(incidentId, ownerId).first();
+  if (!current) return null;
+  if (!canTransitionIncident(current.status, status)) throw new Error("monitoring_incident_transition_invalid");
+  if (status !== current.status) {
+    const result = await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE monitoring_incidents SET status = ?, acknowledged_at = CASE WHEN ? = 'acknowledged' THEN CURRENT_TIMESTAMP ELSE acknowledged_at END, resolved_at = CASE WHEN ? = 'resolved' THEN CURRENT_TIMESTAMP ELSE resolved_at END, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?"
+      ).bind(status, status, status, incidentId, ownerId, current.status),
+      eventStatement(env, ownerId, actorId, incidentId, "monitoring.incident.status.changed", { from: current.status, to: status })
+    ]);
+    if ((result[0]?.meta?.changes ?? 0) !== 1) throw new Error("monitoring_incident_status_conflict");
+  }
+  return await env.DB.prepare(
+    "SELECT * FROM monitoring_incidents WHERE id = ? AND owner_id = ?"
+  ).bind(incidentId, ownerId).first();
+}
+__name(updateMonitoringIncident, "updateMonitoringIncident");
+async function listMonitoringIncidentEvents(env, ownerId, incidentId) {
+  const result = await env.DB.prepare(
+    "SELECT id, incident_id, actor_id, event_type, details_json, created_at FROM monitoring_incident_events WHERE owner_id = ? AND incident_id = ? ORDER BY created_at DESC LIMIT 100"
+  ).bind(ownerId, incidentId).all();
+  return result.results.map((row) => {
+    let details = {};
+    try {
+      details = JSON.parse(String(row.details_json ?? "{}"));
+    } catch {
+      details = {};
+    }
+    return { ...row, details };
+  });
+}
+__name(listMonitoringIncidentEvents, "listMonitoringIncidentEvents");
+
+// src/operations/orchestration-service.ts
+var ORCHESTRATION_STATUSES = /* @__PURE__ */ new Set(["draft", "ready", "completed", "cancelled"]);
+var ORCHESTRATION_TRANSITIONS = {
+  draft: ["ready", "cancelled"],
+  ready: ["completed", "cancelled"],
+  completed: [],
+  cancelled: []
+};
+var canTransitionOrchestrationStatus = /* @__PURE__ */ __name((from, to) => from === to || ORCHESTRATION_TRANSITIONS[from].includes(to), "canTransitionOrchestrationStatus");
+async function listOrchestrationPlans(env, ownerId) {
+  const plans = await env.DB.prepare(
+    "SELECT p.*, COUNT(s.id) AS step_count FROM (SELECT * FROM orchestration_plans WHERE owner_id = ? ORDER BY updated_at DESC LIMIT 100) p LEFT JOIN orchestration_plan_steps s ON s.owner_id = p.owner_id AND s.plan_id = p.id GROUP BY p.id ORDER BY p.updated_at DESC"
+  ).bind(ownerId).all();
+  if (plans.results.length === 0) return [];
+  const steps = await env.DB.prepare(
+    "SELECT s.id, s.plan_id, s.task_id, t.title AS task_title, t.status AS task_status, s.position FROM orchestration_plan_steps s JOIN tasks t ON t.id = s.task_id AND t.owner_id = s.owner_id WHERE s.owner_id = ? AND s.plan_id IN (SELECT id FROM orchestration_plans WHERE owner_id = ? ORDER BY updated_at DESC LIMIT 100) ORDER BY s.plan_id, s.position"
+  ).bind(ownerId, ownerId).all();
+  const grouped = /* @__PURE__ */ new Map();
+  for (const step of steps.results) {
+    const items = grouped.get(step.plan_id) ?? [];
+    items.push(step);
+    grouped.set(step.plan_id, items);
+  }
+  return plans.results.map((plan) => ({ ...plan, steps: grouped.get(plan.id) ?? [] }));
+}
+__name(listOrchestrationPlans, "listOrchestrationPlans");
+async function createOrchestrationPlan(env, ownerId, actorId, titleInput, descriptionInput, taskIdsInput) {
+  const title = titleInput.trim();
+  const description = descriptionInput.trim();
+  const taskIds = [...new Set(taskIdsInput.map((id2) => id2.trim()).filter(Boolean))];
+  if (title.length < 1 || title.length > 120) throw new Error("orchestration_title_invalid");
+  if (description.length > 2e3) throw new Error("orchestration_description_invalid");
+  if (taskIds.length < 1 || taskIds.length > 50 || taskIds.length !== taskIdsInput.length) {
+    throw new Error("orchestration_tasks_invalid");
+  }
+  const placeholders = taskIds.map(() => "?").join(",");
+  const tasks = await env.DB.prepare(
+    "SELECT id, title, status FROM tasks WHERE owner_id = ? AND id IN (" + placeholders + ")"
+  ).bind(ownerId, ...taskIds).all();
+  if (tasks.results.length !== taskIds.length) throw new Error("orchestration_task_not_found");
+  const id = crypto.randomUUID();
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO orchestration_plans (id, owner_id, title, description, status, created_by) VALUES (?, ?, ?, ?, 'draft', ?)"
+    ).bind(id, ownerId, title, description, actorId),
+    ...taskIds.map((taskId, position) => env.DB.prepare(
+      "INSERT INTO orchestration_plan_steps (id, owner_id, plan_id, task_id, position) VALUES (?, ?, ?, ?, ?)"
+    ).bind(crypto.randomUUID(), ownerId, id, taskId, position)),
+    env.DB.prepare(
+      "INSERT INTO orchestration_events (id, owner_id, plan_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, 'orchestration.plan.created', ?)"
+    ).bind(crypto.randomUUID(), ownerId, id, actorId, JSON.stringify({ task_count: taskIds.length, status: "draft" }))
+  ];
+  await env.DB.batch(statements);
+  const plan = await env.DB.prepare(
+    "SELECT * FROM orchestration_plans WHERE id = ? AND owner_id = ?"
+  ).bind(id, ownerId).first();
+  if (!plan) throw new Error("orchestration_create_failed");
+  return plan;
+}
+__name(createOrchestrationPlan, "createOrchestrationPlan");
+async function validatePlanReadiness(env, ownerId, planId) {
+  const steps = await env.DB.prepare(
+    "SELECT s.task_id, s.position, t.status FROM orchestration_plan_steps s JOIN tasks t ON t.id = s.task_id WHERE s.owner_id = ? AND s.plan_id = ? AND t.owner_id = ? ORDER BY s.position"
+  ).bind(ownerId, planId, ownerId).all();
+  if (steps.results.length === 0) throw new Error("orchestration_plan_empty");
+  const positions = new Map(steps.results.map((step) => [step.task_id, step.position]));
+  if (steps.results.some((step) => step.status === "cancelled")) throw new Error("orchestration_task_cancelled");
+  const taskIds = steps.results.map((step) => step.task_id);
+  const placeholders = taskIds.map(() => "?").join(",");
+  const dependencies = await env.DB.prepare(
+    "SELECT d.task_id, d.depends_on_task_id, blocker.status AS blocker_status FROM task_dependencies d JOIN tasks blocker ON blocker.id = d.depends_on_task_id WHERE d.owner_id = ? AND d.task_id IN (" + placeholders + ") AND blocker.owner_id = ?"
+  ).bind(ownerId, ...taskIds, ownerId).all();
+  for (const dependency of dependencies.results) {
+    const currentPosition = positions.get(dependency.task_id);
+    const dependencyPosition = positions.get(dependency.depends_on_task_id);
+    if (dependencyPosition !== void 0 && currentPosition !== void 0) {
+      if (dependencyPosition >= currentPosition) throw new Error("orchestration_dependency_order_invalid");
+    } else if (dependency.blocker_status !== "completed") {
+      throw new Error("orchestration_external_dependency_unresolved");
+    }
+  }
+}
+__name(validatePlanReadiness, "validatePlanReadiness");
+async function updateOrchestrationPlanStatus(env, ownerId, actorId, planId, status) {
+  if (!ORCHESTRATION_STATUSES.has(status)) throw new Error("orchestration_status_invalid");
+  const current = await env.DB.prepare(
+    "SELECT * FROM orchestration_plans WHERE id = ? AND owner_id = ?"
+  ).bind(planId, ownerId).first();
+  if (!current) return null;
+  if (!canTransitionOrchestrationStatus(current.status, status)) throw new Error("orchestration_transition_invalid");
+  if (status === "ready") await validatePlanReadiness(env, ownerId, planId);
+  if (status === "completed") {
+    const pending = await env.DB.prepare(
+      "SELECT COUNT(*) AS count FROM orchestration_plan_steps s JOIN tasks t ON t.id = s.task_id WHERE s.owner_id = ? AND s.plan_id = ? AND t.owner_id = ? AND t.status <> 'completed'"
+    ).bind(ownerId, planId, ownerId).first();
+    if ((pending?.count ?? 0) > 0) throw new Error("orchestration_tasks_incomplete");
+  }
+  if (status !== current.status) {
+    const eventId = crypto.randomUUID();
+    const results = await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE orchestration_plans SET status = ?, updated_at = CURRENT_TIMESTAMP, completed_at = CASE WHEN ? = 'completed' THEN CURRENT_TIMESTAMP ELSE completed_at END WHERE id = ? AND owner_id = ? AND status = ?"
+      ).bind(status, status, planId, ownerId, current.status),
+      env.DB.prepare(
+        "INSERT INTO orchestration_events (id, owner_id, plan_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'orchestration.plan.status.changed', ? WHERE changes() = 1"
+      ).bind(eventId, ownerId, planId, actorId, JSON.stringify({ from: current.status, to: status }))
+    ]);
+    if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("orchestration_status_conflict");
+  }
+  return await env.DB.prepare(
+    "SELECT * FROM orchestration_plans WHERE id = ? AND owner_id = ?"
+  ).bind(planId, ownerId).first();
+}
+__name(updateOrchestrationPlanStatus, "updateOrchestrationPlanStatus");
+async function listOrchestrationEvents(env, ownerId, planId) {
+  const result = await env.DB.prepare(
+    "SELECT id, plan_id, actor_id, event_type, details_json, created_at FROM orchestration_events WHERE owner_id = ? AND plan_id = ? ORDER BY created_at DESC LIMIT 100"
+  ).bind(ownerId, planId).all();
+  return result.results.map((row) => {
+    let details = {};
+    try {
+      details = JSON.parse(String(row.details_json ?? "{}"));
+    } catch {
+      details = {};
+    }
+    return { ...row, details };
+  });
+}
+__name(listOrchestrationEvents, "listOrchestrationEvents");
+
+// src/security/request-guards.ts
+function isSameOriginJson(request4, url) {
+  const origin = request4.headers.get("Origin");
+  const contentType = request4.headers.get("Content-Type") ?? "";
+  return origin === url.origin && /^application\/json(?:\s*;|\s*$)/i.test(contentType.trim());
+}
+__name(isSameOriginJson, "isSameOriginJson");
+async function hasBoundedJsonBody(request4, maxBytes = 1048576) {
+  const declared = request4.headers.get("Content-Length");
+  if (declared !== null) {
+    if (!/^\d+$/.test(declared)) return false;
+    const length = Number(declared);
+    if (!Number.isSafeInteger(length) || length > maxBytes) return false;
+  }
+  if (!request4.body) return true;
+  const reader = request4.clone().body?.getReader();
+  if (!reader) return true;
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return true;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        void reader.cancel("request_body_too_large").catch(() => void 0);
+        return false;
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+__name(hasBoundedJsonBody, "hasBoundedJsonBody");
+
+// src/operations/central-agent-service.ts
+var DEFAULT_BOUNDARIES = {
+  may_create_tasks: true,
+  may_read_owner_context: true,
+  may_assign_agents: false,
+  may_execute_agents: false,
+  may_execute_automations: false,
+  may_call_external_mcp: false,
+  may_use_paid_ai: false
+};
+async function getCentralAgentProfile(env, ownerId) {
+  await env.DB.prepare(
+    "INSERT OR IGNORE INTO central_agent_profiles (owner_id, system_boundaries_json) VALUES (?, ?)"
+  ).bind(ownerId, JSON.stringify(DEFAULT_BOUNDARIES)).run();
+  const profile = await env.DB.prepare(
+    "SELECT * FROM central_agent_profiles WHERE owner_id = ?"
+  ).bind(ownerId).first();
+  if (!profile) throw new Error("central_agent_profile_unavailable");
+  return profile;
+}
+__name(getCentralAgentProfile, "getCentralAgentProfile");
+async function getCentralAgentContext(env, ownerId) {
+  const [tasks, agents, knowledge, plans, profile] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, title, description, status, priority, assigned_agent_id, due_at, updated_at FROM tasks WHERE owner_id = ? AND status NOT IN ('completed','cancelled') ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END, updated_at DESC LIMIT 30"
+    ).bind(ownerId).all(),
+    env.DB.prepare(
+      "SELECT id, display_name, role, description, status, capabilities_json, operating_mode FROM agent_profiles WHERE owner_id = ? AND status <> 'archived' ORDER BY display_name LIMIT 30"
+    ).bind(ownerId).all(),
+    env.DB.prepare(
+      "SELECT id, title, description, tags_json, current_version, updated_at FROM knowledge_documents WHERE owner_id = ? AND status = 'published' ORDER BY updated_at DESC LIMIT 30"
+    ).bind(ownerId).all(),
+    env.DB.prepare(
+      "SELECT id, title, description, status, updated_at FROM orchestration_plans WHERE owner_id = ? AND status IN ('draft','ready') ORDER BY updated_at DESC LIMIT 20"
+    ).bind(ownerId).all(),
+    getCentralAgentProfile(env, ownerId)
+  ]);
+  return {
+    profile: {
+      display_name: profile.display_name,
+      operating_mode: profile.operating_mode,
+      boundaries: JSON.parse(profile.system_boundaries_json)
+    },
+    context: {
+      open_tasks: tasks.results,
+      agents: agents.results.map((agent) => {
+        let capabilities = [];
+        try {
+          capabilities = JSON.parse(String(agent.capabilities_json ?? "[]"));
+        } catch {
+          capabilities = [];
+        }
+        return { ...agent, capabilities };
+      }),
+      published_knowledge: knowledge.results.map((item) => {
+        let tags = [];
+        try {
+          tags = JSON.parse(String(item.tags_json ?? "[]"));
+        } catch {
+          tags = [];
+        }
+        return { ...item, tags };
+      }),
+      orchestration_plans: plans.results
+    },
+    execution: {
+      enabled: false,
+      provider_calls_enabled: false,
+      paid_ai_enabled: false,
+      external_mcp_enabled: false,
+      agent_dispatch_enabled: false,
+      automation_execution_enabled: false
+    }
+  };
+}
+__name(getCentralAgentContext, "getCentralAgentContext");
+async function listCentralAgentIntakes(env, ownerId) {
+  const result = await env.DB.prepare(
+    "SELECT i.id, i.request_text, i.status, i.idempotency_key, i.created_at, t.id AS task_id, t.title AS task_title, t.status AS task_status, t.priority AS task_priority FROM central_agent_intakes i LEFT JOIN tasks t ON t.id = i.task_id AND t.owner_id = i.owner_id WHERE i.owner_id = ? ORDER BY i.created_at DESC LIMIT 50"
+  ).bind(ownerId).all();
+  return result.results;
+}
+__name(listCentralAgentIntakes, "listCentralAgentIntakes");
+async function submitCentralAgentIntake(env, ownerId, actorId, input) {
+  const title = input.title.trim();
+  const requestText = input.requestText.trim();
+  const key = input.idempotencyKey.trim();
+  const priority = input.priority ?? "normal";
+  if (title.length < 1 || title.length > 120) throw new Error("central_agent_title_invalid");
+  if (requestText.length < 1 || requestText.length > 4e3) throw new Error("central_agent_request_invalid");
+  if (key.length < 1 || key.length > 128) throw new Error("central_agent_idempotency_invalid");
+  if (!["low", "normal", "high", "urgent"].includes(priority)) throw new Error("central_agent_priority_invalid");
+  const existing = await env.DB.prepare(
+    "SELECT i.id, i.request_text, i.status, i.created_at, t.id AS task_id, t.title AS task_title FROM central_agent_intakes i LEFT JOIN tasks t ON t.id = i.task_id AND t.owner_id = i.owner_id WHERE i.owner_id = ? AND i.idempotency_key = ?"
+  ).bind(ownerId, key).first();
+  if (existing) return existing;
+  const intakeId = crypto.randomUUID();
+  const taskId = crypto.randomUUID();
+  const eventId = crypto.randomUUID();
+  const taskEventId = crypto.randomUUID();
+  try {
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO tasks (id, owner_id, workspace_id, title, description, status, priority) VALUES (?, ?, NULL, ?, ?, 'inbox', ?)"
+      ).bind(taskId, ownerId, title, requestText, priority),
+      env.DB.prepare(
+        "INSERT INTO task_events (id, owner_id, task_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, 'task.created', ?)"
+      ).bind(taskEventId, ownerId, taskId, actorId, JSON.stringify({ status: "inbox", priority, source: "central_agent_intake" })),
+      env.DB.prepare(
+        "INSERT INTO central_agent_intakes (id, owner_id, submitted_by, request_text, task_id, idempotency_key) VALUES (?, ?, ?, ?, ?, ?)"
+      ).bind(intakeId, ownerId, actorId, requestText, taskId, key),
+      env.DB.prepare(
+        "INSERT INTO central_agent_events (id, owner_id, intake_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, 'central_agent.intake.accepted', ?)"
+      ).bind(eventId, ownerId, intakeId, actorId, JSON.stringify({ task_id: taskId, priority }))
+    ]);
+  } catch {
+    const raced = await env.DB.prepare(
+      "SELECT i.id, i.request_text, i.status, i.created_at, t.id AS task_id, t.title AS task_title FROM central_agent_intakes i LEFT JOIN tasks t ON t.id = i.task_id AND t.owner_id = i.owner_id WHERE i.owner_id = ? AND i.idempotency_key = ?"
+    ).bind(ownerId, key).first();
+    if (raced) return raced;
+    throw new Error("central_agent_intake_create_failed");
+  }
+  const intake = await env.DB.prepare(
+    "SELECT i.id, i.request_text, i.status, i.created_at, t.id AS task_id, t.title AS task_title, t.status AS task_status, t.priority AS task_priority FROM central_agent_intakes i JOIN tasks t ON t.id = i.task_id AND t.owner_id = i.owner_id WHERE i.id = ? AND i.owner_id = ?"
+  ).bind(intakeId, ownerId).first();
+  if (!intake) throw new Error("central_agent_intake_failed");
+  return intake;
+}
+__name(submitCentralAgentIntake, "submitCentralAgentIntake");
+
+// src/operations/ai-office-service.ts
+var AIOFFICE_STATUS_TRANSITIONS = {
+  active: ["paused", "archived"],
+  paused: ["active", "archived"],
+  archived: []
+};
+var AIOFFICE_MEMBERSHIP_TRANSITIONS = {
+  invited: ["active", "removed"],
+  active: ["removed"],
+  removed: ["invited"]
+};
+var AIOFFICE_HANDOFF_TRANSITIONS = {
+  proposed: ["accepted", "declined", "cancelled"],
+  accepted: ["completed", "cancelled"],
+  declined: [],
+  cancelled: [],
+  completed: []
+};
+var slugify = /* @__PURE__ */ __name((value) => value.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80), "slugify");
+var appendOfficeEvent = /* @__PURE__ */ __name(async (env, ownerId, officeId, actorId, eventType, details) => {
+  await env.DB.prepare(
+    "INSERT INTO ai_office_events (id, owner_id, office_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?)"
+  ).bind(crypto.randomUUID(), ownerId, officeId, actorId, eventType, JSON.stringify(details)).run();
+}, "appendOfficeEvent");
+async function listAIOffices(env, ownerId) {
+  const result = await env.DB.prepare(
+    "SELECT o.*, (SELECT COUNT(*) FROM ai_office_memberships m WHERE m.owner_id = o.owner_id AND m.office_id = o.id AND m.status = 'active') AS active_member_count, (SELECT COUNT(*) FROM ai_office_resources r WHERE r.owner_id = o.owner_id AND r.office_id = o.id) AS resource_count, (SELECT COUNT(*) FROM ai_office_handoffs h WHERE h.owner_id = o.owner_id AND (h.source_office_id = o.id OR h.target_office_id = o.id) AND h.status IN ('proposed','accepted')) AS open_handoff_count FROM ai_offices o WHERE o.owner_id = ? ORDER BY CASE o.status WHEN 'active' THEN 0 WHEN 'paused' THEN 1 ELSE 2 END, o.name LIMIT 100"
+  ).bind(ownerId).all();
+  return result.results;
+}
+__name(listAIOffices, "listAIOffices");
+async function createAIOffice(env, ownerId, actorId, input) {
+  const name = input.name.trim();
+  const description = (input.description ?? "").trim();
+  const responsibilities = (input.responsibilities ?? "").trim();
+  const slug = slugify(input.slug?.trim() || name);
+  if (name.length < 1 || name.length > 100) throw new Error("ai_office_name_invalid");
+  if (!slug || slug.length > 80) throw new Error("ai_office_slug_invalid");
+  if (description.length > 2e3 || responsibilities.length > 4e3) throw new Error("ai_office_description_invalid");
+  const id = crypto.randomUUID();
+  try {
+    await env.DB.prepare(
+      "INSERT INTO ai_offices (id, owner_id, name, slug, description, responsibilities, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)"
+    ).bind(id, ownerId, name, slug, description, responsibilities, actorId).run();
+  } catch {
+    const existing = await env.DB.prepare("SELECT id FROM ai_offices WHERE owner_id = ? AND slug = ?").bind(ownerId, slug).first();
+    if (existing) throw new Error("ai_office_slug_conflict");
+    throw new Error("ai_office_create_failed");
+  }
+  await appendOfficeEvent(env, ownerId, id, actorId, "ai_office.created", { name, slug });
+  const office = await env.DB.prepare("SELECT * FROM ai_offices WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
+  if (!office) throw new Error("ai_office_create_failed");
+  return office;
+}
+__name(createAIOffice, "createAIOffice");
+async function updateAIOfficeStatus(env, ownerId, actorId, officeId, status) {
+  if (!["active", "paused", "archived"].includes(status)) throw new Error("ai_office_status_invalid");
+  const current = await env.DB.prepare("SELECT * FROM ai_offices WHERE id = ? AND owner_id = ?").bind(officeId, ownerId).first();
+  if (!current) return null;
+  if (status !== current.status && !AIOFFICE_STATUS_TRANSITIONS[current.status].includes(status)) throw new Error("ai_office_status_transition_invalid");
+  if (status !== current.status) {
+    const changed = await env.DB.prepare("UPDATE ai_offices SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?").bind(status, officeId, ownerId, current.status).run();
+    if ((changed.meta?.changes ?? 0) !== 1) throw new Error("ai_office_status_conflict");
+    await appendOfficeEvent(env, ownerId, officeId, actorId, "ai_office.status.changed", { from: current.status, to: status });
+  }
+  return await env.DB.prepare("SELECT * FROM ai_offices WHERE id = ? AND owner_id = ?").bind(officeId, ownerId).first();
+}
+__name(updateAIOfficeStatus, "updateAIOfficeStatus");
+async function listAIOfficeMembers(env, ownerId, officeId) {
+  const result = await env.DB.prepare(
+    "SELECT m.id, m.office_id, m.agent_id, a.display_name AS agent_name, a.role AS agent_role, a.agent_type, m.membership_role, m.status, m.created_at, m.updated_at FROM ai_office_memberships m JOIN ai_offices o ON o.id = m.office_id AND o.owner_id = m.owner_id JOIN agent_profiles a ON a.id = m.agent_id AND a.owner_id = m.owner_id WHERE m.owner_id = ? AND m.office_id = ? ORDER BY CASE m.membership_role WHEN 'lead' THEN 0 WHEN 'specialist' THEN 1 ELSE 2 END, a.display_name"
+  ).bind(ownerId, officeId).all();
+  return result.results;
+}
+__name(listAIOfficeMembers, "listAIOfficeMembers");
+async function addAIOfficeMember(env, ownerId, actorId, officeId, agentId, role) {
+  if (!["lead", "member", "specialist"].includes(role)) throw new Error("ai_office_role_invalid");
+  const [office, agent] = await Promise.all([
+    env.DB.prepare("SELECT id, status FROM ai_offices WHERE id = ? AND owner_id = ?").bind(officeId, ownerId).first(),
+    env.DB.prepare("SELECT id FROM agent_profiles WHERE id = ? AND owner_id = ?").bind(agentId, ownerId).first()
+  ]);
+  if (!office || !agent) throw new Error("ai_office_member_target_not_found");
+  if (office.status !== "active") throw new Error("ai_office_not_active");
+  const existing = await env.DB.prepare("SELECT id, status FROM ai_office_memberships WHERE owner_id = ? AND office_id = ? AND agent_id = ?").bind(ownerId, officeId, agentId).first();
+  let membershipId = existing?.id;
+  if (existing) {
+    if (existing.status !== "removed") throw new Error("ai_office_member_exists");
+    await env.DB.prepare("UPDATE ai_office_memberships SET status = 'invited', membership_role = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?").bind(role, existing.id, ownerId).run();
+  } else {
+    membershipId = crypto.randomUUID();
+    await env.DB.prepare(
+      "INSERT INTO ai_office_memberships (id, owner_id, office_id, agent_id, membership_role, status, created_by) VALUES (?, ?, ?, ?, ?, 'invited', ?)"
+    ).bind(membershipId, ownerId, officeId, agentId, role, actorId).run();
+  }
+  await appendOfficeEvent(env, ownerId, officeId, actorId, "ai_office.member.invited", { membership_id: membershipId, agent_id: agentId, role });
+  return await env.DB.prepare("SELECT * FROM ai_office_memberships WHERE id = ? AND owner_id = ?").bind(membershipId, ownerId).first() ?? {};
+}
+__name(addAIOfficeMember, "addAIOfficeMember");
+async function updateAIOfficeMemberStatus(env, ownerId, actorId, membershipId, status) {
+  if (!["invited", "active", "removed"].includes(status)) throw new Error("ai_office_membership_status_invalid");
+  const current = await env.DB.prepare("SELECT * FROM ai_office_memberships WHERE id = ? AND owner_id = ?").bind(membershipId, ownerId).first();
+  if (!current) return null;
+  if (status !== current.status && !AIOFFICE_MEMBERSHIP_TRANSITIONS[current.status].includes(status)) throw new Error("ai_office_membership_transition_invalid");
+  if (status !== current.status) {
+    const changed = await env.DB.prepare("UPDATE ai_office_memberships SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?").bind(status, membershipId, ownerId, current.status).run();
+    if ((changed.meta?.changes ?? 0) !== 1) throw new Error("ai_office_membership_conflict");
+    await appendOfficeEvent(env, ownerId, current.office_id, actorId, "ai_office.member.status.changed", { membership_id: membershipId, agent_id: current.agent_id, from: current.status, to: status });
+  }
+  return await env.DB.prepare("SELECT * FROM ai_office_memberships WHERE id = ? AND owner_id = ?").bind(membershipId, ownerId).first();
+}
+__name(updateAIOfficeMemberStatus, "updateAIOfficeMemberStatus");
+async function linkAIOfficeResource(env, ownerId, actorId, officeId, resourceType, resourceId) {
+  if (!["task", "knowledge", "orchestration_plan"].includes(resourceType)) throw new Error("ai_office_resource_type_invalid");
+  const office = await env.DB.prepare("SELECT id, status FROM ai_offices WHERE id = ? AND owner_id = ?").bind(officeId, ownerId).first();
+  if (!office) throw new Error("ai_office_not_found");
+  if (office.status !== "active") throw new Error("ai_office_not_active");
+  const table = resourceType === "task" ? "tasks" : resourceType === "knowledge" ? "knowledge_documents" : "orchestration_plans";
+  const resource = await env.DB.prepare("SELECT id FROM " + table + " WHERE id = ? AND owner_id = ?").bind(resourceId, ownerId).first();
+  if (!resource) throw new Error("ai_office_resource_not_found");
+  const id = crypto.randomUUID();
+  try {
+    await env.DB.prepare("INSERT INTO ai_office_resources (id, owner_id, office_id, resource_type, resource_id, added_by) VALUES (?, ?, ?, ?, ?, ?)").bind(id, ownerId, officeId, resourceType, resourceId, actorId).run();
+  } catch {
+    const existing = await env.DB.prepare("SELECT id FROM ai_office_resources WHERE owner_id = ? AND office_id = ? AND resource_type = ? AND resource_id = ?").bind(ownerId, officeId, resourceType, resourceId).first();
+    if (existing) throw new Error("ai_office_resource_already_linked");
+    throw new Error("ai_office_resource_link_failed");
+  }
+  await appendOfficeEvent(env, ownerId, officeId, actorId, "ai_office.resource.linked", { resource_type: resourceType, resource_id: resourceId });
+  return { id, office_id: officeId, resource_type: resourceType, resource_id: resourceId };
+}
+__name(linkAIOfficeResource, "linkAIOfficeResource");
+async function listAIOfficeResources(env, ownerId, officeId) {
+  const result = await env.DB.prepare(
+    "SELECT id, office_id, resource_type, resource_id, added_by, created_at FROM ai_office_resources WHERE owner_id = ? AND office_id = ? ORDER BY created_at DESC LIMIT 100"
+  ).bind(ownerId, officeId).all();
+  return result.results;
+}
+__name(listAIOfficeResources, "listAIOfficeResources");
+async function listAIOfficeHandoffs(env, ownerId, officeId) {
+  const result = officeId ? await env.DB.prepare(
+    "SELECT h.*, s.name AS source_office_name, t.name AS target_office_name, task.title AS task_title FROM ai_office_handoffs h JOIN ai_offices s ON s.id = h.source_office_id AND s.owner_id = h.owner_id JOIN ai_offices t ON t.id = h.target_office_id AND t.owner_id = h.owner_id JOIN tasks task ON task.id = h.task_id AND task.owner_id = h.owner_id WHERE h.owner_id = ? AND (h.source_office_id = ? OR h.target_office_id = ?) ORDER BY h.updated_at DESC LIMIT 100"
+  ).bind(ownerId, officeId, officeId).all() : await env.DB.prepare(
+    "SELECT h.*, s.name AS source_office_name, t.name AS target_office_name, task.title AS task_title FROM ai_office_handoffs h JOIN ai_offices s ON s.id = h.source_office_id AND s.owner_id = h.owner_id JOIN ai_offices t ON t.id = h.target_office_id AND t.owner_id = h.owner_id JOIN tasks task ON task.id = h.task_id AND task.owner_id = h.owner_id WHERE h.owner_id = ? ORDER BY h.updated_at DESC LIMIT 100"
+  ).bind(ownerId).all();
+  return result.results;
+}
+__name(listAIOfficeHandoffs, "listAIOfficeHandoffs");
+async function createAIOfficeHandoff(env, ownerId, actorId, sourceOfficeId, targetOfficeId, taskId, notes = "") {
+  if (sourceOfficeId === targetOfficeId) throw new Error("ai_office_handoff_same_office");
+  if (notes.length > 2e3) throw new Error("ai_office_handoff_notes_invalid");
+  const [source, target, task] = await Promise.all([
+    env.DB.prepare("SELECT id, status FROM ai_offices WHERE id = ? AND owner_id = ?").bind(sourceOfficeId, ownerId).first(),
+    env.DB.prepare("SELECT id, status FROM ai_offices WHERE id = ? AND owner_id = ?").bind(targetOfficeId, ownerId).first(),
+    env.DB.prepare("SELECT id, status FROM tasks WHERE id = ? AND owner_id = ?").bind(taskId, ownerId).first()
+  ]);
+  if (!source || !target || !task) throw new Error("ai_office_handoff_target_not_found");
+  if (source.status !== "active" || target.status !== "active") throw new Error("ai_office_not_active");
+  if (task.status === "completed" || task.status === "cancelled") throw new Error("ai_office_handoff_task_terminal");
+  const id = crypto.randomUUID();
+  await env.DB.prepare(
+    "INSERT INTO ai_office_handoffs (id, owner_id, source_office_id, target_office_id, task_id, requested_by, updated_by, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+  ).bind(id, ownerId, sourceOfficeId, targetOfficeId, taskId, actorId, actorId, notes.trim()).run();
+  return await env.DB.prepare(
+    "SELECT h.*, s.name AS source_office_name, t.name AS target_office_name, task.title AS task_title FROM ai_office_handoffs h JOIN ai_offices s ON s.id = h.source_office_id JOIN ai_offices t ON t.id = h.target_office_id JOIN tasks task ON task.id = h.task_id WHERE h.id = ? AND h.owner_id = ?"
+  ).bind(id, ownerId).first() ?? {};
+}
+__name(createAIOfficeHandoff, "createAIOfficeHandoff");
+async function updateAIOfficeHandoffStatus(env, ownerId, actorId, handoffId, status) {
+  if (!["proposed", "accepted", "declined", "cancelled", "completed"].includes(status)) throw new Error("ai_office_handoff_status_invalid");
+  const current = await env.DB.prepare("SELECT * FROM ai_office_handoffs WHERE id = ? AND owner_id = ?").bind(handoffId, ownerId).first();
+  if (!current) return null;
+  if (status !== current.status && !AIOFFICE_HANDOFF_TRANSITIONS[current.status].includes(status)) throw new Error("ai_office_handoff_transition_invalid");
+  if (status !== current.status) {
+    const changed = await env.DB.prepare("UPDATE ai_office_handoffs SET status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?").bind(status, actorId, handoffId, ownerId, current.status).run();
+    if ((changed.meta?.changes ?? 0) !== 1) throw new Error("ai_office_handoff_conflict");
+  }
+  return await env.DB.prepare(
+    "SELECT h.*, s.name AS source_office_name, t.name AS target_office_name, task.title AS task_title FROM ai_office_handoffs h JOIN ai_offices s ON s.id = h.source_office_id JOIN ai_offices t ON t.id = h.target_office_id JOIN tasks task ON task.id = h.task_id WHERE h.id = ? AND h.owner_id = ?"
+  ).bind(handoffId, ownerId).first();
+}
+__name(updateAIOfficeHandoffStatus, "updateAIOfficeHandoffStatus");
+async function listAIOfficeEvents(env, ownerId, officeId) {
+  const result = await env.DB.prepare(
+    "SELECT id, office_id, actor_id, event_type, details_json, created_at FROM ai_office_events WHERE owner_id = ? AND office_id = ? ORDER BY created_at DESC LIMIT 100"
+  ).bind(ownerId, officeId).all();
+  return result.results.map((row) => {
+    let details = {};
+    try {
+      details = JSON.parse(String(row.details_json ?? "{}"));
+    } catch {
+      details = {};
+    }
+    return { ...row, details };
+  });
+}
+__name(listAIOfficeEvents, "listAIOfficeEvents");
+
+// src/operations/messenger-service.ts
+async function listConversations(env, ownerId) {
+  const result = await env.DB.prepare(
+    "SELECT c.id, c.title, c.status, c.context_type, c.context_id, c.created_at, c.updated_at, (SELECT m.body FROM messages m WHERE m.owner_id = c.owner_id AND m.conversation_id = c.id ORDER BY m.created_at DESC LIMIT 1) AS last_message, (SELECT m.created_at FROM messages m WHERE m.owner_id = c.owner_id AND m.conversation_id = c.id ORDER BY m.created_at DESC LIMIT 1) AS last_message_at, (SELECT COUNT(*) FROM messages m JOIN conversation_participants p ON p.owner_id = m.owner_id AND p.conversation_id = m.conversation_id AND p.participant_type = 'owner' AND p.participant_id = c.owner_id WHERE m.owner_id = c.owner_id AND m.conversation_id = c.id AND m.sender_type = 'agent' AND (p.last_read_at IS NULL OR m.created_at > p.last_read_at)) AS unread_count, (SELECT COUNT(*) FROM conversation_participants p WHERE p.owner_id = c.owner_id AND p.conversation_id = c.id AND p.status = 'active') AS participant_count FROM conversations c WHERE c.owner_id = ? ORDER BY c.updated_at DESC LIMIT 100"
+  ).bind(ownerId).all();
+  return result.results;
+}
+__name(listConversations, "listConversations");
+async function createConversation(env, ownerId, actorId, input) {
+  const title = input.title.trim();
+  const contextType = input.contextType ?? null;
+  const contextId = input.contextId?.trim() || null;
+  const agentIds = [...new Set((input.agentIds ?? []).map((id2) => id2.trim()).filter(Boolean))];
+  if (title.length < 1 || title.length > 160) throw new Error("conversation_title_invalid");
+  if (contextType === null !== (contextId === null)) throw new Error("conversation_context_invalid");
+  if (contextType && !["task", "ai_office", "orchestration_plan"].includes(contextType)) throw new Error("conversation_context_invalid");
+  if (agentIds.length > 20 || agentIds.length !== (input.agentIds ?? []).length) throw new Error("conversation_agents_invalid");
+  if (contextType && contextId) {
+    const table = contextType === "task" ? "tasks" : contextType === "ai_office" ? "ai_offices" : "orchestration_plans";
+    const context = await env.DB.prepare("SELECT id FROM " + table + " WHERE id = ? AND owner_id = ?").bind(contextId, ownerId).first();
+    if (!context) throw new Error("conversation_context_not_found");
+  }
+  if (agentIds.length) {
+    const placeholders = agentIds.map(() => "?").join(",");
+    const agents = await env.DB.prepare("SELECT id FROM agent_profiles WHERE owner_id = ? AND id IN (" + placeholders + ")").bind(ownerId, ...agentIds).all();
+    if (agents.results.length !== agentIds.length) throw new Error("conversation_agent_not_found");
+  }
+  const id = crypto.randomUUID();
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO conversations (id, owner_id, title, context_type, context_id, created_by) VALUES (?, ?, ?, ?, ?, ?)"
+    ).bind(id, ownerId, title, contextType, contextId, actorId),
+    env.DB.prepare(
+      "INSERT INTO conversation_participants (id, owner_id, conversation_id, participant_type, participant_id, participant_role) VALUES (?, ?, ?, 'owner', ?, 'owner')"
+    ).bind(crypto.randomUUID(), ownerId, id, ownerId),
+    ...agentIds.map((agentId) => env.DB.prepare(
+      "INSERT INTO conversation_participants (id, owner_id, conversation_id, participant_type, participant_id) VALUES (?, ?, ?, 'agent', ?)"
+    ).bind(crypto.randomUUID(), ownerId, id, agentId)),
+    env.DB.prepare(
+      "INSERT INTO conversation_events (id, owner_id, conversation_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, 'messenger.conversation.created', ?)"
+    ).bind(crypto.randomUUID(), ownerId, id, actorId, JSON.stringify({ context_type: contextType, context_id: contextId, agent_count: agentIds.length }))
+  ];
+  await env.DB.batch(statements);
+  const conversation = await env.DB.prepare("SELECT * FROM conversations WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
+  if (!conversation) throw new Error("conversation_create_failed");
+  return conversation;
+}
+__name(createConversation, "createConversation");
+async function listConversationMessages(env, ownerId, conversationId, limit = 100) {
+  const safeLimit = Math.max(1, Math.min(100, Number.isFinite(limit) ? Math.trunc(limit) : 100));
+  const result = await env.DB.prepare(
+    "SELECT m.id, m.conversation_id, m.sender_type, m.sender_id, m.body, m.reply_to_id, m.created_at, a.display_name AS sender_name FROM messages m LEFT JOIN agent_profiles a ON a.id = m.sender_id AND a.owner_id = m.owner_id AND m.sender_type = 'agent' WHERE m.owner_id = ? AND m.conversation_id = ? ORDER BY m.created_at ASC, m.id ASC LIMIT ?"
+  ).bind(ownerId, conversationId, safeLimit).all();
+  return result.results.map((message) => ({
+    ...message,
+    sender_name: message.sender_type === "owner" ? "You" : message.sender_name || "Agent"
+  }));
+}
+__name(listConversationMessages, "listConversationMessages");
+async function sendConversationMessage(env, ownerId, actorId, conversationId, bodyInput, replyToId) {
+  const body = bodyInput.trim();
+  if (body.length < 1 || body.length > 8e3) throw new Error("message_body_invalid");
+  const conversation = await env.DB.prepare("SELECT id, status FROM conversations WHERE id = ? AND owner_id = ?").bind(conversationId, ownerId).first();
+  if (!conversation) throw new Error("conversation_not_found");
+  if (conversation.status !== "active") throw new Error("conversation_archived");
+  const participant = await env.DB.prepare(
+    "SELECT id FROM conversation_participants WHERE owner_id = ? AND conversation_id = ? AND participant_type = 'owner' AND participant_id = ? AND status = 'active'"
+  ).bind(ownerId, conversationId, actorId).first();
+  if (!participant) throw new Error("conversation_participant_required");
+  const replyTo = replyToId?.trim() || null;
+  if (replyTo) {
+    const parent = await env.DB.prepare("SELECT id FROM messages WHERE id = ? AND owner_id = ? AND conversation_id = ?").bind(replyTo, ownerId, conversationId).first();
+    if (!parent) throw new Error("message_reply_target_not_found");
+  }
+  const id = crypto.randomUUID();
+  await env.DB.prepare(
+    "INSERT INTO messages (id, owner_id, conversation_id, sender_type, sender_id, body, reply_to_id) VALUES (?, ?, ?, 'owner', ?, ?, ?)"
+  ).bind(id, ownerId, conversationId, actorId, body, replyTo).run();
+  const message = await env.DB.prepare("SELECT id, conversation_id, sender_type, sender_id, body, reply_to_id, created_at FROM messages WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
+  if (!message) throw new Error("message_send_failed");
+  return { ...message, sender_name: "You" };
+}
+__name(sendConversationMessage, "sendConversationMessage");
+async function markConversationRead(env, ownerId, actorId, conversationId) {
+  const result = await env.DB.prepare(
+    "UPDATE conversation_participants SET last_read_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE owner_id = ? AND conversation_id = ? AND participant_type = 'owner' AND participant_id = ? AND status = 'active' AND EXISTS (SELECT 1 FROM conversations c WHERE c.id = conversation_id AND c.owner_id = ?)"
+  ).bind(ownerId, conversationId, actorId, ownerId).run();
+  return (result.meta?.changes ?? 0) === 1;
+}
+__name(markConversationRead, "markConversationRead");
+async function updateConversationStatus(env, ownerId, actorId, conversationId, status) {
+  if (!["active", "archived"].includes(status)) throw new Error("conversation_status_invalid");
+  const current = await env.DB.prepare("SELECT status FROM conversations WHERE id = ? AND owner_id = ?").bind(conversationId, ownerId).first();
+  if (!current) return null;
+  if (status !== current.status) {
+    const results = await env.DB.batch([
+      env.DB.prepare("UPDATE conversations SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?").bind(status, conversationId, ownerId, current.status),
+      env.DB.prepare(
+        "INSERT INTO conversation_events (id, owner_id, conversation_id, actor_id, event_type, details_json) SELECT ?, owner_id, id, ?, 'messenger.conversation.status.changed', ? FROM conversations WHERE id = ? AND owner_id = ? AND status = ? AND changes() > 0"
+      ).bind(crypto.randomUUID(), actorId, JSON.stringify({ from: current.status, to: status }), conversationId, ownerId, status)
+    ]);
+    if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("conversation_status_conflict");
+  }
+  return await env.DB.prepare("SELECT * FROM conversations WHERE id = ? AND owner_id = ?").bind(conversationId, ownerId).first();
+}
+__name(updateConversationStatus, "updateConversationStatus");
+async function listConversationEvents(env, ownerId, conversationId) {
+  const result = await env.DB.prepare(
+    "SELECT id, actor_id, event_type, details_json, created_at FROM conversation_events WHERE owner_id = ? AND conversation_id = ? ORDER BY created_at DESC LIMIT 100"
+  ).bind(ownerId, conversationId).all();
+  return result.results.map((event) => {
+    let details = {};
+    try {
+      details = JSON.parse(String(event.details_json ?? "{}"));
+    } catch {
+      details = {};
+    }
+    return { ...event, details };
+  });
+}
+__name(listConversationEvents, "listConversationEvents");
+
+// src/operations/automation-service.ts
+var AUTOMATION_WORKFLOW_TRANSITIONS = {
+  draft: ["ready", "paused", "archived"],
+  ready: ["paused", "archived"],
+  paused: ["ready", "archived"],
+  archived: []
+};
+var canTransitionAutomationWorkflow = /* @__PURE__ */ __name((from, to) => from === to || AUTOMATION_WORKFLOW_TRANSITIONS[from].includes(to), "canTransitionAutomationWorkflow");
+var ACTION_RISKS = {
+  "task.create": "internal_write",
+  "task.update": "internal_write",
+  "agent.assign": "internal_write",
+  "approval.request": "internal_write",
+  "orchestrator.plan": "internal_write",
+  "knowledge.read": "read",
+  "provider.read": "read",
+  "provider.write": "provider_write",
+  "mcp.call": "external_execution",
+  "ai.invoke_paid": "paid_ai"
+};
+var normalizeSteps = /* @__PURE__ */ __name((input) => {
+  if (!Array.isArray(input) || input.length < 1 || input.length > 25) throw new Error("automation_steps_invalid");
+  return input.map((step) => {
+    if (!step || typeof step.action_type !== "string" || !Object.hasOwn(ACTION_RISKS, step.action_type)) {
+      throw new Error("automation_action_invalid");
+    }
+    const payload = step.payload && typeof step.payload === "object" && !Array.isArray(step.payload) ? step.payload : {};
+    const condition = step.condition && typeof step.condition === "object" && !Array.isArray(step.condition) ? step.condition : {};
+    if (JSON.stringify(payload).length > 4e3 || JSON.stringify(condition).length > 1e3) throw new Error("automation_step_payload_invalid");
+    const timeout = step.timeout_ms ?? 3e4;
+    const retries = step.retry_limit ?? 0;
+    if (!Number.isInteger(timeout) || timeout < 100 || timeout > 12e4) throw new Error("automation_timeout_invalid");
+    if (!Number.isInteger(retries) || retries < 0 || retries > 3) throw new Error("automation_retry_invalid");
+    return {
+      action_type: step.action_type,
+      risk_level: ACTION_RISKS[step.action_type],
+      payload,
+      condition,
+      timeout_ms: timeout,
+      retry_limit: retries
+    };
+  });
+}, "normalizeSteps");
+var validateAutomationReferences = /* @__PURE__ */ __name(async (env, ownerId, steps) => {
+  for (const step of steps) {
+    const payload = step.payload;
+    if (step.action_type === "task.create") {
+      const title = payload.title;
+      if (typeof title !== "string" || title.trim().length < 1 || title.trim().length > 120) {
+        throw new Error("automation_task_title_invalid");
+      }
+    }
+    if (step.action_type === "task.update") {
+      const taskId = payload.task_id;
+      if (typeof taskId !== "string" || !taskId.trim()) throw new Error("automation_task_reference_invalid");
+      const task = await env.DB.prepare("SELECT id FROM tasks WHERE id = ? AND owner_id = ?").bind(taskId, ownerId).first();
+      if (!task) throw new Error("automation_task_not_found");
+    }
+    if (step.action_type === "agent.assign") {
+      const taskId = payload.task_id;
+      const agentId = payload.agent_id;
+      if (typeof taskId !== "string" || !taskId.trim() || typeof agentId !== "string" || !agentId.trim()) {
+        throw new Error("automation_assignment_reference_invalid");
+      }
+      const [task, agent] = await Promise.all([
+        env.DB.prepare("SELECT id FROM tasks WHERE id = ? AND owner_id = ?").bind(taskId, ownerId).first(),
+        env.DB.prepare("SELECT id FROM agent_profiles WHERE id = ? AND owner_id = ? AND status = 'available'").bind(agentId, ownerId).first()
+      ]);
+      if (!task) throw new Error("automation_task_not_found");
+      if (!agent) throw new Error("automation_agent_not_available");
+    }
+    if (step.action_type === "orchestrator.plan") {
+      const planId = payload.plan_id;
+      if (typeof planId !== "string" || !planId.trim()) throw new Error("automation_plan_reference_invalid");
+      const plan = await env.DB.prepare("SELECT id FROM orchestration_plans WHERE id = ? AND owner_id = ? AND status IN ('draft','ready')").bind(planId, ownerId).first();
+      if (!plan) throw new Error("automation_plan_not_found");
+    }
+    if (step.action_type === "approval.request" && payload.task_id !== void 0) {
+      if (typeof payload.task_id !== "string" || !payload.task_id.trim()) throw new Error("automation_task_reference_invalid");
+      const task = await env.DB.prepare("SELECT id FROM tasks WHERE id = ? AND owner_id = ?").bind(payload.task_id, ownerId).first();
+      if (!task) throw new Error("automation_task_not_found");
+    }
+  }
+}, "validateAutomationReferences");
+var appendAutomationEvent = /* @__PURE__ */ __name(async (env, ownerId, workflowId, actorId, eventType, details, runId = null) => {
+  await env.DB.prepare(
+    "INSERT INTO automation_events (id, owner_id, workflow_id, run_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?, ?)"
+  ).bind(crypto.randomUUID(), ownerId, workflowId, runId, actorId, eventType, JSON.stringify(details)).run();
+}, "appendAutomationEvent");
+async function createAutomationWorkflow(env, ownerId, actorId, input) {
+  const name = input.name.trim();
+  const description = (input.description ?? "").trim();
+  if (name.length < 1 || name.length > 120) throw new Error("automation_name_invalid");
+  if (description.length > 2e3) throw new Error("automation_description_invalid");
+  const steps = normalizeSteps(input.steps);
+  await validateAutomationReferences(env, ownerId, steps);
+  const definition = { schema_version: 1, steps };
+  const definitionJson = JSON.stringify(definition);
+  const definitionHash = await hashDefinition(definitionJson);
+  const workflowId = crypto.randomUUID();
+  const versionId = crypto.randomUUID();
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO automation_workflows (id, owner_id, name, description, status, current_version, created_by) VALUES (?, ?, ?, ?, 'draft', 1, ?)"
+    ).bind(workflowId, ownerId, name, description, actorId),
+    env.DB.prepare(
+      "INSERT INTO automation_versions (id, owner_id, workflow_id, version_number, definition_json, definition_hash, created_by) VALUES (?, ?, ?, 1, ?, ?, ?)"
+    ).bind(versionId, ownerId, workflowId, definitionJson, definitionHash, actorId),
+    env.DB.prepare(
+      "INSERT INTO automation_triggers (id, owner_id, workflow_id, trigger_type, config_json, enabled, created_by) VALUES (?, ?, ?, 'manual', '{}', 0, ?)"
+    ).bind(crypto.randomUUID(), ownerId, workflowId, actorId)
+  ]);
+  await appendAutomationEvent(env, ownerId, workflowId, actorId, "automation.workflow.created", { version: 1, step_count: steps.length });
+  const workflow = await env.DB.prepare("SELECT * FROM automation_workflows WHERE id = ? AND owner_id = ?").bind(workflowId, ownerId).first();
+  if (!workflow) throw new Error("automation_create_failed");
+  return workflow;
+}
+__name(createAutomationWorkflow, "createAutomationWorkflow");
+async function hashDefinition(value) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+__name(hashDefinition, "hashDefinition");
+async function createAutomationVersion(env, ownerId, actorId, workflowId, stepInputs) {
+  const workflow = await env.DB.prepare(
+    "SELECT current_version, status FROM automation_workflows WHERE id = ? AND owner_id = ?"
+  ).bind(workflowId, ownerId).first();
+  if (!workflow) throw new Error("automation_workflow_not_found");
+  if (!["draft", "paused"].includes(workflow.status)) throw new Error("automation_version_requires_paused_workflow");
+  const steps = normalizeSteps(stepInputs);
+  await validateAutomationReferences(env, ownerId, steps);
+  const definitionJson = JSON.stringify({ schema_version: 1, steps });
+  const definitionHash = await hashDefinition(definitionJson);
+  const nextVersion = workflow.current_version + 1;
+  const versionId = crypto.randomUUID();
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE automation_workflows SET current_version = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND current_version = ? AND status IN ('draft','paused')"
+    ).bind(nextVersion, workflowId, ownerId, workflow.current_version),
+    env.DB.prepare(
+      "INSERT INTO automation_versions (id, owner_id, workflow_id, version_number, definition_json, definition_hash, created_by) SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+    ).bind(versionId, ownerId, workflowId, nextVersion, definitionJson, definitionHash, actorId),
+    env.DB.prepare(
+      "INSERT INTO automation_events (id, owner_id, workflow_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'automation.workflow.version.created', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, workflowId, actorId, JSON.stringify({ version: nextVersion, step_count: steps.length }))
+  ]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("automation_version_conflict");
+  return await env.DB.prepare(
+    "SELECT * FROM automation_versions WHERE id = ? AND owner_id = ? AND workflow_id = ?"
+  ).bind(versionId, ownerId, workflowId).first() ?? {};
+}
+__name(createAutomationVersion, "createAutomationVersion");
+async function listAutomationWorkflows(env, ownerId) {
+  const result = await env.DB.prepare(
+    "SELECT w.*, v.definition_json, v.definition_hash, (SELECT COUNT(*) FROM automation_runs r WHERE r.owner_id = w.owner_id AND r.workflow_id = w.id) AS run_count, (SELECT COUNT(*) FROM automation_triggers t WHERE t.owner_id = w.owner_id AND t.workflow_id = w.id AND t.enabled = 1) AS enabled_trigger_count FROM automation_workflows w JOIN automation_versions v ON v.owner_id = w.owner_id AND v.workflow_id = w.id AND v.version_number = w.current_version WHERE w.owner_id = ? ORDER BY w.updated_at DESC LIMIT 100"
+  ).bind(ownerId).all();
+  return result.results;
+}
+__name(listAutomationWorkflows, "listAutomationWorkflows");
+async function updateAutomationWorkflowStatus(env, ownerId, actorId, workflowId, status) {
+  if (!["draft", "ready", "paused", "archived"].includes(status)) throw new Error("automation_status_invalid");
+  const current = await env.DB.prepare("SELECT status FROM automation_workflows WHERE id = ? AND owner_id = ?").bind(workflowId, ownerId).first();
+  if (!current) return null;
+  if (status !== current.status && !canTransitionAutomationWorkflow(current.status, status)) throw new Error("automation_status_transition_invalid");
+  if (status !== current.status) {
+    const result = await env.DB.prepare("UPDATE automation_workflows SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?").bind(status, workflowId, ownerId, current.status).run();
+    if ((result.meta?.changes ?? 0) !== 1) throw new Error("automation_status_conflict");
+    await appendAutomationEvent(env, ownerId, workflowId, actorId, "automation.workflow.status.changed", { from: current.status, to: status });
+  }
+  return await env.DB.prepare("SELECT * FROM automation_workflows WHERE id = ? AND owner_id = ?").bind(workflowId, ownerId).first();
+}
+__name(updateAutomationWorkflowStatus, "updateAutomationWorkflowStatus");
+async function createAutomationTrigger(env, ownerId, actorId, workflowId, triggerType, config) {
+  if (!["manual", "schedule", "event"].includes(triggerType)) throw new Error("automation_trigger_invalid");
+  if (JSON.stringify(config).length > 2e3) throw new Error("automation_trigger_config_invalid");
+  const workflow = await env.DB.prepare("SELECT id FROM automation_workflows WHERE id = ? AND owner_id = ?").bind(workflowId, ownerId).first();
+  if (!workflow) throw new Error("automation_workflow_not_found");
+  const id = crypto.randomUUID();
+  await env.DB.prepare(
+    "INSERT INTO automation_triggers (id, owner_id, workflow_id, trigger_type, config_json, enabled, created_by) VALUES (?, ?, ?, ?, ?, 0, ?)"
+  ).bind(id, ownerId, workflowId, triggerType, JSON.stringify(config), actorId).run();
+  await appendAutomationEvent(env, ownerId, workflowId, actorId, "automation.trigger.created", { trigger_id: id, trigger_type: triggerType, enabled: false });
+  return await env.DB.prepare("SELECT * FROM automation_triggers WHERE id = ? AND owner_id = ?").bind(id, ownerId).first() ?? {};
+}
+__name(createAutomationTrigger, "createAutomationTrigger");
+async function planAutomationRun(env, ownerId, actorId, workflowId, idempotencyKey) {
+  const key = idempotencyKey.trim();
+  if (key.length < 1 || key.length > 128) throw new Error("automation_idempotency_invalid");
+  const existing = await env.DB.prepare(
+    "SELECT * FROM automation_runs WHERE owner_id = ? AND idempotency_key = ?"
+  ).bind(ownerId, key).first();
+  if (existing) {
+    if (existing.workflow_id !== workflowId) throw new Error("automation_idempotency_conflict");
+    return existing;
+  }
+  const workflow = await env.DB.prepare(
+    "SELECT w.id, w.status, w.current_version, v.id AS version_id, v.definition_json FROM automation_workflows w JOIN automation_versions v ON v.owner_id = w.owner_id AND v.workflow_id = w.id AND v.version_number = w.current_version WHERE w.id = ? AND w.owner_id = ?"
+  ).bind(workflowId, ownerId).first();
+  if (!workflow) throw new Error("automation_workflow_not_found");
+  if (workflow.status !== "ready") throw new Error("automation_workflow_not_ready");
+  let parsed;
+  try {
+    parsed = JSON.parse(workflow.definition_json);
+  } catch {
+    throw new Error("automation_definition_invalid");
+  }
+  const steps = normalizeSteps(parsed.steps ?? []);
+  await validateAutomationReferences(env, ownerId, steps);
+  const requiresApproval = steps.some((step) => step.risk_level !== "read");
+  const runId = crypto.randomUUID();
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO automation_runs (id, owner_id, workflow_id, version_id, version_number, status, execution_mode, idempotency_key, step_count, requires_approval, created_by) VALUES (?, ?, ?, ?, ?, 'planned', 'dry_run', ?, ?, ?, ?)"
+    ).bind(runId, ownerId, workflowId, workflow.version_id, workflow.current_version, key, steps.length, requiresApproval ? 1 : 0, actorId),
+    ...steps.map((step, index) => env.DB.prepare(
+      "INSERT INTO automation_run_steps (id, owner_id, run_id, step_number, action_type, risk_level, timeout_ms, retry_limit, condition_json, payload_json, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    ).bind(
+      crypto.randomUUID(),
+      ownerId,
+      runId,
+      index + 1,
+      step.action_type,
+      step.risk_level,
+      step.timeout_ms,
+      step.retry_limit,
+      JSON.stringify(step.condition),
+      JSON.stringify(step.payload),
+      step.risk_level === "read" ? "planned" : "blocked"
+    )),
+    env.DB.prepare(
+      "INSERT INTO automation_events (id, owner_id, workflow_id, run_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, 'automation.run.planned', ?)"
+    ).bind(crypto.randomUUID(), ownerId, workflowId, runId, actorId, JSON.stringify({ step_count: steps.length, requires_approval: requiresApproval, execution_mode: "dry_run" }))
+  ];
+  try {
+    await env.DB.batch(statements);
+  } catch {
+    const raced = await env.DB.prepare("SELECT * FROM automation_runs WHERE owner_id = ? AND idempotency_key = ?").bind(ownerId, key).first();
+    if (raced && raced.workflow_id === workflowId) return raced;
+    if (raced) throw new Error("automation_idempotency_conflict");
+    throw new Error("automation_run_plan_failed");
+  }
+  return await env.DB.prepare("SELECT * FROM automation_runs WHERE id = ? AND owner_id = ?").bind(runId, ownerId).first() ?? {};
+}
+__name(planAutomationRun, "planAutomationRun");
+async function listAutomationVersions(env, ownerId, workflowId) {
+  const result = await env.DB.prepare(
+    "SELECT id, workflow_id, version_number, definition_json, definition_hash, created_by, created_at FROM automation_versions WHERE owner_id = ? AND workflow_id = ? ORDER BY version_number DESC LIMIT 50"
+  ).bind(ownerId, workflowId).all();
+  return result.results;
+}
+__name(listAutomationVersions, "listAutomationVersions");
+async function listAutomationRuns(env, ownerId, workflowId) {
+  const result = await env.DB.prepare(
+    "SELECT * FROM automation_runs WHERE owner_id = ? AND workflow_id = ? ORDER BY created_at DESC LIMIT 50"
+  ).bind(ownerId, workflowId).all();
+  return result.results;
+}
+__name(listAutomationRuns, "listAutomationRuns");
+async function listAutomationRunSteps(env, ownerId, runId) {
+  const result = await env.DB.prepare(
+    "SELECT * FROM automation_run_steps WHERE owner_id = ? AND run_id = ? ORDER BY step_number"
+  ).bind(ownerId, runId).all();
+  return result.results;
+}
+__name(listAutomationRunSteps, "listAutomationRunSteps");
+async function cancelAutomationRun(env, ownerId, actorId, runId) {
+  const current = await env.DB.prepare("SELECT * FROM automation_runs WHERE id = ? AND owner_id = ?").bind(runId, ownerId).first();
+  if (!current) return null;
+  if (current.status === "cancelled") return current;
+  const result = await env.DB.prepare("UPDATE automation_runs SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = 'planned'").bind(runId, ownerId).run();
+  if ((result.meta?.changes ?? 0) !== 1) throw new Error("automation_run_status_conflict");
+  await appendAutomationEvent(env, ownerId, current.workflow_id, actorId, "automation.run.cancelled", {}, runId);
+  return await env.DB.prepare("SELECT * FROM automation_runs WHERE id = ? AND owner_id = ?").bind(runId, ownerId).first();
+}
+__name(cancelAutomationRun, "cancelAutomationRun");
+
+// src/ai/providers/registry.ts
+var PROVIDERS2 = [
+  {
+    key: "openai",
+    name: "OpenAI",
+    protocol: "openai_compatible",
+    description: "Configure an OpenAI account and select model identifiers supported by that account.",
+    capabilities: ["text", "structured_output", "tool_use", "vision", "embeddings", "audio", "image_generation"],
+    credentialType: "api_key",
+    executionEnabled: false,
+    catalogStatus: "configuration_only"
+  },
+  {
+    key: "anthropic",
+    name: "Anthropic",
+    protocol: "anthropic_messages",
+    description: "Configure an Anthropic account and select model identifiers supported by that account.",
+    capabilities: ["text", "structured_output", "tool_use", "vision"],
+    credentialType: "api_key",
+    executionEnabled: false,
+    catalogStatus: "configuration_only"
+  },
+  {
+    key: "google",
+    name: "Google AI",
+    protocol: "google_generative",
+    description: "Configure a Google AI account and select model identifiers supported by that account.",
+    capabilities: ["text", "structured_output", "tool_use", "vision", "embeddings", "audio", "image_generation"],
+    credentialType: "api_key",
+    executionEnabled: false,
+    catalogStatus: "configuration_only"
+  },
+  {
+    key: "cloudflare_workers_ai",
+    name: "Cloudflare Workers AI",
+    protocol: "cloudflare_workers_ai",
+    description: "Configure model identifiers for an owner-authorized Workers AI binding.",
+    capabilities: ["text", "embeddings", "image_generation", "audio"],
+    credentialType: "worker_binding",
+    executionEnabled: false,
+    catalogStatus: "configuration_only"
+  }
+];
+var listAIProviderDefinitions = /* @__PURE__ */ __name(() => PROVIDERS2, "listAIProviderDefinitions");
+var getAIProviderDefinition = /* @__PURE__ */ __name((key) => PROVIDERS2.find((provider) => provider.key === key), "getAIProviderDefinition");
+
+// src/ai/providers/service.ts
+var ALLOWED_CAPABILITIES = /* @__PURE__ */ new Set([
+  "text",
+  "structured_output",
+  "tool_use",
+  "vision",
+  "embeddings",
+  "audio",
+  "image_generation"
+]);
+async function listAIProviderControlPlane(env, ownerId) {
+  await env.DB.prepare("INSERT OR IGNORE INTO ai_provider_policy (owner_id) VALUES (?)").bind(ownerId).run();
+  const [connections, models, routes, policy, events] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, provider_key, display_name, account_label, base_url, credential_ref, status, execution_enabled, created_at, updated_at FROM ai_provider_connections WHERE owner_id = ? ORDER BY provider_key, display_name"
+    ).bind(ownerId).all(),
+    env.DB.prepare(
+      "SELECT m.id, m.connection_id, c.provider_key, c.display_name AS provider_name, m.model_key, m.display_name, m.capabilities_json, m.context_window, m.status, m.execution_enabled, m.created_at, m.updated_at FROM ai_model_profiles m JOIN ai_provider_connections c ON c.id = m.connection_id AND c.owner_id = m.owner_id WHERE m.owner_id = ? ORDER BY m.display_name"
+    ).bind(ownerId).all(),
+    env.DB.prepare(
+      "SELECT id, name, purpose, primary_model_profile_id, fallback_profile_ids_json, version_number, status, execution_enabled, created_at FROM ai_routing_profiles WHERE owner_id = ? ORDER BY purpose, name, version_number DESC"
+    ).bind(ownerId).all(),
+    env.DB.prepare("SELECT * FROM ai_provider_policy WHERE owner_id = ?").bind(ownerId).first(),
+    env.DB.prepare(
+      "SELECT id, connection_id, actor_id, event_type, details_json, created_at FROM ai_provider_events WHERE owner_id = ? ORDER BY created_at DESC LIMIT 100"
+    ).bind(ownerId).all()
+  ]);
+  return {
+    catalog: listAIProviderDefinitions(),
+    connections: connections.results,
+    models: models.results.map((model) => {
+      let capabilities = [];
+      try {
+        capabilities = JSON.parse(String(model.capabilities_json ?? "[]"));
+      } catch {
+        capabilities = [];
+      }
+      return { ...model, capabilities };
+    }),
+    routingProfiles: routes.results.map((route) => {
+      let fallbacks = [];
+      try {
+        fallbacks = JSON.parse(String(route.fallback_profile_ids_json ?? "[]"));
+      } catch {
+        fallbacks = [];
+      }
+      return { ...route, fallback_profile_ids: fallbacks };
+    }),
+    policy,
+    events: events.results.map((event) => {
+      let details = {};
+      try {
+        details = JSON.parse(String(event.details_json ?? "{}"));
+      } catch {
+        details = {};
+      }
+      return { ...event, details };
+    })
+  };
+}
+__name(listAIProviderControlPlane, "listAIProviderControlPlane");
+var appendAIProviderEvent = /* @__PURE__ */ __name(async (env, ownerId, actorId, eventType, connectionId, details) => {
+  await env.DB.prepare(
+    "INSERT INTO ai_provider_events (id, owner_id, connection_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?)"
+  ).bind(crypto.randomUUID(), ownerId, connectionId, actorId, eventType, JSON.stringify(details)).run();
+}, "appendAIProviderEvent");
+async function createAIProviderConnection(env, ownerId, actorId, input) {
+  const provider = getAIProviderDefinition(input.providerKey);
+  if (!provider) throw new Error("ai_provider_unsupported");
+  const displayName = input.displayName.trim();
+  const accountLabel = (input.accountLabel ?? "").trim();
+  if (displayName.length < 1 || displayName.length > 120) throw new Error("ai_provider_name_invalid");
+  if (accountLabel.length > 160) throw new Error("ai_provider_account_invalid");
+  let baseUrl = null;
+  if (input.baseUrl?.trim()) {
+    let parsed;
+    try {
+      parsed = new URL(input.baseUrl.trim());
+    } catch {
+      throw new Error("ai_provider_url_invalid");
+    }
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password) throw new Error("ai_provider_url_invalid");
+    baseUrl = parsed.toString();
+  }
+  if (provider.key === "cloudflare_workers_ai" && baseUrl) throw new Error("ai_provider_url_invalid");
+  const id = crypto.randomUUID();
+  await env.DB.prepare(
+    "INSERT INTO ai_provider_connections (id, owner_id, provider_key, display_name, account_label, base_url, status, execution_enabled, created_by) VALUES (?, ?, ?, ?, ?, ?, 'unverified', 0, ?)"
+  ).bind(id, ownerId, provider.key, displayName, accountLabel, baseUrl, actorId).run();
+  await appendAIProviderEvent(env, ownerId, actorId, "ai_provider.connection.created", id, {
+    provider_key: provider.key,
+    status: "unverified",
+    execution_enabled: false
+  });
+  return await env.DB.prepare(
+    "SELECT id, provider_key, display_name, account_label, base_url, status, execution_enabled, created_at FROM ai_provider_connections WHERE id = ? AND owner_id = ?"
+  ).bind(id, ownerId).first() ?? {};
+}
+__name(createAIProviderConnection, "createAIProviderConnection");
+async function storeAIProviderCredential(env, ownerId, actorId, connectionId, credentialPayload) {
+  const connection = await env.DB.prepare(
+    "SELECT id, provider_key FROM ai_provider_connections WHERE id = ? AND owner_id = ?"
+  ).bind(connectionId, ownerId).first();
+  if (!connection) throw new Error("ai_provider_connection_not_found");
+  if (connection.provider_key === "cloudflare_workers_ai") throw new Error("ai_provider_credential_not_required");
+  const payloadBytes = new TextEncoder().encode(credentialPayload).byteLength;
+  if (payloadBytes < 1 || payloadBytes > 16384) throw new Error("ai_provider_credential_invalid");
+  const encrypted = await encryptProviderCredential(env, ownerId, connectionId, credentialPayload);
+  const existing = await env.DB.prepare(
+    "SELECT id FROM ai_provider_credentials WHERE owner_id = ? AND connection_id = ?"
+  ).bind(ownerId, connectionId).first();
+  const credentialId = existing?.id ?? crypto.randomUUID();
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO ai_provider_credentials (id, owner_id, connection_id, ciphertext_b64, iv_b64, algorithm, key_version) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(owner_id, connection_id) DO UPDATE SET ciphertext_b64 = excluded.ciphertext_b64, iv_b64 = excluded.iv_b64, algorithm = excluded.algorithm, key_version = excluded.key_version, updated_at = CURRENT_TIMESTAMP"
+    ).bind(credentialId, ownerId, connectionId, encrypted.ciphertext_b64, encrypted.iv_b64, encrypted.algorithm, encrypted.key_version),
+    env.DB.prepare(
+      "UPDATE ai_provider_connections SET credential_ref = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
+    ).bind(credentialId, connectionId, ownerId)
+  ]);
+  await appendAIProviderEvent(env, ownerId, actorId, existing ? "ai_provider.credential.rotated" : "ai_provider.credential.stored", connectionId, {
+    algorithm: encrypted.algorithm,
+    key_version: encrypted.key_version
+  });
+}
+__name(storeAIProviderCredential, "storeAIProviderCredential");
+async function revokeAIProviderCredential(env, ownerId, actorId, connectionId) {
+  const connection = await env.DB.prepare(
+    "SELECT id FROM ai_provider_connections WHERE id = ? AND owner_id = ?"
+  ).bind(connectionId, ownerId).first();
+  if (!connection) throw new Error("ai_provider_connection_not_found");
+  await env.DB.prepare(
+    "DELETE FROM ai_provider_credentials WHERE owner_id = ? AND connection_id = ?"
+  ).bind(ownerId, connectionId).run();
+  await appendAIProviderEvent(env, ownerId, actorId, "ai_provider.credential.revoked", connectionId, {
+    credential_removed: true,
+    execution_enabled: false
+  });
+}
+__name(revokeAIProviderCredential, "revokeAIProviderCredential");
+async function createAIModelProfile(env, ownerId, actorId, input) {
+  const connection = await env.DB.prepare(
+    "SELECT id, provider_key FROM ai_provider_connections WHERE id = ? AND owner_id = ?"
+  ).bind(input.connectionId, ownerId).first();
+  if (!connection) throw new Error("ai_provider_connection_not_found");
+  const modelKey = input.modelKey.trim();
+  const displayName = input.displayName.trim();
+  if (!/^[a-z0-9][a-z0-9._:/-]{0,119}$/i.test(modelKey)) throw new Error("ai_model_key_invalid");
+  if (displayName.length < 1 || displayName.length > 120) throw new Error("ai_model_name_invalid");
+  const requestedCapabilities = input.capabilities ?? [];
+  if (requestedCapabilities.some((item) => !ALLOWED_CAPABILITIES.has(item))) {
+    throw new Error("ai_model_capabilities_invalid");
+  }
+  const capabilities = [...new Set(requestedCapabilities)];
+  if (capabilities.length > 7) throw new Error("ai_model_capabilities_invalid");
+  const contextWindow = input.contextWindow ?? null;
+  if (contextWindow !== null && (!Number.isInteger(contextWindow) || contextWindow < 1 || contextWindow > 2e6)) {
+    throw new Error("ai_model_context_window_invalid");
+  }
+  const id = crypto.randomUUID();
+  await env.DB.prepare(
+    "INSERT INTO ai_model_profiles (id, owner_id, connection_id, model_key, display_name, capabilities_json, context_window, status, execution_enabled, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', 0, ?)"
+  ).bind(id, ownerId, input.connectionId, modelKey, displayName, JSON.stringify(capabilities), contextWindow, actorId).run();
+  await appendAIProviderEvent(env, ownerId, actorId, "ai_provider.model.profile.created", input.connectionId, {
+    model_profile_id: id,
+    model_key: modelKey,
+    capabilities
+  });
+  return await env.DB.prepare("SELECT * FROM ai_model_profiles WHERE id = ? AND owner_id = ?").bind(id, ownerId).first() ?? {};
+}
+__name(createAIModelProfile, "createAIModelProfile");
+async function createAIRoutingProfile(env, ownerId, actorId, input) {
+  const name = input.name.trim();
+  const purpose = input.purpose.trim();
+  const fallbackIds = [...new Set((input.fallbackProfileIds ?? []).map((id2) => id2.trim()).filter(Boolean))];
+  if (name.length < 1 || name.length > 120 || purpose.length < 1 || purpose.length > 80) throw new Error("ai_route_name_invalid");
+  if (fallbackIds.length > 5 || fallbackIds.includes(input.primaryModelProfileId)) throw new Error("ai_route_fallback_invalid");
+  const ids = [input.primaryModelProfileId, ...fallbackIds];
+  const placeholders = ids.map(() => "?").join(",");
+  const models = await env.DB.prepare(
+    "SELECT id FROM ai_model_profiles WHERE owner_id = ? AND id IN (" + placeholders + ") AND status <> 'disabled'"
+  ).bind(ownerId, ...ids).all();
+  if (models.results.length !== ids.length) throw new Error("ai_route_model_not_found");
+  const latest = await env.DB.prepare(
+    "SELECT MAX(version_number) AS version_number FROM ai_routing_profiles WHERE owner_id = ? AND name = ?"
+  ).bind(ownerId, name).first();
+  const versionNumber = (latest?.version_number ?? 0) + 1;
+  const id = crypto.randomUUID();
+  await env.DB.prepare(
+    "INSERT INTO ai_routing_profiles (id, owner_id, name, purpose, primary_model_profile_id, fallback_profile_ids_json, version_number, status, execution_enabled, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', 0, ?)"
+  ).bind(id, ownerId, name, purpose, input.primaryModelProfileId, JSON.stringify(fallbackIds), versionNumber, actorId).run();
+  await appendAIProviderEvent(env, ownerId, actorId, "ai_provider.routing.profile.version.created", null, {
+    routing_profile_id: id,
+    purpose,
+    version_number: versionNumber,
+    primary_model_profile_id: input.primaryModelProfileId,
+    fallback_count: fallbackIds.length
+  });
+  return await env.DB.prepare("SELECT * FROM ai_routing_profiles WHERE id = ? AND owner_id = ?").bind(id, ownerId).first() ?? {};
+}
+__name(createAIRoutingProfile, "createAIRoutingProfile");
+async function previewAIRoutingProfile(env, ownerId, routingProfileId) {
+  const profile = await env.DB.prepare(
+    "SELECT * FROM ai_routing_profiles WHERE id = ? AND owner_id = ?"
+  ).bind(routingProfileId, ownerId).first();
+  if (!profile) return null;
+  let fallbackIds = [];
+  try {
+    fallbackIds = JSON.parse(String(profile.fallback_profile_ids_json ?? "[]"));
+  } catch {
+    fallbackIds = [];
+  }
+  const ids = [String(profile.primary_model_profile_id), ...fallbackIds];
+  const placeholders = ids.map(() => "?").join(",");
+  const models = await env.DB.prepare(
+    "SELECT m.id, m.model_key, m.display_name, m.capabilities_json, m.context_window, m.status, c.provider_key, c.display_name AS provider_name, c.status AS provider_status FROM ai_model_profiles m JOIN ai_provider_connections c ON c.id = m.connection_id AND c.owner_id = m.owner_id WHERE m.owner_id = ? AND m.id IN (" + placeholders + ")"
+  ).bind(ownerId, ...ids).all();
+  const byId = new Map(models.results.map((model) => [String(model.id), model]));
+  return {
+    profile,
+    candidates: ids.map((id) => byId.get(id)).filter((model) => Boolean(model)),
+    execution_allowed: false,
+    reason: "ai_model_execution_disabled"
+  };
+}
+__name(previewAIRoutingProfile, "previewAIRoutingProfile");
+
+// src/operations/mcp-registry-service.ts
+var ALLOWED_SCOPES = /* @__PURE__ */ new Set(["tools:list", "tools:read", "resources:read", "prompts:read", "tasks:read", "knowledge:read", "files:read"]);
+var isPrivateOrLocalHost = /* @__PURE__ */ __name((hostname) => {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".test") || host.endsWith(".example") || host.endsWith(".invalid")) return true;
+  if (host.includes(":")) {
+    return host === "::" || host === "::1" || /^f[cd][0-9a-f]{2}:/i.test(host) || /^fe[89ab][0-9a-f]:/i.test(host) || /^::ffff:(?:127\.|10\.|192\.168\.|169\.254\.)/i.test(host);
+  }
+  const parts = host.split(".");
+  if (parts.length === 4 && parts.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255)) {
+    const [a, b] = parts.map(Number);
+    return a === 0 || a === 10 || a === 127 || a === 169 && b === 254 || a === 172 && b >= 16 && b <= 31 || a === 192 && (b === 0 || b === 168) || a === 100 && b >= 64 && b <= 127 || a === 198 && (b === 18 || b === 19 || b === 51) || a === 203 && b === 0 || a >= 224;
+  }
+  return false;
+}, "isPrivateOrLocalHost");
+var appendEvent2 = /* @__PURE__ */ __name(async (env, ownerId, actorId, eventType, serverId, toolId, details = {}) => {
+  await env.DB.prepare(
+    "INSERT INTO mcp_events (id, owner_id, server_id, tool_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?, ?)"
+  ).bind(crypto.randomUUID(), ownerId, serverId, toolId, actorId, eventType, JSON.stringify(details)).run();
+}, "appendEvent");
+async function listMCPRegistry(env, ownerId) {
+  await env.DB.prepare("INSERT OR IGNORE INTO mcp_policy (owner_id) VALUES (?)").bind(ownerId).run();
+  const [servers, tools, policy, events] = await Promise.all([
+    env.DB.prepare(
+      "SELECT s.id, s.name, s.transport, s.endpoint_url, s.trust_level, s.health_status, s.status, s.execution_enabled, s.granted_scopes_json, s.created_at, s.updated_at, EXISTS(SELECT 1 FROM mcp_server_credentials c WHERE c.owner_id = s.owner_id AND c.server_id = s.id) AS credential_stored, (SELECT COUNT(*) FROM mcp_tools t WHERE t.owner_id = s.owner_id AND t.server_id = s.id) AS tool_count FROM mcp_servers s WHERE s.owner_id = ? ORDER BY s.name"
+    ).bind(ownerId).all(),
+    env.DB.prepare(
+      "SELECT t.id, t.server_id, s.name AS server_name, t.tool_name, t.description, t.input_schema_json, t.output_schema_json, t.risk_level, t.enabled, t.discovered_at FROM mcp_tools t JOIN mcp_servers s ON s.id = t.server_id AND s.owner_id = t.owner_id WHERE t.owner_id = ? ORDER BY s.name, t.tool_name"
+    ).bind(ownerId).all(),
+    env.DB.prepare("SELECT external_execution_enabled, tool_execution_enabled, updated_at FROM mcp_policy WHERE owner_id = ?").bind(ownerId).first(),
+    env.DB.prepare("SELECT id, server_id, tool_id, actor_id, event_type, details_json, created_at FROM mcp_events WHERE owner_id = ? ORDER BY created_at DESC LIMIT 100").bind(ownerId).all()
+  ]);
+  return {
+    servers: servers.results.map((server) => {
+      let scopes = [];
+      try {
+        scopes = JSON.parse(String(server.granted_scopes_json ?? "[]"));
+      } catch {
+        scopes = [];
+      }
+      return { ...server, granted_scopes: scopes };
+    }),
+    tools: tools.results,
+    policy,
+    events: events.results.map((event) => {
+      let details = {};
+      try {
+        details = JSON.parse(String(event.details_json ?? "{}"));
+      } catch {
+        details = {};
+      }
+      return { ...event, details };
+    }),
+    execution_allowed: false
+  };
+}
+__name(listMCPRegistry, "listMCPRegistry");
+async function createMCPServer(env, ownerId, actorId, input) {
+  const name = input.name.trim();
+  if (!name || name.length > 120) throw new Error("mcp_server_name_invalid");
+  if (!["streamable_http", "sse"].includes(input.transport)) throw new Error("mcp_transport_invalid");
+  let endpoint;
+  try {
+    endpoint = new URL(input.endpointUrl.trim());
+  } catch {
+    throw new Error("mcp_endpoint_invalid");
+  }
+  if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password || endpoint.search || endpoint.hash || isPrivateOrLocalHost(endpoint.hostname)) throw new Error("mcp_endpoint_invalid");
+  const scopes = input.scopes ?? [];
+  if (!Array.isArray(scopes) || scopes.length > 12 || scopes.some((scope) => !ALLOWED_SCOPES.has(scope)) || new Set(scopes).size !== scopes.length) throw new Error("mcp_scopes_invalid");
+  const id = crypto.randomUUID();
+  await env.DB.prepare(
+    "INSERT INTO mcp_servers (id, owner_id, name, transport, endpoint_url, trust_level, health_status, status, execution_enabled, granted_scopes_json, created_by) VALUES (?, ?, ?, ?, ?, 'unreviewed', 'unverified', 'configured', 0, ?, ?)"
+  ).bind(id, ownerId, name, input.transport, endpoint.toString(), JSON.stringify(scopes), actorId).run();
+  await appendEvent2(env, ownerId, actorId, "mcp.server.registered", id, null, {
+    transport: input.transport,
+    trust_level: "unreviewed",
+    health_status: "unverified",
+    execution_enabled: false
+  });
+  return await env.DB.prepare(
+    "SELECT id, name, transport, endpoint_url, trust_level, health_status, status, execution_enabled, granted_scopes_json FROM mcp_servers WHERE id = ? AND owner_id = ?"
+  ).bind(id, ownerId).first() ?? {};
+}
+__name(createMCPServer, "createMCPServer");
+async function storeMCPServerCredential(env, ownerId, actorId, serverId, credential) {
+  const server = await env.DB.prepare("SELECT id FROM mcp_servers WHERE id = ? AND owner_id = ? AND status <> 'revoked'").bind(serverId, ownerId).first();
+  if (!server) throw new Error("mcp_server_not_found");
+  const bytes = new TextEncoder().encode(credential).byteLength;
+  if (bytes < 1 || bytes > 16384) throw new Error("mcp_credential_invalid");
+  const encrypted = await encryptMCPServerCredential(env, ownerId, serverId, credential);
+  const existing = await env.DB.prepare("SELECT id FROM mcp_server_credentials WHERE owner_id = ? AND server_id = ?").bind(ownerId, serverId).first();
+  const id = existing?.id ?? crypto.randomUUID();
+  await env.DB.prepare(
+    "INSERT INTO mcp_server_credentials (id, owner_id, server_id, ciphertext_b64, iv_b64, algorithm, key_version) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(owner_id, server_id) DO UPDATE SET ciphertext_b64 = excluded.ciphertext_b64, iv_b64 = excluded.iv_b64, algorithm = excluded.algorithm, key_version = excluded.key_version, updated_at = CURRENT_TIMESTAMP"
+  ).bind(id, ownerId, serverId, encrypted.ciphertext_b64, encrypted.iv_b64, encrypted.algorithm, encrypted.key_version).run();
+  await appendEvent2(env, ownerId, actorId, existing ? "mcp.credential.rotated" : "mcp.credential.stored", serverId, null, {
+    algorithm: encrypted.algorithm,
+    key_version: encrypted.key_version
+  });
+}
+__name(storeMCPServerCredential, "storeMCPServerCredential");
+async function revokeMCPServerCredential(env, ownerId, actorId, serverId) {
+  const server = await env.DB.prepare("SELECT id FROM mcp_servers WHERE id = ? AND owner_id = ?").bind(serverId, ownerId).first();
+  if (!server) throw new Error("mcp_server_not_found");
+  await env.DB.prepare("DELETE FROM mcp_server_credentials WHERE owner_id = ? AND server_id = ?").bind(ownerId, serverId).run();
+  await appendEvent2(env, ownerId, actorId, "mcp.credential.revoked", serverId, null, { credential_removed: true });
+}
+__name(revokeMCPServerCredential, "revokeMCPServerCredential");
+async function registerMCPToolMetadata(env, ownerId, actorId, serverId, input) {
+  const server = await env.DB.prepare("SELECT id, status FROM mcp_servers WHERE id = ? AND owner_id = ?").bind(serverId, ownerId).first();
+  if (!server || server.status === "revoked") throw new Error("mcp_server_not_found");
+  const name = input.name.trim();
+  const description = (input.description ?? "").trim();
+  if (!/^[a-zA-Z0-9_.-]{1,120}$/.test(name) || description.length > 2e3) throw new Error("mcp_tool_metadata_invalid");
+  if (!["read", "write", "sensitive", "external_execution", "paid_ai"].includes(input.riskLevel)) throw new Error("mcp_tool_risk_invalid");
+  const inputJson = JSON.stringify(input.inputSchema);
+  const outputJson = input.outputSchema ? JSON.stringify(input.outputSchema) : null;
+  if (input.inputSchema.type !== "object" || input.outputSchema && input.outputSchema.type !== "object" || inputJson.length > 12e3 || (outputJson?.length ?? 0) > 12e3) throw new Error("mcp_tool_schema_invalid");
+  const id = crypto.randomUUID();
+  await env.DB.prepare(
+    "INSERT INTO mcp_tools (id, owner_id, server_id, tool_name, description, input_schema_json, output_schema_json, risk_level, enabled, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)"
+  ).bind(id, ownerId, serverId, name, description, inputJson, outputJson, input.riskLevel, actorId).run();
+  await appendEvent2(env, ownerId, actorId, "mcp.tool.metadata.registered", serverId, id, { tool_name: name, risk_level: input.riskLevel, enabled: false });
+  return await env.DB.prepare("SELECT * FROM mcp_tools WHERE id = ? AND owner_id = ?").bind(id, ownerId).first() ?? {};
+}
+__name(registerMCPToolMetadata, "registerMCPToolMetadata");
+async function updateMCPServerReview(env, ownerId, actorId, serverId, trustLevel, status) {
+  if (!["unreviewed", "reviewed", "trusted"].includes(trustLevel)) throw new Error("mcp_trust_invalid");
+  if (status && !["configured", "disabled", "revoked"].includes(status)) throw new Error("mcp_status_invalid");
+  const current = await env.DB.prepare("SELECT trust_level, status FROM mcp_servers WHERE id = ? AND owner_id = ?").bind(serverId, ownerId).first();
+  if (!current || current.status === "revoked" && status !== "revoked") return null;
+  const nextStatus = status ?? current.status;
+  const statements = [env.DB.prepare(
+    "UPDATE mcp_servers SET trust_level = ?, status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND trust_level = ? AND status = ?"
+  ).bind(trustLevel, nextStatus, serverId, ownerId, current.trust_level, current.status)];
+  if (nextStatus === "revoked") statements.push(env.DB.prepare("DELETE FROM mcp_server_credentials WHERE owner_id = ? AND server_id = ?").bind(ownerId, serverId));
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("mcp_update_conflict");
+  await appendEvent2(env, ownerId, actorId, nextStatus === "revoked" ? "mcp.server.revoked" : "mcp.server.review_updated", serverId, null, {
+    previous_trust: current.trust_level,
+    trust_level: trustLevel,
+    previous_status: current.status,
+    status: nextStatus,
+    credential_removed: nextStatus === "revoked"
+  });
+  return await env.DB.prepare("SELECT id, name, trust_level, health_status, status, execution_enabled FROM mcp_servers WHERE id = ? AND owner_id = ?").bind(serverId, ownerId).first();
+}
+__name(updateMCPServerReview, "updateMCPServerReview");
+async function previewMCPTool(env, ownerId, toolId) {
+  const tool = await env.DB.prepare(
+    "SELECT t.id, t.tool_name, t.description, t.risk_level, t.enabled, t.input_schema_json, s.name AS server_name, s.trust_level, s.health_status, s.status AS server_status FROM mcp_tools t JOIN mcp_servers s ON s.id = t.server_id AND s.owner_id = t.owner_id WHERE t.id = ? AND t.owner_id = ?"
+  ).bind(toolId, ownerId).first();
+  return tool ? { tool, execution_allowed: false, reason: "mcp_tool_execution_disabled" } : null;
+}
+__name(previewMCPTool, "previewMCPTool");
+async function revokeMCPServer(env, ownerId, actorId, serverId) {
+  return await updateMCPServerReview(env, ownerId, actorId, serverId, "unreviewed", "revoked") !== null;
+}
+__name(revokeMCPServer, "revokeMCPServer");
+
+// src/operations/admin-service.ts
+var audit = /* @__PURE__ */ __name(async (env, ownerId, actorId, eventType, targetType, details) => {
+  await env.DB.prepare(
+    "INSERT INTO admin_audit_events (id, owner_id, actor_id, event_type, target_type, target_id, details_json) VALUES (?, ?, ?, ?, ?, ?, ?)"
+  ).bind(crypto.randomUUID(), ownerId, actorId, eventType, targetType, ownerId, JSON.stringify(details)).run();
+}, "audit");
+var ensureAdminRecords = /* @__PURE__ */ __name(async (env, ownerId) => {
+  await env.DB.batch([
+    env.DB.prepare("INSERT OR IGNORE INTO admin_account_profiles (owner_id) VALUES (?)").bind(ownerId),
+    env.DB.prepare("INSERT OR IGNORE INTO admin_preferences (owner_id) VALUES (?)").bind(ownerId),
+    env.DB.prepare("INSERT OR IGNORE INTO admin_notification_preferences (owner_id) VALUES (?)").bind(ownerId),
+    env.DB.prepare("INSERT OR IGNORE INTO admin_memberships (owner_id, subject_id, role, status, created_by) VALUES (?, ?, 'owner', 'active', ?)").bind(ownerId, ownerId, ownerId)
+  ]);
+}, "ensureAdminRecords");
+async function getAdminControlPlane(env, ownerId) {
+  await ensureAdminRecords(env, ownerId);
+  const [profile, preferences, notifications, members, roles, events] = await Promise.all([
+    env.DB.prepare("SELECT organization_display_name, contact_label, timezone, created_at, updated_at FROM admin_account_profiles WHERE owner_id = ?").bind(ownerId).first(),
+    env.DB.prepare("SELECT theme, density, date_format, default_landing_view, updated_at FROM admin_preferences WHERE owner_id = ?").bind(ownerId).first(),
+    env.DB.prepare("SELECT in_app_tasks, in_app_approvals, in_app_security, in_app_automation, updated_at FROM admin_notification_preferences WHERE owner_id = ?").bind(ownerId).first(),
+    env.DB.prepare("SELECT subject_id, role, status, created_at, updated_at FROM admin_memberships WHERE owner_id = ? ORDER BY created_at").bind(ownerId).all(),
+    env.DB.prepare("SELECT role, permission_key FROM admin_role_permissions ORDER BY role, permission_key").all(),
+    env.DB.prepare("SELECT id, actor_id, event_type, target_type, details_json, created_at FROM admin_audit_events WHERE owner_id = ? ORDER BY created_at DESC LIMIT 100").bind(ownerId).all()
+  ]);
+  return {
+    profile,
+    preferences,
+    notifications,
+    members: members.results,
+    roles: roles.results,
+    events: events.results.map((event) => {
+      let details = {};
+      try {
+        details = JSON.parse(String(event.details_json ?? "{}"));
+      } catch {
+        details = {};
+      }
+      return { ...event, details };
+    }),
+    membership_management_enabled: false,
+    reason: "additional_members_require_an_explicit_identity_invitation_flow"
+  };
+}
+__name(getAdminControlPlane, "getAdminControlPlane");
+async function updateAdminProfile(env, ownerId, actorId, input) {
+  const name = input.organizationDisplayName.trim();
+  const contact = input.contactLabel.trim();
+  const timezone = input.timezone.trim();
+  if (!name || name.length > 120 || contact.length > 120) throw new Error("admin_profile_invalid");
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: timezone }).format();
+  } catch {
+    throw new Error("admin_timezone_invalid");
+  }
+  await ensureAdminRecords(env, ownerId);
+  await env.DB.prepare(
+    "UPDATE admin_account_profiles SET organization_display_name = ?, contact_label = ?, timezone = ?, updated_at = CURRENT_TIMESTAMP WHERE owner_id = ?"
+  ).bind(name, contact, timezone, ownerId).run();
+  await audit(env, ownerId, actorId, "admin.profile.updated", "account_profile", {
+    organization_display_name: name,
+    timezone
+  });
+  return await env.DB.prepare("SELECT organization_display_name, contact_label, timezone, created_at, updated_at FROM admin_account_profiles WHERE owner_id = ?").bind(ownerId).first() ?? {};
+}
+__name(updateAdminProfile, "updateAdminProfile");
+async function updateAdminPreferences(env, ownerId, actorId, input) {
+  if (!["system", "dark", "light"].includes(input.theme) || !["comfortable", "compact"].includes(input.density) || !["YYYY-MM-DD", "DD/MM/YYYY", "MM/DD/YYYY"].includes(input.dateFormat) || !["all", "favorites", "recent"].includes(input.defaultLandingView)) throw new Error("admin_preferences_invalid");
+  await ensureAdminRecords(env, ownerId);
+  await env.DB.prepare(
+    "UPDATE admin_preferences SET theme = ?, density = ?, date_format = ?, default_landing_view = ?, updated_at = CURRENT_TIMESTAMP WHERE owner_id = ?"
+  ).bind(input.theme, input.density, input.dateFormat, input.defaultLandingView, ownerId).run();
+  await audit(env, ownerId, actorId, "admin.preferences.updated", "workspace_preferences", {
+    theme: input.theme,
+    density: input.density,
+    date_format: input.dateFormat,
+    default_landing_view: input.defaultLandingView
+  });
+  return await env.DB.prepare("SELECT theme, density, date_format, default_landing_view, updated_at FROM admin_preferences WHERE owner_id = ?").bind(ownerId).first() ?? {};
+}
+__name(updateAdminPreferences, "updateAdminPreferences");
+async function updateAdminNotifications(env, ownerId, actorId, input) {
+  if ([input.tasks, input.approvals, input.security, input.automation].some((value) => typeof value !== "boolean")) {
+    throw new Error("admin_notifications_invalid");
+  }
+  await ensureAdminRecords(env, ownerId);
+  await env.DB.prepare(
+    "UPDATE admin_notification_preferences SET in_app_tasks = ?, in_app_approvals = ?, in_app_security = ?, in_app_automation = ?, updated_at = CURRENT_TIMESTAMP WHERE owner_id = ?"
+  ).bind(Number(input.tasks), Number(input.approvals), Number(input.security), Number(input.automation), ownerId).run();
+  await audit(env, ownerId, actorId, "admin.notifications.updated", "notification_preferences", {
+    tasks: input.tasks,
+    approvals: input.approvals,
+    security: input.security,
+    automation: input.automation
+  });
+  return await env.DB.prepare("SELECT in_app_tasks, in_app_approvals, in_app_security, in_app_automation, updated_at FROM admin_notification_preferences WHERE owner_id = ?").bind(ownerId).first() ?? {};
+}
+__name(updateAdminNotifications, "updateAdminNotifications");
+
+// src/security/rate-limit.ts
+var classifyMutationRoute = /* @__PURE__ */ __name((path) => {
+  if (/\/credential(?:\/|$)/.test(path)) return { routeKey: "credential", limit: 8 };
+  if (/\/approvals?(?:\/|$)/.test(path)) return { routeKey: "approval", limit: 20 };
+  if (/\/admin(?:\/|$)/.test(path)) return { routeKey: "administration", limit: 30 };
+  if (/\/mcp(?:\/|$)/.test(path)) return { routeKey: "mcp_registry", limit: 20 };
+  if (/\/tasks?(?:\/|$)/.test(path)) return { routeKey: "task", limit: 60 };
+  return { routeKey: "mutation", limit: 60 };
+}, "classifyMutationRoute");
+async function enforceApiRateLimit(env, ownerId, path, now = Date.now()) {
+  const policy = classifyMutationRoute(path);
+  const windowStart = Math.floor(now / 6e4) * 60;
+  const row = await env.DB.prepare(
+    "INSERT INTO api_rate_limit_buckets (owner_id, route_key, window_start, request_count) VALUES (?, ?, ?, 1) ON CONFLICT(owner_id, route_key, window_start) DO UPDATE SET request_count = request_count + 1, updated_at = CURRENT_TIMESTAMP RETURNING request_count"
+  ).bind(ownerId, policy.routeKey, windowStart).first();
+  const count = Number(row?.request_count ?? policy.limit + 1);
+  return {
+    allowed: count <= policy.limit,
+    limit: policy.limit,
+    remaining: Math.max(0, policy.limit - count),
+    retryAfterSeconds: Math.max(1, 60 - Math.floor(now / 1e3 % 60)),
+    routeKey: policy.routeKey
+  };
+}
+__name(enforceApiRateLimit, "enforceApiRateLimit");
+
 // src/api.ts
 var json = /* @__PURE__ */ __name((data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } }), "json");
 var cleanText = /* @__PURE__ */ __name((value, max) => typeof value === "string" ? value.trim().slice(0, max) : "", "cleanText");
@@ -122,15 +3566,1850 @@ var validUrl = /* @__PURE__ */ __name((value) => {
     return false;
   }
 }, "validUrl");
+var safeProviderUrl = /* @__PURE__ */ __name((value) => {
+  const raw = cleanText(value, 2048);
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password) return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}, "safeProviderUrl");
 var cleanColor = /* @__PURE__ */ __name((value) => /^#[0-9a-fA-F]{6}$/.test(String(value ?? "")) ? String(value) : "#8b7cf6", "cleanColor");
-async function handleApi(request, env, ownerId) {
-  const url = new URL(request.url);
+var readSmallJson = /* @__PURE__ */ __name(async (request4, maxBytes = 8192) => {
+  const declaredLength = Number(request4.headers.get("Content-Length") ?? 0);
+  if (declaredLength > maxBytes) return null;
+  const raw = await request4.text();
+  if (!raw || new TextEncoder().encode(raw).byteLength > maxBytes) return null;
+  try {
+    const value = JSON.parse(raw);
+    return value && typeof value === "object" && !Array.isArray(value) ? value : null;
+  } catch {
+    return null;
+  }
+}, "readSmallJson");
+var providerError = /* @__PURE__ */ __name((error) => {
+  const code = error instanceof Error ? error.message : "";
+  return {
+    cloudflare_authorization_failed: "Cloudflare rejected this token or its permissions.",
+    cloudflare_request_failed: "Cloudflare could not complete the request.",
+    cloudflare_response_invalid: "Cloudflare returned an unexpected response.",
+    cloudflare_token_inactive: "This Cloudflare token is not active.",
+    cloudflare_token_invalid: "The Cloudflare token format is invalid.",
+    cloudflare_connection_invalid: "The Cloudflare connection is invalid.",
+    cloudflare_cursor_invalid: "The discovery cursor is invalid.",
+    cloudflare_resource_type_unsupported: "This Cloudflare resource type is not supported yet.",
+    github_app_not_configured: "GitHub App credentials are not configured on the Worker.",
+    github_app_private_key_invalid: "The GitHub App private key is invalid.",
+    github_installation_id_invalid: "The GitHub installation identifier is invalid.",
+    github_installation_authorization_failed: "GitHub could not verify this App installation.",
+    github_installation_response_invalid: "GitHub returned an unexpected installation response.",
+    github_provider_unavailable: "GitHub is temporarily unavailable.",
+    github_installation_verification_failed: "GitHub installation verification failed.",
+    github_credential_unavailable: "The encrypted GitHub installation reference is unavailable.",
+    github_connection_invalid: "The GitHub connection is invalid.",
+    github_authorization_failed: "GitHub authorization must be renewed.",
+    github_resource_type_unsupported: "This GitHub resource type is not supported yet.",
+    github_cursor_invalid: "The GitHub discovery cursor is invalid.",
+    supabase_token_invalid: "The Supabase access token format is invalid.",
+    supabase_authorization_failed: "Supabase rejected this token or its permissions.",
+    supabase_request_failed: "Supabase could not complete the request.",
+    supabase_response_invalid: "Supabase returned an unexpected response.",
+    supabase_provider_unavailable: "Supabase is temporarily unavailable.",
+    supabase_resource_not_found: "The Supabase organization or project was not found.",
+    supabase_connection_invalid: "The Supabase connection is invalid.",
+    supabase_cursor_invalid: "The Supabase discovery cursor is invalid.",
+    supabase_resource_type_unsupported: "This Supabase resource type is not supported yet.",
+    supabase_credential_unavailable: "The encrypted Supabase credential is unavailable.",
+    vercel_token_invalid: "The Vercel access token format is invalid.",
+    vercel_authorization_failed: "Vercel rejected this token or its permissions.",
+    vercel_request_failed: "Vercel could not complete the request.",
+    vercel_response_invalid: "Vercel returned an unexpected response.",
+    vercel_provider_unavailable: "Vercel is temporarily unavailable.",
+    vercel_resource_not_found: "The Vercel account or resource was not found.",
+    vercel_connection_invalid: "The Vercel connection is invalid.",
+    vercel_cursor_invalid: "The Vercel discovery cursor is invalid.",
+    vercel_resource_type_unsupported: "This Vercel resource type is not supported yet.",
+    vercel_credential_unavailable: "The encrypted Vercel credential is unavailable."
+  }[code] ?? "The provider request could not be completed.";
+}, "providerError");
+async function handleApi(request4, env, ownerId) {
+  const url = new URL(request4.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
-  if (request.method === "GET" && path === "/api/health") {
+  if (request4.method === "GET" && path === "/api/health") {
     return json({ ok: true, app: env.APP_NAME ?? "X\xFBQ Central Command Center" });
   }
+  const authorizeCredentialChange = /* @__PURE__ */ __name(async (action, targetType, targetId) => {
+    try {
+      const decision = await authorizeControlPlaneChange(env, {
+        ownerId,
+        action,
+        targetType,
+        targetId,
+        approvalId: request4.headers.get("X-Action-Approval-Id")
+      });
+      return decision.allowed ? null : json({
+        error: "A matching, unexpired owner approval is required for this credential change.",
+        code: decision.reasonCode
+      }, 403);
+    } catch {
+      return json({ error: "The approval service is unavailable; the credential change was blocked." }, 503);
+    }
+  }, "authorizeCredentialChange");
+  if (!["GET", "HEAD", "OPTIONS"].includes(request4.method)) {
+    if (!isSameOriginJson(request4, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    if (!await hasBoundedJsonBody(request4)) return json({ error: "The request body is invalid or exceeds the 1 MiB limit." }, 413);
+  }
+  if (!["GET", "HEAD", "OPTIONS"].includes(request4.method)) {
+    try {
+      const decision = await enforceApiRateLimit(env, ownerId, path);
+      if (!decision.allowed) {
+        return new Response(JSON.stringify({ error: "Too many changes were submitted. Wait before trying again." }), {
+          status: 429,
+          headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Retry-After": String(decision.retryAfterSeconds) }
+        });
+      }
+    } catch {
+      return json({ error: "The mutation rate-limit service is unavailable until migration 0023 is applied." }, 503);
+    }
+  }
   await ensureOwnerData(env, ownerId);
-  if (request.method === "GET" && path === "/api/operations") {
+  if (path === "/api/tasks" && request4.method === "GET") {
+    try {
+      const status = url.searchParams.get("status");
+      const tasks = await listTasks(env, ownerId, status, Number(url.searchParams.get("limit") ?? 100));
+      return json({ tasks });
+    } catch {
+      return json({ error: "The task status or list limit is invalid." }, 400);
+    }
+  }
+  if (path === "/api/tasks" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid task request is required." }, 400);
+    const priority = cleanText(body.priority, 20);
+    const workspaceId = body.workspace_id === null || body.workspace_id === "" ? null : cleanText(body.workspace_id, 128);
+    const dueValue = body.due_at === null || body.due_at === "" ? null : cleanText(body.due_at, 40);
+    let dueAt = null;
+    if (dueValue) {
+      const timestamp = Date.parse(dueValue);
+      if (!Number.isFinite(timestamp)) return json({ error: "The due date is invalid." }, 400);
+      dueAt = new Date(timestamp).toISOString();
+    }
+    try {
+      const task = await createTask(env, ownerId, ownerId, {
+        title: cleanText(body.title, 121),
+        description: cleanText(body.description, 4001),
+        priority: priority || "normal",
+        workspaceId,
+        dueAt
+      });
+      return json({ task }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        task_title_invalid: "Task title must contain 1\u2013120 characters.",
+        task_description_invalid: "Task description must be 4,000 characters or fewer.",
+        task_priority_invalid: "Choose a valid task priority.",
+        task_workspace_not_found: "The selected workspace does not exist in this account.",
+        task_due_date_invalid: "The due date is invalid."
+      };
+      return json({ error: messages[code] ?? "The task could not be created." }, code === "task_workspace_not_found" ? 404 : 400);
+    }
+  }
+  if (path === "/api/task-templates" && request4.method === "GET") {
+    try {
+      return json({ templates: await listTaskTemplates(env, ownerId) });
+    } catch {
+      return json({ error: "Task templates are unavailable until migration 0015 is applied." }, 503);
+    }
+  }
+  if (path === "/api/task-templates" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body || typeof body.task_id !== "string") return json({ error: "Choose a task to save as a template." }, 400);
+    const offset = body.due_offset_days === null || body.due_offset_days === "" || body.due_offset_days === void 0 ? null : Number(body.due_offset_days);
+    try {
+      return json({ template: await createTaskTemplateFromTask(env, ownerId, body.task_id, offset) }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        task_template_due_offset_invalid: "Due offset must be between 0 and 365 days.",
+        task_template_source_not_found: "The source task was not found in this account."
+      };
+      return json({ error: messages[code] ?? "The task template could not be created." }, code === "task_template_source_not_found" ? 404 : 400);
+    }
+  }
+  const taskTemplateMatch = path.match(/^\/api\/task-templates\/([\w-]+)$/);
+  if (taskTemplateMatch && request4.method === "DELETE") {
+    const deleted = await deleteTaskTemplate(env, ownerId, taskTemplateMatch[1]);
+    return deleted ? json({ deleted: true }) : json({ error: "Task template not found." }, 404);
+  }
+  const taskTemplateCreateMatch = path.match(/^\/api\/task-templates\/([\w-]+)\/tasks$/);
+  if (taskTemplateCreateMatch && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid workspace selection is required." }, 400);
+    const workspaceId = body.workspace_id === null || body.workspace_id === "" || body.workspace_id === void 0 ? null : cleanText(body.workspace_id, 128);
+    try {
+      const task = await createTaskFromTemplate(env, ownerId, ownerId, taskTemplateCreateMatch[1], workspaceId);
+      return json({ task }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      return json({ error: code === "task_template_not_found" ? "Task template not found." : "A task could not be created from this template." }, code === "task_template_not_found" ? 404 : 400);
+    }
+  }
+  const taskCommentsMatch = path.match(/^\/api\/tasks\/([\w-]+)\/comments$/);
+  if (taskCommentsMatch && request4.method === "GET") {
+    const task = await env.DB.prepare("SELECT id FROM tasks WHERE id = ? AND owner_id = ?").bind(taskCommentsMatch[1], ownerId).first();
+    if (!task) return json({ error: "Task not found." }, 404);
+    return json({ comments: await listTaskComments(env, ownerId, task.id) });
+  }
+  if (taskCommentsMatch && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body || typeof body.body !== "string") return json({ error: "A comment is required." }, 400);
+    try {
+      return json({ comment: await createTaskComment(env, ownerId, ownerId, taskCommentsMatch[1], cleanText(body.body, 2001)) }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        task_comment_body_invalid: "A comment must contain 1\u20132,000 characters.",
+        task_comment_task_not_found: "Task not found."
+      };
+      return json({ error: messages[code] ?? "The comment could not be added." }, code === "task_comment_task_not_found" ? 404 : 400);
+    }
+  }
+  const taskRunsMatch = path.match(/^\/api\/tasks\/([\w-]+)\/runs$/);
+  if (taskRunsMatch && request4.method === "GET") {
+    const task = await env.DB.prepare("SELECT id FROM tasks WHERE id = ? AND owner_id = ?").bind(taskRunsMatch[1], ownerId).first();
+    if (!task) return json({ error: "Task not found." }, 404);
+    return json({ runs: await listTaskRuns(env, ownerId, task.id) });
+  }
+  if (taskRunsMatch && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid manual run request is required." }, 400);
+    if (body.execution_mode && body.execution_mode !== "manual") {
+      return json({ error: "Agent and automation execution are disabled. Only manual run records are available." }, 403);
+    }
+    try {
+      const run = await createManualTaskRun(
+        env,
+        ownerId,
+        ownerId,
+        taskRunsMatch[1],
+        typeof body?.idempotency_key === "string" ? body.idempotency_key : void 0
+      );
+      return json({ run }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        task_run_task_not_found: "Task not found.",
+        task_run_task_terminal: "Completed or cancelled tasks cannot start a new run.",
+        task_run_idempotency_invalid: "The idempotency key is too long.",
+        task_run_idempotency_conflict: "This idempotency key is already used for a different task run."
+      };
+      return json({ error: messages[code] ?? "The manual run could not be recorded." }, code === "task_run_task_not_found" ? 404 : 400);
+    }
+  }
+  const taskRunEventsMatch = path.match(/^\/api\/task-runs\/([\w-]+)\/events$/);
+  if (taskRunEventsMatch && request4.method === "GET") {
+    const run = await env.DB.prepare("SELECT id FROM task_runs WHERE id = ? AND owner_id = ?").bind(taskRunEventsMatch[1], ownerId).first();
+    if (!run) return json({ error: "Task run not found." }, 404);
+    return json({ events: await listTaskRunEvents(env, ownerId, run.id) });
+  }
+  const taskRunMatch = path.match(/^\/api\/task-runs\/([\w-]+)$/);
+  if (taskRunMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body || typeof body.status !== "string") return json({ error: "A valid run status is required." }, 400);
+    try {
+      const run = await updateTaskRunStatus(
+        env,
+        ownerId,
+        ownerId,
+        taskRunMatch[1],
+        cleanText(body.status, 20),
+        cleanText(body.result_summary, 2001),
+        body.error_code ? cleanText(body.error_code, 81) : null
+      );
+      return run ? json({ run }) : json({ error: "Task run not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        task_run_execution_disabled: "Only manual task runs can be updated through this endpoint. Agent and automation execution remain disabled.",
+        task_run_status_invalid: "Choose a valid task run status.",
+        task_run_transition_invalid: "That task run status transition is not allowed.",
+        task_run_summary_invalid: "The result summary must be 2,000 characters or fewer.",
+        task_run_error_code_invalid: "The error code is invalid."
+      };
+      return json({ error: messages[code] ?? "The task run could not be updated." }, 400);
+    }
+  }
+  const taskEventsMatch = path.match(/^\/api\/tasks\/([\w-]+)\/events$/);
+  if (taskEventsMatch && request4.method === "GET") {
+    const task = await env.DB.prepare("SELECT id FROM tasks WHERE id = ? AND owner_id = ?").bind(taskEventsMatch[1], ownerId).first();
+    if (!task) return json({ error: "Task not found." }, 404);
+    return json({ events: await listTaskEvents(env, ownerId, task.id) });
+  }
+  const taskDependenciesMatch = path.match(/^\/api\/tasks\/([\w-]+)\/dependencies$/);
+  if (taskDependenciesMatch && request4.method === "GET") {
+    const task = await env.DB.prepare("SELECT id FROM tasks WHERE id = ? AND owner_id = ?").bind(taskDependenciesMatch[1], ownerId).first();
+    if (!task) return json({ error: "Task not found." }, 404);
+    return json({ dependencies: await listTaskDependencies(env, ownerId, task.id) });
+  }
+  if (taskDependenciesMatch && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    const dependsOnTaskId = cleanText(body?.depends_on_task_id, 128);
+    if (!dependsOnTaskId) return json({ error: "Choose a task dependency." }, 400);
+    try {
+      await addTaskDependency(env, ownerId, ownerId, taskDependenciesMatch[1], dependsOnTaskId);
+      return json({ added: true }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        task_dependency_cycle: "This dependency would create a task cycle.",
+        task_not_found: "One or both tasks were not found in this account."
+      };
+      return json({ error: messages[code] ?? "The dependency could not be added." }, 400);
+    }
+  }
+  const taskMatch = path.match(/^\/api\/tasks\/([\w-]+)$/);
+  if (taskMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid task update is required." }, 400);
+    const input = {};
+    if ("title" in body) input.title = cleanText(body.title, 121);
+    if ("description" in body) input.description = cleanText(body.description, 4001);
+    if ("priority" in body) input.priority = cleanText(body.priority, 20);
+    if ("status" in body) input.status = cleanText(body.status, 30);
+    if ("workspace_id" in body) input.workspaceId = body.workspace_id === null || body.workspace_id === "" ? null : cleanText(body.workspace_id, 128);
+    if ("due_at" in body) {
+      const dueValue = body.due_at === null || body.due_at === "" ? null : cleanText(body.due_at, 40);
+      if (dueValue) {
+        const timestamp = Date.parse(dueValue);
+        if (!Number.isFinite(timestamp)) return json({ error: "The due date is invalid." }, 400);
+        input.dueAt = new Date(timestamp).toISOString();
+      } else input.dueAt = null;
+    }
+    try {
+      const task = await updateTask(env, ownerId, ownerId, taskMatch[1], input);
+      return task ? json({ task }) : json({ error: "Task not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        task_title_invalid: "Task title must contain 1\u2013120 characters.",
+        task_description_invalid: "Task description must be 4,000 characters or fewer.",
+        task_priority_invalid: "Choose a valid task priority.",
+        task_status_invalid: "Choose a valid task status.",
+        task_transition_invalid: "That task status transition is not allowed.",
+        task_workspace_not_found: "The selected workspace does not exist in this account.",
+        task_due_date_invalid: "The due date is invalid."
+      };
+      return json({ error: messages[code] ?? "The task could not be updated." }, code === "task_workspace_not_found" ? 404 : 400);
+    }
+  }
+  if (request4.method === "GET" && path === "/api/monitoring/incidents") {
+    try {
+      return json({ incidents: await listMonitoringIncidents(env, ownerId) });
+    } catch {
+      return json({ error: "Monitoring incident storage is unavailable until migration 0013 is applied." }, 503);
+    }
+  }
+  if (request4.method === "POST" && path === "/api/monitoring/evaluate") {
+    try {
+      const result = await evaluateMonitoringIncidents(env, ownerId, ownerId);
+      return json(result);
+    } catch {
+      return json({ error: "Monitoring evaluation could not be recorded. Confirm migration 0013 is available." }, 503);
+    }
+  }
+  const monitoringIncidentEventsMatch = path.match(/^\/api\/monitoring\/incidents\/([\w-]+)\/events$/);
+  if (monitoringIncidentEventsMatch && request4.method === "GET") {
+    const incident = await env.DB.prepare("SELECT id FROM monitoring_incidents WHERE id = ? AND owner_id = ?").bind(monitoringIncidentEventsMatch[1], ownerId).first();
+    if (!incident) return json({ error: "Monitoring incident not found." }, 404);
+    return json({ events: await listMonitoringIncidentEvents(env, ownerId, incident.id) });
+  }
+  const monitoringIncidentMatch = path.match(/^\/api\/monitoring\/incidents\/([\w-]+)$/);
+  if (monitoringIncidentMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid incident status is required." }, 400);
+    try {
+      const incident = await updateMonitoringIncident(
+        env,
+        ownerId,
+        ownerId,
+        monitoringIncidentMatch[1],
+        cleanText(body.status, 20)
+      );
+      return incident ? json({ incident }) : json({ error: "Monitoring incident not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        monitoring_incident_status_invalid: "Choose a valid incident status.",
+        monitoring_incident_transition_invalid: "That incident status transition is not allowed.",
+        monitoring_incident_status_conflict: "The incident changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The incident could not be updated." }, 400);
+    }
+  }
+  if (request4.method === "GET" && path === "/api/monitoring/overview") {
+    try {
+      return json({ monitoring: await getMonitoringOverview(env, ownerId) });
+    } catch {
+      return json({ error: "Monitoring data is not available until the required module migrations are applied." }, 503);
+    }
+  }
+  if (request4.method === "GET" && path === "/api/analytics/snapshots") {
+    try {
+      return json({ snapshots: await listAnalyticsSnapshots(env, ownerId) });
+    } catch {
+      return json({ error: "Analytics snapshot storage is unavailable until migration 0014 is applied." }, 503);
+    }
+  }
+  if (request4.method === "POST" && path === "/api/analytics/snapshots") {
+    try {
+      return json({ snapshot: await captureAnalyticsSnapshot(env, ownerId) }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      return json({ error: code === "analytics_snapshot_too_large" ? "The current analytics report is too large to snapshot." : "Analytics snapshot could not be recorded. Confirm migration 0014 is available." }, 503);
+    }
+  }
+  if (request4.method === "GET" && path === "/api/analytics/overview") {
+    try {
+      return json({ analytics: await getAnalyticsOverview(env, ownerId) });
+    } catch {
+      return json({ error: "Analytics data is not available until the required module migrations are applied." }, 503);
+    }
+  }
+  if (request4.method === "GET" && path === "/api/mcp") {
+    try {
+      return json(await listMCPRegistry(env, ownerId));
+    } catch {
+      return json({ error: "MCP registry is unavailable until migration 0021 is applied." }, 503);
+    }
+  }
+  if (request4.method === "POST" && ["/api/mcp-servers", "/api/mcp/servers"].includes(path)) {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid MCP server registration is required." }, 400);
+    try {
+      const server = await createMCPServer(env, ownerId, ownerId, {
+        name: cleanText(body.name, 121),
+        transport: cleanText(body.transport, 40),
+        endpointUrl: cleanText(body.endpoint_url, 2049),
+        scopes: Array.isArray(body.granted_scopes) ? body.granted_scopes.filter((value) => typeof value === "string") : []
+      });
+      return json({ server }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        mcp_server_name_invalid: "Server name must contain 1\u2013120 characters.",
+        mcp_transport_invalid: "Choose Streamable HTTP or SSE transport.",
+        mcp_endpoint_invalid: "MCP endpoints must use public HTTPS URLs without embedded credentials or local/private hosts.",
+        mcp_scopes_invalid: "Scopes must be up to 12 unique, valid identifiers."
+      };
+      return json({ error: messages[code] ?? "The MCP server could not be registered." }, 400);
+    }
+  }
+  const mcpCredentialMatch = path.match(/^\/api\/mcp-servers\/([\w-]+)\/credential$/) || path.match(/^\/api\/mcp\/servers\/([\w-]+)\/credential$/);
+  if (mcpCredentialMatch && request4.method === "PUT") {
+    const body = await readSmallJson(request4, 24e3);
+    if (!body || typeof body.credential !== "string" || new TextEncoder().encode(body.credential).byteLength < 1 || new TextEncoder().encode(body.credential).byteLength > 16384) return json({ error: "A valid MCP credential is required." }, 400);
+    const target = await env.DB.prepare("SELECT id FROM mcp_servers WHERE id = ? AND owner_id = ?").bind(mcpCredentialMatch[1], ownerId).first();
+    if (!target) return json({ error: "MCP server not found." }, 404);
+    const blocked = await authorizeCredentialChange("mcp.credential.store", "mcp_server", mcpCredentialMatch[1]);
+    if (blocked) return blocked;
+    try {
+      await storeMCPServerCredential(env, ownerId, ownerId, mcpCredentialMatch[1], body.credential);
+      return json({ credential_stored: true, execution_enabled: false });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        mcp_server_not_found: "MCP server not found.",
+        mcp_credential_invalid: "Credential must contain 1\u201316,384 bytes."
+      };
+      return json({ error: messages[code] ?? "The encrypted MCP credential could not be stored." }, 400);
+    }
+  }
+  if (mcpCredentialMatch && request4.method === "DELETE") {
+    const target = await env.DB.prepare("SELECT id FROM mcp_servers WHERE id = ? AND owner_id = ?").bind(mcpCredentialMatch[1], ownerId).first();
+    if (!target) return json({ error: "MCP server not found." }, 404);
+    const blocked = await authorizeCredentialChange("mcp.credential.revoke", "mcp_server", mcpCredentialMatch[1]);
+    if (blocked) return blocked;
+    try {
+      await revokeMCPServerCredential(env, ownerId, ownerId, mcpCredentialMatch[1]);
+      return json({ credential_revoked: true, execution_enabled: false });
+    } catch {
+      return json({ error: "MCP server not found." }, 404);
+    }
+  }
+  const mcpReviewMatch = path.match(/^\/api\/mcp\/servers\/([\w-]+)\/trust$/);
+  if (mcpReviewMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid MCP review update is required." }, 400);
+    const trustLevel = cleanText(body.trust_level, 20);
+    const requestedStatus = body.status === void 0 ? null : cleanText(body.status, 20);
+    if (!["unreviewed", "reviewed", "trusted"].includes(trustLevel) || requestedStatus !== null && !["configured", "disabled", "revoked"].includes(requestedStatus)) {
+      return json({ error: "Choose a valid MCP trust level and server status." }, 400);
+    }
+    const target = await env.DB.prepare("SELECT id FROM mcp_servers WHERE id = ? AND owner_id = ?").bind(mcpReviewMatch[1], ownerId).first();
+    if (!target) return json({ error: "MCP server not found." }, 404);
+    const blocked = await authorizeCredentialChange("mcp.server.review", "mcp_server", mcpReviewMatch[1]);
+    if (blocked) return blocked;
+    try {
+      const updated = await updateMCPServerReview(
+        env,
+        ownerId,
+        ownerId,
+        mcpReviewMatch[1],
+        trustLevel,
+        requestedStatus ? requestedStatus : void 0
+      );
+      return updated ? json({ updated: true, execution_enabled: false }) : json({ error: "MCP server not found or already revoked." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      return json({ error: code === "mcp_trust_invalid" ? "Choose a valid MCP trust level." : code === "mcp_status_invalid" ? "Choose a valid MCP server status." : "MCP server review could not be updated." }, 400);
+    }
+  }
+  const mcpRevokeMatch = path.match(/^\/api\/mcp(?:-servers|\/servers)\/([\w-]+)\/revoke$/);
+  if (mcpRevokeMatch && request4.method === "POST") {
+    const target = await env.DB.prepare("SELECT id FROM mcp_servers WHERE id = ? AND owner_id = ?").bind(mcpRevokeMatch[1], ownerId).first();
+    if (!target) return json({ error: "MCP server not found." }, 404);
+    const blocked = await authorizeCredentialChange("mcp.server.revoke", "mcp_server", mcpRevokeMatch[1]);
+    if (blocked) return blocked;
+    const revoked = await revokeMCPServer(env, ownerId, ownerId, mcpRevokeMatch[1]);
+    return revoked ? json({ revoked: true, execution_enabled: false }) : json({ error: "MCP server not found." }, 404);
+  }
+  const mcpToolsMatch = path.match(/^\/api\/mcp-servers\/([\w-]+)\/tools$/) || path.match(/^\/api\/mcp\/servers\/([\w-]+)\/tools$/);
+  if (mcpToolsMatch && request4.method === "POST") {
+    const body = await readSmallJson(request4, 4e4);
+    if (!body) return json({ error: "Valid MCP tool metadata is required." }, 400);
+    try {
+      const inputSchema = body.input_schema && typeof body.input_schema === "object" && !Array.isArray(body.input_schema) ? body.input_schema : {};
+      const outputSchema = body.output_schema && typeof body.output_schema === "object" && !Array.isArray(body.output_schema) ? body.output_schema : null;
+      const tool = await registerMCPToolMetadata(env, ownerId, ownerId, mcpToolsMatch[1], {
+        name: cleanText(body.name, 121),
+        description: cleanText(body.description, 2001),
+        inputSchema,
+        outputSchema,
+        riskLevel: cleanText(body.risk_level, 40)
+      });
+      return json({ tool }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        mcp_server_not_found: "MCP server not found.",
+        mcp_tool_metadata_invalid: "Tool name and description exceed their allowed limits.",
+        mcp_tool_risk_invalid: "Choose a valid tool risk classification.",
+        mcp_tool_schema_invalid: "Tool schemas must be JSON objects within the size limit."
+      };
+      return json({ error: messages[code] ?? "MCP tool metadata could not be recorded." }, 400);
+    }
+  }
+  const mcpToolPreviewMatch = path.match(/^\/api\/mcp\/tools\/([\w-]+)\/preview$/);
+  if (mcpToolPreviewMatch && request4.method === "GET") {
+    const preview = await previewMCPTool(env, ownerId, mcpToolPreviewMatch[1]);
+    return preview ? json({ preview }) : json({ error: "MCP tool metadata not found." }, 404);
+  }
+  if (request4.method === "GET" && path === "/api/ai-providers") {
+    try {
+      return json(await listAIProviderControlPlane(env, ownerId));
+    } catch {
+      return json({ error: "AI Provider configuration is unavailable until migration 0020 is applied." }, 503);
+    }
+  }
+  if (request4.method === "POST" && path === "/api/ai-provider-connections") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid AI provider connection is required." }, 400);
+    const providerKey = cleanText(body.provider_key, 40);
+    const displayName = cleanText(body.display_name, 121);
+    const accountLabel = cleanText(body.account_label, 161);
+    const baseUrl = body.base_url === null || body.base_url === "" ? null : cleanText(body.base_url, 2049);
+    const provider = getAIProviderDefinition(providerKey);
+    if (!provider) return json({ error: "Choose a supported AI provider." }, 400);
+    if (displayName.length < 1 || displayName.length > 120) return json({ error: "Connection name must contain 1\u2013120 characters." }, 400);
+    if (accountLabel.length > 160) return json({ error: "Account label must be 160 characters or fewer." }, 400);
+    if (baseUrl) {
+      let parsed;
+      try {
+        parsed = new URL(baseUrl);
+      } catch {
+        return json({ error: "Custom provider URLs must be valid HTTPS URLs without embedded credentials." }, 400);
+      }
+      if (parsed.protocol !== "https:" || parsed.username || parsed.password || provider.key === "cloudflare_workers_ai") {
+        return json({ error: "Custom provider URLs must be valid HTTPS URLs without embedded credentials." }, 400);
+      }
+    }
+    const blocked = await authorizeCredentialChange("ai_provider.connection.create", "ai_provider_catalog", provider.key);
+    if (blocked) return blocked;
+    try {
+      const connection = await createAIProviderConnection(env, ownerId, ownerId, {
+        providerKey: provider.key,
+        displayName,
+        accountLabel,
+        baseUrl
+      });
+      return json({ connection }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        ai_provider_unsupported: "Choose a supported AI provider.",
+        ai_provider_name_invalid: "Connection name must contain 1\u2013120 characters.",
+        ai_provider_account_invalid: "Account label must be 160 characters or fewer.",
+        ai_provider_url_invalid: "Custom provider URLs must be valid HTTPS URLs without embedded credentials."
+      };
+      return json({ error: messages[code] ?? "The AI provider connection could not be created." }, 400);
+    }
+  }
+  const aiProviderCredentialMatch = path.match(/^\/api\/ai-provider-connections\/([\w-]+)\/credential$/);
+  if (aiProviderCredentialMatch && request4.method === "PUT") {
+    const body = await readSmallJson(request4, 24e3);
+    if (!body || typeof body.credential !== "string" || new TextEncoder().encode(body.credential).byteLength < 1 || new TextEncoder().encode(body.credential).byteLength > 16384) return json({ error: "A valid provider credential is required." }, 400);
+    const target = await env.DB.prepare("SELECT id FROM ai_provider_connections WHERE id = ? AND owner_id = ?").bind(aiProviderCredentialMatch[1], ownerId).first();
+    if (!target) return json({ error: "AI provider connection not found." }, 404);
+    const blocked = await authorizeCredentialChange("ai_provider.credential.store", "ai_provider_connection", aiProviderCredentialMatch[1]);
+    if (blocked) return blocked;
+    try {
+      await storeAIProviderCredential(env, ownerId, ownerId, aiProviderCredentialMatch[1], body.credential);
+      return json({ credential_stored: true, execution_enabled: false });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        ai_provider_connection_not_found: "AI provider connection not found.",
+        ai_provider_credential_not_required: "Cloudflare Workers AI uses a Worker binding and does not accept an API key here.",
+        ai_provider_credential_invalid: "Credential must contain 1\u201316,384 bytes."
+      };
+      return json({ error: messages[code] ?? "The encrypted AI provider credential could not be stored." }, 400);
+    }
+  }
+  if (aiProviderCredentialMatch && request4.method === "DELETE") {
+    const target = await env.DB.prepare("SELECT id FROM ai_provider_connections WHERE id = ? AND owner_id = ?").bind(aiProviderCredentialMatch[1], ownerId).first();
+    if (!target) return json({ error: "AI provider connection not found." }, 404);
+    const blocked = await authorizeCredentialChange("ai_provider.credential.revoke", "ai_provider_connection", aiProviderCredentialMatch[1]);
+    if (blocked) return blocked;
+    try {
+      await revokeAIProviderCredential(env, ownerId, ownerId, aiProviderCredentialMatch[1]);
+      return json({ credential_revoked: true, execution_enabled: false });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      return json({ error: code === "ai_provider_connection_not_found" ? "AI provider connection not found." : "The AI provider credential could not be revoked." }, 404);
+    }
+  }
+  if (request4.method === "POST" && path === "/api/ai-model-profiles") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid AI model profile is required." }, 400);
+    const capabilities = Array.isArray(body.capabilities) ? body.capabilities.filter((value) => typeof value === "string") : [];
+    try {
+      const model = await createAIModelProfile(env, ownerId, ownerId, {
+        connectionId: cleanText(body.connection_id, 128),
+        modelKey: cleanText(body.model_key, 121),
+        displayName: cleanText(body.display_name, 121),
+        capabilities,
+        contextWindow: body.context_window === null || body.context_window === "" ? null : Number(body.context_window)
+      });
+      return json({ model }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        ai_provider_connection_not_found: "AI provider connection not found.",
+        ai_model_key_invalid: "Model key format is invalid.",
+        ai_model_name_invalid: "Model name must contain 1\u2013120 characters.",
+        ai_model_capabilities_invalid: "Choose supported model capabilities.",
+        ai_model_context_window_invalid: "Context window must be between 1 and 2,000,000 tokens."
+      };
+      return json({ error: messages[code] ?? "The AI model profile could not be created." }, 400);
+    }
+  }
+  if (request4.method === "POST" && path === "/api/ai-routing-profiles") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid AI routing profile is required." }, 400);
+    const fallbackIds = Array.isArray(body.fallback_profile_ids) ? body.fallback_profile_ids.filter((value) => typeof value === "string") : [];
+    try {
+      const profile = await createAIRoutingProfile(env, ownerId, ownerId, {
+        name: cleanText(body.name, 121),
+        purpose: cleanText(body.purpose, 81),
+        primaryModelProfileId: cleanText(body.primary_model_profile_id, 128),
+        fallbackProfileIds: fallbackIds
+      });
+      return json({ profile }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        ai_route_name_invalid: "Routing profile name and purpose are required and bounded.",
+        ai_route_fallback_invalid: "Choose up to five unique fallback profiles other than the primary.",
+        ai_route_model_not_found: "All selected model profiles must belong to this account and be available."
+      };
+      return json({ error: messages[code] ?? "The AI routing profile could not be created." }, 400);
+    }
+  }
+  const aiRoutingPreviewMatch = path.match(/^\/api\/ai-routing-profiles\/([\w-]+)\/preview$/);
+  if (aiRoutingPreviewMatch && request4.method === "GET") {
+    const preview = await previewAIRoutingProfile(env, ownerId, aiRoutingPreviewMatch[1]);
+    return preview ? json({ preview }) : json({ error: "AI routing profile not found." }, 404);
+  }
+  if (request4.method === "GET" && path === "/api/automations") {
+    return json({ workflows: await listAutomationWorkflows(env, ownerId) });
+  }
+  if (request4.method === "POST" && path === "/api/automations") {
+    const body = await readSmallJson(request4, 6e4);
+    if (!body) return json({ error: "A valid automation workflow is required." }, 400);
+    const steps = Array.isArray(body.steps) ? body.steps.filter((step) => Boolean(step) && typeof step === "object" && !Array.isArray(step)) : [];
+    try {
+      const workflow = await createAutomationWorkflow(env, ownerId, ownerId, {
+        name: cleanText(body.name, 121),
+        description: cleanText(body.description, 2001),
+        steps
+      });
+      return json({ workflow }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        automation_name_invalid: "Workflow name must contain 1\u2013120 characters.",
+        automation_description_invalid: "Workflow description must be 2,000 characters or fewer.",
+        automation_steps_invalid: "A workflow must contain 1\u201325 steps.",
+        automation_action_invalid: "One or more steps use an unsupported action type.",
+        automation_step_payload_invalid: "A step payload or condition exceeds its size limit.",
+        automation_timeout_invalid: "Step timeout must be 100\u2013120,000 milliseconds.",
+        automation_retry_invalid: "Step retry limit must be 0\u20133.",
+        automation_task_title_invalid: "Task creation steps require a title of 1\u2013120 characters.",
+        automation_task_reference_invalid: "Task update or approval steps require a valid task reference.",
+        automation_task_not_found: "A referenced task was not found in this account.",
+        automation_assignment_reference_invalid: "Agent assignment steps require valid task and agent references.",
+        automation_agent_not_available: "The referenced agent is not available in this account.",
+        automation_plan_reference_invalid: "Orchestrator steps require a valid plan reference.",
+        automation_plan_not_found: "The referenced Orchestrator plan was not found in this account."
+      };
+      return json({ error: messages[code] ?? "The automation workflow could not be created." }, 400);
+    }
+  }
+  const automationRunsMatch = path.match(/^\/api\/automations\/([\w-]+)\/runs$/);
+  if (automationRunsMatch && request4.method === "GET") {
+    const workflow = await env.DB.prepare("SELECT id FROM automation_workflows WHERE id = ? AND owner_id = ?").bind(automationRunsMatch[1], ownerId).first();
+    if (!workflow) return json({ error: "Automation workflow not found." }, 404);
+    return json({ runs: await listAutomationRuns(env, ownerId, workflow.id) });
+  }
+  if (automationRunsMatch && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid dry-run planning request is required." }, 400);
+    try {
+      const run = await planAutomationRun(env, ownerId, ownerId, automationRunsMatch[1], cleanText(body.idempotency_key, 129));
+      return json({ run }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        automation_idempotency_invalid: "A valid idempotency key is required.",
+        automation_idempotency_conflict: "This idempotency key was already used for another workflow.",
+        automation_workflow_not_found: "Automation workflow not found.",
+        automation_workflow_not_ready: "Only ready workflows can be planned.",
+        automation_definition_invalid: "The saved workflow definition is invalid.",
+        automation_steps_invalid: "The saved workflow must contain 1\u201325 valid steps.",
+        automation_action_invalid: "The workflow contains an unsupported action.",
+        automation_step_payload_invalid: "A step payload or condition exceeds its size limit.",
+        automation_timeout_invalid: "Step timeout must be 100\u2013120,000 milliseconds.",
+        automation_retry_invalid: "Step retry limit must be 0\u20133.",
+        automation_task_title_invalid: "Task creation steps require a title of 1\u2013120 characters.",
+        automation_task_reference_invalid: "Task update or approval steps require a valid task reference.",
+        automation_task_not_found: "A referenced task was not found in this account.",
+        automation_assignment_reference_invalid: "Agent assignment steps require valid task and agent references.",
+        automation_agent_not_available: "The referenced agent is not available in this account.",
+        automation_plan_reference_invalid: "Orchestrator steps require a valid plan reference.",
+        automation_plan_not_found: "The referenced Orchestrator plan was not found in this account."
+      };
+      return json({ error: messages[code] ?? "The dry-run plan could not be created." }, 400);
+    }
+  }
+  const automationVersionListMatch = path.match(/^\/api\/automations\/([\w-]+)\/versions$/);
+  if (automationVersionListMatch && request4.method === "GET") {
+    const workflow = await env.DB.prepare("SELECT id FROM automation_workflows WHERE id = ? AND owner_id = ?").bind(automationVersionListMatch[1], ownerId).first();
+    if (!workflow) return json({ error: "Automation workflow not found." }, 404);
+    return json({ versions: await listAutomationVersions(env, ownerId, workflow.id) });
+  }
+  const automationVersionsMatch = path.match(/^\/api\/automations\/([\w-]+)\/versions$/);
+  if (automationVersionsMatch && request4.method === "POST") {
+    const body = await readSmallJson(request4, 6e4);
+    if (!body) return json({ error: "A valid workflow version is required." }, 400);
+    const steps = Array.isArray(body.steps) ? body.steps.filter((step) => Boolean(step) && typeof step === "object" && !Array.isArray(step)) : [];
+    try {
+      const version = await createAutomationVersion(env, ownerId, ownerId, automationVersionsMatch[1], steps);
+      return json({ version }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        automation_workflow_not_found: "Automation workflow not found.",
+        automation_version_requires_paused_workflow: "Pause or keep the workflow in draft before creating a new version.",
+        automation_version_conflict: "The workflow changed in another request. Refresh and try again.",
+        automation_steps_invalid: "A workflow version must contain 1\u201325 steps.",
+        automation_action_invalid: "One or more steps use an unsupported action type.",
+        automation_step_payload_invalid: "A step payload or condition exceeds its size limit.",
+        automation_timeout_invalid: "Step timeout must be 100\u2013120,000 milliseconds.",
+        automation_retry_invalid: "Step retry limit must be 0\u20133.",
+        automation_task_title_invalid: "Task creation steps require a title of 1\u2013120 characters.",
+        automation_task_reference_invalid: "Task update or approval steps require a valid task reference.",
+        automation_task_not_found: "A referenced task was not found in this account.",
+        automation_assignment_reference_invalid: "Agent assignment steps require valid task and agent references.",
+        automation_agent_not_available: "The referenced agent is not available in this account.",
+        automation_plan_reference_invalid: "Orchestrator steps require a valid plan reference.",
+        automation_plan_not_found: "The referenced Orchestrator plan was not found in this account."
+      };
+      return json({ error: messages[code] ?? "The workflow version could not be created." }, 400);
+    }
+  }
+  const automationStatusMatch = path.match(/^\/api\/automations\/([\w-]+)$/);
+  if (automationStatusMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid workflow status is required." }, 400);
+    try {
+      const workflow = await updateAutomationWorkflowStatus(env, ownerId, ownerId, automationStatusMatch[1], cleanText(body.status, 20));
+      return workflow ? json({ workflow }) : json({ error: "Automation workflow not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        automation_status_invalid: "Choose a valid workflow status.",
+        automation_status_transition_invalid: "That workflow status transition is not allowed.",
+        automation_status_conflict: "The workflow changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The workflow status could not be updated." }, 400);
+    }
+  }
+  const automationTriggersMatch = path.match(/^\/api\/automations\/([\w-]+)\/triggers$/);
+  if (automationTriggersMatch && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid disabled trigger definition is required." }, 400);
+    try {
+      const trigger = await createAutomationTrigger(
+        env,
+        ownerId,
+        ownerId,
+        automationTriggersMatch[1],
+        cleanText(body.trigger_type, 20),
+        body.config && typeof body.config === "object" && !Array.isArray(body.config) ? body.config : {}
+      );
+      return json({ trigger }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        automation_trigger_invalid: "Choose manual, schedule, or event trigger type.",
+        automation_trigger_config_invalid: "Trigger configuration must be 2,000 characters or fewer.",
+        automation_workflow_not_found: "Automation workflow not found."
+      };
+      return json({ error: messages[code] ?? "The disabled trigger could not be recorded." }, 400);
+    }
+  }
+  const automationRunStepsMatch = path.match(/^\/api\/automation-runs\/([\w-]+)\/steps$/);
+  if (automationRunStepsMatch && request4.method === "GET") {
+    const run = await env.DB.prepare("SELECT id FROM automation_runs WHERE id = ? AND owner_id = ?").bind(automationRunStepsMatch[1], ownerId).first();
+    if (!run) return json({ error: "Automation run not found." }, 404);
+    return json({ steps: await listAutomationRunSteps(env, ownerId, run.id) });
+  }
+  const automationRunCancelMatch = path.match(/^\/api\/automation-runs\/([\w-]+)\/cancel$/);
+  if (automationRunCancelMatch && request4.method === "POST") {
+    try {
+      const run = await cancelAutomationRun(env, ownerId, ownerId, automationRunCancelMatch[1]);
+      return run ? json({ run }) : json({ error: "Automation run not found." }, 404);
+    } catch {
+      return json({ error: "The automation run changed in another request. Refresh and try again." }, 409);
+    }
+  }
+  if (request4.method === "GET" && path === "/api/conversations") {
+    return json({ conversations: await listConversations(env, ownerId) });
+  }
+  if (request4.method === "POST" && path === "/api/conversations") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid conversation is required." }, 400);
+    const agentIds = Array.isArray(body.agent_ids) ? body.agent_ids.filter((value) => typeof value === "string") : [];
+    try {
+      const conversation = await createConversation(env, ownerId, ownerId, {
+        title: cleanText(body.title, 161),
+        contextType: body.context_type === null || body.context_type === "" ? null : cleanText(body.context_type, 40),
+        contextId: body.context_id === null || body.context_id === "" ? null : cleanText(body.context_id, 128),
+        agentIds
+      });
+      return json({ conversation }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        conversation_title_invalid: "Conversation title must contain 1\u2013160 characters.",
+        conversation_context_invalid: "Choose a valid context type and matching record.",
+        conversation_context_not_found: "The selected context record was not found in this account.",
+        conversation_agents_invalid: "Choose no more than 20 unique agent participants.",
+        conversation_agent_not_found: "One or more agent profiles were not found in this account.",
+        conversation_create_failed: "The conversation could not be created."
+      };
+      return json({ error: messages[code] ?? "The conversation could not be created." }, 400);
+    }
+  }
+  const conversationMessagesMatch = path.match(/^\/api\/conversations\/([\w-]+)\/messages$/);
+  if (conversationMessagesMatch && request4.method === "GET") {
+    const conversation = await env.DB.prepare("SELECT id FROM conversations WHERE id = ? AND owner_id = ?").bind(conversationMessagesMatch[1], ownerId).first();
+    if (!conversation) return json({ error: "Conversation not found." }, 404);
+    return json({ messages: await listConversationMessages(env, ownerId, conversation.id) });
+  }
+  if (conversationMessagesMatch && request4.method === "POST") {
+    const body = await readSmallJson(request4, 12e3);
+    if (!body) return json({ error: "A valid message is required." }, 400);
+    try {
+      const message = await sendConversationMessage(
+        env,
+        ownerId,
+        ownerId,
+        conversationMessagesMatch[1],
+        cleanText(body.body, 8001),
+        body.reply_to_id === null || body.reply_to_id === "" ? null : cleanText(body.reply_to_id, 128)
+      );
+      return json({ message }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        message_body_invalid: "Message must contain 1\u20138,000 characters.",
+        conversation_not_found: "Conversation not found.",
+        conversation_archived: "Archived conversations cannot receive new messages.",
+        conversation_participant_required: "You must be an active conversation participant.",
+        message_reply_target_not_found: "The reply target was not found in this conversation."
+      };
+      return json({ error: messages[code] ?? "The message could not be sent." }, 400);
+    }
+  }
+  const conversationReadMatch = path.match(/^\/api\/conversations\/([\w-]+)\/read$/);
+  if (conversationReadMatch && request4.method === "POST") {
+    const updated = await markConversationRead(env, ownerId, ownerId, conversationReadMatch[1]);
+    return updated ? json({ marked_read: true }) : json({ error: "Conversation not found." }, 404);
+  }
+  const conversationEventsMatch = path.match(/^\/api\/conversations\/([\w-]+)\/events$/);
+  if (conversationEventsMatch && request4.method === "GET") {
+    const conversation = await env.DB.prepare("SELECT id FROM conversations WHERE id = ? AND owner_id = ?").bind(conversationEventsMatch[1], ownerId).first();
+    if (!conversation) return json({ error: "Conversation not found." }, 404);
+    return json({ events: await listConversationEvents(env, ownerId, conversation.id) });
+  }
+  const conversationMatch = path.match(/^\/api\/conversations\/([\w-]+)$/);
+  if (conversationMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid conversation status is required." }, 400);
+    try {
+      const conversation = await updateConversationStatus(env, ownerId, ownerId, conversationMatch[1], cleanText(body.status, 20));
+      return conversation ? json({ conversation }) : json({ error: "Conversation not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        conversation_status_invalid: "Choose a valid conversation status.",
+        conversation_status_conflict: "The conversation changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The conversation could not be updated." }, 400);
+    }
+  }
+  if (request4.method === "GET" && path === "/api/ai-offices") {
+    return json({ offices: await listAIOffices(env, ownerId), handoffs: await listAIOfficeHandoffs(env, ownerId) });
+  }
+  if (request4.method === "POST" && path === "/api/ai-offices") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid AI Office definition is required." }, 400);
+    try {
+      const office = await createAIOffice(env, ownerId, ownerId, {
+        name: cleanText(body.name, 101),
+        slug: cleanText(body.slug, 81),
+        description: cleanText(body.description, 2001),
+        responsibilities: cleanText(body.responsibilities, 4001)
+      });
+      return json({ office }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        ai_office_name_invalid: "Office name must contain 1\u2013100 characters.",
+        ai_office_slug_invalid: "Office name must produce a valid unique slug.",
+        ai_office_description_invalid: "Office description or responsibilities exceed their limits.",
+        ai_office_slug_conflict: "An office with this name or slug already exists.",
+        ai_office_create_failed: "The AI Office could not be created."
+      };
+      return json({ error: messages[code] ?? "The AI Office could not be created." }, 400);
+    }
+  }
+  const officeMembersMatch = path.match(/^\/api\/ai-offices\/([\w-]+)\/members$/);
+  if (officeMembersMatch && request4.method === "GET") {
+    return json({ members: await listAIOfficeMembers(env, ownerId, officeMembersMatch[1]) });
+  }
+  if (officeMembersMatch && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid office membership is required." }, 400);
+    try {
+      const membership = await addAIOfficeMember(
+        env,
+        ownerId,
+        ownerId,
+        officeMembersMatch[1],
+        cleanText(body.agent_id, 128),
+        cleanText(body.membership_role, 20) || "member"
+      );
+      return json({ membership }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        ai_office_role_invalid: "Choose a valid office role.",
+        ai_office_member_target_not_found: "The office or agent profile was not found in this account.",
+        ai_office_not_active: "Only active offices can receive members.",
+        ai_office_member_exists: "This agent already has an active or pending membership."
+      };
+      return json({ error: messages[code] ?? "The office membership could not be added." }, 400);
+    }
+  }
+  const officeResourcesMatch = path.match(/^\/api\/ai-offices\/([\w-]+)\/resources$/);
+  if (officeResourcesMatch && request4.method === "GET") {
+    return json({ resources: await listAIOfficeResources(env, ownerId, officeResourcesMatch[1]) });
+  }
+  if (officeResourcesMatch && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid canonical resource reference is required." }, 400);
+    try {
+      const resource = await linkAIOfficeResource(
+        env,
+        ownerId,
+        ownerId,
+        officeResourcesMatch[1],
+        cleanText(body.resource_type, 40),
+        cleanText(body.resource_id, 128)
+      );
+      return json({ resource }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        ai_office_resource_type_invalid: "Choose a supported canonical resource type.",
+        ai_office_not_found: "The AI Office was not found.",
+        ai_office_not_active: "Only active offices can receive resources.",
+        ai_office_resource_not_found: "The canonical resource was not found in this account.",
+        ai_office_resource_already_linked: "This resource is already linked to the office."
+      };
+      return json({ error: messages[code] ?? "The resource could not be linked." }, 400);
+    }
+  }
+  const officeEventsMatch = path.match(/^\/api\/ai-offices\/([\w-]+)\/events$/);
+  if (officeEventsMatch && request4.method === "GET") {
+    return json({ events: await listAIOfficeEvents(env, ownerId, officeEventsMatch[1]) });
+  }
+  const officeStatusMatch = path.match(/^\/api\/ai-offices\/([\w-]+)$/);
+  if (officeStatusMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid office status is required." }, 400);
+    try {
+      const office = await updateAIOfficeStatus(env, ownerId, ownerId, officeStatusMatch[1], cleanText(body.status, 20));
+      return office ? json({ office }) : json({ error: "AI Office not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        ai_office_status_invalid: "Choose a valid office status.",
+        ai_office_status_transition_invalid: "That office status transition is not allowed."
+      };
+      return json({ error: messages[code] ?? "The office status could not be updated." }, 400);
+    }
+  }
+  if (request4.method === "GET" && path === "/api/ai-office-handoffs") {
+    const officeId = cleanText(url.searchParams.get("office_id"), 128) || void 0;
+    return json({ handoffs: await listAIOfficeHandoffs(env, ownerId, officeId) });
+  }
+  if (request4.method === "POST" && path === "/api/ai-office-handoffs") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid office handoff is required." }, 400);
+    try {
+      const handoff = await createAIOfficeHandoff(
+        env,
+        ownerId,
+        ownerId,
+        cleanText(body.source_office_id, 128),
+        cleanText(body.target_office_id, 128),
+        cleanText(body.task_id, 128),
+        cleanText(body.notes, 2001)
+      );
+      return json({ handoff }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        ai_office_handoff_same_office: "Choose two different offices.",
+        ai_office_handoff_notes_invalid: "Handoff notes must be 2,000 characters or fewer.",
+        ai_office_handoff_target_not_found: "Both offices and the task must belong to this account.",
+        ai_office_not_active: "Both offices must be active to coordinate a handoff.",
+        ai_office_handoff_task_terminal: "Completed or cancelled tasks cannot be handed off."
+      };
+      return json({ error: messages[code] ?? "The office handoff could not be created." }, 400);
+    }
+  }
+  const officeMembershipMatch = path.match(/^\/api\/ai-office-memberships\/([\w-]+)$/);
+  if (officeMembershipMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid membership status is required." }, 400);
+    try {
+      const membership = await updateAIOfficeMemberStatus(env, ownerId, ownerId, officeMembershipMatch[1], cleanText(body.status, 20));
+      return membership ? json({ membership }) : json({ error: "Office membership not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        ai_office_membership_status_invalid: "Choose a valid membership status.",
+        ai_office_membership_transition_invalid: "That membership transition is not allowed."
+      };
+      return json({ error: messages[code] ?? "The office membership could not be updated." }, 400);
+    }
+  }
+  const officeHandoffMatch = path.match(/^\/api\/ai-office-handoffs\/([\w-]+)$/);
+  if (officeHandoffMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid handoff status is required." }, 400);
+    try {
+      const handoff = await updateAIOfficeHandoffStatus(env, ownerId, ownerId, officeHandoffMatch[1], cleanText(body.status, 20));
+      return handoff ? json({ handoff }) : json({ error: "Office handoff not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        ai_office_handoff_status_invalid: "Choose a valid handoff status.",
+        ai_office_handoff_transition_invalid: "That handoff transition is not allowed."
+      };
+      return json({ error: messages[code] ?? "The office handoff could not be updated." }, 400);
+    }
+  }
+  if (request4.method === "GET" && path === "/api/central-agent/overview") {
+    try {
+      return json({
+        profile: await getCentralAgentProfile(env, ownerId),
+        overview: await getCentralAgentContext(env, ownerId),
+        intakes: await listCentralAgentIntakes(env, ownerId)
+      });
+    } catch {
+      return json({ error: "Central Agent context is unavailable until migration 0016 is applied." }, 503);
+    }
+  }
+  if (request4.method === "POST" && path === "/api/central-agent/intakes") {
+    const body = await readSmallJson(request4, 12e3);
+    if (!body) return json({ error: "A valid task intake is required." }, 400);
+    try {
+      const intake = await submitCentralAgentIntake(env, ownerId, ownerId, {
+        title: cleanText(body.title, 121),
+        requestText: cleanText(body.request_text, 4001),
+        priority: cleanText(body.priority, 20) || "normal",
+        idempotencyKey: cleanText(body.idempotency_key, 129)
+      });
+      return json({ intake }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        central_agent_title_invalid: "Task title must contain 1\u2013120 characters.",
+        central_agent_request_invalid: "Describe the request in 1\u20134,000 characters.",
+        central_agent_idempotency_invalid: "A valid idempotency key is required.",
+        central_agent_priority_invalid: "Choose a valid task priority."
+      };
+      return json({ error: messages[code] ?? "Central Agent could not accept this task intake." }, 400);
+    }
+  }
+  if (request4.method === "GET" && path === "/api/orchestration-plans") {
+    return json({ plans: await listOrchestrationPlans(env, ownerId) });
+  }
+  if (request4.method === "POST" && path === "/api/orchestration-plans") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid orchestration plan is required." }, 400);
+    const taskIds = Array.isArray(body.task_ids) ? body.task_ids.filter((value) => typeof value === "string") : [];
+    try {
+      const plan = await createOrchestrationPlan(
+        env,
+        ownerId,
+        ownerId,
+        cleanText(body.title, 121),
+        cleanText(body.description, 2001),
+        taskIds
+      );
+      return json({ plan }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        orchestration_title_invalid: "Plan title must contain 1\u2013120 characters.",
+        orchestration_description_invalid: "Plan description must be 2,000 characters or fewer.",
+        orchestration_tasks_invalid: "Select 1\u201350 unique tasks.",
+        orchestration_task_not_found: "One or more tasks were not found in this account."
+      };
+      return json({ error: messages[code] ?? "The orchestration plan could not be created." }, code === "orchestration_task_not_found" ? 404 : 400);
+    }
+  }
+  const orchestrationEventsMatch = path.match(/^\/api\/orchestration-plans\/([\w-]+)\/events$/);
+  if (orchestrationEventsMatch && request4.method === "GET") {
+    const plan = await env.DB.prepare("SELECT id FROM orchestration_plans WHERE id = ? AND owner_id = ?").bind(orchestrationEventsMatch[1], ownerId).first();
+    if (!plan) return json({ error: "Orchestration plan not found." }, 404);
+    return json({ events: await listOrchestrationEvents(env, ownerId, plan.id) });
+  }
+  const orchestrationPlanMatch = path.match(/^\/api\/orchestration-plans\/([\w-]+)$/);
+  if (orchestrationPlanMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid plan status is required." }, 400);
+    try {
+      const plan = await updateOrchestrationPlanStatus(
+        env,
+        ownerId,
+        ownerId,
+        orchestrationPlanMatch[1],
+        cleanText(body.status, 20)
+      );
+      return plan ? json({ plan }) : json({ error: "Orchestration plan not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        orchestration_status_invalid: "Choose a valid plan status.",
+        orchestration_transition_invalid: "That plan status transition is not allowed.",
+        orchestration_plan_empty: "A plan needs at least one task.",
+        orchestration_task_cancelled: "A plan cannot be readied while one of its tasks is cancelled.",
+        orchestration_dependency_order_invalid: "Order dependent tasks after the tasks they depend on.",
+        orchestration_external_dependency_unresolved: "Complete dependencies outside this plan before marking it ready.",
+        orchestration_tasks_incomplete: "Complete every task in the plan before marking it completed.",
+        orchestration_status_conflict: "The plan changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The orchestration plan could not be updated." }, 400);
+    }
+  }
+  if (request4.method === "GET" && path === "/api/agents") {
+    return json({ agents: await listAgents(env, ownerId) });
+  }
+  if (request4.method === "POST" && path === "/api/agents") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid agent profile is required." }, 400);
+    const rawCapabilities = Array.isArray(body.capabilities) ? body.capabilities.filter((value) => typeof value === "string") : typeof body.capabilities === "string" ? body.capabilities.split(",") : [];
+    try {
+      const agent = await createAgent(env, ownerId, ownerId, {
+        displayName: cleanText(body.display_name, 101),
+        role: cleanText(body.role, 81),
+        description: cleanText(body.description, 2001),
+        agentType: cleanText(body.agent_type, 20) || "ai",
+        providerKey: body.provider_key === null || body.provider_key === "" ? null : cleanText(body.provider_key, 40),
+        modelKey: body.model_key === null || body.model_key === "" ? null : cleanText(body.model_key, 100),
+        capabilities: rawCapabilities.map((value) => value.trim()).filter(Boolean),
+        operatingMode: cleanText(body.operating_mode, 30) || "manual_only"
+      });
+      return json({ agent }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        agent_name_invalid: "Agent name must contain 1\u2013100 characters.",
+        agent_role_invalid: "Agent role must contain 1\u201380 characters.",
+        agent_description_invalid: "Agent description must be 2,000 characters or fewer.",
+        agent_type_invalid: "Choose a valid agent type.",
+        agent_mode_invalid: "Choose a valid operating mode.",
+        agent_provider_invalid: "The provider key is invalid.",
+        agent_model_invalid: "The model key is invalid."
+      };
+      return json({ error: messages[code] ?? "The agent profile could not be created." }, 400);
+    }
+  }
+  if (request4.method === "GET" && path === "/api/agent-assignments") {
+    const taskId = cleanText(url.searchParams.get("task_id"), 128) || void 0;
+    return json({ assignments: await listAgentAssignments(env, ownerId, taskId) });
+  }
+  if (request4.method === "GET" && path === "/api/agent-events") {
+    return json({ events: await listAgentEvents(env, ownerId) });
+  }
+  const agentMatch = path.match(/^\/api\/agents\/([\w-]+)$/);
+  if (agentMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    const status = cleanText(body?.status, 20);
+    try {
+      const agent = await updateAgentStatus(env, ownerId, ownerId, agentMatch[1], status);
+      return agent ? json({ agent }) : json({ error: "Agent not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        agent_status_invalid: "Choose a valid agent status.",
+        agent_status_transition_invalid: "That agent status transition is not allowed."
+      };
+      return json({ error: messages[code] ?? "The agent profile could not be updated." }, 400);
+    }
+  }
+  const taskAssignmentMatch = path.match(/^\/api\/tasks\/([\w-]+)\/assignment$/);
+  if (taskAssignmentMatch && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    const agentId = cleanText(body?.agent_id, 128);
+    const notes = cleanText(body?.notes, 1001);
+    if (!agentId) return json({ error: "Choose an available agent." }, 400);
+    try {
+      const assignment = await assignAgentToTask(env, ownerId, ownerId, taskAssignmentMatch[1], agentId, notes);
+      return json({ assignment }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        agent_assignment_target_not_found: "The task or agent was not found in this account.",
+        agent_not_available: "Only an available agent can receive a proposed assignment.",
+        task_already_assigned: "This task already has an open agent assignment.",
+        agent_assignment_task_terminal: "Completed or cancelled tasks cannot receive new agent assignments."
+      };
+      return json({ error: messages[code] ?? "The task assignment could not be created." }, 400);
+    }
+  }
+  const assignmentMatch = path.match(/^\/api\/agent-assignments\/([\w-]+)$/);
+  if (assignmentMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    const status = cleanText(body?.status, 20);
+    try {
+      const assignment = await updateAgentAssignment(env, ownerId, ownerId, assignmentMatch[1], status);
+      return assignment ? json({ assignment }) : json({ error: "Assignment not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        agent_assignment_status_invalid: "Choose a valid assignment status.",
+        agent_assignment_transition_invalid: "That assignment status transition is not allowed."
+      };
+      return json({ error: messages[code] ?? "The assignment could not be updated." }, 400);
+    }
+  }
+  if (request4.method === "GET" && path === "/api/knowledge") {
+    try {
+      const query = cleanText(url.searchParams.get("q"), 121);
+      const status = cleanText(url.searchParams.get("status"), 20) || null;
+      const documents = await listKnowledgeDocuments(env, ownerId, query, status, Number(url.searchParams.get("limit") ?? 100));
+      return json({ documents });
+    } catch {
+      return json({ error: "The Knowledge search filters are invalid." }, 400);
+    }
+  }
+  if (request4.method === "POST" && path === "/api/knowledge") {
+    const body = await readSmallJson(request4, 6e4);
+    if (!body) return json({ error: "A valid Knowledge document is required." }, 400);
+    const tags = Array.isArray(body.tags) ? body.tags.filter((value) => typeof value === "string") : [];
+    try {
+      const document = await createKnowledgeDocument(env, ownerId, ownerId, {
+        title: cleanText(body.title, 161),
+        description: cleanText(body.description, 2001),
+        content: typeof body.content === "string" ? body.content.slice(0, 50001) : "",
+        sourceType: cleanText(body.source_type, 20) || "note",
+        sourceUrl: body.source_url === null || body.source_url === "" ? null : cleanText(body.source_url, 2049),
+        tags
+      });
+      return json({ document }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        knowledge_title_invalid: "Document title must contain 1\u2013160 characters.",
+        knowledge_description_invalid: "Document description must be 2,000 characters or fewer.",
+        knowledge_content_invalid: "Document content must be 50,000 characters or fewer.",
+        knowledge_source_type_invalid: "Choose a valid Knowledge source type.",
+        knowledge_source_url_invalid: "Link sources must use a valid HTTPS URL without embedded credentials."
+      };
+      return json({ error: messages[code] ?? "The Knowledge document could not be created." }, 400);
+    }
+  }
+  const knowledgeVersionsMatch = path.match(/^\/api\/knowledge\/([\w-]+)\/versions$/);
+  if (knowledgeVersionsMatch && request4.method === "GET") {
+    const document = await getKnowledgeDocument(env, ownerId, knowledgeVersionsMatch[1]);
+    if (!document) return json({ error: "Knowledge document not found." }, 404);
+    return json({ versions: await listKnowledgeVersions(env, ownerId, document.id) });
+  }
+  const knowledgeEventsMatch = path.match(/^\/api\/knowledge\/([\w-]+)\/events$/);
+  if (knowledgeEventsMatch && request4.method === "GET") {
+    const document = await getKnowledgeDocument(env, ownerId, knowledgeEventsMatch[1]);
+    if (!document) return json({ error: "Knowledge document not found." }, 404);
+    return json({ events: await listKnowledgeEvents(env, ownerId, document.id) });
+  }
+  const knowledgeMatch = path.match(/^\/api\/knowledge\/([\w-]+)$/);
+  if (knowledgeMatch && request4.method === "GET") {
+    const document = await getKnowledgeDocument(env, ownerId, knowledgeMatch[1]);
+    return document ? json({ document }) : json({ error: "Knowledge document not found." }, 404);
+  }
+  if (knowledgeMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4, 6e4);
+    if (!body) return json({ error: "A valid Knowledge update is required." }, 400);
+    const input = {};
+    if ("title" in body) input.title = cleanText(body.title, 161);
+    if ("description" in body) input.description = cleanText(body.description, 2001);
+    if ("content" in body) input.content = typeof body.content === "string" ? body.content.slice(0, 50001) : "";
+    if ("source_type" in body) input.sourceType = cleanText(body.source_type, 20);
+    if ("source_url" in body) input.sourceUrl = body.source_url === null || body.source_url === "" ? null : cleanText(body.source_url, 2049);
+    if ("status" in body) input.status = cleanText(body.status, 20);
+    if ("tags" in body) input.tags = Array.isArray(body.tags) ? body.tags.filter((value) => typeof value === "string") : [];
+    try {
+      const document = await updateKnowledgeDocument(env, ownerId, ownerId, knowledgeMatch[1], input);
+      return document ? json({ document }) : json({ error: "Knowledge document not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        knowledge_title_invalid: "Document title must contain 1\u2013160 characters.",
+        knowledge_description_invalid: "Document description must be 2,000 characters or fewer.",
+        knowledge_content_invalid: "Document content must be 50,000 characters or fewer.",
+        knowledge_source_type_invalid: "Choose a valid Knowledge source type.",
+        knowledge_source_url_invalid: "Link sources must use a valid HTTPS URL without embedded credentials.",
+        knowledge_status_invalid: "Choose a valid Knowledge document status.",
+        knowledge_status_transition_invalid: "That Knowledge publication transition is not allowed."
+      };
+      return json({ error: messages[code] ?? "The Knowledge document could not be updated." }, 400);
+    }
+  }
+  if (request4.method === "GET" && path === "/api/providers") {
+    return json({ providers: listProviderDefinitions() });
+  }
+  if (request4.method === "GET" && path === "/api/approvals") {
+    const result = await env.DB.prepare(
+      "SELECT id, requester_id, approver_id, action, target_type, target_id, provider_key, risk_level, environment, justification, status, requested_at, decided_at, expires_at, consumed_at, consumed_by, decision_reason FROM action_approvals WHERE owner_id = ? ORDER BY requested_at DESC LIMIT 100"
+    ).bind(ownerId).all();
+    return json({ approvals: result.results });
+  }
+  if (request4.method === "GET" && path === "/api/approval-events") {
+    const result = await env.DB.prepare(
+      "SELECT id, approval_id, actor_id, event_type, details_json, created_at FROM action_approval_events WHERE owner_id = ? ORDER BY created_at DESC, id DESC LIMIT 100"
+    ).bind(ownerId).all();
+    return json({ events: result.results.map((row) => ({
+      id: row.id,
+      approval_id: row.approval_id,
+      actor_id: row.actor_id,
+      event_type: row.event_type,
+      created_at: row.created_at,
+      details: (() => {
+        try {
+          const value = JSON.parse(String(row.details_json ?? "{}"));
+          return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+        } catch {
+          return {};
+        }
+      })()
+    })) });
+  }
+  if (request4.method === "POST" && path === "/api/approvals") {
+    if (!isSameOriginJson(request4, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid approval request is required." }, 400);
+    const risks = ["reversible", "sensitive", "production", "destructive", "external_execution", "paid_ai"];
+    const environments = ["production", "staging", "development", "other"];
+    const riskLevel = risks.includes(String(body.risk_level)) ? String(body.risk_level) : "";
+    const environment = environments.includes(String(body.environment)) ? String(body.environment) : "";
+    if (!riskLevel || !environment) return json({ error: "Choose a supported risk level and environment." }, 400);
+    try {
+      const id = await createActionApproval(env, {
+        ownerId,
+        requesterId: ownerId,
+        action: cleanText(body.action, 120),
+        targetType: cleanText(body.target_type, 100),
+        targetId: cleanText(body.target_id, 240),
+        providerKey: cleanText(body.provider_key, 64) || null,
+        riskLevel,
+        environment,
+        justification: cleanText(body.justification, 500)
+      });
+      return json({ id, status: "pending" }, 201);
+    } catch (error) {
+      return json({ error: error instanceof Error && error.message === "approval_request_invalid" ? "Complete the action and target details." : "The approval request could not be created." }, 400);
+    }
+  }
+  const approvalDecisionMatch = path.match(/^\/api\/approvals\/([\w-]+)\/decision$/);
+  if (approvalDecisionMatch && request4.method === "POST") {
+    if (!isSameOriginJson(request4, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request4);
+    if (!body || body.decision !== "approved" && body.decision !== "rejected") {
+      return json({ error: "Choose approve or reject." }, 400);
+    }
+    const changed = await decideActionApproval(env, {
+      ownerId,
+      approverId: ownerId,
+      approvalId: approvalDecisionMatch[1],
+      decision: body.decision,
+      reason: cleanText(body.reason, 500)
+    });
+    if (!changed) return json({ error: "This approval is no longer pending or has expired." }, 409);
+    return json({ ok: true, status: body.decision });
+  }
+  if (request4.method === "POST" && path === "/api/github/installations/start") {
+    if (!isSameOriginJson(request4, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const slug = cleanText(env.GITHUB_APP_SLUG, 100);
+    if (!/^[a-z0-9-]{1,100}$/.test(slug) || !env.GITHUB_APP_ID || !env.GITHUB_APP_PRIVATE_KEY) {
+      return json({ error: "GitHub App installation is not configured on this Worker." }, 503);
+    }
+    const blocked = await authorizeCredentialChange("provider.connection.install", "provider_catalog", "github");
+    if (blocked) return blocked;
+    const stateBytes = crypto.getRandomValues(new Uint8Array(32));
+    let binary = "";
+    for (const byte of stateBytes) binary += String.fromCharCode(byte);
+    const state = btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(state));
+    const stateHash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM github_installation_states WHERE expires_at < datetime('now', '-1 day') OR consumed_at < datetime('now', '-1 day')"),
+      env.DB.prepare("INSERT INTO github_installation_states (state_hash, owner_id, expires_at) VALUES (?, ?, datetime('now', '+10 minutes'))").bind(stateHash, ownerId)
+    ]);
+    const installationUrl = "https://github.com/apps/" + encodeURIComponent(slug) + "/installations/new?state=" + encodeURIComponent(state);
+    return json({ installation_url: installationUrl, expires_in_seconds: 600 });
+  }
+  if (request4.method === "GET" && path === "/api/github/installations/callback") {
+    const state = cleanText(url.searchParams.get("state"), 128);
+    const installationId = url.searchParams.get("installation_id") ?? "";
+    const setupAction = cleanText(url.searchParams.get("setup_action"), 20);
+    const failure = /* @__PURE__ */ __name(() => Response.redirect(new URL("/?github_install=failed", url.origin), 303), "failure");
+    if (!/^[A-Za-z0-9_-]{40,64}$/.test(state) || !["install", "update", "cancel"].includes(setupAction)) return failure();
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(state));
+    const stateHash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    const stateRecord = await env.DB.prepare(
+      "SELECT owner_id FROM github_installation_states WHERE state_hash = ? AND consumed_at IS NULL AND expires_at > CURRENT_TIMESTAMP"
+    ).bind(stateHash).first();
+    if (!stateRecord || stateRecord.owner_id !== ownerId) return failure();
+    if (setupAction === "cancel") {
+      await env.DB.prepare(
+        "UPDATE github_installation_states SET consumed_at = CURRENT_TIMESTAMP WHERE state_hash = ? AND owner_id = ? AND consumed_at IS NULL AND expires_at > CURRENT_TIMESTAMP"
+      ).bind(stateHash, ownerId).run();
+      return Response.redirect(new URL("/?github_install=cancelled", url.origin), 303);
+    }
+    if (!/^\d{1,20}$/.test(installationId) || !env.GITHUB_APP_ID || !env.GITHUB_APP_PRIVATE_KEY || !env.PROVIDER_CREDENTIAL_ENCRYPTION_KEY) return failure();
+    let installation;
+    try {
+      installation = await fetchGitHubInstallation(env, installationId);
+    } catch {
+      return failure();
+    }
+    const consumed = await env.DB.prepare(
+      "UPDATE github_installation_states SET consumed_at = CURRENT_TIMESTAMP WHERE state_hash = ? AND owner_id = ? AND consumed_at IS NULL AND expires_at > CURRENT_TIMESTAMP"
+    ).bind(stateHash, ownerId).run();
+    if (consumed.meta.changes !== 1) return failure();
+    const existing = await env.DB.prepare(
+      "SELECT id FROM provider_connections WHERE owner_id = ? AND provider_key = 'github' AND external_account_id = ?"
+    ).bind(ownerId, installation.accountLogin).first();
+    const connectionId = existing?.id ?? crypto.randomUUID();
+    if (!existing) {
+      await env.DB.prepare(
+        "INSERT INTO provider_connections (id, owner_id, provider_key, display_name, external_account_id, status, scopes_json) VALUES (?, ?, 'github', ?, ?, 'pending', '[]')"
+      ).bind(connectionId, installation.accountLogin, installation.accountLogin).run();
+    }
+    try {
+      await storeProviderCredential(env, ownerId, connectionId, JSON.stringify({ installationId: installation.id }));
+      await env.DB.batch([
+        env.DB.prepare(
+          "UPDATE provider_connections SET display_name = ?, status = 'connected', last_checked_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
+        ).bind(installation.accountLogin, connectionId, ownerId),
+        env.DB.prepare(
+          "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.connection.connect", "provider_connection", connectionId, "github", "succeeded", JSON.stringify({ account_type: "Organization", installation_id_verified: true, credential_storage: "encrypted" }))
+      ]);
+    } catch {
+      if (!existing) await env.DB.prepare("DELETE FROM provider_connections WHERE id = ? AND owner_id = ?").bind(connectionId, ownerId).run();
+      return failure();
+    }
+    return Response.redirect(new URL("/?github_install=connected", url.origin), 303);
+  }
+  if (request4.method === "GET" && path === "/api/provider-connections") {
+    const result = await env.DB.prepare(
+      "SELECT id, provider_key, display_name, external_account_id, status, scopes_json, last_checked_at, created_at, updated_at FROM provider_connections WHERE owner_id = ? ORDER BY provider_key, display_name LIMIT 200"
+    ).bind(ownerId).all();
+    return json({ connections: result.results.map((row) => ({
+      ...row,
+      scopes: (() => {
+        try {
+          const value = JSON.parse(String(row.scopes_json ?? "[]"));
+          return Array.isArray(value) ? value.filter((scope) => typeof scope === "string").slice(0, 50) : [];
+        } catch {
+          return [];
+        }
+      })()
+    })) });
+  }
+  if (request4.method === "POST" && path === "/api/provider-connections/verify") {
+    if (!isSameOriginJson(request4, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request4);
+    if (!body || !["cloudflare", "supabase", "vercel"].includes(String(body.provider_key))) return json({ error: "Choose a supported provider." }, 400);
+    try {
+      if (body.provider_key === "cloudflare") {
+        const verified2 = await verifyCloudflareToken(body.token);
+        return json({ verified: true, accounts: verified2.accounts });
+      }
+      if (body.provider_key === "supabase") {
+        const verified2 = await verifySupabaseToken(body.token);
+        return json({ verified: true, accounts: verified2.organizations.map((org) => ({ id: org.slug, name: org.name })) });
+      }
+      const verified = await verifyVercelToken(body.token);
+      return json({ verified: true, accounts: verified.accounts.map((account) => ({ id: account.id, name: account.name })) });
+    } catch (error) {
+      return json({ error: providerError(error) }, 400);
+    }
+  }
+  if (request4.method === "POST" && path === "/api/provider-connections") {
+    if (!isSameOriginJson(request4, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request4);
+    if (!body || !["cloudflare", "supabase", "vercel"].includes(String(body.provider_key))) return json({ error: "Choose a supported provider." }, 400);
+    const providerKey = body.provider_key;
+    const token = typeof body.token === "string" ? body.token.trim() : "";
+    const accountId = cleanText(body.external_account_id, 128);
+    if (!accountId) return json({ error: "Select an account or organization." }, 400);
+    let displayName = "";
+    try {
+      if (providerKey === "cloudflare") {
+        const verified = await verifyCloudflareToken(token);
+        const account = verified.accounts.find((item) => item.id === accountId);
+        if (!account) return json({ error: "The selected account is not accessible with this token." }, 403);
+        displayName = account.name;
+      } else if (providerKey === "supabase") {
+        const verified = await verifySupabaseToken(token);
+        const organization = verified.organizations.find((item) => item.slug === accountId);
+        if (!organization) return json({ error: "The selected organization is not accessible with this token." }, 403);
+        displayName = organization.name;
+      } else {
+        const verified = await verifyVercelToken(token);
+        const account = verified.accounts.find((item) => item.id === accountId);
+        if (!account) return json({ error: "The selected Vercel account is not accessible with this token." }, 403);
+        displayName = account.name;
+      }
+    } catch (error) {
+      return json({ error: providerError(error) }, 400);
+    }
+    const existing = await env.DB.prepare(
+      "SELECT id FROM provider_connections WHERE owner_id = ? AND provider_key = ? AND external_account_id = ?"
+    ).bind(ownerId, providerKey, accountId).first();
+    const connectionId = existing?.id ?? crypto.randomUUID();
+    if (!existing) {
+      await env.DB.prepare(
+        "INSERT INTO provider_connections (id, owner_id, provider_key, display_name, external_account_id, status, scopes_json) VALUES (?, ?, ?, ?, ?, 'pending', '[]')"
+      ).bind(connectionId, ownerId, providerKey, displayName, accountId).run();
+    }
+    try {
+      await storeProviderCredential(env, ownerId, connectionId, JSON.stringify({ apiToken: token }));
+      await env.DB.batch([
+        env.DB.prepare(
+          "UPDATE provider_connections SET display_name = ?, status = 'connected', last_checked_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
+        ).bind(displayName, connectionId, ownerId),
+        env.DB.prepare(
+          "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.connection.connect", "provider_connection", connectionId, providerKey, "succeeded", JSON.stringify({ external_account_id: accountId, credential_storage: "encrypted", access_mode: "read_only" }))
+      ]);
+    } catch {
+      if (!existing) await env.DB.prepare("DELETE FROM provider_connections WHERE id = ? AND owner_id = ?").bind(connectionId, ownerId).run();
+      return json({ error: "The encrypted credential could not be saved. Check the vault configuration." }, 503);
+    }
+    return json({ connection: { id: connectionId, provider_key: providerKey, display_name: displayName, external_account_id: accountId, status: "connected" } }, 201);
+  }
+  const disconnectMatch = path.match(/^\/api\/provider-connections\/([\w-]+)$/);
+  if (disconnectMatch && request4.method === "DELETE") {
+    if (!isSameOriginJson(request4, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const connection = await env.DB.prepare(
+      "SELECT id, provider_key FROM provider_connections WHERE id = ? AND owner_id = ?"
+    ).bind(disconnectMatch[1], ownerId).first();
+    if (!connection || !["cloudflare", "github", "supabase", "vercel"].includes(connection.provider_key)) return json({ error: "Provider connection not found." }, 404);
+    const blocked = await authorizeCredentialChange("provider.connection.disconnect", "provider_connection", disconnectMatch[1]);
+    if (blocked) return blocked;
+    await deleteProviderCredential(env, ownerId, connection.id);
+    await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE provider_connections SET status = 'disconnected', last_checked_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
+      ).bind(connection.id, ownerId),
+      env.DB.prepare(
+        "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.connection.disconnect", "provider_connection", connection.id, connection.provider_key, "succeeded", JSON.stringify({ local_credential_removed: true, upstream_revocation_performed: false }))
+    ]);
+    return json({ status: "disconnected", upstream_token_revoked: false });
+  }
+  const checkConnectionMatch = path.match(/^\/api\/provider-connections\/([\w-]+)\/check$/);
+  if (checkConnectionMatch && request4.method === "POST") {
+    if (!isSameOriginJson(request4, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const connection = await env.DB.prepare(
+      "SELECT id, provider_key, external_account_id, credential_ref FROM provider_connections WHERE id = ? AND owner_id = ?"
+    ).bind(checkConnectionMatch[1], ownerId).first();
+    if (!connection) return json({ error: "Provider connection not found." }, 404);
+    const context = {
+      ownerId,
+      connectionId: connection.id,
+      providerKey: connection.provider_key,
+      externalAccountId: connection.external_account_id,
+      grantedScopes: [],
+      credentialRef: connection.credential_ref
+    };
+    let health;
+    if (connection.provider_key === "cloudflare") {
+      const adapter = createCloudflareAdapter(async (ctx) => {
+        const payload = await loadProviderCredential(env, ownerId, ctx.connectionId);
+        if (!payload) return null;
+        try {
+          return String(JSON.parse(payload).apiToken ?? "") || null;
+        } catch {
+          return null;
+        }
+      }, getProviderDefinition("cloudflare"));
+      health = await adapter.checkHealth(context);
+    } else if (connection.provider_key === "github") {
+      const adapter = createGitHubAdapter(async (ctx) => {
+        const payload = await loadProviderCredential(env, ownerId, ctx.connectionId);
+        if (!payload) return null;
+        try {
+          const installationId = String(JSON.parse(payload).installationId ?? "");
+          return (await createGitHubInstallationToken(env, installationId)).token;
+        } catch {
+          return null;
+        }
+      }, getProviderDefinition("github"));
+      health = await adapter.checkHealth(context);
+    } else if (connection.provider_key === "supabase") {
+      const adapter = createSupabaseAdapter(async (ctx) => {
+        const payload = await loadProviderCredential(env, ownerId, ctx.connectionId);
+        if (!payload) return null;
+        try {
+          return String(JSON.parse(payload).apiToken ?? "") || null;
+        } catch {
+          return null;
+        }
+      }, getProviderDefinition("supabase"));
+      health = await adapter.checkHealth(context);
+    } else if (connection.provider_key === "vercel") {
+      const adapter = createVercelAdapter(async (ctx) => {
+        const payload = await loadProviderCredential(env, ownerId, ctx.connectionId);
+        if (!payload) return null;
+        try {
+          return String(JSON.parse(payload).apiToken ?? "") || null;
+        } catch {
+          return null;
+        }
+      }, getProviderDefinition("vercel"));
+      health = await adapter.checkHealth(context);
+    } else return json({ error: "This provider health check is not available yet." }, 501);
+    await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE provider_connections SET status = ?, last_checked_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
+      ).bind(health.status, health.checkedAt, connection.id, ownerId),
+      env.DB.prepare(
+        "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.connection.health_check", "provider_connection", connection.id, connection.provider_key, health.status === "connected" ? "succeeded" : "failed", JSON.stringify({ status: health.status, message_code: health.messageCode ?? null }))
+    ]);
+    return json({ status: health.status, checked_at: health.checkedAt });
+  }
+  const discoverMatch = path.match(/^\/api\/provider-connections\/([\w-]+)\/discover$/);
+  if (discoverMatch && request4.method === "POST") {
+    if (!isSameOriginJson(request4, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request4);
+    const requestedType = cleanText(body?.resource_type, 100);
+    const cursor = body?.cursor === null || body?.cursor === void 0 ? null : cleanText(body.cursor, 20);
+    if (!requestedType) return json({ error: "Choose a supported resource type." }, 400);
+    const connection = await env.DB.prepare(
+      "SELECT id, provider_key, external_account_id, credential_ref FROM provider_connections WHERE id = ? AND owner_id = ? AND status = 'connected'"
+    ).bind(discoverMatch[1], ownerId).first();
+    if (!connection) return json({ error: "Connected provider account not found." }, 404);
+    const context = {
+      ownerId,
+      connectionId: connection.id,
+      providerKey: connection.provider_key,
+      externalAccountId: connection.external_account_id,
+      grantedScopes: [],
+      credentialRef: connection.credential_ref
+    };
+    let page;
+    try {
+      if (connection.provider_key === "cloudflare" && ["worker", "d1_database"].includes(requestedType)) {
+        const previous = cursor === null ? await env.DB.prepare(
+          "SELECT cursor, status FROM provider_sync_state WHERE owner_id = ? AND connection_id = ? AND resource_type = ?"
+        ).bind(ownerId, connection.id, requestedType).first() : null;
+        const effectiveCursor = previous?.status === "partial" && previous.cursor ? previous.cursor : cursor;
+        const adapter = createCloudflareAdapter(async (ctx) => {
+          const payload = await loadProviderCredential(env, ownerId, ctx.connectionId);
+          if (!payload) return null;
+          try {
+            return String(JSON.parse(payload).apiToken ?? "") || null;
+          } catch {
+            return null;
+          }
+        }, getProviderDefinition("cloudflare"));
+        page = await adapter.discoverResources(context, requestedType, effectiveCursor);
+      } else if (connection.provider_key === "github" && ["organization", "repository"].includes(requestedType)) {
+        const previous = cursor === null ? await env.DB.prepare(
+          "SELECT cursor, status FROM provider_sync_state WHERE owner_id = ? AND connection_id = ? AND resource_type = ?"
+        ).bind(ownerId, connection.id, requestedType).first() : null;
+        const effectiveCursor = previous?.status === "partial" && previous.cursor ? previous.cursor : cursor;
+        const adapter = createGitHubAdapter(async (ctx) => {
+          const payload = await loadProviderCredential(env, ownerId, ctx.connectionId);
+          if (!payload) return null;
+          try {
+            const installationId = String(JSON.parse(payload).installationId ?? "");
+            return (await createGitHubInstallationToken(env, installationId)).token;
+          } catch {
+            return null;
+          }
+        }, getProviderDefinition("github"));
+        page = await adapter.discoverResources(context, requestedType, effectiveCursor);
+      } else if (connection.provider_key === "supabase" && ["organization", "project"].includes(requestedType)) {
+        const previous = cursor === null ? await env.DB.prepare(
+          "SELECT cursor, status FROM provider_sync_state WHERE owner_id = ? AND connection_id = ? AND resource_type = ?"
+        ).bind(ownerId, connection.id, requestedType).first() : null;
+        const effectiveCursor = previous?.status === "partial" && previous.cursor ? previous.cursor : cursor;
+        const adapter = createSupabaseAdapter(async (ctx) => {
+          const payload = await loadProviderCredential(env, ownerId, ctx.connectionId);
+          if (!payload) return null;
+          try {
+            return String(JSON.parse(payload).apiToken ?? "") || null;
+          } catch {
+            return null;
+          }
+        }, getProviderDefinition("supabase"));
+        page = await adapter.discoverResources(context, requestedType, effectiveCursor);
+      } else if (connection.provider_key === "vercel" && ["team", "user", "project"].includes(requestedType)) {
+        const previous = cursor === null ? await env.DB.prepare(
+          "SELECT cursor, status FROM provider_sync_state WHERE owner_id = ? AND connection_id = ? AND resource_type = ?"
+        ).bind(ownerId, connection.id, requestedType).first() : null;
+        const effectiveCursor = previous?.status === "partial" && previous.cursor ? previous.cursor : cursor;
+        const adapter = createVercelAdapter(async (ctx) => {
+          const payload = await loadProviderCredential(env, ownerId, ctx.connectionId);
+          if (!payload) return null;
+          try {
+            return String(JSON.parse(payload).apiToken ?? "") || null;
+          } catch {
+            return null;
+          }
+        }, getProviderDefinition("vercel"));
+        page = await adapter.discoverResources(context, requestedType, effectiveCursor);
+      } else return json({ error: "This provider resource type is not supported yet." }, 400);
+      const statements = page.resources.map((resource) => env.DB.prepare(
+        "INSERT INTO resource_inventory (id, owner_id, connection_id, provider_key, resource_type, external_resource_id, display_name, description, canonical_url, environment, lifecycle, status, capabilities_json, metadata_json, last_synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, CURRENT_TIMESTAMP) ON CONFLICT(owner_id, connection_id, provider_key, resource_type, external_resource_id) WHERE connection_id IS NOT NULL DO UPDATE SET display_name = excluded.display_name, description = excluded.description, canonical_url = excluded.canonical_url, environment = excluded.environment, status = excluded.status, capabilities_json = excluded.capabilities_json, metadata_json = excluded.metadata_json, last_synced_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP"
+      ).bind(crypto.randomUUID(), ownerId, connection.id, resource.providerKey, resource.resourceType, resource.externalResourceId, resource.displayName, resource.description, resource.canonicalUrl, resource.environment, resource.status, JSON.stringify(resource.capabilities), JSON.stringify(resource.metadata)));
+      statements.push(env.DB.prepare(
+        "INSERT INTO provider_sync_state (id, owner_id, connection_id, resource_type, cursor, status, last_attempt_at, last_success_at, last_error_code, updated_at) VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL, CURRENT_TIMESTAMP) ON CONFLICT(owner_id, connection_id, resource_type) DO UPDATE SET cursor = excluded.cursor, status = excluded.status, last_attempt_at = CURRENT_TIMESTAMP, last_success_at = CURRENT_TIMESTAMP, last_error_code = NULL, updated_at = CURRENT_TIMESTAMP"
+      ).bind(crypto.randomUUID(), ownerId, connection.id, requestedType, page.nextCursor, page.complete ? "succeeded" : "partial"));
+      statements.push(env.DB.prepare(
+        "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.resource.discover", "provider_connection", connection.id, connection.provider_key, "succeeded", JSON.stringify({ resource_type: requestedType, count: page.resources.length, complete: page.complete })));
+      await env.DB.batch(statements);
+      await env.DB.prepare("UPDATE provider_connections SET last_checked_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?").bind(connection.id, ownerId).run();
+      return json({ discovered: page.resources.length, resource_type: requestedType, next_cursor: page.nextCursor, complete: page.complete });
+    } catch (error) {
+      const message = providerError(error);
+      await env.DB.prepare(
+        "INSERT INTO provider_sync_state (id, owner_id, connection_id, resource_type, cursor, status, last_attempt_at, last_error_code, updated_at) VALUES (?, ?, ?, ?, ?, 'failed', CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP) ON CONFLICT(owner_id, connection_id, resource_type) DO UPDATE SET status = 'failed', last_attempt_at = CURRENT_TIMESTAMP, last_error_code = excluded.last_error_code, updated_at = CURRENT_TIMESTAMP"
+      ).bind(crypto.randomUUID(), ownerId, connection.id, requestedType, cursor, "provider_request_failed").run();
+      return json({ error: message }, 502);
+    }
+  }
+  if (request4.method === "GET" && path === "/api/resources") {
+    const limitValue = Number(url.searchParams.get("limit") ?? 50);
+    const offsetValue = Number(url.searchParams.get("offset") ?? 0);
+    const limit = Number.isSafeInteger(limitValue) ? Math.min(Math.max(limitValue, 1), 100) : 50;
+    const offset = Number.isSafeInteger(offsetValue) ? Math.min(Math.max(offsetValue, 0), 1e4) : 0;
+    const filters = ["r.owner_id = ?"];
+    const values = [ownerId];
+    for (const [parameter, column, max] of [
+      ["provider", "r.provider_key", 64],
+      ["type", "r.resource_type", 100],
+      ["status", "r.status", 24],
+      ["environment", "r.environment", 24],
+      ["workspace_id", "r.workspace_id", 80]
+    ]) {
+      const value = cleanText(url.searchParams.get(parameter), max);
+      if (value) {
+        filters.push(column + " = ?");
+        values.push(value);
+      }
+    }
+    const where = filters.join(" AND ");
+    const [items, count] = await Promise.all([
+      env.DB.prepare(
+        "SELECT r.id, r.workspace_id, p.name AS workspace_name, r.connection_id, r.provider_key, r.resource_type, r.external_resource_id, r.display_name, r.description, r.canonical_url, r.environment, r.lifecycle, r.status, r.capabilities_json, r.last_synced_at, r.updated_at FROM resource_inventory r LEFT JOIN projects p ON p.id = r.workspace_id AND p.owner_id = r.owner_id WHERE " + where + " ORDER BY r.updated_at DESC, r.id LIMIT ? OFFSET ?"
+      ).bind(...values, limit, offset).all(),
+      env.DB.prepare("SELECT COUNT(*) AS total FROM resource_inventory r WHERE " + where).bind(...values).first()
+    ]);
+    const resources = items.results.map((row) => ({
+      ...row,
+      canonical_url: safeProviderUrl(row.canonical_url),
+      capabilities: (() => {
+        try {
+          const value = JSON.parse(String(row.capabilities_json ?? "[]"));
+          return Array.isArray(value) ? value.filter((item) => typeof item === "string").slice(0, 100) : [];
+        } catch {
+          return [];
+        }
+      })()
+    }));
+    return json({ resources, total: count?.total ?? 0, limit, offset, next_offset: offset + resources.length < (count?.total ?? 0) ? offset + resources.length : null });
+  }
+  if (request4.method === "GET" && path === "/api/provider-sync-state") {
+    const result = await env.DB.prepare(
+      "SELECT s.id, s.connection_id, c.provider_key, c.display_name AS connection_name, s.resource_type, s.status, s.last_attempt_at, s.last_success_at, s.last_error_code, s.updated_at FROM provider_sync_state s JOIN provider_connections c ON c.id = s.connection_id AND c.owner_id = s.owner_id WHERE s.owner_id = ? ORDER BY s.updated_at DESC LIMIT 100"
+    ).bind(ownerId).all();
+    return json({ sync: result.results });
+  }
+  if (request4.method === "GET" && path === "/api/audit-events") {
+    const result = await env.DB.prepare(
+      "SELECT id, actor_id, action, target_type, target_id, provider_key, result, correlation_id, created_at FROM audit_events WHERE owner_id = ? ORDER BY created_at DESC, id DESC LIMIT 50"
+    ).bind(ownerId).all();
+    return json({ events: result.results });
+  }
+  if (request4.method === "GET" && path === "/api/operations") {
     const [database, workspaces, shortcuts, lifecycle, ownership, hierarchyCycles] = await Promise.all([
       env.DB.prepare("SELECT 1 AS ok").first(),
       env.DB.prepare("SELECT COUNT(*) AS total FROM projects WHERE owner_id = ?").bind(ownerId).first(),
@@ -155,11 +5434,11 @@ async function handleApi(request, env, ownerId) {
       integrity: { status: integrityIssues === 0 ? "healthy" : "attention", ownership_violations: ownership?.total ?? 0, hierarchy_cycles: hierarchyCycles?.total ?? 0 }
     });
   }
-  if (request.method === "GET" && path === "/api/projects") {
+  if (request4.method === "GET" && path === "/api/projects") {
     return json({ projects: await listProjects(env, ownerId) });
   }
-  if (request.method === "POST" && path === "/api/projects") {
-    const body = await request.json();
+  if (request4.method === "POST" && path === "/api/projects") {
+    const body = await request4.json();
     const name = cleanText(body.name, 80);
     if (!name) return json({ error: "Project name is required." }, 400);
     const kind = ["business", "project", "system"].includes(String(body.kind)) ? String(body.kind) : "project";
@@ -172,10 +5451,10 @@ async function handleApi(request, env, ownerId) {
     return json({ id }, 201);
   }
   const projectMatch = path.match(/^\/api\/projects\/([\w-]+)$/);
-  if (projectMatch && request.method === "PATCH") {
+  if (projectMatch && request4.method === "PATCH") {
     const id = projectMatch[1];
     if (!await ownsProject(env, ownerId, id)) return json({ error: "Project not found." }, 404);
-    const body = await request.json();
+    const body = await request4.json();
     const current = (await listProjects(env, ownerId)).find((item) => item.id === id);
     if (!current) return json({ error: "Project not found." }, 404);
     const name = cleanText(body.name ?? current.name, 80) || current.name;
@@ -198,7 +5477,7 @@ async function handleApi(request, env, ownerId) {
     ).bind(name, description, notes, icon, color, kind, parentId, status, sortOrder, id, ownerId).run();
     return json({ ok: true });
   }
-  if (projectMatch && request.method === "DELETE") {
+  if (projectMatch && request4.method === "DELETE") {
     const id = projectMatch[1];
     if (!await ownsProject(env, ownerId, id)) return json({ error: "Project not found." }, 404);
     const children = await env.DB.prepare("SELECT COUNT(*) AS total FROM projects WHERE parent_id = ? AND owner_id = ?").bind(id, ownerId).first();
@@ -206,8 +5485,8 @@ async function handleApi(request, env, ownerId) {
     await env.DB.prepare("DELETE FROM projects WHERE id = ? AND owner_id = ?").bind(id, ownerId).run();
     return json({ ok: true });
   }
-  if (request.method === "POST" && path === "/api/shortcuts") {
-    const body = await request.json();
+  if (request4.method === "POST" && path === "/api/shortcuts") {
+    const body = await request4.json();
     const projectId = cleanText(body.project_id, 80);
     if (!await ownsProject(env, ownerId, projectId)) return json({ error: "Choose a valid project." }, 400);
     const title = cleanText(body.title, 80);
@@ -221,9 +5500,9 @@ async function handleApi(request, env, ownerId) {
     return json({ id }, 201);
   }
   const shortcutMatch = path.match(/^\/api\/shortcuts\/([\w-]+)$/);
-  if (shortcutMatch && request.method === "PATCH") {
+  if (shortcutMatch && request4.method === "PATCH") {
     const id = shortcutMatch[1];
-    const body = await request.json();
+    const body = await request4.json();
     const existing = await env.DB.prepare(
       "SELECT s.id FROM shortcuts s JOIN projects p ON p.id = s.project_id WHERE s.id = ? AND p.owner_id = ?"
     ).bind(id, ownerId).first();
@@ -247,7 +5526,7 @@ async function handleApi(request, env, ownerId) {
     await env.DB.prepare(`UPDATE shortcuts SET ${assignments}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`).bind(...values, id).run();
     return json({ ok: true });
   }
-  if (shortcutMatch && request.method === "DELETE") {
+  if (shortcutMatch && request4.method === "DELETE") {
     const id = shortcutMatch[1];
     const result = await env.DB.prepare(
       "DELETE FROM shortcuts WHERE id = ? AND project_id IN (SELECT id FROM projects WHERE owner_id = ?)"
@@ -255,13 +5534,13 @@ async function handleApi(request, env, ownerId) {
     if (!result.meta.changes) return json({ error: "Shortcut not found." }, 404);
     return json({ ok: true });
   }
-  if (request.method === "GET" && path === "/api/export") {
+  if (request4.method === "GET" && path === "/api/export") {
     return json({ version: 1, exported_at: (/* @__PURE__ */ new Date()).toISOString(), projects: await listProjects(env, ownerId) });
   }
-  if (request.method === "POST" && path === "/api/import") {
+  if (request4.method === "POST" && path === "/api/import") {
     let body;
     try {
-      body = await request.json();
+      body = await request4.json();
     } catch {
       return json({ error: "Backup must contain valid JSON." }, 400);
     }
@@ -353,14 +5632,66 @@ async function handleApi(request, env, ownerId) {
     }
     return json({ imported: importedProjects }, 201);
   }
+  if (request4.method === "GET" && ["/api/admin", "/api/admin/overview"].includes(path)) {
+    try {
+      return json(await getAdminControlPlane(env, ownerId));
+    } catch {
+      return json({ error: "Administration is unavailable until migration 0022 is applied." }, 503);
+    }
+  }
+  if (request4.method === "PATCH" && path === "/api/admin/profile") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid account profile update is required." }, 400);
+    try {
+      const profile = await updateAdminProfile(env, ownerId, ownerId, {
+        organizationDisplayName: cleanText(body.organization_display_name, 121),
+        contactLabel: cleanText(body.contact_label, 121),
+        timezone: cleanText(body.timezone, 81)
+      });
+      return json({ profile });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      return json({ error: code === "admin_timezone_invalid" ? "Choose a valid IANA timezone." : "Organization name and contact label must fit their allowed limits." }, 400);
+    }
+  }
+  if (request4.method === "PATCH" && path === "/api/admin/preferences") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "Valid workspace preferences are required." }, 400);
+    try {
+      const preferences = await updateAdminPreferences(env, ownerId, ownerId, {
+        theme: cleanText(body.theme, 20),
+        density: cleanText(body.density, 20),
+        dateFormat: cleanText(body.date_format, 20),
+        defaultLandingView: cleanText(body.default_landing_view, 20)
+      });
+      return json({ preferences });
+    } catch {
+      return json({ error: "One or more workspace preferences are invalid." }, 400);
+    }
+  }
+  if (request4.method === "PATCH" && path === "/api/admin/notifications") {
+    const body = await readSmallJson(request4);
+    if (!body || [body.tasks, body.approvals, body.security, body.automation].some((value) => typeof value !== "boolean")) return json({ error: "All in-app notification settings must be boolean values." }, 400);
+    try {
+      const notifications = await updateAdminNotifications(env, ownerId, ownerId, {
+        tasks: body.tasks === true,
+        approvals: body.approvals === true,
+        security: body.security === true,
+        automation: body.automation === true
+      });
+      return json({ notifications });
+    } catch {
+      return json({ error: "Notification preferences could not be saved." }, 400);
+    }
+  }
   return json({ error: "Not found." }, 404);
 }
 __name(handleApi, "handleApi");
 
 // src/index.ts
-import indexHtml from "./4eb339146deb0bf9d5c634bdb1b6bd9815da6d19-index.html";
-import appJs from "./22681ccc2b9f99e01f6484ecf2c624f42fec1565-app.js.txt";
-import stylesCss from "./7a1392045bd2b62c78aee987aee921c4cb15408c-styles.css.txt";
+import indexHtml from "./53aae4e817d532024d26b72e1cb53178295cd93c-index.html";
+import appJs from "./c3b85d490743a0316554c4d444b8f7d76606d8a7-app.js.txt";
+import stylesCss from "./eaeda53edfe328fb0d3864a23a66d81af26f8f1d-styles.css.txt";
 var securityHeaders = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
@@ -386,18 +5717,18 @@ var staticAsset = /* @__PURE__ */ __name((pathname) => {
   return new Response("Not found.", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
 }, "staticAsset");
 var index_default = {
-  async fetch(request, env) {
-    const url = new URL(request.url);
+  async fetch(request4, env) {
+    const url = new URL(request4.url);
     if (url.pathname.startsWith("/api/")) {
-      if (request.method === "OPTIONS") return secure(new Response(null, { status: 204, headers: {
+      if (request4.method === "OPTIONS") return secure(new Response(null, { status: 204, headers: {
         "Allow": "GET, POST, PATCH, DELETE, OPTIONS",
         "Access-Control-Allow-Origin": "null",
         "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type"
       } }));
-      const identity = await authenticate(request, env);
+      const identity = await authenticate(request4, env);
       if (!identity) return secure(Response.json({ error: "Authentication required." }, { status: 401, headers: { "Cache-Control": "no-store" } }));
-      return secure(await handleApi(request, env, identity.sub));
+      return secure(await handleApi(request4, env, identity.sub));
     }
     return secure(staticAsset(url.pathname));
   }
