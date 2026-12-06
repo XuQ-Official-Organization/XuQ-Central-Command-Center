@@ -954,6 +954,7 @@ const setView = (view) => {
   const admin = view === "admin";
   const portfolioView = ["all", "favorites", "recent"].includes(view);
   $(".hero").hidden = !portfolioView;
+  $("#command-center").hidden = !portfolioView;
   $(".overview").hidden = !portfolioView;
   $(".operations-section").hidden = !portfolioView;
   $(".projects-section").hidden = !portfolioView;
