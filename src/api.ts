@@ -1659,6 +1659,9 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       }
     } catch (error) { return json({ error: providerError(error) }, 400); }
 
+    const blocked = await authorizeCredentialChange("provider.connection.create", "provider_catalog", providerKey);
+    if (blocked) return blocked;
+
     const existing = await env.DB.prepare(
       "SELECT id FROM provider_connections WHERE owner_id = ? AND provider_key = ? AND external_account_id = ?"
     ).bind(ownerId, providerKey, accountId).first<{ id: string }>();

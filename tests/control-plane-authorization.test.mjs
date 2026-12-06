@@ -11,6 +11,7 @@ test("credential and provider-disconnect routes are behind the shared owner-appr
     "ai_provider.connection.create",
     "ai_provider.credential.store",
     "ai_provider.credential.revoke",
+    "provider.connection.create",
     "provider.connection.disconnect",
     "provider.connection.install",
     "mcp.server.review",
@@ -29,6 +30,9 @@ test("credential and provider-disconnect routes are behind the shared owner-appr
   assert.match(api, /getAIProviderDefinition\(providerKey\)/);
   assert.match(api, /authorizeCredentialChange\("provider.connection.install", "provider_catalog", "github"\)/);
   assert.ok(api.includes('path === "/api/github/installations/start"'));
+  const providerCreate = api.slice(api.indexOf('path === "/api/provider-connections"'), api.indexOf('const disconnectMatch'));
+  assert.ok(providerCreate.indexOf("verifyCloudflareToken") < providerCreate.indexOf('authorizeCredentialChange("provider.connection.create"'), "verify the provider token before consuming approval");
+  assert.ok(providerCreate.indexOf('authorizeCredentialChange("provider.connection.create"') < providerCreate.indexOf("storeProviderCredential"), "authorize before persisting provider credentials");
 });
 
 test("credential management policy keeps production, staging, paid AI and external execution disabled", async () => {
