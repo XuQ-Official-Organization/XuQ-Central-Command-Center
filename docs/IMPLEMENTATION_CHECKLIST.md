@@ -405,3 +405,5 @@ No staging environment was created, per owner direction. No paid AI or external 
 - [x] Support Escape dismissal and ARIA state reset for global search.
 
 - [x] Bound AI Office and Automation nested data loading and preserve partial results when one detail source fails.
+
+- [x] Surface accurate per-module capability boundaries in Security with direct module navigation.
