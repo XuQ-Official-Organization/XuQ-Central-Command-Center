@@ -1,8 +1,4 @@
 const initialGitHubInstall = new URLSearchParams(window.location.search).get("github_install");
-if (initialGitHubInstall) {
-  showNotice(initialGitHubInstall === "connected" ? "GitHub App installed and organization connected. Run a health check and discover its repositories." : initialGitHubInstall === "cancelled" ? "GitHub App installation was cancelled." : "GitHub App installation could not be completed. Confirm the App setup URL and required Worker configuration, then retry.");
-  history.replaceState({}, "", window.location.pathname + window.location.hash);
-}
 const readMigratedPreference = (name) => {
   const currentKey = "xuq-central-command-center-" + name;
   const legacyKey = ["xuq", "nexus", name].join("-");
@@ -34,6 +30,10 @@ const api = async (path, options = {}) => {
   return data;
 };
 const showNotice = (message = "") => { notice.textContent = message; };
+if (initialGitHubInstall) {
+  showNotice(initialGitHubInstall === "connected" ? "GitHub App installed and organization connected. Run a health check and discover its repositories." : initialGitHubInstall === "cancelled" ? "GitHub App installation was cancelled." : "GitHub App installation could not be completed. Confirm the App setup URL and required Worker configuration, then retry.");
+  history.replaceState({}, "", window.location.pathname + window.location.hash);
+}
 const remember = (id) => {
   state.recent = [id, ...state.recent.filter((item) => item !== id)].slice(0, 30);
   localStorage.setItem("xuq-central-command-center-recent", JSON.stringify(state.recent));
