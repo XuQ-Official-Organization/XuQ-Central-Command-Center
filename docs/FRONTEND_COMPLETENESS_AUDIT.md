@@ -88,3 +88,20 @@ These items require backend/security work and tests before their frontend contro
 ## Acceptance rule
 
 A feature is complete only when its user-facing workflow, API behavior, persistence/integration, authorization, error handling, automated tests, mobile usability, and release evidence are verified. A menu item, placeholder, static card, or source file alone is not completion.
+
+
+## Implementation progress — 2026-12-06
+
+### P0 owner command experience — first implementation pass
+- [x] Add an owner command center section to the portfolio landing view.
+- [x] Add live, owner-scoped read calls for monitoring overview, pending approvals, task register, provider connections, and audit activity.
+- [x] Add action queue entries linking to the relevant module for pending approvals, blocked/overdue tasks, monitoring attention, and provider connection issues.
+- [x] Add ecosystem pulse rows with explicit unavailable states when a source fails; partial failures are not presented as a clean bill of health.
+- [x] Add command shortcuts to Integrations, Approvals, Task Engine, and Monitoring.
+- [x] Scope the new dashboard to portfolio views and preserve the existing module navigation.
+- [x] Keep canonical and public JavaScript/CSS assets synchronized.
+- [x] Add frontend-navigation regression tests for dashboard structure, live API sources, action destinations, and view visibility.
+- [ ] Complete owner-authenticated Android/mobile and desktop browser verification.
+- [ ] Complete visual/accessibility review and refine based on real owner-session behavior.
+
+This is the first P0 implementation pass only. P0 is not release-complete until owner-session verification passes. P1–P4 remain open.
