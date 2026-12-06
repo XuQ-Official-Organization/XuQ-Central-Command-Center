@@ -92,6 +92,10 @@ test("AI Providers workspace keeps secret entry password-only and clearly disabl
   assert.ok(app.includes("loadAIProviders"));
   assert.ok(app.includes("Credential encrypted and stored"));
   assert.ok(app.includes("model execution remain disabled"));
+  assert.ok(app.includes("configuration_ready"));
+  assert.ok(app.includes("readiness_issues"));
+  assert.ok(app.includes("cross_provider_fallback_available"));
+  assert.ok(app.includes("LIVE HEALTH NOT VERIFIED"));
   assert.equal(app, appSource);
   assert.ok(styles.includes(".ai-provider-form"));
   assert.equal(styles, styleSource);
