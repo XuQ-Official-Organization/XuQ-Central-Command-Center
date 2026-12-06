@@ -999,3 +999,13 @@ input::placeholder,textarea::placeholder{color:#71819b}
   .mobile-module-copy small{font-size:9px}
 }
 @media(max-width:360px){.mobile-more-grid{grid-template-columns:1fr}}
+
+
+/* Keep the compact mobile navigation aligned with the violet visual system. */
+.mobile-nav{border-color:#ffffff12;background:#0d1422f2;box-shadow:0 -12px 32px #02040b44}
+.mobile-nav-item{color:#9aa8bf}
+.mobile-nav-item.active{color:#c4b5fd;background:#a78bfa18}
+.light .mobile-nav{background:#fbfcffed;border-color:#dce3ef;box-shadow:0 -8px 24px #27344c0b}
+.light .mobile-nav-item{color:#64728a}
+.light .mobile-nav-item.active{color:#6846c8;background:#eee9ff}
+.light #mobile-more-toggle[aria-expanded="true"]{background:#eee9ff;border-color:#c8b8fa;color:#6846c8}
