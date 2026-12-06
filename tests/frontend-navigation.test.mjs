@@ -60,3 +60,10 @@ test("module views hide dashboard-only hero, overview, operations, and portfolio
 test("public browser bundle stays synchronized with its canonical source", () => {
   assert.equal(publicJs, js);
 });
+
+test("GitHub App callback feedback runs only after showNotice is initialized", () => {
+  const showNoticeIndex = js.indexOf('const showNotice =');
+  const callbackIndex = js.indexOf('if (initialGitHubInstall) {');
+  assert.ok(showNoticeIndex >= 0, "showNotice declaration exists");
+  assert.ok(callbackIndex > showNoticeIndex, "GitHub callback runs after showNotice initialization");
+});
