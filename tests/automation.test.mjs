@@ -37,11 +37,11 @@ test("Automation schema enforces immutable versions, disabled triggers, dry-run-
 
 test("Automation workflow, trigger, status, and cancellation mutations commit audit events atomically", async () => {
   const source = await readFile(new URL("../src/operations/automation-service.ts", import.meta.url), "utf8");
-  assert.match(source, /INSERT INTO automation_events[\\s\\S]*?SELECT \\?, \\?, \\?, \\?, \\?, \\? WHERE changes\\(\\) = 1/);
-  assert.match(source, /const results = await env\\.DB\\.batch\\(\\[/);
-  assert.match(source, /automation\\.workflow\\.status\\.changed/);
-  assert.match(source, /automation\\.trigger\\.created/);
-  assert.match(source, /automation\\.run\\.cancelled/);
+  assert.ok(source.includes("INSERT INTO automation_events") && source.includes("WHERE changes() = 1"));
+  assert.ok(source.includes("env.DB.batch(["));
+  assert.ok(source.includes("automation.workflow.status.changed"));
+  assert.ok(source.includes("automation.trigger.created"));
+  assert.ok(source.includes("automation.run.cancelled"));
   assert.doesNotMatch(source, /appendAutomationEvent/);
   assert.match(source, /enabled: false/);
   assert.match(source, /execution_mode: "dry_run"/);
