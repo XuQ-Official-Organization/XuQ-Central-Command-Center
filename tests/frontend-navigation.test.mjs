@@ -4,12 +4,13 @@ import { readFile } from "node:fs/promises";
 import { Script } from "node:vm";
 
 const root = new URL("../", import.meta.url);
-const [html, js, publicJs, css, canonicalCss] = await Promise.all([
+const [html, js, publicJs, css, canonicalCss, apiSource] = await Promise.all([
   readFile(new URL("public/index.html", root), "utf8"),
   readFile(new URL("src/assets/app.js.txt", root), "utf8"),
   readFile(new URL("public/app.js", root), "utf8"),
   readFile(new URL("public/styles.css", root), "utf8"),
-  readFile(new URL("src/assets/styles.css.txt", root), "utf8")
+  readFile(new URL("src/assets/styles.css.txt", root), "utf8"),
+  readFile(new URL("src/api.ts", root), "utf8")
 ]);
 
 test("mobile More menu exposes every desktop destination outside the primary tabs", () => {
@@ -55,6 +56,14 @@ test("module views hide dashboard-only hero, overview, operations, and portfolio
   for (const selector of [".hero", ".overview", ".operations-section", ".projects-section"]) {
     assert.ok(js.includes('$(".' + selector.slice(1) + '").hidden = !portfolioView;'), selector + " follows portfolio view visibility");
   }
+});
+
+test("every user-facing literal backend route has a browser UI caller", () => {
+  const backendRoutes = new Set([...apiSource.matchAll(/path === ["'`]([^"'`]+)["'`]/g)].map((match) => match[1]));
+  const browserRoutes = new Set([...js.matchAll(/api\(\s*["'`]([^"'`]+)["'`]/g)].map((match) => match[1].split("?")[0]));
+  const internalOrAlias = new Set(["/api/health","/api/github/installations/callback","/api/admin/overview"]);
+  const uncovered = [...backendRoutes].filter((path) => !browserRoutes.has(path) && !internalOrAlias.has(path));
+  assert.deepEqual(uncovered, []);
 });
 
 test("owner command center exposes live, actionable cross-module signals", () => {
