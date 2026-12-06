@@ -214,6 +214,7 @@ test("global search cache refreshes after writes and supports keyboard result na
   assert.match(js, /globalSearchIndex = null; state\.globalSearchPromise = null/);
   assert.match(js, /event\.key==="ArrowDown"/);
   assert.match(js, /event\.key==="Enter"/);
+  assert.match(js, /event\.key==="Escape"/);
   assert.match(js, /current===0/);
   assert.match(js, /"ArrowUp"/);
 });
