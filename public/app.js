@@ -17,7 +17,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, mcpRegistry: null, adminData: null, agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare", commandOverview: null, globalSearchIndex: null, globalSearchPromise: null };
+const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, mcpRegistry: null, adminData: null, agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare", commandOverview: null, globalSearchIndex: null, globalSearchPromise: null, globalSearchFetchedAt: 0 };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -27,6 +27,7 @@ const api = async (path, options = {}) => {
   if (response.status === 401) throw new Error("Your private Cloudflare Access session is missing or has expired. Sign in, then reload this page.");
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || "The request could not be completed.");
+  if (!["GET","HEAD"].includes(String(options.method || "GET").toUpperCase())) { state.globalSearchIndex = null; state.globalSearchPromise = null; state.globalSearchFetchedAt = 0; }
   return data;
 };
 const showNotice = (message = "") => { notice.textContent = message; };
@@ -86,7 +87,7 @@ const globalSearchSources = [
   { path:"/api/provider-connections", key:"connections", kind:"Provider account", view:"integrations" }
 ];
 const buildGlobalSearchIndex = async () => {
-  if (state.globalSearchIndex) return state.globalSearchIndex;
+  if (state.globalSearchIndex && Date.now() - state.globalSearchFetchedAt < 60000) return state.globalSearchIndex;
   if (state.globalSearchPromise) return state.globalSearchPromise;
   state.globalSearchPromise = Promise.allSettled(globalSearchSources.map((source)=>api(source.path))).then((results)=>{
     const items=[];
@@ -107,6 +108,8 @@ const buildGlobalSearchIndex = async () => {
       }
     });
     state.globalSearchIndex={items,unavailable};
+    state.globalSearchFetchedAt=Date.now();
+    state.globalSearchPromise=null;
     return state.globalSearchIndex;
   }).catch((error)=>{state.globalSearchPromise=null;throw error;});
   return state.globalSearchPromise;
@@ -2423,6 +2426,19 @@ document.addEventListener("keydown",(event)=>{
   if(event.key==="Escape"){const panel=$("#global-search-results");if(panel&&!panel.hidden){panel.hidden=true;$("#search").setAttribute("aria-expanded","false");}}
   if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==="k"){event.preventDefault();$("#search").focus();}
   if(event.key==="/"&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){event.preventDefault();$("#search").focus();}
+});
+$("#search").addEventListener("keydown", (event) => {
+  if(event.key==="ArrowDown"&&!$("#global-search-results").hidden){
+    const first=$("#global-search-results").querySelector("[data-global-search-result]");
+    if(first){event.preventDefault();first.focus();}
+  }
+});
+$("#global-search-results").addEventListener("keydown", (event) => {
+  if(!["ArrowDown","ArrowUp"].includes(event.key))return;
+  const results=[...$("#global-search-results").querySelectorAll("[data-global-search-result]")];
+  const current=results.indexOf(document.activeElement);
+  const next=event.key==="ArrowDown"?Math.min(results.length-1,current+1):Math.max(0,current-1);
+  if(results[next]){event.preventDefault();results[next].focus();}
 });
 $("#global-search-results").addEventListener("click", (event) => {
   const result=event.target.closest("[data-global-search-result]");
