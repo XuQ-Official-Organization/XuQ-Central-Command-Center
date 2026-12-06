@@ -13,11 +13,11 @@ The Command Center is not a second implementation of every connected product. Ea
 - **Access:** Cloudflare Access, restricted to the owner's verified identity.
 - **Runtime:** Cloudflare Worker `xuq-central-command-center`.
 - **Database:** Cloudflare D1 `xuq-central-command-center-db` in APAC.
-- **Production Worker version:** `da88a424-f65a-4824-8c45-c48e96a81421` (version 9; 100% traffic).
-- **Production deployment ID:** `3d6c62f0-06bc-4998-9c91-5d4b1ad41753`.
-- **Source release:** PR #23, merged at `6c217d2a16d49fdd170b82aaa4ab962203043da2` on 2026-12-06.
-- **Production baseline:** Portfolio hierarchy, premium visual system, complete mobile module navigation, and focused module screens.
-- **Verification:** Typecheck, all 234 tests, browser JavaScript syntax validation, dependency audit, secret scanning, and production build passed. Owner-authenticated browser smoke tests remain outstanding.
+- **Production Worker version:** `add3f84a-6c26-4e2e-a681-9a3b37d881f9` (version 10; 100% traffic).
+- **Production deployment ID:** `d1c7a0f2-6685-4e47-932a-f83053e843aa`.
+- **Source releases:** PR #23 (mobile module navigation) and PR #25 (GitHub App callback initialization), both merged on 2026-12-06; latest source commit `460347a952edb848a66a6ec574a70b004cd5116a`.
+- **Production baseline:** Portfolio hierarchy, premium visual system, complete mobile module navigation, focused module screens, and corrected GitHub App callback feedback initialization.
+- **Verification:** Typecheck, all 235 tests, browser JavaScript syntax validation, dependency audit, secret scanning, and production build passed. Owner-authenticated browser smoke tests remain outstanding.
 
 The official identity is **XûQ Central Command Center**. The permanent production address uses the Cloudflare account subdomain `xuq-official`.
 
