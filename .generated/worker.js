@@ -5136,6 +5136,8 @@ async function handleApi(request4, env, ownerId) {
     } catch (error) {
       return json({ error: providerError(error) }, 400);
     }
+    const blocked = await authorizeCredentialChange("provider.connection.create", "provider_catalog", providerKey);
+    if (blocked) return blocked;
     const existing = await env.DB.prepare(
       "SELECT id FROM provider_connections WHERE owner_id = ? AND provider_key = ? AND external_account_id = ?"
     ).bind(ownerId, providerKey, accountId).first();
@@ -5690,7 +5692,7 @@ __name(handleApi, "handleApi");
 
 // src/index.ts
 import indexHtml from "./53aae4e817d532024d26b72e1cb53178295cd93c-index.html";
-import appJs from "./c3b85d490743a0316554c4d444b8f7d76606d8a7-app.js.txt";
+import appJs from "./0cc492c569d68fd0c76d343a377f00bd37221162-app.js.txt";
 import stylesCss from "./eaeda53edfe328fb0d3864a23a66d81af26f8f1d-styles.css.txt";
 var securityHeaders = {
   "X-Content-Type-Options": "nosniff",
