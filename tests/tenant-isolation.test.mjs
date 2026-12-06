@@ -150,3 +150,48 @@ test("Knowledge event history query is scoped to the authenticated owner", async
   assert.match(DB.queries[0].sql, /WHERE owner_id = \? AND document_id = \?/);
   assert.deepEqual(DB.queries[0].values, ["owner-b", "document-owned-by-a"]);
 });
+
+
+test("Task update cannot change a task owned by another tenant", async () => {
+  const service = await loadService("src/operations/task-service.ts");
+  const DB = missingOwnerRecordDb();
+  const result = await service.updateTask({ DB }, "owner-b", "owner-b", "task-owned-by-a", { title: "Unauthorized update" });
+  assert.equal(result, null);
+  assert.equal(DB.queries.length, 1);
+  assert.match(DB.queries[0].sql, /WHERE id = \? AND owner_id = \?/);
+  assert.deepEqual(DB.queries[0].values, ["task-owned-by-a", "owner-b"]);
+});
+
+test("Task dependency creation rejects a foreign-owner task before insert", async () => {
+  const service = await loadService("src/operations/task-service.ts");
+  const DB = missingOwnerRecordDb();
+  await assert.rejects(
+    service.addTaskDependency({ DB }, "owner-b", "owner-b", "task-owned-by-a", "task-owned-by-b"),
+    /task_not_found/
+  );
+  assert.equal(DB.queries.length, 2);
+  for (const query of DB.queries) {
+    assert.match(query.sql, /WHERE id = \? AND owner_id = \?/);
+    assert.equal(query.values.at(-1), "owner-b");
+  }
+});
+
+test("Task dependency listing filters both the parent and dependency by owner", async () => {
+  const service = await loadService("src/operations/task-service.ts");
+  const DB = missingOwnerRecordDb();
+  const result = await service.listTaskDependencies({ DB }, "owner-b", "task-owned-by-a");
+  assert.deepEqual(result, []);
+  assert.equal(DB.queries.length, 1);
+  assert.match(DB.queries[0].sql, /d\.owner_id = \? AND d\.task_id = \? AND t\.owner_id = \?/);
+  assert.deepEqual(DB.queries[0].values, ["owner-b", "task-owned-by-a", "owner-b"]);
+});
+
+test("Task event history joins the task owner before returning events", async () => {
+  const service = await loadService("src/operations/task-service.ts");
+  const DB = missingOwnerRecordDb();
+  const result = await service.listTaskEvents({ DB }, "owner-b", "task-owned-by-a");
+  assert.deepEqual(result, []);
+  assert.equal(DB.queries.length, 1);
+  assert.match(DB.queries[0].sql, /e\.owner_id = \? AND e\.task_id = \? AND t\.owner_id = \?/);
+  assert.deepEqual(DB.queries[0].values, ["owner-b", "task-owned-by-a", "owner-b"]);
+});
