@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises";
 const loadService = async (path) => {
   let source = await readFile(new URL("../" + path, import.meta.url), "utf8");
   source = source.replace('import { ownsProject } from "../db";', "const ownsProject = async () => true;");
+  source = source.replace('import { getMonitoringOverview } from "./monitoring-service";', "const getMonitoringOverview = async () => ({ status: \"healthy\", issues: [] });");
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
   }).outputText;
@@ -195,4 +196,25 @@ test("Task event history joins the task owner before returning events", async ()
   assert.equal(DB.queries.length, 1);
   assert.match(DB.queries[0].sql, /e\.owner_id = \? AND e\.task_id = \? AND t\.owner_id = \?/);
   assert.deepEqual(DB.queries[0].values, ["owner-b", "task-owned-by-a", "owner-b"]);
+});
+
+
+test("Monitoring incident status mutation cannot update an incident owned by another tenant", async () => {
+  const service = await loadService("src/operations/monitoring-incident-service.ts");
+  const DB = missingOwnerRecordDb();
+  const result = await service.updateMonitoringIncident({ DB }, "owner-b", "owner-b", "incident-owned-by-a", "acknowledged");
+  assert.equal(result, null);
+  assert.equal(DB.queries.length, 1);
+  assert.match(DB.queries[0].sql, /WHERE id = \? AND owner_id = \?/);
+  assert.deepEqual(DB.queries[0].values, ["incident-owned-by-a", "owner-b"]);
+});
+
+test("Monitoring incident listing is scoped to the requesting tenant", async () => {
+  const service = await loadService("src/operations/monitoring-incident-service.ts");
+  const DB = missingOwnerRecordDb();
+  const result = await service.listMonitoringIncidents({ DB }, "owner-b");
+  assert.deepEqual(result, []);
+  assert.equal(DB.queries.length, 1);
+  assert.match(DB.queries[0].sql, /FROM monitoring_incidents WHERE owner_id = \?/);
+  assert.deepEqual(DB.queries[0].values, ["owner-b"]);
 });
