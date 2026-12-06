@@ -58,11 +58,11 @@
           <span class="mobile-mark">X</span>
           <span><strong>XûQ</strong><small>Central Command Center</small></span>
         </div>
-        <label class="search-box">
+        <div class="global-search-wrap"><label class="search-box">
           <span class="search-icon" aria-hidden="true">⌕</span>
-          <input id="search" type="search" placeholder="Search projects, providers, resources, and links…" autocomplete="off" aria-label="Search projects, providers, resources, and links">
+          <input id="search" type="search" placeholder="Search everything across your XûQ workspace…" autocomplete="off" aria-label="Search across projects, tasks, platforms, and workspace records" aria-controls="global-search-results" aria-expanded="false">
           <kbd>⌘ K</kbd>
-        </label>
+        </label><div id="global-search-results" class="global-search-results" role="listbox" aria-label="Global search results" hidden></div></div>
         <div class="topbar-actions">
           <span class="today-label" id="today-label"></span>
           <button id="theme-toggle" class="icon-button" aria-label="Switch color theme" title="Switch color theme"><span aria-hidden="true">◐</span></button>
