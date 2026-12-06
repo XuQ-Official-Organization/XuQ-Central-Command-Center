@@ -1,12 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { Script } from "node:vm";
 
 const root = new URL("../", import.meta.url);
-const [html, js, css] = await Promise.all([
+const [html, js, css, canonicalCss] = await Promise.all([
   readFile(new URL("public/index.html", root), "utf8"),
   readFile(new URL("src/assets/app.js.txt", root), "utf8"),
-  readFile(new URL("public/styles.css", root), "utf8")
+  readFile(new URL("public/styles.css", root), "utf8"),
+  readFile(new URL("src/assets/styles.css.txt", root), "utf8")
 ]);
 
 test("mobile More menu exposes every desktop destination outside the primary tabs", () => {
@@ -32,4 +34,17 @@ test("mobile More menu receives a compact responsive bottom-sheet layout", () =>
   assert.match(css, /\.mobile-more-dialog\s*\{/);
   assert.match(css, /@media\s*\(max-width:\s*640px\)[\s\S]*?\.mobile-more-dialog\s*\{/);
   assert.match(css, /@media\s*\(max-width:\s*360px\)[\s\S]*?\.mobile-more-grid\s*\{/);
+});
+
+test("browser JavaScript source parses without syntax errors", () => {
+  assert.doesNotThrow(() => new Script(js, { filename: "src/assets/app.js.txt" }));
+});
+
+test("canonical and public stylesheets remain byte-for-byte synchronized", () => {
+  assert.equal(canonicalCss, css);
+});
+
+test("the More tab indicates when a secondary module is active", () => {
+  assert.match(js, /#mobile-more-toggle.*classList\.toggle\("active"/);
+  assert.match(css, /\.mobile-nav-item\.active\{color:#c4b5fd;background:#a78bfa18\}/);
 });
