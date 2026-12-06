@@ -178,19 +178,21 @@ const loadCommandOverview = async () => {
   if (overdueTasks.length) actions.push({ view:"tasks", title:overdueTasks.length+" overdue task"+(overdueTasks.length===1?"":"s"), detail:"Review due dates and current task status.", state:"OVERDUE" });
   if (monitoring && monitoring.status !== "healthy") actions.push({ view:"monitoring", title:"Monitoring reports "+String(monitoring.status).replaceAll("_"," "), detail:(monitoring.issues || []).length+" active health signal(s). Review the monitoring details.", state:"ATTENTION" });
   const connectionIssues = connections.filter((item) => item.status !== "connected");
-  if (connectionIssues.length) actions.push({ view:"integrations", title:connectionIssues.length+" provider connection"+(connectionIssues.length===1?"":"s")+" need attention", detail:"Check disconnected or unverified accounts before relying on resource discovery.", state:"CHECK CONNECTION" });
+  if (connectionsResult.status==="fulfilled" && connections.length===0) actions.push({ view:"integrations", title:"Connect your first platform", detail:"Connect GitHub, Cloudflare, Supabase, or Vercel to begin owner-scoped resource discovery.", state:"SETUP" });
+  else if (connectionIssues.length) actions.push({ view:"integrations", title:connectionIssues.length+" provider connection"+(connectionIssues.length===1?"":"s")+" need attention", detail:"Check disconnected or unverified accounts before relying on resource discovery.", state:"CHECK CONNECTION" });
+  if (!state.projects.length) actions.push({ view:"all", action:"new-project", title:"Create your first workspace", detail:"Add a business, project, website, or system to build your ecosystem portfolio.", state:"GET STARTED" });
   const failures = [monitoringResult,approvalsResult,tasksResult,connectionsResult,auditResult].filter((item)=>item.status==="rejected").length;
   if (!actions.length && failures === 0) {
     queue.innerHTML = '<div class="command-clear"><span class="command-clear-mark">✓</span><div><strong>No outstanding owner actions detected</strong><p>The available approval, task, monitoring, and connection checks returned no current attention items.</p></div></div>';
   } else {
-    queue.innerHTML = actions.map((item)=>'<button class="command-action" type="button" data-command-view="'+escapeHtml(item.view)+'"><span class="command-action-copy"><strong>'+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.detail)+'</small></span><span class="command-action-state">'+escapeHtml(item.state)+'</span><span class="command-action-arrow" aria-hidden="true">↗</span></button>').join("") +
+    queue.innerHTML = actions.map((item)=>'<button class="command-action" type="button" '+(item.action?'data-command-action="'+escapeHtml(item.action)+'"':'data-command-view="'+escapeHtml(item.view)+'"')+'><span class="command-action-copy"><strong>'+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.detail)+'</small></span><span class="command-action-state">'+escapeHtml(item.state)+'</span><span class="command-action-arrow" aria-hidden="true">↗</span></button>').join("") +
       (failures ? '<p class="command-data-note">'+failures+' data source(s) could not be checked. This is not a clean bill of health; open the relevant module to inspect availability.</p>' : "");
     if (!actions.length && failures) queue.innerHTML = '<div class="command-unavailable"><strong>Owner action status is incomplete</strong><p>Some sources could not be checked. Open the relevant modules to verify current state.</p></div>';
   }
   const connected = connections.filter((item)=>item.status==="connected").length;
   const pulseRows = [
     {label:"Monitoring",value:monitoring?String(monitoring.status).toUpperCase():"UNAVAILABLE",detail:monitoring?(monitoring.issues||[]).length+" active signal(s)":"Monitoring data could not be loaded",view:"monitoring",ok:monitoring?.status==="healthy"},
-    {label:"Provider accounts",value:connectionsResult.status==="fulfilled"?connected+" / "+connections.length+" connected":"UNAVAILABLE",detail:connectionsResult.status==="fulfilled"?"Connected accounts across supported providers":"Connection data could not be loaded",view:"integrations",ok:connectionsResult.status==="fulfilled"&&connectionIssues.length===0},
+    {label:"Provider accounts",value:connectionsResult.status==="fulfilled"?(connections.length?connected+" / "+connections.length+" connected":"NOT CONNECTED"):"UNAVAILABLE",detail:connectionsResult.status==="fulfilled"?(connections.length?"Connected accounts across supported providers":"No provider accounts are connected yet"):"Connection data could not be loaded",view:"integrations",ok:connectionsResult.status==="fulfilled"&&connections.length>0&&connectionIssues.length===0},
     {label:"Approvals",value:approvalsResult.status==="fulfilled"?pendingApprovals.length+" pending":"UNAVAILABLE",detail:approvalsResult.status==="fulfilled"?approvals.length+" recorded requests":"Approval data could not be loaded",view:"approvals",ok:approvalsResult.status==="fulfilled"&&pendingApprovals.length===0},
     {label:"Task register",value:tasksResult.status==="fulfilled"?tasks.length+" tracked":"UNAVAILABLE",detail:tasksResult.status==="fulfilled"?blockedTasks.length+" blocked · "+overdueTasks.length+" overdue":"Task data could not be loaded",view:"tasks",ok:tasksResult.status==="fulfilled"&&!blockedTasks.length&&!overdueTasks.length}
   ];
@@ -2468,6 +2470,8 @@ $("#global-search-results").addEventListener("click", (event) => {
   setView(item.view);
 });
 $("#command-center").addEventListener("click", (event) => {
+  const createProject=event.target.closest('[data-command-action="new-project"]');
+  if(createProject){$("#add-project").click();return;}
   const target = event.target.closest("[data-command-view]");
   if (target) setView(target.dataset.commandView);
 });
