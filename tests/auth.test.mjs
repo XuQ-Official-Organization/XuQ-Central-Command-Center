@@ -3,12 +3,13 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import ts from "typescript";
 
+let authModuleInstance = 0;
 const loadAuth = async () => {
   const source = await readFile(new URL("../src/auth.ts", import.meta.url), "utf8");
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
   }).outputText;
-  return import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+  return import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64") + "#" + (++authModuleInstance));
 };
 
 const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
