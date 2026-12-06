@@ -78,7 +78,7 @@ export async function verifyVercelToken(tokenValue: unknown, fetcher: typeof fet
     const next = teamsResponse.pagination?.next;
     if (next === undefined || next === null || next === "") return { accounts };
     const nextCursor = String(next);
-    if (!/^\\d{1,20}$/.test(nextCursor) || seenCursors.has(nextCursor) || nextCursor === since) {
+    if (!/^\d{1,20}$/.test(nextCursor) || seenCursors.has(nextCursor) || nextCursor === since) {
       throw new Error("vercel_pagination_invalid");
     }
     seenCursors.add(nextCursor);
