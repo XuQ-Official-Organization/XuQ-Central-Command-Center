@@ -1020,6 +1020,70 @@ const loadAdmin = async () => {
     notice.textContent = result.membership_management_enabled ? "" : "Role definitions are read-only. Member invitations and delegated access are not enabled.";
   } catch (error) { notice.textContent = error.message + " Confirm migration 0022 is available."; }
 };
+const loadSecurity = async () => {
+  const notice=$("#security-notice");
+  const controls=$("#security-controls");
+  const actions=$("#security-actions");
+  const activity=$("#security-activity");
+  notice.textContent="Refreshing owner-scoped security posture…";
+  controls.innerHTML='<div class="command-loading">Checking security controls…</div>';
+  actions.innerHTML='<div class="command-loading">Checking governance actions…</div>';
+  activity.innerHTML='<div class="command-loading">Loading security activity…</div>';
+  const [operationsResult,adminResult,approvalsResult,connectionsResult,mcpResult,monitoringResult,auditResult,approvalEventsResult]=await Promise.allSettled([
+    api("/api/operations"),api("/api/admin"),api("/api/approvals"),api("/api/provider-connections"),
+    api("/api/mcp"),api("/api/monitoring/overview"),api("/api/audit-events"),api("/api/approval-events")
+  ]);
+  const operations=operationsResult.status==="fulfilled"?operationsResult.value:null;
+  const admin=adminResult.status==="fulfilled"?adminResult.value:null;
+  const approvals=approvalsResult.status==="fulfilled"?approvalsResult.value.approvals||[]:[];
+  const connections=connectionsResult.status==="fulfilled"?connectionsResult.value.connections||[]:[];
+  const mcp=mcpResult.status==="fulfilled"?mcpResult.value:null;
+  const monitoring=monitoringResult.status==="fulfilled"?monitoringResult.value.monitoring:null;
+  const pending=approvals.filter((item)=>item.status==="pending");
+  const providerIssues=connections.filter((item)=>item.status!=="connected");
+  const servers=mcp?.servers||[];
+  const unreviewed=servers.filter((item)=>item.trust_level==="unreviewed"&&item.status!=="revoked");
+  const tools=mcp?.tools||[];
+  const controlsData=[
+    {label:"Authenticated application",status:operations?operations.application.status:"unavailable",detail:operations?operations.application.name:"Owner-authenticated application diagnostics unavailable",view:"admin"},
+    {label:"D1 database",status:operations?operations.database.status:"unavailable",detail:operations?"Authenticated database connectivity":"Database diagnostics unavailable",view:"admin"},
+    {label:"Workspace integrity",status:operations?operations.integrity.status:"unavailable",detail:operations?operations.integrity.ownership_violations+" ownership violations · "+operations.integrity.hierarchy_cycles+" hierarchy cycles":"Integrity diagnostics unavailable",view:"admin"},
+    {label:"Provider account access",status:connectionsResult.status==="rejected"?"unavailable":providerIssues.length?"attention":"healthy",detail:connectionsResult.status==="rejected"?"Provider connection data unavailable":connections.length+" accounts · "+providerIssues.length+" needing attention",view:"integrations"},
+    {label:"MCP trust review",status:mcpResult.status==="rejected"?"unavailable":unreviewed.length?"attention":"healthy",detail:mcpResult.status==="rejected"?"MCP registry unavailable":unreviewed.length+" unreviewed server(s) · "+tools.length+" registered tool metadata record(s); remote execution remains disabled",view:"mcp"},
+    {label:"Approval governance",status:approvalsResult.status==="rejected"?"unavailable":pending.length?"attention":"healthy",detail:approvalsResult.status==="rejected"?"Approval queue unavailable":pending.length+" pending owner decision(s)",view:"approvals"},
+    {label:"Monitoring posture",status:monitoring?monitoring.status:"unavailable",detail:monitoring?(monitoring.issues||[]).length+" active health signal(s)":"Monitoring overview unavailable",view:"monitoring"},
+    {label:"Workspace membership",status:adminResult.status==="rejected"?"unavailable":(admin?.members||[]).length?"configured":"attention",detail:adminResult.status==="rejected"?"Membership and role data unavailable":(admin?.members||[]).length+" membership record(s) · "+(admin?.roles||[]).length+" permission definition(s)",view:"admin"}
+  ];
+  const healthy=controlsData.filter((item)=>["healthy","operational","configured"].includes(item.status)).length;
+  const attention=controlsData.filter((item)=>item.status==="attention"||item.status==="degraded").length;
+  const unavailable=controlsData.filter((item)=>item.status==="unavailable"||item.status==="unknown").length;
+  $("#security-summary").innerHTML=[
+    ["CONTROL AREAS",controlsData.length],
+    ["HEALTHY / CONFIGURED",healthy],
+    ["NEED ATTENTION",attention],
+    ["UNAVAILABLE",unavailable]
+  ].map(([label,value])=>'<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
+  controls.innerHTML=controlsData.map((item)=>'<article class="security-control-card"><div><strong>'+escapeHtml(item.label)+'</strong><small>'+escapeHtml(item.detail)+'</small></div><span class="security-state '+(["healthy","operational","configured"].includes(item.status)?"good":item.status==="unavailable"||item.status==="unknown"?"unknown":"attention")+'">'+escapeHtml(String(item.status).replaceAll("_"," ").toUpperCase())+'</span><button class="mini-button" type="button" data-security-view="'+item.view+'" aria-label="Open '+escapeHtml(item.label)+' details">↗</button></article>').join("");
+  const governanceActions=[];
+  if(pending.length)governanceActions.push({view:"approvals",title:pending.length+" pending approval request(s)",detail:"Review action, target, risk, and environment before deciding."});
+  if(providerIssues.length)governanceActions.push({view:"integrations",title:providerIssues.length+" provider account(s) need attention",detail:"Review connection status and verify the selected account."});
+  if(unreviewed.length)governanceActions.push({view:"mcp",title:unreviewed.length+" MCP server(s) need trust review",detail:"Review server identity and declared tool metadata. Remote execution is not enabled."});
+  if(monitoring&&monitoring.status!=="healthy")governanceActions.push({view:"monitoring",title:"Monitoring requires attention",detail:(monitoring.issues||[]).length+" health signal(s) need review."});
+  actions.innerHTML=governanceActions.length?governanceActions.map((item)=>'<button class="command-action" type="button" data-security-view="'+item.view+'"><span class="command-action-copy"><strong>'+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.detail)+'</small></span><span class="command-action-arrow" aria-hidden="true">↗</span></button>').join(""):'<div class="command-clear"><span class="command-clear-mark">✓</span><div><strong>No pending governance actions detected</strong><p>Available approval, provider, MCP trust, and monitoring checks returned no current action items.</p></div></div>';
+  const activityRows=[];
+  if(auditResult.status==="fulfilled")for(const item of auditResult.value.events||[])activityRows.push({title:item.action||"Integration event",detail:[item.provider_key,item.target_type,item.target_id,item.result].filter(Boolean).join(" · "),created_at:item.created_at,kind:"AUDIT"});
+  if(approvalEventsResult.status==="fulfilled")for(const item of approvalEventsResult.value.events||[]){const detail=item.details||{};activityRows.push({title:detail.action||item.event_type||"Approval event",detail:["Approval",detail.target_type,detail.target_id,item.event_type].filter(Boolean).join(" · "),created_at:item.created_at,kind:"APPROVAL"});}
+  activityRows.sort((a,b)=>Date.parse(b.created_at||0)-Date.parse(a.created_at||0));
+  activity.innerHTML=activityRows.length?activityRows.slice(0,8).map((item)=>'<div class="command-activity-row"><span class="command-activity-dot"></span><div><strong>'+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.detail||item.created_at||"Security event")+'</small></div><span class="command-activity-kind">'+escapeHtml(item.kind)+'</span></div>').join(""):'<div class="command-empty">No security audit events have been recorded yet.</div>';
+  const failures=[operationsResult,adminResult,approvalsResult,connectionsResult,mcpResult,monitoringResult,auditResult,approvalEventsResult].filter((item)=>item.status==="rejected").length;
+  notice.textContent=failures?failures+" security data source(s) unavailable. This is a partial view, not a security certification.":"Read-only security overview refreshed. This view is operational visibility, not an independent security certification.";
+};
+const filterSecurity = () => {
+  const query=state.query.trim().toLowerCase();
+  for(const selector of ["#security-controls","#security-actions","#security-activity"]){
+    for(const item of $(selector).children)item.hidden=Boolean(query)&&!item.textContent.toLowerCase().includes(query);
+  }
+};
 const filterAdmin = () => {
   const query = state.query.trim().toLowerCase();
   for (const selector of ["#admin-roles","#admin-members","#admin-events"]) {
@@ -1051,6 +1115,7 @@ const setView = (view) => {
   const aiProviders = view === "ai-providers";
   const mcp = view === "mcp";
   const admin = view === "admin";
+  const security = view === "security";
   const portfolioView = ["all", "favorites", "recent"].includes(view);
   $(".hero").hidden = !portfolioView;
   $("#command-center").hidden = !portfolioView;
@@ -1072,7 +1137,8 @@ const setView = (view) => {
   $("#ai-providers-section").hidden = !aiProviders;
   $("#mcp-section").hidden = !mcp;
   $("#admin-section").hidden = !admin;
-  $("#add-project").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger || automation || aiProviders || mcp || admin;
+  $("#security-section").hidden = !security;
+  $("#add-project").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger || automation || aiProviders || mcp || admin || security;
   $("#add-task").hidden = !tasks;
   $("#add-agent").hidden = !workforce;
   $("#add-orchestration-plan").hidden = !orchestrator;
@@ -1098,6 +1164,7 @@ const setView = (view) => {
   if (aiProviders) { loadAIProviders(); return; }
   if (mcp) { loadMCPRegistry(); return; }
   if (admin) { loadAdmin(); return; }
+  if (security) { loadSecurity(); return; }
   render();
   if (portfolioView) loadCommandOverview();
 };
@@ -1173,7 +1240,7 @@ const reorder = async (items, currentId, direction, endpoint) => {
   await Promise.all(ordered.map((item,order)=>api(endpoint(item.id),{method:"PATCH",body:JSON.stringify({sort_order:order})})));
   await load();
 };
-$("#search").addEventListener("input", (event) => { state.query = event.target.value; renderGlobalSearch(event.target.value); if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else if (state.view === "orchestrator") filterOrchestrator(); else if (state.view === "analytics") filterAnalytics(); else if (state.view === "monitoring") filterMonitoring(); else if (state.view === "knowledge") renderKnowledge(); else if (state.view === "central-agent") loadCentralAgent(); else if (state.view === "ai-offices") filterAIOffices(); else if (state.view === "messenger") filterMessenger(); else if (state.view === "automation") filterAutomation(); else if (state.view === "ai-providers") filterAIProviders(); else if (state.view === "mcp") filterMCP(); else if (state.view === "admin") filterAdmin(); else render(); });
+$("#search").addEventListener("input", (event) => { state.query = event.target.value; renderGlobalSearch(event.target.value); if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else if (state.view === "orchestrator") filterOrchestrator(); else if (state.view === "analytics") filterAnalytics(); else if (state.view === "monitoring") filterMonitoring(); else if (state.view === "knowledge") renderKnowledge(); else if (state.view === "central-agent") loadCentralAgent(); else if (state.view === "ai-offices") filterAIOffices(); else if (state.view === "messenger") filterMessenger(); else if (state.view === "automation") filterAutomation(); else if (state.view === "ai-providers") filterAIProviders(); else if (state.view === "mcp") filterMCP(); else if (state.view === "admin") filterAdmin(); else if (state.view === "security") filterSecurity(); else render(); });
 $("#category-filter").addEventListener("change", (event) => { state.category = event.target.value; render(); });
 $("#environment-filter").addEventListener("change", (event) => { state.environment = event.target.value; render(); });
 $("#refresh-operations").addEventListener("click", loadOperations);
@@ -1188,6 +1255,7 @@ $("#refresh-automation").addEventListener("click", loadAutomation);
 $("#refresh-ai-providers").addEventListener("click", loadAIProviders);
 $("#refresh-mcp").addEventListener("click", loadMCPRegistry);
 $("#refresh-admin").addEventListener("click", loadAdmin);
+$("#refresh-security").addEventListener("click", loadSecurity);
 $("#refresh-knowledge").addEventListener("click", loadKnowledge);
 $("#knowledge-status-filter").addEventListener("change", loadKnowledge);
 $("#task-status-filter").addEventListener("change", renderTasks);
@@ -2481,6 +2549,10 @@ $("#global-search-results").addEventListener("keydown", (event) => {
   if(event.key==="ArrowUp"&&current===0){event.preventDefault();$("#search").focus();return;}
   const next=event.key==="ArrowDown"?Math.min(results.length-1,current+1):Math.max(0,current-1);
   if(results[next]){event.preventDefault();results[next].focus();}
+});
+$("#security-section").addEventListener("click", (event) => {
+  const target=event.target.closest("[data-security-view]");
+  if(target)setView(target.dataset.securityView);
 });
 $("#global-search-results").addEventListener("click", (event) => {
   const result=event.target.closest("[data-global-search-result]");
