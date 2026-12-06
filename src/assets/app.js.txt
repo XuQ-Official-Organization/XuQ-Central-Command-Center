@@ -17,7 +17,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, mcpRegistry: null, adminData: null, agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare" };
+const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, mcpRegistry: null, adminData: null, agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare", commandOverview: null };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -71,8 +71,58 @@ const loadOperations = async () => {
     $("#operations-checked").textContent = "The checks could not be completed.";
   }
 };
+const loadCommandOverview = async () => {
+  const queue = $("#command-action-queue");
+  const pulse = $("#command-platform-pulse");
+  const activity = $("#command-recent-activity");
+  if (!queue || !pulse || !activity) return;
+  queue.innerHTML = '<div class="command-loading">Checking owner actions…</div>';
+  pulse.innerHTML = '<div class="command-loading">Checking connected systems…</div>';
+  activity.innerHTML = '<div class="command-loading">Loading recent activity…</div>';
+  const [monitoringResult, approvalsResult, tasksResult, connectionsResult, auditResult] = await Promise.allSettled([
+    api("/api/monitoring/overview"),
+    api("/api/approvals"),
+    api("/api/tasks?limit=100"),
+    api("/api/provider-connections"),
+    api("/api/audit-events")
+  ]);
+  const monitoring = monitoringResult.status === "fulfilled" ? monitoringResult.value.monitoring : null;
+  const approvals = approvalsResult.status === "fulfilled" ? approvalsResult.value.approvals || [] : [];
+  const tasks = tasksResult.status === "fulfilled" ? tasksResult.value.tasks || [] : [];
+  const connections = connectionsResult.status === "fulfilled" ? connectionsResult.value.connections || [] : [];
+  const events = auditResult.status === "fulfilled" ? auditResult.value.events || [] : [];
+  const actions = [];
+  const pendingApprovals = approvals.filter((item) => item.status === "pending");
+  if (pendingApprovals.length) actions.push({ view:"approvals", title:pendingApprovals.length+" approval request"+(pendingApprovals.length===1?"":"s")+" need review", detail:"Review the requested action, target, risk, and environment before deciding.", state:"ACTION REQUIRED" });
+  const blockedTasks = tasks.filter((item) => item.status === "blocked");
+  const overdueTasks = tasks.filter((item) => item.due_at && Date.parse(item.due_at) < Date.now() && !["completed","cancelled"].includes(item.status));
+  if (blockedTasks.length) actions.push({ view:"tasks", title:blockedTasks.length+" blocked task"+(blockedTasks.length===1?"":"s"), detail:"Open the Task Engine to inspect dependencies and unblock work.", state:"BLOCKED" });
+  if (overdueTasks.length) actions.push({ view:"tasks", title:overdueTasks.length+" overdue task"+(overdueTasks.length===1?"":"s"), detail:"Review due dates and current task status.", state:"OVERDUE" });
+  if (monitoring && monitoring.status !== "healthy") actions.push({ view:"monitoring", title:"Monitoring reports "+String(monitoring.status).replaceAll("_"," "), detail:(monitoring.issues || []).length+" active health signal(s). Review the monitoring details.", state:"ATTENTION" });
+  const connectionIssues = connections.filter((item) => item.status !== "connected");
+  if (connectionIssues.length) actions.push({ view:"integrations", title:connectionIssues.length+" provider connection"+(connectionIssues.length===1?"":"s")+" need attention", detail:"Check disconnected or unverified accounts before relying on resource discovery.", state:"CHECK CONNECTION" });
+  const failures = [monitoringResult,approvalsResult,tasksResult,connectionsResult,auditResult].filter((item)=>item.status==="rejected").length;
+  if (!actions.length && failures === 0) {
+    queue.innerHTML = '<div class="command-clear"><span class="command-clear-mark">✓</span><div><strong>No outstanding owner actions detected</strong><p>The available approval, task, monitoring, and connection checks returned no current attention items.</p></div></div>';
+  } else {
+    queue.innerHTML = actions.map((item)=>'<button class="command-action" type="button" data-command-view="'+escapeHtml(item.view)+'"><span class="command-action-copy"><strong>'+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.detail)+'</small></span><span class="command-action-state">'+escapeHtml(item.state)+'</span><span class="command-action-arrow" aria-hidden="true">↗</span></button>').join("") +
+      (failures ? '<p class="command-data-note">'+failures+' data source(s) could not be checked. This is not a clean bill of health; open the relevant module to inspect availability.</p>' : "");
+    if (!actions.length && failures) queue.innerHTML = '<div class="command-unavailable"><strong>Owner action status is incomplete</strong><p>Some sources could not be checked. Open the relevant modules to verify current state.</p></div>';
+  }
+  const connected = connections.filter((item)=>item.status==="connected").length;
+  const pulseRows = [
+    {label:"Monitoring",value:monitoring?String(monitoring.status).toUpperCase():"UNAVAILABLE",detail:monitoring?(monitoring.issues||[]).length+" active signal(s)":"Monitoring data could not be loaded",view:"monitoring",ok:monitoring?.status==="healthy"},
+    {label:"Provider accounts",value:connectionsResult.status==="fulfilled"?connected+" / "+connections.length+" connected":"UNAVAILABLE",detail:connectionsResult.status==="fulfilled"?"Connected accounts across supported providers":"Connection data could not be loaded",view:"integrations",ok:connectionsResult.status==="fulfilled"&&connectionIssues.length===0},
+    {label:"Approvals",value:approvalsResult.status==="fulfilled"?pendingApprovals.length+" pending":"UNAVAILABLE",detail:approvalsResult.status==="fulfilled"?approvals.length+" recorded requests":"Approval data could not be loaded",view:"approvals",ok:approvalsResult.status==="fulfilled"&&pendingApprovals.length===0},
+    {label:"Task register",value:tasksResult.status==="fulfilled"?tasks.length+" tracked":"UNAVAILABLE",detail:tasksResult.status==="fulfilled"?blockedTasks.length+" blocked · "+overdueTasks.length+" overdue":"Task data could not be loaded",view:"tasks",ok:tasksResult.status==="fulfilled"&&!blockedTasks.length&&!overdueTasks.length}
+  ];
+  pulse.innerHTML = pulseRows.map((item)=>'<button class="command-pulse-row" type="button" data-command-view="'+item.view+'"><span class="command-pulse-dot '+(item.ok?"good":"attention")+'"></span><span class="command-pulse-copy"><strong>'+escapeHtml(item.label)+'</strong><small>'+escapeHtml(item.detail)+'</small></span><span class="command-pulse-value">'+escapeHtml(item.value)+'</span><span aria-hidden="true">↗</span></button>').join("");
+  activity.innerHTML = auditResult.status==="fulfilled" ? (events.length ? events.slice(0,5).map((item)=>'<div class="command-activity-row"><span class="command-activity-dot"></span><div><strong>'+escapeHtml(item.event_type || item.action || "Workspace event")+'</strong><small>'+escapeHtml(item.created_at || "Time unavailable")+'</small></div><span class="command-activity-kind">'+escapeHtml(item.target_type || item.resource_type || "EVENT")+'</span></div>').join("") : '<div class="command-empty">No audit activity has been recorded yet.</div>') : '<div class="command-unavailable"><strong>Activity is unavailable</strong><p>The audit event source could not be loaded.</p></div>';
+  state.commandOverview = { monitoring, pendingApprovals:pendingApprovals.length, blockedTasks:blockedTasks.length, overdueTasks:overdueTasks.length, connected, totalConnections:connections.length, checkedAt:new Date().toISOString() };
+  $("#command-checked").textContent = "Last checked "+new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"short"}).format(new Date(state.commandOverview.checkedAt));
+};
 const load = async () => {
-  try { const data = await api("/api/projects"); state.projects = data.projects || []; render(); }
+  try { const data = await api("/api/projects"); state.projects = data.projects || []; render(); if (["all","favorites","recent"].includes(state.view)) loadCommandOverview(); }
   catch (error) { grid.innerHTML = '<div class="empty">Your private workspace could not be loaded. Confirm Cloudflare Access is active, then reload.</div>'; showNotice(error.message); }
 };
 const renderIntegrationRows = (container, rows, emptyMessage, renderRow) => {
@@ -949,6 +999,7 @@ const setView = (view) => {
   if (mcp) { loadMCPRegistry(); return; }
   if (admin) { loadAdmin(); return; }
   render();
+  if (portfolioView) loadCommandOverview();
 };
 const render = () => {
   updateOverview();
@@ -2312,5 +2363,10 @@ document.addEventListener("keydown",(event)=>{
   if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==="k"){event.preventDefault();$("#search").focus();}
   if(event.key==="/"&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){event.preventDefault();$("#search").focus();}
 });
+$("#command-center").addEventListener("click", (event) => {
+  const target = event.target.closest("[data-command-view]");
+  if (target) setView(target.dataset.commandView);
+});
+$("#refresh-command-center").addEventListener("click", () => loadCommandOverview());
 load();
 loadOperations();
