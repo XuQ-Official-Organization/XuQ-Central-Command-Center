@@ -403,3 +403,5 @@ No staging environment was created, per owner direction. No paid AI or external 
 - [x] Include platform catalog, task templates, agent assignments, and workforce events in cross-module search.
 
 - [x] Support Escape dismissal and ARIA state reset for global search.
+
+- [x] Bound AI Office and Automation nested data loading and preserve partial results when one detail source fails.
