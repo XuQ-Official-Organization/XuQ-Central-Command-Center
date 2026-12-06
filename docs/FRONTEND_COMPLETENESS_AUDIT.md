@@ -142,3 +142,5 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Exclude credential-, secret-, token-, password-, private-key-, encrypted-, and serialized audit-detail fields from global search indexing.
 
 - [x] Add first-run owner actions for an empty portfolio and an unconnected provider workspace; show `NOT CONNECTED` instead of treating zero connections as healthy.
+
+- [x] Expand the command-center activity feed across integration audit events, approval events, workforce events, Central Agent intakes, and monitoring incidents; label it as cross-module activity and disclose partial feed failures.
