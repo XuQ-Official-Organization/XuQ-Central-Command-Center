@@ -119,7 +119,7 @@ test("command center guides first-run project and provider setup", () => {
   assert.match(js, /Connect your first platform/);
   assert.match(js, /Create your first workspace/);
   assert.match(js, /NOT CONNECTED/);
-  assert.match(js, /data-command-action="new-project"/);
+  assert.match(js, /action:"new-project"/);
 });
 
 test("owner command center is hidden outside portfolio views", () => {
