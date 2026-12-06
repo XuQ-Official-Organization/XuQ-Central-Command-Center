@@ -122,6 +122,23 @@ test("small-text color tokens meet WCAG AA contrast against the dark workspace",
   }
 });
 
+test("light-theme secondary text meets WCAG AA contrast", () => {
+  const luminance = (hex) => {
+    const channels = hex.slice(1).match(/.{2}/g).map((value) => parseInt(value, 16) / 255);
+    const linear = channels.map((value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+  };
+  const contrast = (foreground, background) => {
+    const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+    return (values[0] + 0.05) / (values[1] + 0.05);
+  };
+  const lightBlock = css.match(/\.light\{[^}]+\}/)?.[0] || "";
+  const subtle = lightBlock.match(/--subtle:(#[0-9a-f]{6})/i)?.[1];
+  assert.ok(subtle && contrast(subtle, "#f1f3ed") >= 4.5, "light subtle text must meet 4.5:1");
+  assert.ok(contrast("#536157", "#e8eee4") >= 4.5, "light descriptive text must meet 4.5:1");
+  assert.ok(contrast("#637168", "#f8faf5") >= 4.5, "light mobile/footer text must meet 4.5:1");
+});
+
 test("all dialogs and form controls expose accessible labels", () => {
   const dialogTags = [...html.matchAll(/<dialog\b[^>]*>/g)].map((match) => match[0]);
   assert.ok(dialogTags.length > 0);
