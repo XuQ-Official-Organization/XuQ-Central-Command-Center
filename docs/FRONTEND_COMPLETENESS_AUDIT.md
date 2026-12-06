@@ -146,3 +146,13 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Expand the command-center activity feed across integration audit events, approval events, workforce events, Central Agent intakes, and monitoring incidents; label it as cross-module activity and disclose partial feed failures.
 
 - [x] Add a regression test that compares literal backend route dispatch paths with browser API callers and explicitly whitelists internal health/OAuth routes and the Administration alias; this guards against future user-facing backend endpoints being added without a frontend path.
+
+
+### P0/P1 governance visibility — Security module
+- [x] Add Security as a first-class desktop and Android destination, closing the missing user-facing module in the planned module set.
+- [x] Build a read-only Security overview from existing owner-scoped Operations, Administration, Approvals, Provider Connections, MCP registry, Monitoring, and Audit APIs.
+- [x] Surface core application/database/integrity status, provider connection issues, MCP trust-review state, pending approvals, monitoring posture, and membership/role records.
+- [x] Add direct links from security control cards and governance actions to their owning modules.
+- [x] Explicitly state that this is operational visibility, not an independent security certification, and that remote execution/privileged changes remain gated.
+- [x] Add desktop/Android navigation and regression coverage; current head CI, all 245 tests, secret scanning, dependency audit, and Worker build passed.
+- [ ] Complete authenticated owner-session review of the Security view, actual production data states, and access boundaries.
