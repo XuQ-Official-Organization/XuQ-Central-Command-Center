@@ -115,7 +115,7 @@ test("Automation workflow, trigger, status, and cancellation changes commit audi
   const functionBody = (name) => {
     const start = source.indexOf(`export async function ${name}`);
     assert.ok(start >= 0, `missing ${name}`);
-    const next = source.indexOf("\\nexport async function ", start + 1);
+    const next = source.indexOf("\nexport async function ", start + 1);
     return source.slice(start, next < 0 ? source.length : next);
   };
   for (const name of ["createAutomationWorkflow", "updateAutomationWorkflowStatus", "createAutomationTrigger", "cancelAutomationRun"]) {
