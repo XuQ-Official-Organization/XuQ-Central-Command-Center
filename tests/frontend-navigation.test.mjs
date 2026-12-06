@@ -126,6 +126,12 @@ test("all dialogs and form controls expose accessible labels", () => {
   const dialogTags = [...html.matchAll(/<dialog\b[^>]*>/g)].map((match) => match[0]);
   assert.ok(dialogTags.length > 0);
   for (const tag of dialogTags) assert.match(tag, /aria-label=|aria-labelledby=/);
+  const buttons = [...html.matchAll(/<button\\b([^>]*)>([\\s\\S]*?)<\\/button>/g)];
+  for (const match of buttons) {
+    const attributes = match[1];
+    const visibleText = match[2].replace(/<[^>]*>/g, "").replace(/\\s+/g, " ").trim();
+    assert.ok(visibleText || /\\baria-label=|\\baria-labelledby=/.test(attributes), "Button needs an accessible name: " + match[0]);
+  }
   const controls = [...html.matchAll(/<(input|select|textarea)\b[^>]*>/g)];
   for (const match of controls) {
     const tag = match[0];
