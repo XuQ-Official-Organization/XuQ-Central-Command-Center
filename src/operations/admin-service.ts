@@ -5,11 +5,10 @@ export type AdminDensity = "comfortable" | "compact";
 export type AdminDateFormat = "YYYY-MM-DD" | "DD/MM/YYYY" | "MM/DD/YYYY";
 export type AdminLandingView = "all" | "favorites" | "recent";
 
-const audit = async (env: Env, ownerId: string, actorId: string, eventType: string, targetType: string, details: Record<string, unknown>): Promise<void> => {
-  await env.DB.prepare(
+const auditStatement = (env: Env, ownerId: string, actorId: string, eventType: string, targetType: string, details: Record<string, unknown>) =>
+  env.DB.prepare(
     "INSERT INTO admin_audit_events (id, owner_id, actor_id, event_type, target_type, target_id, details_json) VALUES (?, ?, ?, ?, ?, ?, ?)"
-  ).bind(crypto.randomUUID(), ownerId, actorId, eventType, targetType, ownerId, JSON.stringify(details)).run();
-};
+  ).bind(crypto.randomUUID(), ownerId, actorId, eventType, targetType, ownerId, JSON.stringify(details));
 
 const ensureAdminRecords = async (env: Env, ownerId: string): Promise<void> => {
   await env.DB.batch([
@@ -53,12 +52,14 @@ export async function updateAdminProfile(
   try { new Intl.DateTimeFormat("en", { timeZone: timezone }).format(); }
   catch { throw new Error("admin_timezone_invalid"); }
   await ensureAdminRecords(env, ownerId);
-  await env.DB.prepare(
-    "UPDATE admin_account_profiles SET organization_display_name = ?, contact_label = ?, timezone = ?, updated_at = CURRENT_TIMESTAMP WHERE owner_id = ?"
-  ).bind(name, contact, timezone, ownerId).run();
-  await audit(env, ownerId, actorId, "admin.profile.updated", "account_profile", {
-    organization_display_name: name, timezone
-  });
+  await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE admin_account_profiles SET organization_display_name = ?, contact_label = ?, timezone = ?, updated_at = CURRENT_TIMESTAMP WHERE owner_id = ?"
+    ).bind(name, contact, timezone, ownerId),
+    auditStatement(env, ownerId, actorId, "admin.profile.updated", "account_profile", {
+      organization_display_name: name, timezone
+    })
+  ]);
   return await env.DB.prepare("SELECT organization_display_name, contact_label, timezone, created_at, updated_at FROM admin_account_profiles WHERE owner_id = ?")
     .bind(ownerId).first<Record<string, unknown>>() ?? {};
 }
@@ -72,12 +73,14 @@ export async function updateAdminPreferences(
       !["YYYY-MM-DD", "DD/MM/YYYY", "MM/DD/YYYY"].includes(input.dateFormat) ||
       !["all", "favorites", "recent"].includes(input.defaultLandingView)) throw new Error("admin_preferences_invalid");
   await ensureAdminRecords(env, ownerId);
-  await env.DB.prepare(
-    "UPDATE admin_preferences SET theme = ?, density = ?, date_format = ?, default_landing_view = ?, updated_at = CURRENT_TIMESTAMP WHERE owner_id = ?"
-  ).bind(input.theme, input.density, input.dateFormat, input.defaultLandingView, ownerId).run();
-  await audit(env, ownerId, actorId, "admin.preferences.updated", "workspace_preferences", {
-    theme: input.theme, density: input.density, date_format: input.dateFormat, default_landing_view: input.defaultLandingView
-  });
+  await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE admin_preferences SET theme = ?, density = ?, date_format = ?, default_landing_view = ?, updated_at = CURRENT_TIMESTAMP WHERE owner_id = ?"
+    ).bind(input.theme, input.density, input.dateFormat, input.defaultLandingView, ownerId),
+    auditStatement(env, ownerId, actorId, "admin.preferences.updated", "workspace_preferences", {
+      theme: input.theme, density: input.density, date_format: input.dateFormat, default_landing_view: input.defaultLandingView
+    })
+  ]);
   return await env.DB.prepare("SELECT theme, density, date_format, default_landing_view, updated_at FROM admin_preferences WHERE owner_id = ?")
     .bind(ownerId).first<Record<string, unknown>>() ?? {};
 }
@@ -90,12 +93,14 @@ export async function updateAdminNotifications(
     throw new Error("admin_notifications_invalid");
   }
   await ensureAdminRecords(env, ownerId);
-  await env.DB.prepare(
-    "UPDATE admin_notification_preferences SET in_app_tasks = ?, in_app_approvals = ?, in_app_security = ?, in_app_automation = ?, updated_at = CURRENT_TIMESTAMP WHERE owner_id = ?"
-  ).bind(Number(input.tasks), Number(input.approvals), Number(input.security), Number(input.automation), ownerId).run();
-  await audit(env, ownerId, actorId, "admin.notifications.updated", "notification_preferences", {
-    tasks: input.tasks, approvals: input.approvals, security: input.security, automation: input.automation
-  });
+  await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE admin_notification_preferences SET in_app_tasks = ?, in_app_approvals = ?, in_app_security = ?, in_app_automation = ?, updated_at = CURRENT_TIMESTAMP WHERE owner_id = ?"
+    ).bind(Number(input.tasks), Number(input.approvals), Number(input.security), Number(input.automation), ownerId),
+    auditStatement(env, ownerId, actorId, "admin.notifications.updated", "notification_preferences", {
+      tasks: input.tasks, approvals: input.approvals, security: input.security, automation: input.automation
+    })
+  ]);
   return await env.DB.prepare("SELECT in_app_tasks, in_app_approvals, in_app_security, in_app_automation, updated_at FROM admin_notification_preferences WHERE owner_id = ?")
     .bind(ownerId).first<Record<string, unknown>>() ?? {};
 }
