@@ -76,6 +76,22 @@ test("Security is a first-class desktop and Android module with a read-only cont
   assert.match(html,/This page is read-only operational visibility/);
 });
 
+test("every dynamic backend resource route has a browser workflow caller", () => {
+  const dynamicResourcePrefixes = [
+    "/api/task-templates/","/api/tasks/","/api/task-runs/",
+    "/api/monitoring/incidents/","/api/mcp/servers/","/api/mcp/tools/",
+    "/api/ai-provider-connections/","/api/ai-routing-profiles/",
+    "/api/automations/","/api/automation-runs/","/api/conversations/",
+    "/api/ai-offices/","/api/ai-office-memberships/","/api/ai-office-handoffs/",
+    "/api/orchestration-plans/","/api/agents/","/api/agent-assignments/",
+    "/api/knowledge/","/api/approvals/","/api/provider-connections/",
+    "/api/projects/","/api/shortcuts/"
+  ];
+  for (const prefix of dynamicResourcePrefixes) {
+    assert.ok(js.includes('api("' + prefix) || js.includes("api('" + prefix) || js.includes("api(`" + prefix), "Missing browser workflow for " + prefix);
+  }
+});
+
 test("owner command center exposes live, actionable cross-module signals", () => {
   for (const id of ["command-center","command-action-queue","command-platform-pulse","command-recent-activity","refresh-command-center"]) {
     assert.match(html, new RegExp('id="' + id + '"'));
