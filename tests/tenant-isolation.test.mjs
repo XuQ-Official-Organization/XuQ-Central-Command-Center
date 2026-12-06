@@ -264,3 +264,44 @@ test("MCP credential revocation rejects a foreign-owner server before deleting c
   assert.match(DB.queries[0].sql, /WHERE id = \? AND owner_id = \?/);
   assert.deepEqual(DB.queries[0].values, ["server-owned-by-a", "owner-b"]);
 });
+
+
+test("Automation run listing is scoped to the authenticated owner and workflow", async () => {
+  const service = await loadService("src/operations/automation-service.ts");
+  const DB = missingOwnerRecordDb();
+  const result = await service.listAutomationRuns({ DB }, "owner-b", "workflow-owned-by-a");
+  assert.deepEqual(result, []);
+  assert.equal(DB.queries.length, 1);
+  assert.match(DB.queries[0].sql, /FROM automation_runs WHERE owner_id = \? AND workflow_id = \?/);
+  assert.deepEqual(DB.queries[0].values, ["owner-b", "workflow-owned-by-a"]);
+});
+
+test("Automation run-step listing is scoped to the authenticated owner and run", async () => {
+  const service = await loadService("src/operations/automation-service.ts");
+  const DB = missingOwnerRecordDb();
+  const result = await service.listAutomationRunSteps({ DB }, "owner-b", "run-owned-by-a");
+  assert.deepEqual(result, []);
+  assert.equal(DB.queries.length, 1);
+  assert.match(DB.queries[0].sql, /FROM automation_run_steps WHERE owner_id = \? AND run_id = \?/);
+  assert.deepEqual(DB.queries[0].values, ["owner-b", "run-owned-by-a"]);
+});
+
+test("Orchestration event history is scoped to the authenticated owner and plan", async () => {
+  const service = await loadService("src/operations/orchestration-service.ts");
+  const DB = missingOwnerRecordDb();
+  const result = await service.listOrchestrationEvents({ DB }, "owner-b", "plan-owned-by-a");
+  assert.deepEqual(result, []);
+  assert.equal(DB.queries.length, 1);
+  assert.match(DB.queries[0].sql, /FROM orchestration_events WHERE owner_id = \? AND plan_id = \?/);
+  assert.deepEqual(DB.queries[0].values, ["owner-b", "plan-owned-by-a"]);
+});
+
+test("AI Workforce assignment listing cannot return assignments for another tenant's task", async () => {
+  const service = await loadService("src/operations/agent-service.ts");
+  const DB = missingOwnerRecordDb();
+  const result = await service.listAgentAssignments({ DB }, "owner-b", "task-owned-by-a");
+  assert.deepEqual(result, []);
+  assert.equal(DB.queries.length, 1);
+  assert.match(DB.queries[0].sql, /WHERE x\.owner_id = \? AND x\.task_id = \? AND t\.owner_id = \? AND a\.owner_id = \?/);
+  assert.deepEqual(DB.queries[0].values, ["owner-b", "task-owned-by-a", "owner-b", "owner-b"]);
+});
