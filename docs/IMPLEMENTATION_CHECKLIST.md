@@ -362,3 +362,9 @@ The following source inventory was checked against the active PR branch. Every r
 - [ ] Review live Worker logs after the owner smoke test.
 
 No staging environment was created, per owner direction. No paid AI or external MCP execution was enabled. The portfolio expansion is deployed to production at 100%. Automated CI, dependency audit, build, and Gitleaks scanning pass; owner-session browser smoke tests and live Worker log review remain before the release can be marked fully verified.
+
+
+## Frontend completeness audit
+
+- [x] Create an evidence-based frontend-to-backend completeness audit and phased acceptance criteria in `docs/FRONTEND_COMPLETENESS_AUDIT.md`.
+- [ ] Complete the P0–P4 delivery sequence in that audit; do not mark frontend or product release complete until every acceptance rule and owner-session verification gate is satisfied.
