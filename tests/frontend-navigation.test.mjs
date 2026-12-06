@@ -48,3 +48,10 @@ test("the More tab indicates when a secondary module is active", () => {
   assert.match(js, /#mobile-more-toggle.*classList\.toggle\("active"/);
   assert.match(css, /\.mobile-nav-item\.active\{color:#c4b5fd;background:#a78bfa18\}/);
 });
+
+test("module views hide dashboard-only hero, overview, operations, and portfolio sections", () => {
+  assert.match(js, /const portfolioView = \["all", "favorites", "recent"\]\.includes\(view\);/);
+  for (const selector of [".hero", ".overview", ".operations-section", ".projects-section"]) {
+    assert.ok(js.includes('$(".' + selector.slice(1) + '").hidden = !portfolioView;'), selector + " follows portfolio view visibility");
+  }
+});
