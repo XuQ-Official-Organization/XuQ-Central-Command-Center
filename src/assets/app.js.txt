@@ -1063,21 +1063,6 @@ const loadSecurity = async () => {
   controls.innerHTML='<div class="command-loading">Checking security controls…</div>';
   actions.innerHTML='<div class="command-loading">Checking governance actions…</div>';
   activity.innerHTML='<div class="command-loading">Loading security activity…</div>';
-  const [operationsResult,adminResult,approvalsResult,connectionsResult,mcpResult,monitoringResult,auditResult,approvalEventsResult]=await Promise.allSettled([
-    api("/api/operations"),api("/api/admin"),api("/api/approvals"),api("/api/provider-connections"),
-    api("/api/mcp"),api("/api/monitoring/overview"),api("/api/audit-events"),api("/api/approval-events")
-  ]);
-  const operations=operationsResult.status==="fulfilled"?operationsResult.value:null;
-  const admin=adminResult.status==="fulfilled"?adminResult.value:null;
-  const approvals=approvalsResult.status==="fulfilled"?approvalsResult.value.approvals||[]:[];
-  const connections=connectionsResult.status==="fulfilled"?connectionsResult.value.connections||[]:[];
-  const mcp=mcpResult.status==="fulfilled"?mcpResult.value:null;
-  const monitoring=monitoringResult.status==="fulfilled"?monitoringResult.value.monitoring:null;
-  const pending=approvals.filter((item)=>item.status==="pending");
-  const providerIssues=connections.filter((item)=>item.status!=="connected");
-  const servers=mcp?.servers||[];
-  const unreviewed=servers.filter((item)=>item.trust_level==="unreviewed"&&item.status!=="revoked");
-  const tools=mcp?.tools||[];
   const capabilityBoundaries=[
     {module:"Task Engine",state:"MANUAL RECORDS ONLY",detail:"Tasks, dependencies, comments, templates, and manual run records are supported; no autonomous dispatcher.",view:"tasks"},
     {module:"AI Workforce",state:"PROFILES / ASSIGNMENTS ONLY",detail:"Agent profiles, status, and task assignments are available; model inference and autonomous agent execution are disabled.",view:"workforce"},
@@ -1093,6 +1078,21 @@ const loadSecurity = async () => {
     {module:"AI Offices",state:"COORDINATION METADATA",detail:"Office membership, resource links, and handoffs are stored; cross-application execution is not enabled.",view:"ai-offices"}
   ];
   $("#security-capability-boundaries").innerHTML=capabilityBoundaries.map((item)=>'<article class="security-control-card"><div><strong>'+escapeHtml(item.module)+'</strong><small>'+escapeHtml(item.detail)+'</small></div><span class="security-state unknown">'+escapeHtml(item.state)+'</span><button class="mini-button" type="button" data-security-view="'+item.view+'" aria-label="Open '+escapeHtml(item.module)+'">↗</button></article>').join("");
+  const [operationsResult,adminResult,approvalsResult,connectionsResult,mcpResult,monitoringResult,auditResult,approvalEventsResult]=await Promise.allSettled([
+    api("/api/operations"),api("/api/admin"),api("/api/approvals"),api("/api/provider-connections"),
+    api("/api/mcp"),api("/api/monitoring/overview"),api("/api/audit-events"),api("/api/approval-events")
+  ]);
+  const operations=operationsResult.status==="fulfilled"?operationsResult.value:null;
+  const admin=adminResult.status==="fulfilled"?adminResult.value:null;
+  const approvals=approvalsResult.status==="fulfilled"?approvalsResult.value.approvals||[]:[];
+  const connections=connectionsResult.status==="fulfilled"?connectionsResult.value.connections||[]:[];
+  const mcp=mcpResult.status==="fulfilled"?mcpResult.value:null;
+  const monitoring=monitoringResult.status==="fulfilled"?monitoringResult.value.monitoring:null;
+  const pending=approvals.filter((item)=>item.status==="pending");
+  const providerIssues=connections.filter((item)=>item.status!=="connected");
+  const servers=mcp?.servers||[];
+  const unreviewed=servers.filter((item)=>item.trust_level==="unreviewed"&&item.status!=="revoked");
+  const tools=mcp?.tools||[];
   const controlsData=[
     {label:"Authenticated application",status:operations?operations.application.status:"unavailable",detail:operations?operations.application.name:"Owner-authenticated application diagnostics unavailable",view:"admin"},
     {label:"D1 database",status:operations?operations.database.status:"unavailable",detail:operations?"Authenticated database connectivity":"Database diagnostics unavailable",view:"admin"},
