@@ -57,6 +57,24 @@ test("module views hide dashboard-only hero, overview, operations, and portfolio
   }
 });
 
+test("owner command center exposes live, actionable cross-module signals", () => {
+  for (const id of ["command-center","command-action-queue","command-platform-pulse","command-recent-activity","refresh-command-center"]) {
+    assert.match(html, new RegExp('id="' + id + '"'));
+  }
+  for (const endpoint of ["/api/monitoring/overview","/api/approvals","/api/tasks?limit=100","/api/provider-connections","/api/audit-events"]) {
+    assert.ok(js.includes(endpoint), endpoint + " is part of the owner command overview");
+  }
+  for (const view of ["integrations","approvals","tasks","monitoring"]) {
+    assert.match(html, new RegExp('data-command-view="' + view + '"'));
+  }
+  assert.match(js, /Promise\.allSettled\(/);
+  assert.match(js, /Some data sources could not be checked|data source\(s\) could not be checked/);
+});
+
+test("owner command center is hidden outside portfolio views", () => {
+  assert.match(js, /\$\("#command-center"\)\.hidden = !portfolioView;/);
+});
+
 test("public browser bundle stays synchronized with its canonical source", () => {
   assert.equal(publicJs, js);
 });
