@@ -44,6 +44,10 @@ test("Orchestrator composes existing Task Engine records and validates dependenc
   assert.match(service, /orchestration_tasks_incomplete/);
   assert.match(service, /orchestration\.plan\.created/);
   assert.match(service, /orchestration\.plan\.status\.changed/);
+  assert.match(service, /const readinessGuard = status === "ready"/);
+  assert.match(service, /AND NOT EXISTS \([\s\S]*?task_dependencies/);
+  assert.match(service, /t\.status <> 'completed'/);
+  assert.match(service, /current\.status, \.\.\.guardBindings/);
   assert.doesNotMatch(service, /fetch\(|dispatchAgent|executeTask|runAutomation|invokeModel/);
 });
 
@@ -54,6 +58,7 @@ test("Orchestrator API and mobile UI provide owner-scoped plan creation and read
   assert.match(api, /path === "\/api\/orchestration-plans"/);
   assert.match(api, /createOrchestrationPlan\(env, ownerId, ownerId/);
   assert.match(api, /updateOrchestrationPlanStatus\(env, ownerId, ownerId/);
+  assert.ok(api.includes('code === "orchestration_status_conflict" ? 409 : 400'));
   assert.match(api, /listOrchestrationEvents\(env, ownerId/);
   assert.match(html, /data-view="orchestrator"/);
   assert.match(html, /id="orchestrator-section"/);
