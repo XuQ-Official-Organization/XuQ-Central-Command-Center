@@ -121,7 +121,7 @@ test("Automation workflow, trigger, status, and cancellation changes commit audi
   for (const name of ["createAutomationWorkflow", "updateAutomationWorkflowStatus", "createAutomationTrigger", "cancelAutomationRun"]) {
     const body = functionBody(name);
     assert.ok(body.includes("env.DB.batch(["), `${name} must use an atomic D1 batch`);
-    assert.ok(body.includes("automation_events"), `${name} must write its audit event in the batch`);
+    assert.ok(body.includes("automation_events") || body.includes("automationEventStatement"), `${name} must write its audit event in the batch`);
   }
   assert.ok(source.includes("const automationEventStatement"));
   assert.ok(!source.includes("appendAutomationEvent"));
