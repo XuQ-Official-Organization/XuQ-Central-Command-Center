@@ -164,3 +164,30 @@ test("Cloudflare Access signing-key cache refreshes once when a token presents a
     state.restore();
   }
 });
+
+test("unknown signing-key ids cannot force repeated JWKS network refreshes", async () => {
+  const { authenticate } = await loadAuth();
+  const state = await setup();
+  try {
+    let fetchCount = 0;
+    globalThis.fetch = async () => {
+      fetchCount += 1;
+      const jwk = await crypto.subtle.exportKey("jwk", state.pair.publicKey);
+      jwk.kid = "known-key";
+      return new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
+    };
+    const now = Math.floor(Date.now() / 1000);
+    const token = await makeToken(state.pair.privateKey, {
+      sub: "owner-123", iss: "https://team.example.cloudflareaccess.com",
+      aud: "audience-1", exp: now + 300
+    }, { alg: "RS256", kid: "attacker-controlled-unknown-kid" });
+    const request = () => new Request("https://app.example", {
+      headers: { "Cf-Access-Jwt-Assertion": token }
+    });
+    assert.equal(await authenticate(request(), state.env), null);
+    assert.equal(await authenticate(request(), state.env), null);
+    assert.equal(fetchCount, 2);
+  } finally {
+    state.restore();
+  }
+});
