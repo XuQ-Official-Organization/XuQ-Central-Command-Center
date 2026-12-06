@@ -397,3 +397,5 @@ No staging environment was created, per owner direction. No paid AI or external 
 - [x] Improve low-contrast secondary dark-theme text and add WCAG AA contrast regression coverage.
 
 - [x] Improve light-theme small-text contrast and add WCAG AA regression checks.
+
+- [x] Add regression coverage for navigation destination to module routing parity.
