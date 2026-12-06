@@ -74,6 +74,10 @@ const loadOperations = async () => {
 };
 const globalSearchSources = [
   { path:"/api/projects", key:"projects", kind:"Project", view:"all" },
+  { path:"/api/providers", key:"providers", kind:"Platform provider", view:"integrations" },
+  { path:"/api/task-templates", key:"templates", kind:"Task template", view:"tasks" },
+  { path:"/api/agent-assignments", key:"assignments", kind:"Agent assignment", view:"workforce" },
+  { path:"/api/agent-events", key:"events", kind:"Workforce event", view:"workforce" },
   { path:"/api/resources?limit=100&offset=0", key:"resources", kind:"Resource", view:"integrations" },
   { path:"/api/tasks?limit=100", key:"tasks", kind:"Task", view:"tasks" },
   { path:"/api/agents", key:"agents", kind:"Agent", view:"workforce" },
