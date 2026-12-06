@@ -1065,6 +1065,8 @@ const loadSecurity = async () => {
   activity.innerHTML='<div class="command-loading">Loading security activity…</div>';
   const capabilityBoundaries=[
     {module:"Task Engine",state:"MANUAL RECORDS ONLY",detail:"Tasks, dependencies, comments, templates, and manual run records are supported; no autonomous dispatcher.",view:"tasks"},
+    {module:"Organization",state:"OWNER PROFILE / ACCESS MODEL",detail:"Owner profile, organization label, and read-only membership/role visibility are supported; invitations and delegated access are not implemented.",view:"admin"},
+    {module:"GitHub",state:"READ-ONLY INVENTORY",detail:"GitHub App connection and supported organization/repository discovery are available; repository write operations are not exposed.",view:"integrations"},
     {module:"AI Workforce",state:"PROFILES / ASSIGNMENTS ONLY",detail:"Agent profiles, status, and task assignments are available; model inference and autonomous agent execution are disabled.",view:"workforce"},
     {module:"Central Agent",state:"OWNER INTAKE ONLY",detail:"Owner intake and read-only context are available; autonomous delegation, model inference, and side effects are disabled.",view:"central-agent"},
     {module:"Orchestrator",state:"PLANNING ONLY",detail:"Dependency-aware plans and readiness records are available; no agent dispatch or execution.",view:"orchestrator"},
