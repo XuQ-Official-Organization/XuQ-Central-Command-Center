@@ -2459,6 +2459,10 @@ document.addEventListener("keydown",(event)=>{
   if(event.key==="/"&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){event.preventDefault();$("#search").focus();}
 });
 $("#search").addEventListener("keydown", (event) => {
+  if(event.key==="Enter"&&!$("#global-search-results").hidden){
+    const first=$("#global-search-results").querySelector("[data-global-search-result]");
+    if(first){event.preventDefault();first.click();}
+  }
   if(event.key==="ArrowDown"&&!$("#global-search-results").hidden){
     const first=$("#global-search-results").querySelector("[data-global-search-result]");
     if(first){event.preventDefault();first.focus();}
@@ -2468,6 +2472,7 @@ $("#global-search-results").addEventListener("keydown", (event) => {
   if(!["ArrowDown","ArrowUp"].includes(event.key))return;
   const results=[...$("#global-search-results").querySelectorAll("[data-global-search-result]")];
   const current=results.indexOf(document.activeElement);
+  if(event.key==="ArrowUp"&&current===0){event.preventDefault();$("#search").focus();return;}
   const next=event.key==="ArrowDown"?Math.min(results.length-1,current+1):Math.max(0,current-1);
   if(results[next]){event.preventDefault();results[next].focus();}
 });
