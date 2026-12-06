@@ -1199,9 +1199,10 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         central_agent_title_invalid: "Task title must contain 1–120 characters.",
         central_agent_request_invalid: "Describe the request in 1–4,000 characters.",
         central_agent_idempotency_invalid: "A valid idempotency key is required.",
-        central_agent_priority_invalid: "Choose a valid task priority."
+        central_agent_priority_invalid: "Choose a valid task priority.",
+        central_agent_idempotency_conflict: "This idempotency key was already used for a different task request. Submit the request again with a new key."
       };
-      return json({ error: messages[code] ?? "Central Agent could not accept this task intake." }, 400);
+      return json({ error: messages[code] ?? "Central Agent could not accept this task intake." }, code === "central_agent_idempotency_conflict" ? 409 : 400);
     }
   }
 
