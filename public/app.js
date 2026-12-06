@@ -302,8 +302,9 @@ const loadIntegrations = async (append = false) => {
 const loadApprovals = async () => {
   const notice=$("#approvals-notice");
   try {
-    const [approvals,events]=await Promise.all([api("/api/approvals"),api("/api/approval-events")]);
-    state.approvalData={approvals:approvals.approvals||[],events:events.events||[]};
+    const [approvalsResult,eventsResult]=await Promise.allSettled([api("/api/approvals"),api("/api/approval-events")]);
+    if(approvalsResult.status==="rejected")throw approvalsResult.reason;
+    state.approvalData={approvals:approvalsResult.value.approvals||[],events:eventsResult.status==="fulfilled"?eventsResult.value.events||[]:[]};
     const counts=["pending","approved","consumed"];
     $("#approval-summary").innerHTML=[
       ["PENDING",state.approvalData.approvals.filter((item)=>item.status==="pending").length],
@@ -322,7 +323,7 @@ const loadApprovals = async () => {
       return '<article class="integration-row"><div><strong>'+escapeHtml(item.event_type.toUpperCase())+' · '+escapeHtml(detail.action||"Approval event")+'</strong><small>'+escapeHtml(detail.target_type||"")+' '+escapeHtml(detail.target_id||"")+' · '+escapeHtml(item.created_at)+'</small></div><span class="integration-state state-'+escapeHtml(item.event_type)+'">'+escapeHtml(item.event_type.toUpperCase())+'</span></article>';
     }).join(""):'<div class="integration-empty">No approval events recorded yet.</div>';
     filterApprovals();
-    notice.textContent="";
+    notice.textContent=eventsResult.status==="rejected"?"Approval requests loaded, but approval event history is unavailable. Refresh to retry.":"";
   } catch(error) { notice.textContent=error.message+" If migration 0006 has not been approved and applied, the Approval Center database is not available yet."; }
 };
 const approvalHeadersFor = async (action, targetType, targetId) => {
@@ -407,10 +408,14 @@ const renderTaskTemplates = () => {
 const loadTasks = async () => {
   const notice = $("#tasks-notice");
   try {
-    const [result, agents, assignments, templates] = await Promise.all([
+    const [result, agentsResult, assignmentsResult, templatesResult] = await Promise.allSettled([
       api("/api/tasks?limit=100"), api("/api/agents"), api("/api/agent-assignments"), api("/api/task-templates")
     ]);
-    state.tasks = result.tasks || [];
+    if(result.status==="rejected")throw result.reason;
+    const agents=agentsResult.status==="fulfilled"?agentsResult.value:{agents:[]};
+    const assignments=assignmentsResult.status==="fulfilled"?assignmentsResult.value:{assignments:[]};
+    const templates=templatesResult.status==="fulfilled"?templatesResult.value:{templates:[]};
+    state.tasks = result.value.tasks || [];
     const workspaceFilter = $("#task-workspace-filter");
     const selectedWorkspace = workspaceFilter.value;
     workspaceFilter.innerHTML = '<option value="">All workspaces</option>' + state.projects.map((project) =>
@@ -422,7 +427,8 @@ const loadTasks = async () => {
     state.agents = agents.agents || [];
     state.agentAssignments = assignments.assignments || [];
     renderTasks();
-    notice.textContent = "";
+    const supportFailures=[agentsResult,assignmentsResult,templatesResult].filter((item)=>item.status==="rejected").length;
+    notice.textContent=supportFailures ? supportFailures+" supporting Task Engine data source(s) are unavailable; task records remain visible. Refresh to retry." : "";
   } catch (error) {
     notice.textContent = error.message + " If migration 0008 has not been approved and applied, the Task Engine database is not available yet.";
     $("#task-list").innerHTML = '<div class="integration-empty">Task Engine is not available until its database migration is applied.</div>';
@@ -444,13 +450,14 @@ const ASSIGNMENT_NEXT_STATUSES = {
 const loadWorkforce = async () => {
   const notice = $("#workforce-notice");
   try {
-    const [agents, assignments, events, tasks] = await Promise.all([
+    const [agentsResult, assignmentsResult, eventsResult, tasksResult] = await Promise.allSettled([
       api("/api/agents"), api("/api/agent-assignments"), api("/api/agent-events"), api("/api/tasks?limit=100")
     ]);
-    state.agents = agents.agents || [];
-    state.agentAssignments = assignments.assignments || [];
-    state.agentEvents = events.events || [];
-    state.tasks = tasks.tasks || [];
+    if(agentsResult.status==="rejected")throw agentsResult.reason;
+    state.agents = agentsResult.value.agents || [];
+    state.agentAssignments = assignmentsResult.status==="fulfilled"?assignmentsResult.value.assignments||[]:[];
+    state.agentEvents = eventsResult.status==="fulfilled"?eventsResult.value.events||[]:[];
+    state.tasks = tasksResult.status==="fulfilled"?tasksResult.value.tasks||[]:[];
     const openAssignments = state.agentAssignments.filter((item) => item.status === "proposed" || item.status === "accepted").length;
     $("#workforce-summary").innerHTML = [
       ["AGENTS", state.agents.length],
@@ -479,7 +486,8 @@ const loadWorkforce = async () => {
       return '<article class="integration-row"><div><strong>'+escapeHtml(item.event_type)+'</strong><small>'+escapeHtml(item.agent_id)+' · '+escapeHtml(item.created_at)+'</small></div><span class="integration-state state-catalog">'+escapeHtml(item.task_id ? "TASK LINKED" : "PROFILE")+'</span></article>';
     }).join("") : '<div class="integration-empty">No workforce activity has been recorded.</div>';
     filterWorkforce();
-    notice.textContent = "";
+    const partialFailures=[assignmentsResult,eventsResult,tasksResult].filter((item)=>item.status==="rejected").length;
+    notice.textContent=partialFailures ? partialFailures+" supporting Workforce data source(s) are unavailable; agent profiles remain visible. Refresh to retry." : "";
   } catch (error) {
     notice.textContent = error.message + " If migrations 0008–0009 have not been approved and applied, Task Engine or Workforce data is not available yet.";
   }
@@ -556,12 +564,13 @@ const renderMonitoringIncidents = (incidents) => {
 const loadMonitoring = async () => {
   const notice = $("#monitoring-notice");
   try {
-    const [result, incidentResult] = await Promise.all([
+    const [result, incidentResult] = await Promise.allSettled([
       api("/api/monitoring/overview"),
       api("/api/monitoring/incidents")
     ]);
-    state.monitoring = result.monitoring;
-    renderMonitoringIncidents(incidentResult.incidents || []);
+    if(result.status==="rejected")throw result.reason;
+    state.monitoring = result.value.monitoring;
+    renderMonitoringIncidents(incidentResult.status==="fulfilled"?incidentResult.value.incidents||[]:[]);
     const data = state.monitoring;
     const labels = { healthy: "All monitored checks are clear", attention: "Some operational checks need attention", degraded: "One or more provider sync checks are failing" };
     $("#monitoring-status").className = "monitoring-status state-"+escapeHtml(data.status);
@@ -578,7 +587,7 @@ const loadMonitoring = async () => {
     ).join("") : '<div class="integration-empty">No active health signals. All monitored checks are clear.</div>';
     $("#monitoring-generated").textContent = "Checked " + new Date(data.generatedAt).toLocaleString();
     filterMonitoring();
-    notice.textContent = "";
+    notice.textContent=incidentResult.status==="rejected"?"Monitoring overview loaded, but incident history is unavailable. Refresh to retry.":"";
   } catch (error) {
     notice.textContent = error.message + " Provider and operational migrations must be available before monitoring can report all checks.";
   }
@@ -612,12 +621,13 @@ const renderAnalyticsSnapshots = (snapshots) => {
 const loadAnalytics = async () => {
   const notice = $("#analytics-notice");
   try {
-    const [result, history] = await Promise.all([
+    const [result, history] = await Promise.allSettled([
       api("/api/analytics/overview"),
       api("/api/analytics/snapshots")
     ]);
-    state.analytics = result.analytics;
-    renderAnalyticsSnapshots(history.snapshots || []);
+    if(result.status==="rejected")throw result.reason;
+    state.analytics = result.value.analytics;
+    renderAnalyticsSnapshots(history.status==="fulfilled"?history.value.snapshots||[]:[]);
     const totals = state.analytics.totals;
     $("#analytics-summary").innerHTML = [
       ["TASKS", totals.tasks], ["OPEN TASKS", totals.openTasks],
@@ -640,7 +650,7 @@ const loadAnalytics = async () => {
       }).join("");
     $("#analytics-generated").textContent = "Updated " + new Date(state.analytics.generatedAt).toLocaleString();
     filterAnalytics();
-    notice.textContent = "";
+    notice.textContent=history.status==="rejected"?"Analytics totals loaded, but historical snapshots are unavailable. Refresh to retry.":"";
   } catch (error) {
     notice.textContent = error.message + " Required domain migrations must be applied before Analytics can aggregate every module.";
   }
@@ -658,9 +668,10 @@ const ORCHESTRATION_NEXT_STATUSES = {
 const loadOrchestrator = async () => {
   const notice = $("#orchestrator-notice");
   try {
-    const [plans, tasks] = await Promise.all([api("/api/orchestration-plans"), api("/api/tasks?limit=100")]);
-    state.orchestrationPlans = plans.plans || [];
-    state.tasks = tasks.tasks || [];
+    const [plansResult, tasksResult] = await Promise.allSettled([api("/api/orchestration-plans"), api("/api/tasks?limit=100")]);
+    if(plansResult.status==="rejected")throw plansResult.reason;
+    state.orchestrationPlans = plansResult.value.plans || [];
+    state.tasks = tasksResult.status==="fulfilled"?tasksResult.value.tasks||[]:[];
     const summary = [
       ["PLANS", state.orchestrationPlans.length],
       ["DRAFT", state.orchestrationPlans.filter((item) => item.status === "draft").length],
@@ -680,7 +691,7 @@ const loadOrchestrator = async () => {
       return '<article class="orchestration-card"><div class="agent-card-top"><span class="agent-type">'+(plan.step_count || 0)+' TASKS</span><span class="integration-state state-'+escapeHtml(plan.status)+'">'+escapeHtml(plan.status.toUpperCase())+'</span></div><h3>'+escapeHtml(plan.title)+'</h3>'+(plan.description?'<p>'+escapeHtml(plan.description)+'</p>':'')+'<ol class="orchestration-steps">'+steps+'</ol><div class="orchestration-actions"><label><span>PLAN STATUS</span><select data-orchestration-status="'+escapeHtml(plan.id)+'">'+options+'</select></label></div></article>';
     }).join("") : '<div class="integration-empty">No orchestration plans yet. Create a plan from existing Task Engine records.</div>';
     filterOrchestrator();
-    notice.textContent = "";
+    notice.textContent=tasksResult.status==="rejected"?"Orchestration plans loaded, but Task Engine context is unavailable; plan creation may be limited. Refresh to retry.":"";
   } catch (error) {
     notice.textContent = error.message + " Confirm that the approved orchestration schema migration is applied before using this view.";
   }
@@ -814,15 +825,16 @@ const filterAIOffices = () => {
 const loadMessenger = async () => {
   const notice = $("#messenger-notice");
   try {
-    const [conversations, agents, tasks, offices, plans] = await Promise.all([
+    const [conversationsResult, agentsResult, tasksResult, officesResult, plansResult] = await Promise.allSettled([
       api("/api/conversations"), api("/api/agents"), api("/api/tasks?limit=100"),
       api("/api/ai-offices"), api("/api/orchestration-plans")
     ]);
-    state.conversations = conversations.conversations || [];
-    state.messengerAgents = agents.agents || [];
-    state.messengerTasks = tasks.tasks || [];
-    state.messengerOffices = offices.offices || [];
-    state.messengerPlans = plans.plans || [];
+    if(conversationsResult.status==="rejected")throw conversationsResult.reason;
+    state.conversations = conversationsResult.value.conversations || [];
+    state.messengerAgents = agentsResult.status==="fulfilled"?agentsResult.value.agents||[]:[];
+    state.messengerTasks = tasksResult.status==="fulfilled"?tasksResult.value.tasks||[]:[];
+    state.messengerOffices = officesResult.status==="fulfilled"?officesResult.value.offices||[]:[];
+    state.messengerPlans = plansResult.status==="fulfilled"?plansResult.value.plans||[]:[];
     $("#messenger-count").textContent = state.conversations.length + " conversations";
     $("#conversation-list").innerHTML = state.conversations.length ? state.conversations.map((item) =>
       '<button class="conversation-item '+(item.id===state.selectedConversationId?"selected":"")+'" type="button" data-open-conversation="'+escapeHtml(item.id)+'"><span class="conversation-item-top"><strong>'+escapeHtml(item.title)+'</strong><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(item.status.toUpperCase())+'</span></span><small>'+(item.last_message?escapeHtml(item.last_message):"No messages yet")+'</small><span class="conversation-item-meta">'+escapeHtml(item.participant_count)+' participants · '+escapeHtml(item.last_message_at || item.created_at)+(Number(item.unread_count)>0?' · '+escapeHtml(item.unread_count)+' unread':'')+'</span></button>'
@@ -839,7 +851,8 @@ const loadMessenger = async () => {
       $("#messenger-thread-content").hidden = true;
     }
     filterMessenger();
-    notice.textContent = "";
+    const contextFailures=[agentsResult,tasksResult,officesResult,plansResult].filter((item)=>item.status==="rejected").length;
+    notice.textContent=contextFailures ? "Conversation records loaded, but "+contextFailures+" context source(s) are unavailable; some context selectors may be incomplete. Refresh to retry." : "";
   } catch (error) {
     notice.textContent = error.message + " Confirm migration 0018 is available before using Messenger.";
   }
