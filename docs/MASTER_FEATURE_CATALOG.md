@@ -401,3 +401,10 @@ Maintain one master implementation matrix keyed by the exact feature numbers and
 Changes to the canonical names, numbering, or domain grouping require an explicit documented scope decision. Additions beyond the initial 224 must receive new stable identifiers and must not renumber existing entries. Keep the catalog and implementation matrix synchronized as work proceeds.
 
 **Scope finalization is not an implementation declaration.** This document establishes the product target. Repository and production audits, implementation, integration, testing, security review, authorized deployment, and post-deployment verification remain necessary before any capability or the platform as a whole can be declared production released.
+
+
+## 11. Complete implementation blueprint
+
+The canonical implementation specification—including the complete UI/UX standard, mobile and desktop interaction acceptance criteria, backend/API and database requirements, provider independence, AI governance, failover and degraded-mode behavior, security, testing, per-capability evidence matrix, dependency-aware implementation sequence, and platform-wide release gates—is maintained in [PLATFORM_IMPLEMENTATION_BLUEPRINT.md](PLATFORM_IMPLEMENTATION_BLUEPRINT.md).
+
+The catalog and blueprint are complementary: this file preserves the exact 224 capability names and numbering; the blueprint defines how those capabilities and the cross-cutting platform requirements must be implemented and verified. Neither document represents implementation completion or authorizes restricted changes.
