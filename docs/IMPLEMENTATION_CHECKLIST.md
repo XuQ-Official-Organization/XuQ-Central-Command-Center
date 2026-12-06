@@ -362,3 +362,52 @@ The following source inventory was checked against the active PR branch. Every r
 - [ ] Review live Worker logs after the owner smoke test.
 
 No staging environment was created, per owner direction. No paid AI or external MCP execution was enabled. The portfolio expansion is deployed to production at 100%. Automated CI, dependency audit, build, and Gitleaks scanning pass; owner-session browser smoke tests and live Worker log review remain before the release can be marked fully verified.
+
+
+## Frontend completeness audit
+
+- [x] Create an evidence-based frontend-to-backend completeness audit and phased acceptance criteria in `docs/FRONTEND_COMPLETENESS_AUDIT.md`.
+- [ ] Complete the P0–P4 delivery sequence in that audit; do not mark frontend or product release complete until every acceptance rule and owner-session verification gate is satisfied.
+
+
+## Owner command center frontend implementation
+
+- [x] Implement the first owner command center dashboard pass on `feature/complete-command-center-frontend-experience` with live read-only signals and actionable module links.
+- [x] Add regression tests for dashboard API sources, action destinations, and portfolio-view visibility.
+- [ ] Complete authenticated owner-session mobile/desktop verification and accessibility review.
+- [ ] Complete remaining P1–P4 frontend/backend parity and production-release gates in `docs/FRONTEND_COMPLETENESS_AUDIT.md`.
+
+- [x] Add cross-module global search with owner-scoped read APIs and explicit partial-source failure disclosure.
+- [x] Prioritize the owner command center and group navigation by operating domain.
+- [ ] Verify global search and command dashboard in authenticated desktop/Android sessions.
+
+- [x] Aggregate recent cross-module activity on the owner command center with partial-source failure disclosure.
+
+- [x] Add a first-class read-only Security module on desktop and Android using existing owner-scoped security/governance APIs.
+- [ ] Verify Security module in an authenticated owner browser session; this is not an independent security certification.
+
+- [x] Add regression coverage for dynamic backend resource routes to ensure matching browser workflow call sites exist.
+
+- [x] Add a regression guard that every static frontend form has a submit event handler.
+
+- [x] Add regression guard for unreferenced static frontend buttons.
+
+- [x] Add accessible names to all dialogs and enforce accessible labels for every non-hidden form control.
+
+- [x] Improve low-contrast secondary dark-theme text and add WCAG AA contrast regression coverage.
+
+- [x] Improve light-theme small-text contrast and add WCAG AA regression checks.
+
+- [x] Add regression coverage for navigation destination to module routing parity.
+
+- [x] Include platform catalog, task templates, agent assignments, and workforce events in cross-module search.
+
+- [x] Support Escape dismissal and ARIA state reset for global search.
+
+- [x] Bound AI Office and Automation nested data loading and preserve partial results when one detail source fails.
+
+- [x] Surface accurate per-module capability boundaries in Security with direct module navigation.
+
+- [x] Map Organization and GitHub product domains into the Security capability-readiness view using their actual backend capabilities.
+
+- [x] Record static frontend interaction and accessibility evidence in the frontend audit.

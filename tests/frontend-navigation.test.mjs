@@ -4,12 +4,13 @@ import { readFile } from "node:fs/promises";
 import { Script } from "node:vm";
 
 const root = new URL("../", import.meta.url);
-const [html, js, publicJs, css, canonicalCss] = await Promise.all([
+const [html, js, publicJs, css, canonicalCss, apiSource] = await Promise.all([
   readFile(new URL("public/index.html", root), "utf8"),
   readFile(new URL("src/assets/app.js.txt", root), "utf8"),
   readFile(new URL("public/app.js", root), "utf8"),
   readFile(new URL("public/styles.css", root), "utf8"),
-  readFile(new URL("src/assets/styles.css.txt", root), "utf8")
+  readFile(new URL("src/assets/styles.css.txt", root), "utf8"),
+  readFile(new URL("src/api.ts", root), "utf8")
 ]);
 
 test("mobile More menu exposes every desktop destination outside the primary tabs", () => {
@@ -55,6 +56,231 @@ test("module views hide dashboard-only hero, overview, operations, and portfolio
   for (const selector of [".hero", ".overview", ".operations-section", ".projects-section"]) {
     assert.ok(js.includes('$(".' + selector.slice(1) + '").hidden = !portfolioView;'), selector + " follows portfolio view visibility");
   }
+});
+
+test("every desktop navigation destination has a routed module view", () => {
+  const destinations = new Set([...html.matchAll(/data-view="([^"]+)"/g)].map((match) => match[1]));
+  assert.ok(js.includes('const portfolioView = ["all", "favorites", "recent"].includes(view);'));
+  for (const destination of destinations) {
+    if (["all","favorites","recent"].includes(destination)) continue;
+    assert.ok(js.includes('view === "' + destination + '"'), "Missing module route for " + destination);
+  }
+});
+
+test("every user-facing literal backend route has a browser UI caller", () => {
+  const backendRoutes = new Set([...apiSource.matchAll(/path === ["'`]([^"'`]+)["'`]/g)].map((match) => match[1]));
+  const browserRoutes = new Set([...js.matchAll(/api\(\s*["'`]([^"'`]+)["'`]/g)].map((match) => match[1].split("?")[0]));
+  const internalOrAlias = new Set(["/api/health","/api/github/installations/callback","/api/admin/overview"]);
+  const uncovered = [...backendRoutes].filter((path) => !browserRoutes.has(path) && !internalOrAlias.has(path));
+  assert.deepEqual(uncovered, []);
+});
+
+test("Security exposes accurate current capability boundaries with module links", () => {
+  assert.match(html, /id="security-capability-boundaries"/);
+  for (const name of ["Task Engine","Organization","GitHub","AI Workforce","Central Agent","Orchestrator","Automation","AI Providers","MCP","Monitoring","Administration","Messenger","Knowledge","AI Offices"]) {
+    assert.ok(js.includes('module:"' + name + '"'), "Missing capability boundary for " + name);
+  }
+  assert.match(js, /schedules and event triggers remain disabled/i);
+  assert.match(js, /remote discovery and tool execution are disabled/i);
+  assert.match(js, /paid AI and inference are disabled/i);
+  const capabilityBlock = js.match(/const capabilityBoundaries=\[([\s\S]*?)\];/)?.[1] || "";
+  const navViews = new Set([...html.matchAll(/data-view="([^"]+)"/g)].map((match) => match[1]));
+  for (const match of capabilityBlock.matchAll(/view:"([^"]+)"/g)) {
+    assert.ok(navViews.has(match[1]), "Capability item links to an existing module: " + match[1]);
+  }
+  const securityLoader = js.slice(js.indexOf("const loadSecurity ="), js.indexOf('$("#security-section").addEventListener'));
+  assert.ok(securityLoader.indexOf("security-capability-boundaries") < securityLoader.indexOf("Promise.allSettled"), "Capability boundaries render before network checks finish");
+});
+
+test("Security is a first-class desktop and Android module with a read-only control view", () => {
+  assert.match(html, /<button class="nav-item" data-view="security"/);
+  const dialog=html.match(/<dialog id="mobile-more-dialog"[\s\S]*?<\/dialog>/)?.[0]||"";
+  assert.match(dialog, /data-view="security"/);
+  for(const id of ["security-section","security-summary","security-controls","security-actions","security-activity","refresh-security"])assert.match(html,new RegExp('id="'+id+'"'));
+  for(const endpoint of ["/api/operations","/api/admin","/api/approvals","/api/provider-connections","/api/mcp","/api/monitoring/overview","/api/audit-events","/api/approval-events"])assert.ok(js.includes(endpoint));
+  assert.match(js,/const loadSecurity = async/);
+  assert.match(html,/This page is read-only operational visibility/);
+});
+
+test("every dynamic backend resource route has a browser workflow caller", () => {
+  const prefixes = new Set();
+  for (const line of apiSource.split("\n").filter((item) => item.includes("path.match("))) {
+    const start = line.indexOf("path.match(") + "path.match(".length;
+    let cursor = start;
+    while (/\s/.test(line[cursor] || "")) cursor += 1;
+    if (line[cursor] !== "/") continue;
+    let escaped = false;
+    let end = -1;
+    for (let index = cursor + 1; index < line.length; index += 1) {
+      const character = line[index];
+      if (character === "/" && !escaped) { end = index; break; }
+      if (character === "\\") escaped = !escaped;
+      else escaped = false;
+    }
+    if (end < 0) continue;
+    const pattern = line.slice(cursor + 1, end).replace(/^\^/, "").replaceAll("\\/", "/");
+    const prefix = pattern.match(/^\/api(?:\/[A-Za-z0-9_-]+)+\//)?.[0];
+    if (prefix) prefixes.add(prefix);
+  }
+  const compatibilityAliases = new Set(["/api/mcp-servers/"]);
+  assert.ok(prefixes.size > 0, "Backend dynamic route inventory must be discovered");
+  for (const prefix of prefixes) {
+    if (compatibilityAliases.has(prefix)) continue;
+    assert.ok(js.includes('api("' + prefix) || js.includes("api('" + prefix) || js.includes("api(\`" + prefix), "Missing browser workflow for " + prefix);
+  }
+});
+
+
+test("every static frontend form has a submit workflow handler", () => {
+  const formIds = [...html.matchAll(/<form[^>]*id="([^"]+)"/g)].map((match) => match[1]);
+  const missing = formIds.filter((id) => !js.includes('$("#' + id + '").addEventListener("submit"'));
+  assert.deepEqual(missing, []);
+});
+
+test("every static frontend button is referenced by an interaction workflow", () => {
+  const buttonIds = [...html.matchAll(/<button[^>]*id="([^"]+)"/g)].map((match) => match[1]);
+  const missing = buttonIds.filter((id) => !js.includes('$("#' + id + '")'));
+  assert.deepEqual(missing, []);
+});
+
+test("small-text color tokens meet WCAG AA contrast against the dark workspace", () => {
+  const luminance = (hex) => {
+    const channels = hex.slice(1).match(/.{2}/g).map((value) => parseInt(value, 16) / 255);
+    const linear = channels.map((value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+  };
+  const contrast = (foreground, background) => {
+    const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+    return (values[0] + 0.05) / (values[1] + 0.05);
+  };
+  const background = "#0b0e12";
+  const token = css.match(/--subtle:(#[0-9a-f]{6})/i)?.[1];
+  assert.ok(token && contrast(token, background) >= 4.5, "subtle text token must meet 4.5:1");
+  for (const color of ["#87958c","#85928a","#7f8d85","#8b9991"]) {
+    assert.ok(contrast(color, background) >= 4.5, color + " must meet 4.5:1");
+  }
+});
+
+test("light-theme secondary text meets WCAG AA contrast", () => {
+  const luminance = (hex) => {
+    const channels = hex.slice(1).match(/.{2}/g).map((value) => parseInt(value, 16) / 255);
+    const linear = channels.map((value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+  };
+  const contrast = (foreground, background) => {
+    const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+    return (values[0] + 0.05) / (values[1] + 0.05);
+  };
+  const lightBlock = css.match(/\.light\{[^}]+\}/)?.[0] || "";
+  const subtle = lightBlock.match(/--subtle:(#[0-9a-f]{6})/i)?.[1];
+  assert.ok(subtle && contrast(subtle, "#f1f3ed") >= 4.5, "light subtle text must meet 4.5:1");
+  assert.ok(contrast("#536157", "#e8eee4") >= 4.5, "light descriptive text must meet 4.5:1");
+  assert.ok(contrast("#637168", "#f8faf5") >= 4.5, "light mobile/footer text must meet 4.5:1");
+});
+
+test("all dialogs and form controls expose accessible labels", () => {
+  const dialogTags = [...html.matchAll(/<dialog\b[^>]*>/g)].map((match) => match[0]);
+  assert.ok(dialogTags.length > 0);
+  for (const tag of dialogTags) assert.match(tag, /aria-label=|aria-labelledby=/);
+  const buttons = [...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)];
+  for (const match of buttons) {
+    const attributes = match[1];
+    const visibleText = match[2].replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
+    assert.ok(visibleText || /\baria-label=|\baria-labelledby=/.test(attributes), "Button needs an accessible name: " + match[0]);
+  }
+  const controls = [...html.matchAll(/<(input|select|textarea)\b[^>]*>/g)];
+  for (const match of controls) {
+    const tag = match[0];
+    if (/\btype="hidden"/.test(tag)) continue;
+    const id = tag.match(/\bid="([^"]+)"/)?.[1];
+    const explicit = id && new RegExp('<label[^>]*\\bfor="' + id + '"').test(html);
+    const wrapped = html.lastIndexOf("<label", match.index) > html.lastIndexOf("</label>", match.index) && html.indexOf("</label>", match.index) >= 0;
+    assert.ok(/\baria-label=|\baria-labelledby=/.test(tag) || explicit || wrapped, "Unlabeled form control: " + tag);
+  }
+});
+
+test("AI Office and Automation detail loaders bound concurrency and disclose partial failures", () => {
+  assert.match(js, /const mapWithConcurrency = async/);
+  assert.match(js, /mapWithConcurrency\(state\.aiOffices, 4/);
+  assert.match(js, /mapWithConcurrency\(state\.automationWorkflows, 4/);
+  assert.match(js, /officeDataIssues \|\| supportingIssues/);
+  assert.match(js, /workflowHistoryIssues/);
+  assert.match(js, /automationHistoryPartial/);
+  assert.match(js, /Promise\.allSettled\(\[/);
+});
+
+test("owner command center exposes live, actionable cross-module signals", () => {
+  for (const id of ["command-center","command-action-queue","command-platform-pulse","command-recent-activity","refresh-command-center"]) {
+    assert.match(html, new RegExp('id="' + id + '"'));
+  }
+  for (const endpoint of ["/api/monitoring/overview","/api/approvals","/api/tasks?limit=100","/api/provider-connections","/api/audit-events"]) {
+    assert.ok(js.includes(endpoint), endpoint + " is part of the owner command overview");
+  }
+  for (const view of ["integrations","approvals","tasks","monitoring"]) {
+    assert.match(html, new RegExp('data-command-view="' + view + '"'));
+  }
+  assert.match(js, /Promise\.allSettled\(/);
+  assert.match(js, /operational source\(s\) could not be checked/);
+});
+
+test("owner command center is the first operational section after the hero", () => {
+  const heroIndex = html.indexOf('<section class="hero"');
+  const commandIndex = html.indexOf('<section id="command-center"');
+  const overviewIndex = html.indexOf('<section class="overview"');
+  assert.ok(heroIndex >= 0 && commandIndex > heroIndex && overviewIndex > commandIndex);
+});
+
+test("desktop navigation groups all module destinations by operating domain", () => {
+  for (const label of ["PORTFOLIO","WORK &amp; ORCHESTRATION","COLLABORATION &amp; KNOWLEDGE","PLATFORMS &amp; AI","OBSERVABILITY &amp; GOVERNANCE"]) {
+    assert.ok(html.includes(label), "navigation group exists: " + label);
+  }
+});
+
+test("global search exposes a cross-module owner-scoped search index", () => {
+  for (const endpoint of ["/api/projects","/api/resources?limit=100&offset=0","/api/tasks?limit=100","/api/agents","/api/ai-offices","/api/conversations","/api/knowledge?limit=100","/api/orchestration-plans","/api/automations","/api/monitoring/incidents","/api/approvals","/api/provider-connections","/api/ai-providers","/api/mcp","/api/central-agent/overview","/api/provider-sync-state","/api/audit-events","/api/approval-events","/api/agent-events","/api/monitoring/incidents","/api/providers","/api/task-templates","/api/agent-assignments"]) {
+    assert.ok(js.includes(endpoint), "global search includes " + endpoint);
+  }
+  assert.match(html, /id="global-search-results"/);
+  assert.match(html, /Search everything across your XûQ workspace/);
+  assert.match(js, /Promise\.allSettled\(uniquePaths/);
+  assert.match(js, /safeGlobalSearchText/);
+  assert.match(js, /details_json/);
+  assert.match(js, /Results may be incomplete/);
+});
+
+test("global search cache refreshes after writes and supports keyboard result navigation", () => {
+  assert.match(js, /globalSearchFetchedAt/);
+  assert.match(js, /options\.method \|\| "GET"/);
+  assert.match(js, /globalSearchIndex = null; state\.globalSearchPromise = null/);
+  assert.match(js, /event\.key==="ArrowDown"/);
+  assert.match(js, /event\.key==="Enter"/);
+  assert.match(js, /event\.key==="Escape"/);
+  assert.match(js, /current===0/);
+  assert.match(js, /"ArrowUp"/);
+});
+
+test("Android More menu mirrors the desktop navigation groups", () => {
+  const dialog = html.match(/<dialog id="mobile-more-dialog"[\s\S]*?<\/dialog>/)?.[0] || "";
+  for (const label of ["WORK &amp; ORCHESTRATION","COLLABORATION &amp; KNOWLEDGE","PLATFORMS &amp; AI","OBSERVABILITY &amp; GOVERNANCE"]) {
+    assert.ok(dialog.includes(label), "mobile navigation group exists: " + label);
+  }
+  const mobileViews = new Set([...dialog.matchAll(/data-view="([^"]+)"/g)].map((match) => match[1]));
+  const desktopViews = new Set([...html.matchAll(/<button class="nav-item(?: active)?" data-view="([^"]+)"/g)].map((match) => match[1]));
+  const expected = [...desktopViews].filter((view) => !["all","favorites","recent"].includes(view)).sort();
+  assert.deepEqual([...mobileViews].sort(), expected);
+});
+
+test("command center guides first-run project and provider setup", () => {
+  assert.match(js, /Connect your first platform/);
+  assert.match(js, /Create your first workspace/);
+  assert.match(js, /NOT CONNECTED/);
+  assert.match(js, /failedProviderSyncs/);
+  assert.match(js, /failedTaskRuns24h/);
+  assert.match(js, /action:"new-project"/);
+});
+
+test("owner command center is hidden outside portfolio views", () => {
+  assert.match(js, /\$\("#command-center"\)\.hidden = !portfolioView;/);
 });
 
 test("public browser bundle stays synchronized with its canonical source", () => {
