@@ -168,3 +168,5 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Improve secondary dark-theme text contrast (subtle labels, empty-state text, footer, hero index, overview note, search placeholder) and add a 4.5:1 WCAG AA regression check for the corrected small-text palette.
 
 - [x] Extend contrast checks to light theme and correct low-contrast subtle, descriptive, footer, and Android brand-caption text.
+
+- [x] Add regression coverage that every desktop/mobile navigation destination is routed to a real module view or the portfolio view.
