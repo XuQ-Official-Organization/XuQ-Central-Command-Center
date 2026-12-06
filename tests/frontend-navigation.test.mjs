@@ -75,6 +75,16 @@ test("every user-facing literal backend route has a browser UI caller", () => {
   assert.deepEqual(uncovered, []);
 });
 
+test("Security exposes accurate current capability boundaries with module links", () => {
+  assert.match(html, /id="security-capability-boundaries"/);
+  for (const name of ["Task Engine","AI Workforce & Central Agent","Orchestrator","Automation","AI Providers","MCP","Monitoring","Administration","Messenger","Knowledge","AI Offices"]) {
+    assert.ok(js.includes('module:"' + name + '"'), "Missing capability boundary for " + name);
+  }
+  assert.match(js, /SCHEDULES AND EVENT TRIGGERS REMAIN DISABLED/);
+  assert.match(js, /REMOTE DISCOVERY AND TOOL EXECUTION ARE DISABLED/);
+  assert.match(js, /PAID AI AND INFERENCE ARE DISABLED/);
+});
+
 test("Security is a first-class desktop and Android module with a read-only control view", () => {
   assert.match(html, /<button class="nav-item" data-view="security"/);
   const dialog=html.match(/<dialog id="mobile-more-dialog"[\s\S]*?<\/dialog>/)?.[0]||"";
