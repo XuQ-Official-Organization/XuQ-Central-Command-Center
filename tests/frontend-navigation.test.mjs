@@ -169,6 +169,15 @@ test("all dialogs and form controls expose accessible labels", () => {
   }
 });
 
+test("AI Office and Automation detail loaders bound concurrency and disclose partial failures", () => {
+  assert.match(js, /const mapWithConcurrency = async/);
+  assert.match(js, /mapWithConcurrency\(state\.aiOffices, 4/);
+  assert.match(js, /mapWithConcurrency\(state\.automationWorkflows, 4/);
+  assert.match(js, /officeDataIssues \|\| supportingIssues/);
+  assert.match(js, /workflowHistoryIssues/);
+  assert.match(js, /Promise\.allSettled\(\[/);
+});
+
 test("owner command center exposes live, actionable cross-module signals", () => {
   for (const id of ["command-center","command-action-queue","command-platform-pulse","command-recent-activity","refresh-command-center"]) {
     assert.match(html, new RegExp('id="' + id + '"'));
