@@ -97,6 +97,9 @@ const globalSearchSources = [
   { path:"/api/audit-events", key:"events", kind:"Audit event", view:"integrations" },
   { path:"/api/approval-events", key:"events", kind:"Approval event", view:"approvals" }
 ];
+const safeGlobalSearchText = (record) => Object.entries(record || {})
+  .filter(([key,value]) => !/(credential|secret|token|password|private|encrypted|details_json)/i.test(key) && ["string","number","boolean"].includes(typeof value))
+  .map(([key,value]) => key + " " + String(value)).join(" ").toLowerCase();
 const buildGlobalSearchIndex = async () => {
   if (state.globalSearchIndex && Date.now() - state.globalSearchFetchedAt < 60000) return state.globalSearchIndex;
   if (state.globalSearchPromise) return state.globalSearchPromise;
@@ -112,10 +115,10 @@ const buildGlobalSearchIndex = async () => {
       for(const record of rows){
         const title=record.name||record.title||record.display_name||record.action||record.code||record.id||source.kind;
         const detail=record.description||record.summary||record.last_message||[record.status,record.priority,record.provider_key,record.workspace_name].filter(Boolean).join(" · ")||source.kind;
-        items.push({kind:source.kind,view:source.view,title:String(title),detail:String(detail),search:JSON.stringify(record).toLowerCase()});
+        items.push({kind:source.kind,view:source.view,title:String(title),detail:String(detail),search:safeGlobalSearchText(record)});
         if(source.key==="projects"&&Array.isArray(record.shortcuts)){
           for(const shortcut of record.shortcuts){
-            items.push({kind:"Shortcut",view:"all",title:String(shortcut.title||"Shortcut"),detail:String(record.name||"Project")+" · "+String(shortcut.url||""),search:JSON.stringify(shortcut).toLowerCase()+" "+String(record.name||"").toLowerCase()});
+            items.push({kind:"Shortcut",view:"all",title:String(shortcut.title||"Shortcut"),detail:String(record.name||"Project")+" · "+String(shortcut.url||""),search:safeGlobalSearchText(shortcut)+" "+String(record.name||"").toLowerCase()});
           }
         }
       }
