@@ -387,3 +387,5 @@ No staging environment was created, per owner direction. No paid AI or external 
 - [ ] Verify Security module in an authenticated owner browser session; this is not an independent security certification.
 
 - [x] Add regression coverage for dynamic backend resource routes to ensure matching browser workflow call sites exist.
+
+- [x] Add a regression guard that every static frontend form has a submit event handler.
