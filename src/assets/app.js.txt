@@ -1739,7 +1739,12 @@ $("#ai-routing-profiles").addEventListener("click", async (event) => {
     const result = await api("/api/ai-routing-profiles/"+encodeURIComponent(button.dataset.previewAiRoute)+"/preview");
     const preview = result.preview;
     $("#ai-routing-preview").hidden = false;
-    $("#ai-routing-preview").innerHTML = '<strong>Routing preview · execution disabled</strong><p>'+escapeHtml(preview.reason)+'</p>'+preview.candidates.map((item)=>'<div class="ai-model-profile-card"><strong>'+escapeHtml(item.provider_name)+' · '+escapeHtml(item.display_name)+'</strong><small>'+escapeHtml(item.model_key)+' · '+escapeHtml(item.status)+' · '+escapeHtml(item.provider_status)+'</small></div>').join("");
+    const diversity = preview.provider_diversity || {};
+    const candidates = (preview.candidates || []).map((item)=> {
+      const label = item.configuration_ready ? "CONFIGURATION READY · LIVE HEALTH NOT VERIFIED" : "BLOCKED · "+(item.readiness_issues || []).join(", ");
+      return '<div class="ai-model-profile-card"><strong>'+escapeHtml(item.provider_name || "Provider unavailable")+' · '+escapeHtml(item.display_name || item.id)+'</strong><small>'+escapeHtml(item.model_key || "Model reference unavailable")+' · '+escapeHtml(item.status || "missing")+' · '+escapeHtml(item.provider_status || "unknown")+'</small><small>'+escapeHtml(label)+'</small></div>';
+    }).join("");
+    $("#ai-routing-preview").innerHTML = '<strong>Routing preview · execution disabled</strong><p>'+escapeHtml(preview.reason)+'</p><p>Distinct providers: '+escapeHtml(diversity.distinct_provider_count || 0)+' · Cross-provider fallback: '+(diversity.cross_provider_fallback_available ? "available" : "not configured")+' · Missing references: '+escapeHtml(diversity.missing_candidate_count || 0)+'</p>'+candidates;
   } catch (error) { $("#ai-providers-notice").textContent = error.message; }
   finally { button.disabled = false; }
 });
