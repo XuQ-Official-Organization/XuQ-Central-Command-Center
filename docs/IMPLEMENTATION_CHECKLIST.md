@@ -2,7 +2,7 @@
 
 Status key: [x] implemented and verified in source, automated checks, or Cloudflare configuration; [~] deployed/configured but owner-session runtime verification remains; [ ] not yet verified.
 
-**Production schema update — 2026-12-06:** migrations 0004–0023 were applied sequentially under explicit owner approval after a completed D1 export. The ledger now records migrations 0001–0023; `PRAGMA foreign_key_check` returned no violations; existing portfolio totals remain 17 projects and 0 shortcuts. `PROVIDER_CREDENTIAL_ENCRYPTION_KEY` is configured as a Worker secret. The PR code remains unmerged and undeployed.
+**Production verification — 2026-12-06:** migrations 0004–0023 were applied sequentially under explicit owner approval after a completed D1 export. A read-only production query confirms ledger entries 0001–0023, zero foreign-key violations, 17 existing projects, and 0 shortcuts. `PROVIDER_CREDENTIAL_ENCRYPTION_KEY` is configured as a Worker secret. Cloudflare currently routes 100% of traffic to Worker version 4; its script fingerprint matches version 3, and it adds the encryption-secret binding only. The PR implementation remains unmerged and undeployed. The production database verification query made zero writes.
 
 ## Scope boundary — release blocker
 
@@ -90,6 +90,7 @@ The following source inventory was checked against the active PR branch. Every r
 - [x] Paid-license Gitleaks Action replaced with the pinned open-source Gitleaks container; the Dependency audit and Secret scanning jobs both passed on the current main workflow.
 - [x] Production Worker dry-run build and artifact upload passed.
 - [x] Production Worker version 3 uploaded from the verified main-branch build and deployed at 100% traffic.
+- [x] Production Worker version 4 verified at 100% traffic after the credential-encryption secret binding was added; its script fingerprint matches version 3, so it does not contain the PR implementation.
 - [x] Production deployment explicitly preserved ACCESS_AUD, ACCESS_TEAM_DOMAIN, APP_NAME, and D1 DB bindings.
 - [x] Wrangler config records the account ID and keep_vars=true for future dashboard-variable preservation.
 
@@ -108,6 +109,7 @@ The following source inventory was checked against the active PR branch. Every r
 - [x] Global search filters provider, connection, resource, sync, and audit inventory entries.
 - [x] Browser JavaScript and CSS source modules remain synchronized with served public assets.
 - [x] CI typecheck, the automated test suite, browser syntax, whitespace validation, Worker build, dependency audit, and secret scanning passed for the verified PR head.
+- [x] Feature branch reconciled with current `main` (0 commits behind); CI, Repository Security, and Production build artifact all passed on commit `d25204807718e64fc16139e2d396f821a758fde8`.
 - [x] GitHub read-only adapter implements organization health checks and normalized organization/repository discovery with bounded pagination, safe error mapping, and read-only capabilities.
 - [x] GitHub adapter tests cover health, organization metadata, repository pagination, unsupported resource types, invalid cursors, authorization failures, and secret non-disclosure.
 - [x] GitHub App JWT signing supports RS256 and both PKCS#8 and GitHub's PKCS#1 private-key PEM formats; JWT lifetime and clock skew are bounded.
@@ -117,7 +119,8 @@ The following source inventory was checked against the active PR branch. Every r
 - [x] GitHub installation IDs are stored only inside the encrypted credential vault; short-lived installation tokens are minted on demand and kept in Worker memory.
 - [x] GitHub read-only health checks and organization/repository discovery are wired through the owner-scoped provider connection routes.
 - [x] GitHub connect, health-check, organization/repository discovery, and local disconnect controls are available in the Integrations view.
-- [ ] Configure GitHub App slug, App ID, private key, Setup URL, minimum read-only permissions, D1 migrations 0004–0007, and the Worker encryption secret only after explicit owner approval; then verify a real owner installation end to end.
+- [x] Apply and verify production D1 migrations 0004–0007 and configure the Worker encryption secret under explicit owner approval; production ledger confirms migrations 0001–0023.
+- [ ] Create and configure the dedicated Command Center GitHub App (App slug, App ID, private key, Setup URL, repository Metadata read-only permission); then verify a real owner installation, health check, and organization/repository discovery end to end.
 - [x] Cloudflare adapter implements the provider-neutral contract for health checks and read-only resource discovery.
 - [x] Cloudflare API token verification checks active token status and returns only bounded account metadata.
 - [x] Cloudflare connection UI masks token input, verifies accessible accounts, and keeps the token only in transient page memory until connection or dialog close.
