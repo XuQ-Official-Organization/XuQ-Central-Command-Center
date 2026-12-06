@@ -20,7 +20,7 @@
 - Authenticated additional data binds ciphertext to the XûQ Central Command Center domain, owner ID, connection ID, and encryption version. Copying ciphertext to another owner or connection must fail authentication.
 - The only supported master-key binding is `PROVIDER_CREDENTIAL_ENCRYPTION_KEY`, configured as a Cloudflare Worker secret containing the base64url encoding of exactly 32 random bytes.
 - Never put this key in `wrangler.toml` vars, D1, GitHub files/secrets, browser code, URL parameters, or logs. Never send the key or provider tokens in ChatGPT messages.
-- The key is not configured yet. No provider credentials have been stored, and migration 0005 has not been applied to production.
+- The key was configured as a Cloudflare Worker secret on 2026-12-06 and the binding was verified. Migration 0005 is applied to production. No provider credentials have been stored; the secret value is not recorded in repository documentation.
 - Do not rotate or replace the key until a versioned key-rotation and re-encryption procedure is implemented and verified. Existing ciphertext is not recoverable without its original key.
 - Credential store/delete operations write redacted audit summaries only. Credential payloads must never be logged or returned from API routes.
 - Removing a local encrypted credential does not revoke the token at the upstream provider. A future disconnect workflow must separately implement and verify provider-side revocation where supported.
