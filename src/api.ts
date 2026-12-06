@@ -1259,7 +1259,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         orchestration_tasks_incomplete: "Complete every task in the plan before marking it completed.",
         orchestration_status_conflict: "The plan changed in another request. Refresh and try again."
       };
-      return json({ error: messages[code] ?? "The orchestration plan could not be updated." }, 400);
+      return json({ error: messages[code] ?? "The orchestration plan could not be updated." }, code === "orchestration_status_conflict" ? 409 : 400);
     }
   }
 
