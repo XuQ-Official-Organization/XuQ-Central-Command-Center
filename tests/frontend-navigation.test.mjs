@@ -94,6 +94,14 @@ test("global search exposes a cross-module owner-scoped search index", () => {
   assert.match(js, /Results may be incomplete/);
 });
 
+test("global search cache refreshes after writes and supports keyboard result navigation", () => {
+  assert.match(js, /globalSearchFetchedAt/);
+  assert.match(js, /options\.method \|\| "GET"/);
+  assert.match(js, /globalSearchIndex = null; state\.globalSearchPromise = null/);
+  assert.match(js, /event\.key==="ArrowDown"/);
+  assert.match(js, /event\.key==="ArrowUp"/);
+});
+
 test("owner command center is hidden outside portfolio views", () => {
   assert.match(js, /\$\("#command-center"\)\.hidden = !portfolioView;/);
 });
