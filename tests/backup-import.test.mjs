@@ -49,7 +49,7 @@ test("backup import rejects rather than silently truncating oversized shortcut c
   const start = source.indexOf('if (request.method === "POST" && path === "/api/import")');
   const end = source.indexOf('if (request.method === "GET" && ["/api/admin"', start);
   const route = source.slice(start, end);
-  assert.match(route, /Array.isArray(project.shortcuts) && project.shortcuts.length > 100/);
+  assert.ok(route.includes("Array.isArray(project.shortcuts) && project.shortcuts.length > 100"));
   assert.match(route, /exceeds the 100-shortcut import limit/);
-  assert.match(route, /project.shortcuts.slice(0, 100)/);
+  assert.ok(route.indexOf("project.shortcuts.length > 100") < route.indexOf("project.shortcuts.slice(0, 100)"), "oversized collections must be rejected before iteration");
 });
