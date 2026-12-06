@@ -747,7 +747,7 @@
     </nav>
   </dialog>
 
-  <dialog id="project-dialog"><form method="dialog" id="project-form">
+  <dialog id="project-dialog" aria-labelledby="project-dialog-title"><form method="dialog" id="project-form">
     <div class="dialog-head"><div><p class="eyebrow">WORKSPACE SETTINGS</p><h2 id="project-dialog-title">Add project</h2><p class="dialog-intro">Create a home for one part of your ecosystem.</p></div><button class="icon-button close-dialog" aria-label="Close">×</button></div>
     <label>Project name<input name="name" maxlength="80" required placeholder="e.g. New business or website"></label>
     <label>Workspace type<select name="kind"><option value="business">Business / Brand</option><option value="project" selected>Project / Website</option><option value="system">System / Tool</option></select></label>
@@ -758,7 +758,7 @@
     <label>Project symbol<input name="icon" maxlength="8" placeholder="◇"></label>
     <div class="dialog-actions"><button type="button" class="secondary-button close-dialog">Cancel</button><button class="primary-button" type="submit">Save project <span>→</span></button></div>
   </form></dialog>
-  <dialog id="shortcut-dialog"><form method="dialog" id="shortcut-form">
+  <dialog id="shortcut-dialog" aria-labelledby="shortcut-dialog-title"><form method="dialog" id="shortcut-form">
     <div class="dialog-head"><div><p class="eyebrow">QUICK ACCESS</p><h2 id="shortcut-dialog-title">Add shortcut</h2><p class="dialog-intro">Keep an important destination one click away.</p></div><button class="icon-button close-dialog" aria-label="Close">×</button></div>
     <label>Project<select name="project_id" required></select></label>
     <label>Shortcut name<input name="title" maxlength="80" required placeholder="e.g. Public website"></label>
