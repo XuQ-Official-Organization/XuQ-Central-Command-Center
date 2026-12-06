@@ -92,6 +92,12 @@ test("every dynamic backend resource route has a browser workflow caller", () =>
   }
 });
 
+test("every static frontend form has a submit workflow handler", () => {
+  const formIds = [...html.matchAll(/<form[^>]*id="([^"]+)"/g)].map((match) => match[1]);
+  const missing = formIds.filter((id) => !js.includes('$("#' + id + '").addEventListener("submit"'));
+  assert.deepEqual(missing, []);
+});
+
 test("owner command center exposes live, actionable cross-module signals", () => {
   for (const id of ["command-center","command-action-queue","command-platform-pulse","command-recent-activity","refresh-command-center"]) {
     assert.match(html, new RegExp('id="' + id + '"'));
