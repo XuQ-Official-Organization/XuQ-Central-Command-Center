@@ -14,22 +14,36 @@ const response = (body, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { "Content-Type": "application/json" }
 });
 
-test("Vercel token verification returns bounded personal and team account metadata only", async () => {
+test("Vercel token verification paginates every team account and returns safe metadata", async () => {
   const adapter = await loadAdapter();
   const calls = [];
   const fetcher = async (url, options) => {
     calls.push({ url: String(url), options });
     if (String(url).endsWith("/v2/user")) return response({ user: { id: "user-id-123456", username: "owner", name: "Owner", email: "private@example.com" } });
-    return response({ teams: [{ id: "team_123456789", slug: "xuq-team", name: "XûQ Team", apiToken: "must-not-leak" }] });
+    if (String(url).includes("since=")) return response({ teams: [{ id: "team_987654321", slug: "second-team", name: "Second Team" }] });
+    return response({
+      teams: [{ id: "team_123456789", slug: "xuq-team", name: "XûQ Team", apiToken: "must-not-leak" }],
+      pagination: { next: 1760000000001 }
+    });
   };
   const result = await adapter.verifyVercelToken("V".repeat(32), fetcher);
   assert.deepEqual(result.accounts, [
     { id: "user:user-id-123456", name: "Owner", slug: "owner", account_type: "personal" },
-    { id: "team_123456789", name: "XûQ Team", slug: "xuq-team", account_type: "team" }
+    { id: "team_123456789", name: "XûQ Team", slug: "xuq-team", account_type: "team" },
+    { id: "team_987654321", name: "Second Team", slug: "second-team", account_type: "team" }
   ]);
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
   assert.ok(calls.every((call) => call.options.headers.Authorization === "Bearer " + "V".repeat(32)));
+  assert.ok(calls.some((call) => call.url.includes("since=1760000000001")));
   assert.doesNotMatch(JSON.stringify(result), /private@example.com|must-not-leak/);
+});
+
+test("Vercel token verification rejects repeated pagination cursors", async () => {
+  const adapter = await loadAdapter();
+  const fetcher = async (url) => String(url).endsWith("/v2/user")
+    ? response({ user: { id: "user-id-123456" } })
+    : response({ teams: [], pagination: { next: 1760000000001 } });
+  await assert.rejects(() => adapter.verifyVercelToken("V".repeat(32), fetcher), /vercel_pagination_invalid/);
 });
 
 test("Vercel token verification rejects invalid tokens and malformed user responses", async () => {
