@@ -50,15 +50,6 @@ export const TASK_TRANSITIONS: Record<TaskStatus, readonly TaskStatus[]> = {
 
 export const canTransitionTaskStatus = (from: TaskStatus, to: TaskStatus): boolean => from === to || TASK_TRANSITIONS[from].includes(to);
 
-const appendEvent = async (
-  env: Env, ownerId: string, actorId: string, taskId: string, eventType: string, details: Record<string, unknown>
-): Promise<void> => {
-  await env.DB.prepare(
-    "INSERT INTO task_events (id, owner_id, task_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?)"
-  ).bind(crypto.randomUUID(), ownerId, taskId, actorId, eventType, JSON.stringify(details)).run();
-};
-
-
 export type TaskRunStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled";
 export interface TaskRunRecord {
   id: string;
