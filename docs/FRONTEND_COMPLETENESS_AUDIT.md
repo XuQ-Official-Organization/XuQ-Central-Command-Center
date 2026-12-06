@@ -160,3 +160,5 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Extend route-to-frontend parity regression coverage to dynamic resource routes (task templates/runs/comments/dependencies, monitoring incidents, MCP, AI provider connections/routing profiles, automations/runs, conversations, AI Offices/memberships/handoffs, orchestration plans, agents/assignments, knowledge, approvals, provider connections, projects, and shortcuts).
 
 - [x] Audit every static HTML form against its browser submit handler and add a regression test so new forms cannot ship without a wired submit workflow.
+
+- [x] Audit static button IDs against browser interaction code and add a regression guard against unreferenced primary controls.
