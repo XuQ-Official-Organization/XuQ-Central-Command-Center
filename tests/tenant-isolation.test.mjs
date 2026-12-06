@@ -7,6 +7,7 @@ const loadService = async (path) => {
   let source = await readFile(new URL("../" + path, import.meta.url), "utf8");
   source = source.replace('import { ownsProject } from "../db";', "const ownsProject = async () => true;");
   source = source.replace('import { getMonitoringOverview } from "./monitoring-service";', "const getMonitoringOverview = async () => ({ status: \"healthy\", issues: [] });");
+  source = source.replace('import { decryptMCPServerCredential, encryptMCPServerCredential } from "../integrations/credential-vault";', "const decryptMCPServerCredential = async () => null; const encryptMCPServerCredential = async () => ({ ciphertext_b64: \"\", iv_b64: \"\", algorithm: \"test\", key_version: 1 });");
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
   }).outputText;
@@ -217,4 +218,49 @@ test("Monitoring incident listing is scoped to the requesting tenant", async () 
   assert.equal(DB.queries.length, 1);
   assert.match(DB.queries[0].sql, /FROM monitoring_incidents WHERE owner_id = \?/);
   assert.deepEqual(DB.queries[0].values, ["owner-b"]);
+});
+
+
+test("MCP tool preview cannot expose a tool owned by another tenant", async () => {
+  const service = await loadService("src/operations/mcp-registry-service.ts");
+  const DB = missingOwnerRecordDb();
+  const result = await service.previewMCPTool({ DB }, "owner-b", "tool-owned-by-a");
+  assert.equal(result, null);
+  assert.equal(DB.queries.length, 1);
+  assert.match(DB.queries[0].sql, /WHERE t\.id = \? AND t\.owner_id = \?/);
+  assert.deepEqual(DB.queries[0].values, ["tool-owned-by-a", "owner-b"]);
+});
+
+test("MCP server review cannot change a server owned by another tenant", async () => {
+  const service = await loadService("src/operations/mcp-registry-service.ts");
+  const DB = missingOwnerRecordDb();
+  const result = await service.updateMCPServerReview({ DB }, "owner-b", "owner-b", "server-owned-by-a", "reviewed");
+  assert.equal(result, null);
+  assert.equal(DB.queries.length, 1);
+  assert.match(DB.queries[0].sql, /WHERE id = \? AND owner_id = \?/);
+  assert.deepEqual(DB.queries[0].values, ["server-owned-by-a", "owner-b"]);
+});
+
+test("MCP credential storage rejects a foreign-owner server before encryption or write", async () => {
+  const service = await loadService("src/operations/mcp-registry-service.ts");
+  const DB = missingOwnerRecordDb();
+  await assert.rejects(
+    service.storeMCPServerCredential({ DB }, "owner-b", "owner-b", "server-owned-by-a", "credential"),
+    /mcp_server_not_found/
+  );
+  assert.equal(DB.queries.length, 1);
+  assert.match(DB.queries[0].sql, /WHERE id = \? AND owner_id = \?/);
+  assert.deepEqual(DB.queries[0].values, ["server-owned-by-a", "owner-b"]);
+});
+
+test("MCP credential revocation rejects a foreign-owner server before deleting credentials", async () => {
+  const service = await loadService("src/operations/mcp-registry-service.ts");
+  const DB = missingOwnerRecordDb();
+  await assert.rejects(
+    service.revokeMCPServerCredential({ DB }, "owner-b", "owner-b", "server-owned-by-a"),
+    /mcp_server_not_found/
+  );
+  assert.equal(DB.queries.length, 1);
+  assert.match(DB.queries[0].sql, /WHERE id = \? AND owner_id = \?/);
+  assert.deepEqual(DB.queries[0].values, ["server-owned-by-a", "owner-b"]);
 });
