@@ -199,6 +199,17 @@ test("all dialogs and form controls expose accessible labels", () => {
   }
 });
 
+test("multi-source modules preserve primary data when supporting endpoints fail", () => {
+  for (const name of ["loadApprovals","loadTasks","loadWorkforce","loadMonitoring","loadAnalytics","loadOrchestrator","loadMessenger"]) {
+    const start = js.indexOf("const " + name + " =");
+    assert.ok(start >= 0, "Missing loader " + name);
+    const end = js.indexOf("\nconst ", start + 10);
+    const loader = js.slice(start, end < 0 ? js.length : end);
+    assert.match(loader, /Promise\.allSettled/);
+    assert.match(loader, /status==="rejected"|status === "rejected"/);
+  }
+});
+
 test("AI Office and Automation detail loaders bound concurrency and disclose partial failures", () => {
   assert.match(js, /const mapWithConcurrency = async/);
   assert.match(js, /mapWithConcurrency\(state\.aiOffices, 4/);
