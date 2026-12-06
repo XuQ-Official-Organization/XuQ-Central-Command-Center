@@ -30,3 +30,16 @@ test("backup import preserves resource environment and provider with legacy defa
   assert.match(source, /environment, provider, favorite, sort_order/);
   assert.match(source, /: "other"/);
 });
+
+test("backup import commits project, shortcut, and parent records in one bounded atomic D1 batch", async () => {
+  const source = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const start = source.indexOf('if (request.method === "POST" && path === "/api/import")');
+  const end = source.indexOf('if (request.method === "GET" && ["/api/admin"', start);
+  assert.ok(start >= 0 && end > start, "backup import route must exist");
+  const route = source.slice(start, end);
+  assert.match(route, /statements\.length \+ parentUpdates\.length > 90/);
+  assert.match(route, /statements\.push\(\.\.\.parentUpdates\)/);
+  assert.match(route, /if \(statements\.length\) await env\.DB\.batch\(statements\)/);
+  assert.doesNotMatch(route, /for \(let i = 0; i < (statements|parentUpdates)\.length; i \+= 90\)/);
+  assert.match(route, /too many records for one atomic import/);
+});
