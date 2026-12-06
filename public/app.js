@@ -1080,7 +1080,8 @@ const loadSecurity = async () => {
   const tools=mcp?.tools||[];
   const capabilityBoundaries=[
     {module:"Task Engine",state:"MANUAL RECORDS ONLY",detail:"Tasks, dependencies, comments, templates, and manual run records are supported; no autonomous dispatcher.",view:"tasks"},
-    {module:"AI Workforce & Central Agent",state:"PROFILES / INTAKE ONLY",detail:"Agent profiles, assignments, and owner intake/context are available; model inference and autonomous delegation are disabled.",view:"workforce"},
+    {module:"AI Workforce",state:"PROFILES / ASSIGNMENTS ONLY",detail:"Agent profiles, status, and task assignments are available; model inference and autonomous agent execution are disabled.",view:"workforce"},
+    {module:"Central Agent",state:"OWNER INTAKE ONLY",detail:"Owner intake and read-only context are available; autonomous delegation, model inference, and side effects are disabled.",view:"central-agent"},
     {module:"Orchestrator",state:"PLANNING ONLY",detail:"Dependency-aware plans and readiness records are available; no agent dispatch or execution.",view:"orchestrator"},
     {module:"Automation",state:"DRY-RUN ONLY",detail:"Versioned workflows and dry-run plans are supported; schedules and event triggers remain disabled.",view:"automation"},
     {module:"AI Providers",state:"CONFIGURATION ONLY",detail:"Encrypted credentials, model profiles, and routing profiles are configuration records; paid AI and inference are disabled.",view:"ai-providers"},
