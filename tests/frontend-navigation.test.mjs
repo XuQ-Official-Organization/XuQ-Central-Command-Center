@@ -4,13 +4,15 @@ import { readFile } from "node:fs/promises";
 import { Script } from "node:vm";
 
 const root = new URL("../", import.meta.url);
-const [html, js, publicJs, css, canonicalCss, apiSource] = await Promise.all([
+const [html, js, publicJs, css, canonicalCss, apiSource, serviceWorker, workerSource] = await Promise.all([
   readFile(new URL("public/index.html", root), "utf8"),
   readFile(new URL("src/assets/app.js.txt", root), "utf8"),
   readFile(new URL("public/app.js", root), "utf8"),
   readFile(new URL("public/styles.css", root), "utf8"),
   readFile(new URL("src/assets/styles.css.txt", root), "utf8"),
-  readFile(new URL("src/api.ts", root), "utf8")
+  readFile(new URL("src/api.ts", root), "utf8"),
+  readFile(new URL("src/assets/sw.js.txt", root), "utf8"),
+  readFile(new URL("src/index.ts", root), "utf8")
 ]);
 
 test("mobile More menu exposes every desktop destination outside the primary tabs", () => {
