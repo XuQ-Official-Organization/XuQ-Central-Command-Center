@@ -307,7 +307,10 @@ test("touch navigation remains visible for narrow and Android desktop-site viewp
 test("PWA manifest, standalone metadata, icon and service worker are exposed without caching private APIs", () => {
   assert.match(html, /rel="manifest" href="\/manifest\.webmanifest"/);
   assert.match(html, /apple-mobile-web-app-capable/);
-  assert.match(apiSource, /path === "\/api\//);
+  assert.match(workerSource, /pathname === "\/manifest\.webmanifest"/);
+  assert.match(workerSource, /pathname === "\/sw\.js"/);
+  assert.match(serviceWorker, /url\.pathname\.startsWith\("\/api\/"\)/);
+  assert.doesNotMatch(serviceWorker, /cache\.put\([^)]*\/api\//);
   assert.match(js, /serviceWorker\.register\("\/sw\.js"/);
   assert.match(css, /@media \(max-width:900px\), \(pointer:coarse\) and \(max-width:1100px\)/);
 });
