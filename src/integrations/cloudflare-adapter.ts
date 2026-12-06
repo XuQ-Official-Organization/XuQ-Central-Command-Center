@@ -3,6 +3,7 @@ import type { ProviderDefinition } from "./contracts";
 
 const API = "https://api.cloudflare.com/client/v4";
 const PAGE_SIZE = 50;
+const MAX_ACCOUNT_PAGES = 1000;
 
 interface CloudflareEnvelope<T> {
   success?: boolean;
@@ -40,17 +41,25 @@ const request = async <T>(token: string, path: string): Promise<CloudflareEnvelo
 
 export async function verifyCloudflareToken(tokenValue: unknown): Promise<CloudflareVerification> {
   const token = typeof tokenValue === "string" ? tokenValue.trim() : "";
-  if (token.length < 20 || token.length > 4096 || /\s/.test(token)) {
+  if (token.length < 20 || token.length > 4096 || /\\s/.test(token)) {
     throw new Error("cloudflare_token_invalid");
   }
   const verification = await request<{ id: string; status: string }>(token, "/user/tokens/verify");
   if (verification.result?.status !== "active" || !verification.result.id) {
     throw new Error("cloudflare_token_inactive");
   }
-  const accounts = await request<CloudflareAccount[]>(token, "/accounts?per_page=50&page=1");
-  const normalized = (Array.isArray(accounts.result) ? accounts.result : [])
+
+  const firstPage = await request<CloudflareAccount[]>(token, "/accounts?per_page=" + PAGE_SIZE + "&page=1");
+  const totalPages = Number(firstPage.result_info?.total_pages ?? 1);
+  if (!Number.isSafeInteger(totalPages) || totalPages < 1 || totalPages > MAX_ACCOUNT_PAGES) {
+    throw new Error("cloudflare_account_pagination_invalid");
+  }
+  const pages = [firstPage];
+  for (let page = 2; page <= totalPages; page++) {
+    pages.push(await request<CloudflareAccount[]>(token, "/accounts?per_page=" + PAGE_SIZE + "&page=" + page));
+  }
+  const normalized = pages.flatMap((response) => Array.isArray(response.result) ? response.result : [])
     .filter((account) => typeof account?.id === "string" && typeof account?.name === "string")
-    .slice(0, 50)
     .map((account) => ({ id: account.id.slice(0, 128), name: account.name.slice(0, 120) }));
   return { tokenId: verification.result.id.slice(0, 128), accounts: normalized };
 }
@@ -63,7 +72,7 @@ export async function discoverCloudflareResources(
 ): Promise<{ resources: NormalizedResource[]; nextCursor: string | null; complete: boolean }> {
   const token = typeof tokenValue === "string" ? tokenValue : "";
   if (!token || !/^[A-Za-z0-9_-]{1,128}$/.test(accountId)) throw new Error("cloudflare_connection_invalid");
-  if (cursor !== null && !/^\d{1,6}$/.test(cursor)) throw new Error("cloudflare_cursor_invalid");
+  if (cursor !== null && !/^\\d{1,6}$/.test(cursor)) throw new Error("cloudflare_cursor_invalid");
   const page = cursor === null ? 1 : Number(cursor);
   if (!Number.isSafeInteger(page) || page < 1 || page > 10000) throw new Error("cloudflare_cursor_invalid");
 
