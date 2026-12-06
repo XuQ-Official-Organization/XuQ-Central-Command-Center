@@ -11,6 +11,7 @@ test("credential and provider-disconnect routes are behind the shared owner-appr
     "ai_provider.connection.create",
     "ai_provider.credential.store",
     "ai_provider.credential.revoke",
+    "provider.connection.create",
     "provider.connection.disconnect",
     "provider.connection.install",
     "mcp.server.review",
