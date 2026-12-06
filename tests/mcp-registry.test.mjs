@@ -87,3 +87,23 @@ test("MCP registry never returns encrypted credential material or enables tool e
   assert.match(sql, /enabled INTEGER NOT NULL DEFAULT 0 CHECK\(enabled = 0\)/);
   assert.match(sql, /external_execution_enabled INTEGER NOT NULL DEFAULT 0 CHECK\(external_execution_enabled = 0\)/);
 });
+
+test("MCP registry mutations commit audit events in the same D1 transaction", async () => {
+  const source = await readFile(new URL("../src/operations/mcp-registry-service.ts", import.meta.url), "utf8");
+  const functionBody = (name) => {
+    const start = source.indexOf(`export async function ${name}`);
+    assert.ok(start >= 0, `missing ${name}`);
+    const next = source.indexOf("\\nexport async function ", start + 1);
+    return source.slice(start, next < 0 ? source.length : next);
+  };
+  for (const name of [
+    "createMCPServer", "storeMCPServerCredential", "revokeMCPServerCredential",
+    "registerMCPToolMetadata", "updateMCPServerReview"
+  ]) {
+    const body = functionBody(name);
+    assert.ok(body.includes("env.DB.batch("), `${name} must use an atomic D1 batch`);
+    assert.ok(body.includes("mcpEventStatement"), `${name} must include its audit event in the batch`);
+  }
+  assert.ok(source.includes("const mcpEventStatement"));
+  assert.ok(!source.includes("appendEvent("));
+});
