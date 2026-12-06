@@ -103,20 +103,33 @@ test("Security is a first-class desktop and Android module with a read-only cont
 });
 
 test("every dynamic backend resource route has a browser workflow caller", () => {
-  const dynamicResourcePrefixes = [
-    "/api/task-templates/","/api/tasks/","/api/task-runs/",
-    "/api/monitoring/incidents/","/api/mcp/servers/","/api/mcp/tools/",
-    "/api/ai-provider-connections/","/api/ai-routing-profiles/",
-    "/api/automations/","/api/automation-runs/","/api/conversations/",
-    "/api/ai-offices/","/api/ai-office-memberships/","/api/ai-office-handoffs/",
-    "/api/orchestration-plans/","/api/agents/","/api/agent-assignments/",
-    "/api/knowledge/","/api/approvals/","/api/provider-connections/",
-    "/api/projects/","/api/shortcuts/"
-  ];
-  for (const prefix of dynamicResourcePrefixes) {
-    assert.ok(js.includes('api("' + prefix) || js.includes("api('" + prefix) || js.includes("api(`" + prefix), "Missing browser workflow for " + prefix);
+  const prefixes = new Set();
+  for (const line of apiSource.split("\n").filter((item) => item.includes("path.match("))) {
+    const start = line.indexOf("path.match(") + "path.match(".length;
+    let cursor = start;
+    while (/\s/.test(line[cursor] || "")) cursor += 1;
+    if (line[cursor] !== "/") continue;
+    let escaped = false;
+    let end = -1;
+    for (let index = cursor + 1; index < line.length; index += 1) {
+      const character = line[index];
+      if (character === "/" && !escaped) { end = index; break; }
+      if (character === "\\") escaped = !escaped;
+      else escaped = false;
+    }
+    if (end < 0) continue;
+    const pattern = line.slice(cursor + 1, end).replace(/^\^/, "").replaceAll("\\/", "/");
+    const prefix = pattern.match(/^\/api(?:\/[A-Za-z0-9_-]+)+\//)?.[0];
+    if (prefix) prefixes.add(prefix);
+  }
+  const compatibilityAliases = new Set(["/api/mcp-servers/"]);
+  assert.ok(prefixes.size > 0, "Backend dynamic route inventory must be discovered");
+  for (const prefix of prefixes) {
+    if (compatibilityAliases.has(prefix)) continue;
+    assert.ok(js.includes('api("' + prefix) || js.includes("api('" + prefix) || js.includes("api(\`" + prefix), "Missing browser workflow for " + prefix);
   }
 });
+
 
 test("every static frontend form has a submit workflow handler", () => {
   const formIds = [...html.matchAll(/<form[^>]*id="([^"]+)"/g)].map((match) => match[1]);
