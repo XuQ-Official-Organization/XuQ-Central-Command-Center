@@ -1063,3 +1063,6 @@ input::placeholder,textarea::placeholder{color:#71819b}
 @media(max-width:640px){.command-center{padding:14px;margin-bottom:25px}.command-center-heading{align-items:flex-start;flex-direction:column}.command-center-tools{width:100%;justify-content:space-between}.command-center-heading h2{font-size:18px}.command-quick-actions{gap:7px}.command-quick-actions button{padding:10px;grid-template-columns:25px minmax(0,1fr);gap:2px 7px}.command-quick-actions button>span{width:24px;height:24px;font-size:14px}.command-quick-actions strong{font-size:10px}.command-quick-actions small{font-size:8px}.command-panel{padding:13px}.command-action{align-items:flex-start;flex-wrap:wrap}.command-action-state{font-size:8px}}
 .light .command-center{background:linear-gradient(145deg,#fff,#f5f7fc)}
 .light .command-quick-actions button,.light .command-action,.light .command-clear,.light .command-unavailable{background:#fff}
+
+.nav-group-label{padding:12px 11px 2px;color:var(--muted);font:500 8px var(--mono);letter-spacing:.14em}
+.nav-group-label:not(:first-child){margin-top:4px;border-top:1px solid var(--line-soft)}
