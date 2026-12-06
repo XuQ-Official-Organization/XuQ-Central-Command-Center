@@ -130,6 +130,8 @@ test("command center guides first-run project and provider setup", () => {
   assert.match(js, /Connect your first platform/);
   assert.match(js, /Create your first workspace/);
   assert.match(js, /NOT CONNECTED/);
+  assert.match(js, /failedProviderSyncs/);
+  assert.match(js, /failedTaskRuns24h/);
   assert.match(js, /action:"new-project"/);
 });
 
