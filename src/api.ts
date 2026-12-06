@@ -2117,8 +2117,8 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         parentUpdates.push(env.DB.prepare("UPDATE projects SET parent_id = ? WHERE id = ? AND owner_id = ?").bind(parentId, link.id, ownerId));
       }
     }
-    if (statements.length + parentUpdates.length > 90) {
-      return json({ error: "This backup contains too many records for one atomic import. Split it into smaller backups and retry." }, 413);
+    if (statements.length + parentUpdates.length > 1000) {
+      return json({ error: "This backup exceeds the 1,000-record atomic import limit. Split it into smaller backups and retry." }, 413);
     }
     statements.push(...parentUpdates);
     if (statements.length) await env.DB.batch(statements);
