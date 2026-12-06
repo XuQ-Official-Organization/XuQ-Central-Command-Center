@@ -103,9 +103,15 @@ export async function submitCentralAgentIntake(
   if (key.length < 1 || key.length > 128) throw new Error("central_agent_idempotency_invalid");
   if (!["low", "normal", "high", "urgent"].includes(priority)) throw new Error("central_agent_priority_invalid");
   const existing = await env.DB.prepare(
-    "SELECT i.id, i.request_text, i.status, i.created_at, t.id AS task_id, t.title AS task_title FROM central_agent_intakes i LEFT JOIN tasks t ON t.id = i.task_id AND t.owner_id = i.owner_id WHERE i.owner_id = ? AND i.idempotency_key = ?"
+    "SELECT i.id, i.request_text, i.status, i.created_at, t.id AS task_id, t.title AS task_title, t.priority AS task_priority FROM central_agent_intakes i LEFT JOIN tasks t ON t.id = i.task_id AND t.owner_id = i.owner_id WHERE i.owner_id = ? AND i.idempotency_key = ?"
   ).bind(ownerId, key).first<Record<string, unknown>>();
-  if (existing) return existing;
+  const assertMatchingIdempotencyPayload = (record: Record<string, unknown>) => {
+    if (record.task_title !== title || record.request_text !== requestText || record.task_priority !== priority) {
+      throw new Error("central_agent_idempotency_conflict");
+    }
+    return record;
+  };
+  if (existing) return assertMatchingIdempotencyPayload(existing);
 
   const intakeId = crypto.randomUUID();
   const taskId = crypto.randomUUID();
@@ -128,9 +134,9 @@ export async function submitCentralAgentIntake(
     ]);
   } catch {
     const raced = await env.DB.prepare(
-      "SELECT i.id, i.request_text, i.status, i.created_at, t.id AS task_id, t.title AS task_title FROM central_agent_intakes i LEFT JOIN tasks t ON t.id = i.task_id AND t.owner_id = i.owner_id WHERE i.owner_id = ? AND i.idempotency_key = ?"
+      "SELECT i.id, i.request_text, i.status, i.created_at, t.id AS task_id, t.title AS task_title, t.priority AS task_priority FROM central_agent_intakes i LEFT JOIN tasks t ON t.id = i.task_id AND t.owner_id = i.owner_id WHERE i.owner_id = ? AND i.idempotency_key = ?"
     ).bind(ownerId, key).first<Record<string, unknown>>();
-    if (raced) return raced;
+    if (raced) return assertMatchingIdempotencyPayload(raced);
     throw new Error("central_agent_intake_create_failed");
   }
   const intake = await env.DB.prepare(
