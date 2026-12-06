@@ -886,6 +886,7 @@ const filterMCP = () => {
 const setView = (view) => {
   state.view = view;
   document.querySelectorAll("[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === view));
+  $("#mobile-more-toggle").classList.toggle("active", !["all", "favorites", "recent", "integrations", "approvals"].includes(view));
   const integrations = view === "integrations";
   const approvals = view === "approvals";
   const tasks = view === "tasks";
