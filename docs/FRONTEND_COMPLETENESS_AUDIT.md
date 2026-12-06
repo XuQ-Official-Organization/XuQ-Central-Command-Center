@@ -166,3 +166,5 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Label all nine native dialogs and verify every non-hidden input/select/textarea has an accessible label; corrected missing accessible names on Project and Shortcut dialogs.
 
 - [x] Improve secondary dark-theme text contrast (subtle labels, empty-state text, footer, hero index, overview note, search placeholder) and add a 4.5:1 WCAG AA regression check for the corrected small-text palette.
+
+- [x] Extend contrast checks to light theme and correct low-contrast subtle, descriptive, footer, and Android brand-caption text.
