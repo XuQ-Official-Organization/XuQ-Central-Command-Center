@@ -156,7 +156,8 @@ export async function updateKnowledgeDocument(
       JSON.stringify({ version: nextVersion, status: { from: current.status, to: status } }),
       documentId, ownerId, nextVersion, status));
   }
-  await env.DB.batch(statements);
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("knowledge_update_conflict");
   const updated = await getKnowledgeDocument(env, ownerId, documentId);
   if (!updated) throw new Error("knowledge_update_conflict");
   if (updated.current_version !== nextVersion || updated.status !== status) {
