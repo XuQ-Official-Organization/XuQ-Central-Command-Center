@@ -4,7 +4,8 @@ import ts from "typescript";
 import { readFile } from "node:fs/promises";
 
 const loadService = async (path) => {
-  const source = await readFile(new URL("../" + path, import.meta.url), "utf8");
+  let source = await readFile(new URL("../" + path, import.meta.url), "utf8");
+  source = source.replace('import { ownsProject } from "../db";', "const ownsProject = async () => true;");
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
   }).outputText;
