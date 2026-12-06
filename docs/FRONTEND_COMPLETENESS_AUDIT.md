@@ -130,3 +130,11 @@ A static comparison of the authenticated browser bundle's literal `api(...)` cal
 Nested dynamic routes (task comments/runs/dependencies, office members/resources/events/handoffs, conversation messages/read state, knowledge versions, automation versions/runs/steps, MCP credentials/review/tools, and project/shortcut CRUD) are invoked by module-specific UI flows. This is a static source comparison, not runtime proof; authenticated browser verification is still required.
 
 **Finding:** the principal gaps identified so far are incomplete backend capabilities and unfinished end-to-end workflows, rather than a large set of already-implemented base API routes with no frontend. Do not add duplicate screens for aliases or internal callbacks. Prioritize closing the capability and workflow gaps listed above.
+
+
+### Global search and Android navigation completion notes
+- [x] Expand global search to include AI provider catalog/connections/model and routing profiles, MCP servers/tool metadata, Central Agent intakes, provider sync records, audit events, and approval events.
+- [x] Fetch each unique API source once per search-index refresh, cache briefly, and invalidate the index after successful write requests.
+- [x] Add keyboard navigation for global search results.
+- [x] Group the Android More menu using the same operating-domain labels as desktop navigation while preserving destination parity.
+- [ ] Verify performance, focus behavior, touch usability, and real result coverage on authenticated Android and desktop sessions.
