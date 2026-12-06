@@ -138,3 +138,5 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Add keyboard navigation for global search results.
 - [x] Group the Android More menu using the same operating-domain labels as desktop navigation while preserving destination parity.
 - [ ] Verify performance, focus behavior, touch usability, and real result coverage on authenticated Android and desktop sessions.
+
+- [x] Exclude credential-, secret-, token-, password-, private-key-, encrypted-, and serialized audit-detail fields from global search indexing.
