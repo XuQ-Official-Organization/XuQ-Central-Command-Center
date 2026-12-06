@@ -193,3 +193,5 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [ ] These are source-level regression checks, not a substitute for authenticated production browser testing, assistive-technology testing, or independent accessibility certification.
 
 - [x] Make Approvals, Task Engine, AI Workforce, Monitoring, Analytics, Orchestrator, and Messenger preserve their primary records when optional supporting API sources fail; surface partial-data notices instead of blanking the entire module.
+
+- [x] Make the Integrations page render available provider, account, resource, sync, and audit data independently, with explicit unavailable states and a page-level partial-source warning.
