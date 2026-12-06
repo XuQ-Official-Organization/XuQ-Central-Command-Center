@@ -2056,6 +2056,9 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     for (const [projectIndex, raw] of body.projects.entries()) {
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
       const project = raw as Record<string, unknown>;
+      if (Array.isArray(project.shortcuts) && project.shortcuts.length > 100) {
+        return json({ error: "A project in this backup exceeds the 100-shortcut import limit." }, 413);
+      }
       const name = cleanText(project.name, 80);
       if (!name) continue;
 
