@@ -5691,9 +5691,9 @@ async function handleApi(request4, env, ownerId) {
 __name(handleApi, "handleApi");
 
 // src/index.ts
-import indexHtml from "./263c5ea374a7bd7b9d195ab10a53cc2b6aa8fe73-index.html";
-import appJs from "./d17c4dc675847359da2f4557f62ab861664affa3-app.js.txt";
-import stylesCss from "./d6ef92afff691c38e8ac0ccc146f3fbce5c10274-styles.css.txt";
+import indexHtml from "./527b59e18fd8fa6ae2ad6f4ba6e0c4de99ee319a-index.html";
+import appJs from "./ae93dc055c961a81c49e300361a6cbeb50596188-app.js.txt";
+import stylesCss from "./b29c7dc7106997df087e024cc29fc3c5c279f300-styles.css.txt";
 var securityHeaders = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
