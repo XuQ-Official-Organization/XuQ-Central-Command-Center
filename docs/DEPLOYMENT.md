@@ -65,11 +65,13 @@ The owner explicitly chose direct production rollout without a staging environme
 2. Review live Worker logs after the owner smoke test.
 
 The application is deployed to production. Automated CI, dependency audit, build, and Gitleaks checks are passing. The release is not marked fully verified until owner-session browser smoke tests and live Worker log review pass.
-## Active development branch (not production)
+## Unified-management implementation status
 
-Draft PR #17, [Define provider-independent unified management architecture](https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/17), is being developed on `feat/unified-management-architecture`.
+PR #17, [Define provider-independent unified management architecture](https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/17), was merged into `main` on 2026-12-06. Merge commit: `344f7e9b532c53d7d2ec53935b2e9e68bebc275b`. The current `main` branch head was verified as `6e22be63193cf9df727f4187c486d945f24df96e`. CI, Repository Security, and Production build artifact workflows passed for the merge commit. The build artifact was not automatically deployed.
 
-Draft PR #17 contains provider-inventory and credential foundations alongside existing Command Center AI Operations modules that overlap with the separate `auXQent-AI-Office` product. The overlap is intentional to preserve the Command Center's existing functionality; it is not a reason to delete, hide, or force-move modules or migrations. PR #17 remains unmerged while the two applications' responsibilities, database ownership, cross-app navigation, and side-effect authority are reconciled. As of 2026-12-06, migrations 0004–0023 were applied to production under explicit owner approval after a completed D1 export. The production migration ledger records 0001–0023, `PRAGMA foreign_key_check` returned zero violations, and the existing 17 projects / 0 shortcuts were preserved. `PROVIDER_CREDENTIAL_ENCRYPTION_KEY` is configured as a Worker secret and its binding is verified. GitHub App secrets remain unconfigured. PR #17 remains draft and unmerged; no branch code has been deployed. No paid AI, external MCP execution, or provider mutation has been activated.
+The latest independently checked production Worker deployment still predates the PR #17 merge: deployment `b3401904-9646-493a-8a14-c054a0f23114`, version `1c063214-ff56-4238-a30c-6fe70959b82b`, created 2026-12-06T12:34:22Z and receiving 100% traffic. Therefore the merged unified-management code is not yet verified as running in production.
+
+Migrations 0001–0023 are recorded in the production D1 migration ledger; `PRAGMA foreign_key_check` returned zero violations; 17 projects and 0 shortcuts were preserved. `PROVIDER_CREDENTIAL_ENCRYPTION_KEY` is configured as a Worker secret. The dedicated GitHub App was created and installed for `XuQ-Official-Organization`; read-only Metadata permission and installation were confirmed by the owner. Worker binding names `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, and `GITHUB_APP_SLUG` were observed, but secret values are masked and the app callback/health/discovery flow has not yet been verified against the running merged implementation. No paid AI, external MCP execution, or provider mutation has been activated.
 
 The branch's latest verified commit and workflow results must be checked on the pull request before release review. Successful branch checks do not mean the changes are live in production.
 
@@ -109,9 +111,9 @@ These owner-session checks cannot be completed from the deployment API session. 
 - Keep production access restricted to the owner.
 
 
-## GitHub App integration (Draft PR #17 only)
+## GitHub App integration (merged source; production runtime verification pending)
 
-The branch contains an owner-authenticated GitHub App installation flow and read-only organization/repository discovery. This is not in production. It depends on the provider inventory and encrypted vault migrations 0004–0005 plus GitHub state migration 0007. Approval migration 0006 is also part of the draft branch but is not required for read-only GitHub discovery.
+The merged source contains an owner-authenticated GitHub App installation flow and read-only organization/repository discovery. The latest production Worker deployment predates the merge, so this flow is not yet verified in production. It depends on the provider inventory and encrypted vault migrations 0004–0005 plus GitHub state migration 0007. Approval migration 0006 is also part of the draft branch but is not required for read-only GitHub discovery.
 
 Before live verification, an owner-approved GitHub App must be created/configured with:
 - App slug as non-secret Worker configuration `GITHUB_APP_SLUG`.
@@ -120,7 +122,7 @@ Before live verification, an owner-approved GitHub App must be created/configure
 - Setup URL `https://xuq-central-command-center.xuq-official.workers.dev/api/github/installations/callback`.
 - Read-only organization and repository metadata permissions only.
 
-The Worker encryption key is configured, but `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, and `GITHUB_APP_SLUG` remain unconfigured. No provider credentials have been stored. The GitHub provider remains at adapter-contract status until the owner configures the dedicated GitHub App and completes real installation and owner-session discovery tests.
+The Worker encryption key is configured. The owner created and installed the dedicated GitHub App, and read-only Metadata permission was confirmed. The three GitHub App Worker binding names are present, but Cloudflare masks their values; exact value matching and live callback, health, and discovery tests remain pending. No provider credentials have been stored.
 
 
 ## Supabase read-only integration (Draft PR #17 only)
