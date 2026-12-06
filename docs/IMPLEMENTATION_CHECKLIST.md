@@ -2,7 +2,7 @@
 
 Status key: [x] implemented and verified in source, automated checks, or Cloudflare configuration; [~] deployed/configured but owner-session runtime verification remains; [ ] not yet verified.
 
-**Production verification — 2026-12-06:** migrations 0004–0023 were applied sequentially under explicit owner approval after a completed D1 export. A read-only production query confirms ledger entries 0001–0023, zero foreign-key violations, 17 existing projects, and 0 shortcuts. `PROVIDER_CREDENTIAL_ENCRYPTION_KEY` is configured as a Worker secret. Cloudflare currently routes 100% of traffic to Worker version 4; its script fingerprint matches version 3, and it adds the encryption-secret binding only. The PR implementation remains unmerged and undeployed. The production database verification query made zero writes.
+**Production verification — 2026-12-06:** migrations 0004–0023 were applied sequentially under explicit owner approval after a completed D1 export. A read-only production query confirms ledger entries 0001–0023, zero foreign-key violations, 17 existing projects, and 0 shortcuts. The current Worker release is version 9 (`da88a424-f65a-4824-8c45-c48e96a81421`) at 100% traffic under deployment `3d6c62f0-06bc-4998-9c91-5d4b1ad41753`, built from PR #23 source commit `6c217d2a16d49fdd170b82aaa4ab962203043da2`. The D1 binding and all four existing `secret_text` bindings were preserved. Runtime compatibility and observability settings were unchanged. No production database writes or schema changes were made for this frontend release.
 
 ## Scope boundary — release blocker
 
@@ -43,6 +43,9 @@ The following source inventory was checked against the active PR branch. Every r
 - [x] Official product, Worker, D1, package, and production URL naming aligned with XûQ Central Command Center.
 - [x] Premium dark visual system with accessible contrast, responsive layouts, and a light theme.
 - [x] Desktop navigation and Android-friendly mobile navigation.
+- [x] Every desktop module destination is reachable on Android through an accessible More / All modules bottom sheet.
+- [x] Module views use focused layouts; dashboard hero, overview metrics, and Operations Center are hidden outside portfolio views.
+- [x] Frontend navigation regression tests cover desktop/mobile destination parity, dialog accessibility and dismissal, responsive layout, JavaScript syntax, and synchronized browser assets.
 - [x] Workspace overview metrics for projects, shortcuts, favorites, and recent activity.
 - [x] Portfolio composition and lifecycle counts derived from the canonical workspace records.
 - [x] Operations Center reads authenticated application, D1, portfolio, and hierarchy-integrity diagnostics.
@@ -336,7 +339,8 @@ The following source inventory was checked against the active PR branch. Every r
 - [x] Production D1 database `xuq-central-command-center-db` created in APAC.
 - [x] Production D1 migration applied; `projects` and `shortcuts` tables verified.
 - [x] Production Worker `xuq-central-command-center` updated with the redesigned application bundle.
-- [x] Portfolio expansion Worker version `cd65fa84-8a1c-4fa8-a04b-e661bfb97098` deployed at 100% traffic; deployment ID `976715c1-cb71-4f77-b9ee-b188b2c8bf55`.
+- [x] Portfolio expansion Worker version `cd65fa84-8a1c-4fa8-a04b-e661bfb97098` deployed at 100% traffic; deployment ID `976715c1-cb71-4f77-b9ee-b188b2c8bf55` (superseded by version 9).
+- [x] Frontend release PR #23 merged; Worker version `da88a424-f65a-4824-8c45-c48e96a81421` (version 9) deployed at 100% traffic; deployment ID `3d6c62f0-06bc-4998-9c91-5d4b1ad41753`.
 - [x] Previous production version `ac63021c-2b45-4e79-8f1d-9ca62b0d9779` superseded by portfolio expansion version 3.
 - [x] D1 binding `DB` retained.
 - [x] Access issuer domain and application audience retained on the Worker.
@@ -348,13 +352,13 @@ The following source inventory was checked against the active PR branch. Every r
 - [x] Production migrations 0002 and 0003 applied; migration history, expected columns/indexes, 8 existing projects, 0 shortcuts, and referential integrity verified.
 
 ## Post-release verification
-- [~] Production baseline deployment and Access configuration verified through Cloudflare API. PR #17 is merged, but the latest verified production Worker deployment predates its merge; merged-code deployment and owner-authenticated browser verification remain pending.
+- [x] Current merged frontend release and Access configuration verified through Cloudflare API; PR #23 is merged and Worker version 9 is serving 100% of traffic. Owner-authenticated browser verification remains pending.
 - [ ] Owner completes Access login from their browser.
 - [ ] Confirm production title, styling, and dashboard load in the owner browser.
 - [ ] Verify authenticated project and shortcut create/update/delete.
 - [ ] Verify owner isolation and that unauthenticated API requests are rejected.
 - [ ] Verify export/import round trip in the live app using a disposable backup.
-- [ ] Verify mobile layout and static asset delivery in the owner browser.
+- [ ] Verify mobile layout, More / All modules navigation, each module destination, and static asset delivery in the owner browser.
 - [ ] Review live Worker logs after the owner smoke test.
 
 No staging environment was created, per owner direction. No paid AI or external MCP execution was enabled. The portfolio expansion is deployed to production at 100%. Automated CI, dependency audit, build, and Gitleaks scanning pass; owner-session browser smoke tests and live Worker log review remain before the release can be marked fully verified.

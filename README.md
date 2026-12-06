@@ -13,10 +13,11 @@ The Command Center is not a second implementation of every connected product. Ea
 - **Access:** Cloudflare Access, restricted to the owner's verified identity.
 - **Runtime:** Cloudflare Worker `xuq-central-command-center`.
 - **Database:** Cloudflare D1 `xuq-central-command-center-db` in APAC.
-- **Production Worker version:** `cd65fa84-8a1c-4fa8-a04b-e661bfb97098` (version 3).
-- **Production deployment ID:** `976715c1-cb71-4f77-b9ee-b188b2c8bf55`.
-- **Production baseline:** Portfolio hierarchy and Operations Center release deployed on 2026-12-04.
-- **Verification:** Automated tests, typecheck, dependency audit, security scan, and production build passed for the verified baseline. Owner-authenticated browser smoke tests remain outstanding.
+- **Production Worker version:** `da88a424-f65a-4824-8c45-c48e96a81421` (version 9; 100% traffic).
+- **Production deployment ID:** `3d6c62f0-06bc-4998-9c91-5d4b1ad41753`.
+- **Source release:** PR #23, merged at `6c217d2a16d49fdd170b82aaa4ab962203043da2` on 2026-12-06.
+- **Production baseline:** Portfolio hierarchy, premium visual system, complete mobile module navigation, and focused module screens.
+- **Verification:** Typecheck, all 234 tests, browser JavaScript syntax validation, dependency audit, secret scanning, and production build passed. Owner-authenticated browser smoke tests remain outstanding.
 
 The official identity is **XûQ Central Command Center**. The permanent production address uses the Cloudflare account subdomain `xuq-official`.
 
