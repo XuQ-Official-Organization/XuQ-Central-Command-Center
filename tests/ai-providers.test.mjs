@@ -95,3 +95,23 @@ test("AI Providers workspace keeps secret entry password-only and clearly disabl
   assert.ok(styles.includes(".ai-provider-form"));
   assert.equal(styles, styleSource);
 });
+
+test("AI Provider mutations commit their audit events in the same D1 batch", async () => {
+  const source = await readFile(new URL("../src/ai/providers/service.ts", import.meta.url), "utf8");
+  const functionBody = (name) => {
+    const start = source.indexOf(`export async function ${name}`);
+    assert.ok(start >= 0, `missing ${name}`);
+    const next = source.indexOf("\\nexport async function ", start + 1);
+    return source.slice(start, next < 0 ? source.length : next);
+  };
+  for (const name of [
+    "createAIProviderConnection", "storeAIProviderCredential", "revokeAIProviderCredential",
+    "createAIModelProfile", "createAIRoutingProfile"
+  ]) {
+    const body = functionBody(name);
+    assert.ok(body.includes("env.DB.batch(["), `${name} must use an atomic D1 batch`);
+    assert.ok(body.includes("aiProviderEventStatement"), `${name} must include its audit event in the batch`);
+  }
+  assert.ok(source.includes("const aiProviderEventStatement"));
+  assert.ok(!source.includes("appendAIProviderEvent"));
+});
