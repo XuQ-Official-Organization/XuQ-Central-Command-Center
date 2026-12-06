@@ -409,3 +409,5 @@ No staging environment was created, per owner direction. No paid AI or external 
 - [x] Surface accurate per-module capability boundaries in Security with direct module navigation.
 
 - [x] Map Organization and GitHub product domains into the Security capability-readiness view using their actual backend capabilities.
+
+- [x] Record static frontend interaction and accessibility evidence in the frontend audit.
