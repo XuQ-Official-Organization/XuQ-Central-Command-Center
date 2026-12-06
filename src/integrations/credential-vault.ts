@@ -1,6 +1,8 @@
 import type { Env } from "../types";
 
-const KEY_VERSION = 1;
+const LEGACY_KEY_VERSION = 1;
+const SUPPORTED_KEY_VERSIONS = [1, 2] as const;
+type KeyVersion = typeof SUPPORTED_KEY_VERSIONS[number];
 const ALGORITHM = "AES-256-GCM";
 const MAX_CREDENTIAL_BYTES = 16_384;
 
@@ -36,77 +38,92 @@ const encodeBase64Url = (bytes: Uint8Array): string => {
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 };
 
-const loadVaultKey = async (env: Env, usage: KeyUsage[]): Promise<CryptoKey> => {
-  const encoded = env.PROVIDER_CREDENTIAL_ENCRYPTION_KEY?.trim();
-  if (!encoded) throw new Error("Provider credential vault is not configured.");
+const activeKeyVersion = (env: Env): KeyVersion => {
+  const configured = env.PROVIDER_CREDENTIAL_ENCRYPTION_KEY_VERSION;
+  if (configured === undefined || configured === "") return LEGACY_KEY_VERSION;
+  if (configured === "1") return 1;
+  if (configured === "2") return 2;
+  throw new Error("Credential vault key version is invalid.");
+};
+
+const loadVaultKey = async (env: Env, version: KeyVersion, usage: KeyUsage[]): Promise<CryptoKey> => {
+  const encoded = version === 1
+    ? env.PROVIDER_CREDENTIAL_ENCRYPTION_KEY_V1?.trim() || env.PROVIDER_CREDENTIAL_ENCRYPTION_KEY?.trim()
+    : env.PROVIDER_CREDENTIAL_ENCRYPTION_KEY_V2?.trim();
+  if (!encoded) throw new Error(`Provider credential vault key version ${version} is not configured.`);
   const raw = decodeBase64Url(encoded);
   if (raw.byteLength !== 32) throw new Error("Credential vault key is invalid.");
   return crypto.subtle.importKey("raw", toArrayBuffer(raw), { name: "AES-GCM" }, false, usage);
 };
 
-const associatedData = (ownerId: string, connectionId: string, scope = "provider-credential"): ArrayBuffer =>
-  toArrayBuffer(new TextEncoder().encode(JSON.stringify([
-    "xuq-central-command-center",
-    scope,
-    KEY_VERSION,
-    ownerId,
-    connectionId
-  ])));
+const associatedData = (
+  ownerId: string, connectionId: string, keyVersion: KeyVersion, scope = "provider-credential"
+): ArrayBuffer => toArrayBuffer(new TextEncoder().encode(JSON.stringify([
+  "xuq-central-command-center", scope, keyVersion, ownerId, connectionId
+])));
+
+const encryptForVersion = async (
+  env: Env, ownerId: string, connectionId: string, credentialPayload: string,
+  keyVersion: KeyVersion, scope: string
+): Promise<Omit<EncryptedCredentialRecord, "id" | "owner_id" | "connection_id">> => {
+  const key = await loadVaultKey(env, keyVersion, ["encrypt"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ciphertext = await crypto.subtle.encrypt({
+    name: "AES-GCM", iv: toArrayBuffer(iv),
+    additionalData: associatedData(ownerId, connectionId, keyVersion, scope), tagLength: 128
+  }, key, toArrayBuffer(new TextEncoder().encode(credentialPayload)));
+  return {
+    ciphertext_b64: encodeBase64Url(new Uint8Array(ciphertext)),
+    iv_b64: encodeBase64Url(iv), algorithm: ALGORITHM, key_version: keyVersion
+  };
+};
 
 export async function encryptProviderCredential(
-  env: Env,
-  ownerId: string,
-  connectionId: string,
-  credentialPayload: string,
+  env: Env, ownerId: string, connectionId: string, credentialPayload: string,
   scope = "provider-credential"
 ): Promise<Omit<EncryptedCredentialRecord, "id" | "owner_id" | "connection_id">> {
   if (!ownerId || !connectionId) throw new Error("Credential owner and connection are required.");
   if (!credentialPayload || new TextEncoder().encode(credentialPayload).byteLength > MAX_CREDENTIAL_BYTES) {
     throw new Error("Provider credential payload is invalid or too large.");
   }
-  const key = await loadVaultKey(env, ["encrypt"]);
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ciphertext = await crypto.subtle.encrypt({
-    name: "AES-GCM",
-    iv: toArrayBuffer(iv),
-    additionalData: associatedData(ownerId, connectionId, scope),
-    tagLength: 128
-  }, key, toArrayBuffer(new TextEncoder().encode(credentialPayload)));
-  return {
-    ciphertext_b64: encodeBase64Url(new Uint8Array(ciphertext)),
-    iv_b64: encodeBase64Url(iv),
-    algorithm: ALGORITHM,
-    key_version: KEY_VERSION
-  };
+  return encryptForVersion(env, ownerId, connectionId, credentialPayload, activeKeyVersion(env), scope);
 }
 
 export async function decryptProviderCredential(
-  env: Env,
-  record: EncryptedCredentialRecord,
-  scope = "provider-credential"
+  env: Env, record: EncryptedCredentialRecord, scope = "provider-credential"
 ): Promise<string> {
-  if (record.algorithm !== ALGORITHM || record.key_version !== KEY_VERSION) {
+  if (record.algorithm !== ALGORITHM || !SUPPORTED_KEY_VERSIONS.includes(record.key_version as KeyVersion)) {
     throw new Error("Provider credential uses an unsupported encryption version.");
   }
+  const keyVersion = record.key_version as KeyVersion;
   const iv = decodeBase64Url(record.iv_b64);
   if (iv.byteLength !== 12) throw new Error("Provider credential record is invalid.");
   const ciphertext = decodeBase64Url(record.ciphertext_b64);
   if (ciphertext.byteLength < 17 || ciphertext.byteLength > MAX_CREDENTIAL_BYTES + 16) {
     throw new Error("Provider credential record is invalid.");
   }
-  const key = await loadVaultKey(env, ["decrypt"]);
+  const key = await loadVaultKey(env, keyVersion, ["decrypt"]);
   try {
     const plaintext = await crypto.subtle.decrypt({
-      name: "AES-GCM",
-      iv: toArrayBuffer(iv),
-      additionalData: associatedData(record.owner_id, record.connection_id, scope),
-      tagLength: 128
+      name: "AES-GCM", iv: toArrayBuffer(iv),
+      additionalData: associatedData(record.owner_id, record.connection_id, keyVersion, scope), tagLength: 128
     }, key, toArrayBuffer(ciphertext));
     return new TextDecoder().decode(plaintext);
   } catch {
-    // Do not disclose whether the key, ciphertext, or ownership context differed.
     throw new Error("Provider credential could not be decrypted.");
   }
+}
+
+/** Re-encrypts one record under the configured active key without persisting it. */
+export async function reencryptProviderCredential(
+  env: Env, record: EncryptedCredentialRecord, scope = "provider-credential"
+): Promise<Omit<EncryptedCredentialRecord, "id" | "owner_id" | "connection_id">> {
+  const plaintext = await decryptProviderCredential(env, record, scope);
+  const targetVersion = activeKeyVersion(env);
+  if (record.key_version === targetVersion) {
+    throw new Error("Provider credential already uses the active encryption key version.");
+  }
+  return encryptForVersion(env, record.owner_id, record.connection_id, plaintext, targetVersion, scope);
 }
 
 /**
@@ -114,16 +131,12 @@ export async function decryptProviderCredential(
  * The caller must never log credentialPayload or return it to browser code.
  */
 export async function storeProviderCredential(
-  env: Env,
-  ownerId: string,
-  connectionId: string,
-  credentialPayload: string
+  env: Env, ownerId: string, connectionId: string, credentialPayload: string
 ): Promise<string> {
   const connection = await env.DB.prepare(
     "SELECT id, provider_key FROM provider_connections WHERE id = ? AND owner_id = ?"
   ).bind(connectionId, ownerId).first<{ id: string; provider_key: string }>();
   if (!connection) throw new Error("Provider connection not found.");
-
   const encrypted = await encryptProviderCredential(env, ownerId, connectionId, credentialPayload);
   const id = crypto.randomUUID();
   await env.DB.batch([
@@ -135,7 +148,7 @@ export async function storeProviderCredential(
     ).bind(ownerId, connectionId, connectionId, ownerId),
     env.DB.prepare(
       "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-    ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.credential.store", "provider_connection", connectionId, connection.provider_key, "succeeded", JSON.stringify({ algorithm: ALGORITHM, key_version: KEY_VERSION }))
+    ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.credential.store", "provider_connection", connectionId, connection.provider_key, "succeeded", JSON.stringify({ algorithm: ALGORITHM, key_version: encrypted.key_version }))
   ]);
   const stored = await env.DB.prepare(
     "SELECT id FROM provider_credentials WHERE owner_id = ? AND connection_id = ?"
@@ -144,11 +157,8 @@ export async function storeProviderCredential(
   return stored.id;
 }
 
-/** Resolve credentials only in trusted Worker code; never from browser routes. */
 export async function loadProviderCredential(
-  env: Env,
-  ownerId: string,
-  connectionId: string
+  env: Env, ownerId: string, connectionId: string
 ): Promise<string | null> {
   const record = await env.DB.prepare(
     "SELECT id, owner_id, connection_id, ciphertext_b64, iv_b64, algorithm, key_version FROM provider_credentials WHERE owner_id = ? AND connection_id = ?"
@@ -157,9 +167,7 @@ export async function loadProviderCredential(
 }
 
 export async function deleteProviderCredential(
-  env: Env,
-  ownerId: string,
-  connectionId: string
+  env: Env, ownerId: string, connectionId: string
 ): Promise<void> {
   const connection = await env.DB.prepare(
     "SELECT provider_key FROM provider_connections WHERE id = ? AND owner_id = ?"
@@ -175,8 +183,6 @@ export async function deleteProviderCredential(
   ]);
 }
 
-
-/** MCP credentials use a distinct authenticated-encryption context from provider credentials. */
 export async function encryptMCPServerCredential(
   env: Env, ownerId: string, serverId: string, credentialPayload: string
 ): Promise<Omit<EncryptedCredentialRecord, "id" | "owner_id" | "connection_id">> {
