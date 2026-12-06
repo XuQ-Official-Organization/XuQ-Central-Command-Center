@@ -1639,8 +1639,6 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     const token = typeof body.token === "string" ? body.token.trim() : "";
     const accountId = cleanText(body.external_account_id, 128);
     if (!accountId) return json({ error: "Select an account or organization." }, 400);
-    const blocked = await authorizeCredentialChange("provider.connection.create", "provider_catalog", providerKey);
-    if (blocked) return blocked;
     let displayName = "";
     try {
       if (providerKey === "cloudflare") {
@@ -1660,6 +1658,9 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         displayName = account.name;
       }
     } catch (error) { return json({ error: providerError(error) }, 400); }
+
+    const blocked = await authorizeCredentialChange("provider.connection.create", "provider_catalog", providerKey);
+    if (blocked) return blocked;
 
     const existing = await env.DB.prepare(
       "SELECT id FROM provider_connections WHERE owner_id = ? AND provider_key = ? AND external_account_id = ?"
