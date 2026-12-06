@@ -886,6 +886,7 @@ const filterMCP = () => {
 const setView = (view) => {
   state.view = view;
   document.querySelectorAll("[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === view));
+  $("#mobile-more-toggle").classList.toggle("active", !["all", "favorites", "recent", "integrations", "approvals"].includes(view));
   const integrations = view === "integrations";
   const approvals = view === "approvals";
   const tasks = view === "tasks";
@@ -901,7 +902,11 @@ const setView = (view) => {
   const aiProviders = view === "ai-providers";
   const mcp = view === "mcp";
   const admin = view === "admin";
-  $(".projects-section").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger || automation || aiProviders || mcp || admin;
+  const portfolioView = ["all", "favorites", "recent"].includes(view);
+  $(".hero").hidden = !portfolioView;
+  $(".overview").hidden = !portfolioView;
+  $(".operations-section").hidden = !portfolioView;
+  $(".projects-section").hidden = !portfolioView;
   $("#integrations-section").hidden = !integrations;
   $("#approvals-section").hidden = !approvals;
   $("#task-section").hidden = !tasks;
@@ -1193,6 +1198,20 @@ $("#load-more-resources").addEventListener("click", () => loadIntegrations(true)
 $("#kind-filter").addEventListener("change", (event) => { state.kind = event.target.value; render(); });
 $("#status-filter").addEventListener("change", (event) => { state.status = event.target.value; render(); });
 document.querySelectorAll("[data-view]").forEach((button) => button.addEventListener("click", () => setView(button.dataset.view)));
+const mobileMoreDialog = $("#mobile-more-dialog");
+const mobileMoreToggle = $("#mobile-more-toggle");
+const closeMobileMore = () => {
+  if (mobileMoreDialog.open) mobileMoreDialog.close();
+  mobileMoreToggle.setAttribute("aria-expanded", "false");
+};
+mobileMoreToggle.addEventListener("click", () => {
+  mobileMoreDialog.showModal();
+  mobileMoreToggle.setAttribute("aria-expanded", "true");
+  mobileMoreDialog.querySelector("[data-view]")?.focus();
+});
+$("#mobile-more-close").addEventListener("click", closeMobileMore);
+mobileMoreDialog.querySelectorAll("[data-view]").forEach((button) => button.addEventListener("click", closeMobileMore));
+mobileMoreDialog.addEventListener("close", () => mobileMoreToggle.setAttribute("aria-expanded", "false"));
 $("#theme-toggle").addEventListener("click", () => {
   document.body.classList.toggle("light");
   localStorage.setItem("xuq-central-command-center-theme", document.body.classList.contains("light")?"light":"dark");
