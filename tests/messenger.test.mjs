@@ -76,3 +76,13 @@ test("Messenger UI provides internal inbox, canonical context links, immutable t
   assert.ok(styles.includes(".messenger-layout"));
   assert.equal(styles, styleSource);
 });
+
+test("Messenger message window returns the newest bounded messages in chronological display order", async () => {
+  const source = await readFile(new URL("../src/operations/messenger-service.ts", import.meta.url), "utf8");
+  const start = source.indexOf("export async function listConversationMessages");
+  const end = source.indexOf("\\nexport async function ", start + 1);
+  const body = source.slice(start, end < 0 ? source.length : end);
+  assert.match(body, /ORDER BY m\.created_at DESC, m\.id DESC LIMIT \?/);
+  assert.match(body, /ORDER BY recent\.created_at ASC, recent\.id ASC/);
+  assert.match(body, /Math\.min\(100/);
+});
