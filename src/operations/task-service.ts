@@ -215,10 +215,17 @@ export async function createTask(
   if (workspaceId && !(await ownsProject(env, ownerId, workspaceId))) throw new Error("task_workspace_not_found");
   if (dueAt && (!Number.isFinite(Date.parse(dueAt)) || new Date(dueAt).toISOString() !== dueAt)) throw new Error("task_due_date_invalid");
   const id = crypto.randomUUID();
-  await env.DB.prepare(
-    "INSERT INTO tasks (id, owner_id, workspace_id, title, description, status, priority, due_at) VALUES (?, ?, ?, ?, ?, 'inbox', ?, ?)"
-  ).bind(id, ownerId, workspaceId, title, description, priority, dueAt).run();
-  await appendEvent(env, ownerId, actorId, id, "task.created", { status: "inbox", priority, workspace_id: workspaceId });
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO tasks (id, owner_id, workspace_id, title, description, status, priority, due_at) VALUES (?, ?, ?, ?, ?, 'inbox', ?, ?)"
+    ).bind(id, ownerId, workspaceId, title, description, priority, dueAt),
+    env.DB.prepare(
+      "INSERT INTO task_events (id, owner_id, task_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, id, actorId, "task.created",
+      JSON.stringify({ status: "inbox", priority, workspace_id: workspaceId }))
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("task_create_failed");
   const task = await env.DB.prepare("SELECT * FROM tasks WHERE id = ? AND owner_id = ?")
     .bind(id, ownerId).first<TaskRecord>();
   if (!task) throw new Error("task_create_failed");
@@ -281,17 +288,23 @@ export async function addTaskDependency(
     env.DB.prepare("SELECT id FROM tasks WHERE id = ? AND owner_id = ?").bind(dependsOnTaskId, ownerId).first<{ id: string }>()
   ]);
   if (!task || !blocker) throw new Error("task_not_found");
-  const inserted = await env.DB.prepare(
-    "INSERT OR IGNORE INTO task_dependencies (id, owner_id, task_id, depends_on_task_id) SELECT ?, ?, ?, ? WHERE NOT EXISTS (WITH RECURSIVE reachable(id) AS (SELECT depends_on_task_id FROM task_dependencies WHERE owner_id = ? AND task_id = ? UNION SELECT d.depends_on_task_id FROM task_dependencies d JOIN reachable r ON d.task_id = r.id WHERE d.owner_id = ?) SELECT 1 FROM reachable WHERE id = ?)"
-  ).bind(crypto.randomUUID(), ownerId, taskId, dependsOnTaskId, ownerId, dependsOnTaskId, ownerId, taskId).run();
-  if ((inserted.meta?.changes ?? 0) === 0) {
+  const statements = [
+    env.DB.prepare(
+      "INSERT OR IGNORE INTO task_dependencies (id, owner_id, task_id, depends_on_task_id) SELECT ?, ?, ?, ? WHERE NOT EXISTS (WITH RECURSIVE reachable(id) AS (SELECT depends_on_task_id FROM task_dependencies WHERE owner_id = ? AND task_id = ? UNION SELECT d.depends_on_task_id FROM task_dependencies d JOIN reachable r ON d.task_id = r.id WHERE d.owner_id = ?) SELECT 1 FROM reachable WHERE id = ?)"
+    ).bind(crypto.randomUUID(), ownerId, taskId, dependsOnTaskId, ownerId, dependsOnTaskId, ownerId, taskId),
+    env.DB.prepare(
+      "INSERT INTO task_events (id, owner_id, task_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, taskId, actorId, "task.dependency.added",
+      JSON.stringify({ depends_on_task_id: dependsOnTaskId }))
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) === 0) {
     const existing = await env.DB.prepare(
       "SELECT id FROM task_dependencies WHERE owner_id = ? AND task_id = ? AND depends_on_task_id = ?"
     ).bind(ownerId, taskId, dependsOnTaskId).first<{ id: string }>();
     if (existing) return;
     throw new Error("task_dependency_cycle");
   }
-  await appendEvent(env, ownerId, actorId, taskId, "task.dependency.added", { depends_on_task_id: dependsOnTaskId });
 }
 
 export async function listTaskDependencies(
