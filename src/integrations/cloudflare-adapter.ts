@@ -39,7 +39,7 @@ const request = async <T>(token: string, path: string): Promise<CloudflareEnvelo
   return safeJson<T>(response);
 };
 
-export async function verifyCloudflareToken(tokenValue: unknown): Promise<CloudflareVerification> {
+export async function verifyCloudflareToken(tokenValue: unknown, includeAccounts = true): Promise<CloudflareVerification> {
   const token = typeof tokenValue === "string" ? tokenValue.trim() : "";
   if (token.length < 20 || token.length > 4096 || /\\s/.test(token)) {
     throw new Error("cloudflare_token_invalid");
@@ -48,6 +48,8 @@ export async function verifyCloudflareToken(tokenValue: unknown): Promise<Cloudf
   if (verification.result?.status !== "active" || !verification.result.id) {
     throw new Error("cloudflare_token_inactive");
   }
+
+  if (!includeAccounts) return { tokenId: verification.result.id.slice(0, 128), accounts: [] };
 
   const firstPage = await request<CloudflareAccount[]>(token, "/accounts?per_page=" + PAGE_SIZE + "&page=1");
   const totalPages = Number(firstPage.result_info?.total_pages ?? 1);
@@ -142,7 +144,7 @@ export function createCloudflareAdapter(
       try {
         const token = await resolveToken(context);
         if (!token) return { status: "needs_reauthorization", checkedAt, messageCode: "credential_unavailable" };
-        await verifyCloudflareToken(token);
+        await verifyCloudflareToken(token, false);
         return { status: "connected", checkedAt };
       } catch {
         return { status: "needs_reauthorization", checkedAt, messageCode: "provider_verification_failed" };
