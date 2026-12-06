@@ -81,3 +81,40 @@ test("AES-GCM vault performs authenticated encryption and rejects tampering or o
   await assert.rejects(() => vault.encryptProviderCredential({}, ownerId, connectionId, payload));
   await assert.rejects(() => vault.encryptProviderCredential(env, ownerId, connectionId, "x".repeat(16_385)));
 });
+
+
+test("credential vault supports versioned keys and safe re-encryption without breaking legacy v1 records", async () => {
+  const source = await readFile(new URL("../src/integrations/credential-vault.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const vault = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+  const makeKey = () => {
+    const bytes = crypto.getRandomValues(new Uint8Array(32));
+    let binary = "";
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+  };
+  const keyV1 = makeKey();
+  const keyV2 = makeKey();
+  const owner = "rotation-owner";
+  const connection = "rotation-connection";
+  const payload = JSON.stringify({ token: "rotation-test-secret" });
+  const legacyEnv = { PROVIDER_CREDENTIAL_ENCRYPTION_KEY: keyV1 };
+  const legacyEncrypted = await vault.encryptProviderCredential(legacyEnv, owner, connection, payload);
+  const legacyRecord = { id: "legacy", owner_id: owner, connection_id: connection, ...legacyEncrypted };
+  const rotationEnv = {
+    PROVIDER_CREDENTIAL_ENCRYPTION_KEY_V1: keyV1,
+    PROVIDER_CREDENTIAL_ENCRYPTION_KEY_V2: keyV2,
+    PROVIDER_CREDENTIAL_ENCRYPTION_KEY_VERSION: "2"
+  };
+  assert.equal(await vault.decryptProviderCredential(rotationEnv, legacyRecord), payload);
+  const rotated = await vault.reencryptProviderCredential(rotationEnv, legacyRecord);
+  assert.equal(rotated.key_version, 2);
+  const rotatedRecord = { ...legacyRecord, ...rotated };
+  assert.equal(await vault.decryptProviderCredential(rotationEnv, rotatedRecord), payload);
+  assert.notEqual(rotated.ciphertext_b64, legacyEncrypted.ciphertext_b64);
+  await assert.rejects(() => vault.decryptProviderCredential({ PROVIDER_CREDENTIAL_ENCRYPTION_KEY_V2: keyV2 }, legacyRecord));
+  await assert.rejects(() => vault.encryptProviderCredential({ ...rotationEnv, PROVIDER_CREDENTIAL_ENCRYPTION_KEY_VERSION: "3" }, owner, connection, payload));
+  await assert.rejects(() => vault.reencryptProviderCredential(rotationEnv, rotatedRecord));
+});
