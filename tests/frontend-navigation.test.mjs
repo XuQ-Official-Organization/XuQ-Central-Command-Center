@@ -175,6 +175,7 @@ test("AI Office and Automation detail loaders bound concurrency and disclose par
   assert.match(js, /mapWithConcurrency\(state\.automationWorkflows, 4/);
   assert.match(js, /officeDataIssues \|\| supportingIssues/);
   assert.match(js, /workflowHistoryIssues/);
+  assert.match(js, /automationHistoryPartial/);
   assert.match(js, /Promise\.allSettled\(\[/);
 });
 
