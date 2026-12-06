@@ -44,7 +44,7 @@
 - The gate requires matching owner identity, a connected provider account, and the exact required capability.
 - All non-read actions require a time-limited, unused approval bound to the exact owner, actor, action, and target. A generic or stale approval is not sufficient.
 - Staging writes, production writes, external execution, and paid AI each have independent default-disabled gates in addition to explicit approval.
-- The policy module and shared execution gate are implemented and unit-tested. The gate loads the exact owner/actor/action/target approval, evaluates independent feature flags, and conditionally consumes the approval before returning an allowed decision. No provider mutation route is enabled yet; every future sensitive mutation/execution endpoint must call this gate and stop unless it returns `allowed: true`.
+- The policy module and shared execution gate are implemented and unit-tested. The gate loads the exact owner/actor/action/target approval, evaluates independent feature flags, and conditionally consumes the approval before returning an allowed decision. No remote provider mutation route is enabled. Sensitive credential-management routes, including provider connection creation and disconnect, are wired through the persistent approval boundary; every additional sensitive mutation/execution endpoint must call this gate and stop unless it returns `allowed: true`.
 
 
 ## Persistent approval lifecycle
@@ -53,7 +53,7 @@
 - Only the authenticated owner may approve or reject a pending request. Approved requests are time-limited.
 - The database preserves approval history in append-only events and blocks changes to the identity of an approval request.
 - An approval can be consumed only once. The execution service must use the conditional update as a replay guard immediately before running an approved action; if consumption fails, the action must not execute.
-- The D1 schema, service, APIs, and Approval Center UI are implemented in the open architecture PR. Approval consumption is not yet connected to an execution path; enforcement at every future sensitive mutation/execution endpoint remains pending.
+- The D1 schema, service, APIs, and Approval Center UI are implemented in the merged architecture. One-time approval consumption is enforced on sensitive credential-management routes, including provider connection creation. Enforcement at every other sensitive mutation/execution endpoint, and end-to-end owner-session verification of each approval flow, remain pending.
 
 
 ## GitHub App installation configuration
