@@ -57,6 +57,8 @@ test("Task Engine service is owner-scoped and records auditable events without a
   assert.match(service, /WHERE owner_id = \?/);
   assert.match(service, /task\.created/);
   assert.match(service, /task\.updated/);
+  assert.match(service, /INSERT INTO task_events[\s\S]*?SELECT \?, \?, \?, \?, \?, \? WHERE changes\(\) = 1/);
+  assert.match(service, /DB\.batch\(statements\)/);
   assert.match(service, /workspace_id IS \? AND due_at IS \? AND completed_at IS \? AND updated_at = \?/);
   assert.match(service, /task_update_conflict/);
   assert.match(service, /DB\.batch\(statements\)/);
