@@ -293,3 +293,19 @@ test("GitHub App callback feedback runs only after showNotice is initialized", (
   assert.ok(showNoticeIndex >= 0, "showNotice declaration exists");
   assert.ok(callbackIndex > showNoticeIndex, "GitHub callback runs after showNotice initialization");
 });
+
+
+test("touch navigation remains visible for narrow and Android desktop-site viewports", () => {
+  assert.match(css, /@media\s*\(max-width:\s*900px\),\s*\(pointer:\s*coarse\)\s*and\s*\(max-width:\s*1100px\)/);
+  assert.match(css, /\.mobile-nav\{[^}]*z-index:1000!important/);
+  assert.match(css, /\.mobile-nav-item\{[^}]*min-height:48px/);
+  assert.match(css, /\.mobile-module-link\{[^}]*touch-action:manipulation/);
+});
+
+test("PWA manifest, standalone metadata, icon and service worker are exposed without caching private APIs", () => {
+  assert.match(html, /rel="manifest" href="\/manifest\.webmanifest"/);
+  assert.match(html, /apple-mobile-web-app-capable/);
+  assert.match(apiSource, /path === "\/api\//);
+  assert.match(js, /serviceWorker\.register\("\/sw\.js"/);
+  assert.match(css, /@media \(max-width:900px\), \(pointer:coarse\) and \(max-width:1100px\)/);
+});
