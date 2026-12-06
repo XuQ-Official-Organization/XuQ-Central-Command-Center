@@ -17,16 +17,21 @@ interface JwkSet {
 interface CachedJwkSet {
   domain: string;
   expiresAt: number;
+  lastForcedRefreshAt: number;
   value: JwkSet;
 }
 
 const JWKS_CACHE_TTL_MS = 5 * 60 * 1000;
+const JWKS_FORCED_REFRESH_COOLDOWN_MS = 30 * 1000;
 let cachedJwkSet: CachedJwkSet | null = null;
 
 async function loadJwkSet(domain: string, forceRefresh = false): Promise<JwkSet | null> {
   const now = Date.now();
-  if (!forceRefresh && cachedJwkSet?.domain === domain && cachedJwkSet.expiresAt > now) {
-    return cachedJwkSet.value;
+  if (cachedJwkSet?.domain === domain && cachedJwkSet.expiresAt > now) {
+    if (!forceRefresh) return cachedJwkSet.value;
+    if (now - cachedJwkSet.lastForcedRefreshAt < JWKS_FORCED_REFRESH_COOLDOWN_MS) {
+      return cachedJwkSet.value;
+    }
   }
   const response = await fetch(`https://${domain}/cdn-cgi/access/certs`, {
     headers: { Accept: "application/json" }
@@ -34,7 +39,10 @@ async function loadJwkSet(domain: string, forceRefresh = false): Promise<JwkSet 
   if (!response.ok) return null;
   const value = await response.json() as JwkSet;
   if (!value || !Array.isArray(value.keys)) return null;
-  cachedJwkSet = { domain, expiresAt: now + JWKS_CACHE_TTL_MS, value };
+  cachedJwkSet = {
+    domain, expiresAt: now + JWKS_CACHE_TTL_MS,
+    lastForcedRefreshAt: forceRefresh ? now : 0, value
+  };
   return value;
 }
 
