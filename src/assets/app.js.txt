@@ -78,23 +78,36 @@ const globalSearchSources = [
   { path:"/api/tasks?limit=100", key:"tasks", kind:"Task", view:"tasks" },
   { path:"/api/agents", key:"agents", kind:"Agent", view:"workforce" },
   { path:"/api/ai-offices", key:"offices", kind:"AI Office", view:"ai-offices" },
+  { path:"/api/ai-offices", key:"handoffs", kind:"AI Office handoff", view:"ai-offices" },
   { path:"/api/conversations", key:"conversations", kind:"Conversation", view:"messenger" },
   { path:"/api/knowledge?limit=100", key:"documents", kind:"Knowledge", view:"knowledge" },
   { path:"/api/orchestration-plans", key:"plans", kind:"Orchestration plan", view:"orchestrator" },
   { path:"/api/automations", key:"workflows", kind:"Automation", view:"automation" },
   { path:"/api/monitoring/incidents", key:"incidents", kind:"Incident", view:"monitoring" },
   { path:"/api/approvals", key:"approvals", kind:"Approval", view:"approvals" },
-  { path:"/api/provider-connections", key:"connections", kind:"Provider account", view:"integrations" }
+  { path:"/api/provider-connections", key:"connections", kind:"Provider account", view:"integrations" },
+  { path:"/api/ai-providers", key:"catalog", kind:"AI Provider", view:"ai-providers" },
+  { path:"/api/ai-providers", key:"connections", kind:"AI Provider connection", view:"ai-providers" },
+  { path:"/api/ai-providers", key:"models", kind:"Model profile", view:"ai-providers" },
+  { path:"/api/ai-providers", key:"routingProfiles", kind:"Routing profile", view:"ai-providers" },
+  { path:"/api/mcp", key:"servers", kind:"MCP server", view:"mcp" },
+  { path:"/api/mcp", key:"tools", kind:"MCP tool metadata", view:"mcp" },
+  { path:"/api/central-agent/overview", key:"intakes", kind:"Central Agent intake", view:"central-agent" },
+  { path:"/api/provider-sync-state", key:"sync", kind:"Provider sync", view:"integrations" },
+  { path:"/api/audit-events", key:"events", kind:"Audit event", view:"integrations" },
+  { path:"/api/approval-events", key:"events", kind:"Approval event", view:"approvals" }
 ];
 const buildGlobalSearchIndex = async () => {
   if (state.globalSearchIndex && Date.now() - state.globalSearchFetchedAt < 60000) return state.globalSearchIndex;
   if (state.globalSearchPromise) return state.globalSearchPromise;
-  state.globalSearchPromise = Promise.allSettled(globalSearchSources.map((source)=>api(source.path))).then((results)=>{
+  const uniquePaths=[...new Set(globalSearchSources.map((source)=>source.path))];
+  state.globalSearchPromise = Promise.allSettled(uniquePaths.map((path)=>api(path))).then((results)=>{
+    const responseByPath=new Map(uniquePaths.map((path,index)=>[path,results[index]]));
     const items=[];
-    let unavailable=0;
-    results.forEach((result,index)=>{
-      const source=globalSearchSources[index];
-      if(result.status!=="fulfilled"){unavailable++;return;}
+    const unavailable=results.filter((result)=>result.status==="rejected").length;
+    for(const source of globalSearchSources){
+      const result=responseByPath.get(source.path);
+      if(!result||result.status!=="fulfilled")continue;
       const rows=result.value[source.key]||[];
       for(const record of rows){
         const title=record.name||record.title||record.display_name||record.action||record.code||record.id||source.kind;
@@ -106,7 +119,7 @@ const buildGlobalSearchIndex = async () => {
           }
         }
       }
-    });
+    }
     state.globalSearchIndex={items,unavailable};
     state.globalSearchFetchedAt=Date.now();
     state.globalSearchPromise=null;
