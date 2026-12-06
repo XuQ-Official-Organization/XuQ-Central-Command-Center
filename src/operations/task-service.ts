@@ -161,9 +161,10 @@ export async function updateTaskRunStatus(
   if (status !== current.status) {
     const started = status === "running" ? "started_at = COALESCE(started_at, CURRENT_TIMESTAMP)," : "";
     const finished = ["succeeded", "failed", "cancelled"].includes(status) ? "finished_at = CURRENT_TIMESTAMP," : "";
-    await env.DB.prepare(
-      "UPDATE task_runs SET status = ?, result_summary = ?, error_code = ?, " + started + " " + finished + " updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
-    ).bind(status, resultSummary.trim(), errorCode, runId, ownerId).run();
+    const update = await env.DB.prepare(
+      "UPDATE task_runs SET status = ?, result_summary = ?, error_code = ?, " + started + " " + finished + " updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ? AND execution_mode = 'manual'"
+    ).bind(status, resultSummary.trim(), errorCode, runId, ownerId, current.status).run();
+    if ((update.meta?.changes ?? 0) !== 1) throw new Error("task_run_status_conflict");
     await appendTaskRunEvent(env, ownerId, current.task_id, runId, actorId, "task_run.status.changed", {
       from: current.status, to: status, error_code: errorCode
     });
