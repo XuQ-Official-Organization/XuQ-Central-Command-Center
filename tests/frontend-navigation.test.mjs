@@ -104,6 +104,24 @@ test("every static frontend button is referenced by an interaction workflow", ()
   assert.deepEqual(missing, []);
 });
 
+test("small-text color tokens meet WCAG AA contrast against the dark workspace", () => {
+  const luminance = (hex) => {
+    const channels = hex.slice(1).match(/.{2}/g).map((value) => parseInt(value, 16) / 255);
+    const linear = channels.map((value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+  };
+  const contrast = (foreground, background) => {
+    const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+    return (values[0] + 0.05) / (values[1] + 0.05);
+  };
+  const background = "#0b0e12";
+  const token = css.match(/--subtle:(#[0-9a-f]{6})/i)?.[1];
+  assert.ok(token && contrast(token, background) >= 4.5, "subtle text token must meet 4.5:1");
+  for (const color of ["#87958c","#85928a","#7f8d85","#8b9991"]) {
+    assert.ok(contrast(color, background) >= 4.5, color + " must meet 4.5:1");
+  }
+});
+
 test("all dialogs and form controls expose accessible labels", () => {
   const dialogTags = [...html.matchAll(/<dialog\b[^>]*>/g)].map((match) => match[0]);
   assert.ok(dialogTags.length > 0);
