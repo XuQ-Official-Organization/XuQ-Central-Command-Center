@@ -197,7 +197,7 @@ test("desktop navigation groups all module destinations by operating domain", ()
 });
 
 test("global search exposes a cross-module owner-scoped search index", () => {
-  for (const endpoint of ["/api/projects","/api/resources?limit=100&offset=0","/api/tasks?limit=100","/api/agents","/api/ai-offices","/api/conversations","/api/knowledge?limit=100","/api/orchestration-plans","/api/automations","/api/monitoring/incidents","/api/approvals","/api/provider-connections","/api/ai-providers","/api/mcp","/api/central-agent/overview","/api/provider-sync-state","/api/audit-events","/api/approval-events","/api/agent-events","/api/monitoring/incidents"]) {
+  for (const endpoint of ["/api/projects","/api/resources?limit=100&offset=0","/api/tasks?limit=100","/api/agents","/api/ai-offices","/api/conversations","/api/knowledge?limit=100","/api/orchestration-plans","/api/automations","/api/monitoring/incidents","/api/approvals","/api/provider-connections","/api/ai-providers","/api/mcp","/api/central-agent/overview","/api/provider-sync-state","/api/audit-events","/api/approval-events","/api/agent-events","/api/monitoring/incidents","/api/providers","/api/task-templates","/api/agent-assignments"]) {
     assert.ok(js.includes(endpoint), "global search includes " + endpoint);
   }
   assert.match(html, /id="global-search-results"/);
