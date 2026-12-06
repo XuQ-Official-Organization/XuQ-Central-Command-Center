@@ -105,3 +105,12 @@ A feature is complete only when its user-facing workflow, API behavior, persiste
 - [ ] Complete visual/accessibility review and refine based on real owner-session behavior.
 
 This is the first P0 implementation pass only. P0 is not release-complete until owner-session verification passes. P1–P4 remain open.
+
+
+### P0 discovery and navigation follow-up
+- [x] Promote the owner command center above portfolio metrics so the first operational view is visible immediately after the hero.
+- [x] Replace generic hero copy with a clear owner-workspace proposition.
+- [x] Group desktop navigation by operating domain without removing module destinations.
+- [x] Add cross-module global search across projects, shortcuts, discovered resources, tasks, agents, AI Offices, conversations, knowledge documents, orchestration plans, automations, incidents, approvals, and provider accounts.
+- [x] Make global search disclose partial data-source failures rather than implying complete coverage.
+- [ ] Verify global search performance and accessibility in authenticated desktop and Android sessions; confirm all module datasets and result destinations against production data.
