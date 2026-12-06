@@ -178,3 +178,5 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Bound nested AI Office and Automation detail requests to four concurrent parent records; isolate per-record failures and keep available cards visible with explicit partial-data notices instead of failing the entire module.
 
 - [x] Add a read-only capability-readiness panel to Security covering all major modules and clearly distinguishing current record/configuration/planning support from disabled or not-yet-implemented execution capabilities; each item links to its module.
+
+- [x] Explicitly surface Organization access boundaries and the GitHub read-only inventory capability in the Security readiness panel, matching the planned product domains without inventing separate backend APIs.
