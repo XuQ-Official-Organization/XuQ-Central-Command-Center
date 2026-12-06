@@ -1,5 +1,5 @@
 import type { Env } from "../../types";
-import { buildAIRoutingPreview } from "./routing-preview";
+import { buildAIRoutingPreview, type AIRoutingPreviewModel } from "./routing-preview";
 import { decryptProviderCredential, encryptProviderCredential } from "../../integrations/credential-vault";
 import { getAIProviderDefinition, listAIProviderDefinitions, type AIModelCapability, type AIProviderKey } from "./registry";
 
@@ -218,6 +218,6 @@ export async function previewAIRoutingProfile(
   const placeholders = ids.map(() => "?").join(",");
   const models = await env.DB.prepare(
     "SELECT m.id, m.model_key, m.display_name, m.capabilities_json, m.context_window, m.status, m.execution_enabled, c.provider_key, c.display_name AS provider_name, c.status AS provider_status, CASE WHEN c.credential_ref IS NOT NULL THEN 1 ELSE 0 END AS credential_configured, 0 AS binding_configured FROM ai_model_profiles m JOIN ai_provider_connections c ON c.id = m.connection_id AND c.owner_id = m.owner_id WHERE m.owner_id = ? AND m.id IN (" + placeholders + ")"
-  ).bind(ownerId, ...ids).all<Record<string, unknown>>();
+  ).bind(ownerId, ...ids).all<AIRoutingPreviewModel>();
   return buildAIRoutingPreview(profile, ids, models.results);
 }
