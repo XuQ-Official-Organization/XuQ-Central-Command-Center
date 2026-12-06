@@ -43,6 +43,17 @@ test("Supabase PAT verification returns bounded organization metadata and never 
   assert.equal(JSON.stringify(result).includes(token), false);
 });
 
+test("Supabase organization verification fails closed instead of silently truncating oversized inventories", async () => {
+  const mod = await loadAdapter();
+  const organizations = Array.from({ length: 101 }, (_, index) => ({
+    id: "org-" + index, slug: "org-" + index, name: "Organization " + index
+  }));
+  await assert.rejects(
+    () => mod.verifySupabaseToken("sbp_" + "A".repeat(40), async () => response(organizations)),
+    /supabase_organization_limit_exceeded/
+  );
+});
+
 test("Supabase token validation rejects malformed credentials before network access", async () => {
   const mod = await loadAdapter();
   let calls = 0;
