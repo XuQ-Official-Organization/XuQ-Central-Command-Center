@@ -180,7 +180,13 @@ const loadCommandOverview = async () => {
   const overdueTasks = tasks.filter((item) => item.due_at && Date.parse(item.due_at) < Date.now() && !["completed","cancelled"].includes(item.status));
   if (blockedTasks.length) actions.push({ view:"tasks", title:blockedTasks.length+" blocked task"+(blockedTasks.length===1?"":"s"), detail:"Open the Task Engine to inspect dependencies and unblock work.", state:"BLOCKED" });
   if (overdueTasks.length) actions.push({ view:"tasks", title:overdueTasks.length+" overdue task"+(overdueTasks.length===1?"":"s"), detail:"Review due dates and current task status.", state:"OVERDUE" });
-  if (monitoring && monitoring.status !== "healthy") actions.push({ view:"monitoring", title:"Monitoring reports "+String(monitoring.status).replaceAll("_"," "), detail:(monitoring.issues || []).length+" active health signal(s). Review the monitoring details.", state:"ATTENTION" });
+  if (monitoring && monitoring.status !== "healthy") {
+    const issueSummary=(monitoring.issues||[]).slice(0,2).map((issue)=>issue.summary).filter(Boolean).join(" · ");
+    actions.push({ view:"monitoring", title:"Monitoring reports "+String(monitoring.status).replaceAll("_"," "), detail:issueSummary||(monitoring.issues||[]).length+" active health signal(s). Review the monitoring details.", state:"ATTENTION" });
+  }
+  const monitoringChecks=monitoring?.checks||{};
+  if(Number(monitoringChecks.failedProviderSyncs)>0)actions.push({view:"integrations",title:monitoringChecks.failedProviderSyncs+" provider sync job(s) failed",detail:"Review synchronization state and provider account health.",state:"SYNC FAILED"});
+  if(Number(monitoringChecks.failedTaskRuns24h)>0)actions.push({view:"tasks",title:monitoringChecks.failedTaskRuns24h+" task run(s) failed in the last 24 hours",detail:"Inspect task run events and decide whether a safe retry is appropriate.",state:"RUN FAILED"});
   const connectionIssues = connections.filter((item) => item.status !== "connected");
   if (connectionsResult.status==="fulfilled" && connections.length===0) actions.push({ view:"integrations", title:"Connect your first platform", detail:"Connect GitHub, Cloudflare, Supabase, or Vercel to begin owner-scoped resource discovery.", state:"SETUP" });
   else if (connectionIssues.length) actions.push({ view:"integrations", title:connectionIssues.length+" provider connection"+(connectionIssues.length===1?"":"s")+" need attention", detail:"Check disconnected or unverified accounts before relying on resource discovery.", state:"CHECK CONNECTION" });
