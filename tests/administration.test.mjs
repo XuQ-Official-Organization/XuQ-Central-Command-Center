@@ -67,3 +67,20 @@ test("Administration UI wires profile, preferences, notification, role, member, 
   assert.ok(styles.includes(".light{"));
   assert.equal(styles, styleSource);
 });
+
+test("Administration setting changes and audit events commit atomically", async () => {
+  const service = await readFile(new URL("../src/operations/admin-service.ts", import.meta.url), "utf8");
+  for (const [fn, event] of [
+    ["updateAdminProfile", "admin.profile.updated"],
+    ["updateAdminPreferences", "admin.preferences.updated"],
+    ["updateAdminNotifications", "admin.notifications.updated"]
+  ]) {
+    const start = service.indexOf(`export async function ${fn}`);
+    assert.ok(start >= 0, `missing ${fn}`);
+    const next = service.indexOf("\\nexport async function ", start + 1);
+    const body = service.slice(start, next < 0 ? service.length : next);
+    assert.match(body, /env\\.DB\\.batch\\(\\[/, `${fn} must batch its update and audit insert`);
+    assert.ok(body.includes(`auditStatement(env, ownerId, actorId, "${event}"`), `${fn} must record its matching audit event`);
+  }
+  assert.doesNotMatch(service, /await audit\\(/, "audit writes must not be a separate operation");
+});
