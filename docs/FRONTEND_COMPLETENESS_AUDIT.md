@@ -174,3 +174,5 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Extend global search to supported platform catalog entries, Task Engine templates, workforce assignments, and workforce event records.
 
 - [x] Complete global-search keyboard dismissal with Escape while restoring the collapsed ARIA state.
+
+- [x] Bound nested AI Office and Automation detail requests to four concurrent parent records; isolate per-record failures and keep available cards visible with explicit partial-data notices instead of failing the entire module.
