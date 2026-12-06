@@ -368,3 +368,11 @@ No staging environment was created, per owner direction. No paid AI or external 
 
 - [x] Create an evidence-based frontend-to-backend completeness audit and phased acceptance criteria in `docs/FRONTEND_COMPLETENESS_AUDIT.md`.
 - [ ] Complete the P0–P4 delivery sequence in that audit; do not mark frontend or product release complete until every acceptance rule and owner-session verification gate is satisfied.
+
+
+## Owner command center frontend implementation
+
+- [x] Implement the first owner command center dashboard pass on `feature/complete-command-center-frontend-experience` with live read-only signals and actionable module links.
+- [x] Add regression tests for dashboard API sources, action destinations, and portfolio-view visibility.
+- [ ] Complete authenticated owner-session mobile/desktop verification and accessibility review.
+- [ ] Complete remaining P1–P4 frontend/backend parity and production-release gates in `docs/FRONTEND_COMPLETENESS_AUDIT.md`.
