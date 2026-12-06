@@ -2,7 +2,7 @@
 
 Status key: [x] implemented and verified in source, automated checks, or Cloudflare configuration; [~] deployed/configured but owner-session runtime verification remains; [ ] not yet verified.
 
-**Production verification — 2026-12-06:** migrations 0004–0023 were applied sequentially under explicit owner approval after a completed D1 export. A read-only production query confirms ledger entries 0001–0023, zero foreign-key violations, 17 existing projects, and 0 shortcuts. The current Worker release is version 9 (`da88a424-f65a-4824-8c45-c48e96a81421`) at 100% traffic under deployment `3d6c62f0-06bc-4998-9c91-5d4b1ad41753`, built from PR #23 source commit `6c217d2a16d49fdd170b82aaa4ab962203043da2`. The D1 binding and all four existing `secret_text` bindings were preserved. Runtime compatibility and observability settings were unchanged. No production database writes or schema changes were made for this frontend release.
+**Production verification — 2026-12-06:** migrations 0004–0023 were applied sequentially under explicit owner approval after a completed D1 export. A read-only production query confirms ledger entries 0001–0023, zero foreign-key violations, 17 existing projects, and 0 shortcuts. The current Worker release is version 10 (`add3f84a-6c26-4e2e-a681-9a3b37d881f9`) at 100% traffic under deployment `d1c7a0f2-6685-4e47-932a-f83053e843aa`, built from PR #25 source commit `460347a952edb848a66a6ec574a70b004cd5116a`; it includes PR #23 mobile navigation. The D1 binding and all four existing `secret_text` bindings were preserved. Runtime compatibility and observability settings were unchanged. No production database writes or schema changes were made for this frontend release.
 
 ## Scope boundary — release blocker
 
@@ -340,7 +340,7 @@ The following source inventory was checked against the active PR branch. Every r
 - [x] Production D1 migration applied; `projects` and `shortcuts` tables verified.
 - [x] Production Worker `xuq-central-command-center` updated with the redesigned application bundle.
 - [x] Portfolio expansion Worker version `cd65fa84-8a1c-4fa8-a04b-e661bfb97098` deployed at 100% traffic; deployment ID `976715c1-cb71-4f77-b9ee-b188b2c8bf55` (superseded by version 9).
-- [x] Frontend release PR #23 merged; Worker version `da88a424-f65a-4824-8c45-c48e96a81421` (version 9) deployed at 100% traffic; deployment ID `3d6c62f0-06bc-4998-9c91-5d4b1ad41753`.
+- [x] Frontend release PR #23 and callback fix PR #25 merged; Worker version `add3f84a-6c26-4e2e-a681-9a3b37d881f9` (version 10) deployed at 100% traffic; deployment ID `d1c7a0f2-6685-4e47-932a-f83053e843aa`.
 - [x] Previous production version `ac63021c-2b45-4e79-8f1d-9ca62b0d9779` superseded by portfolio expansion version 3.
 - [x] D1 binding `DB` retained.
 - [x] Access issuer domain and application audience retained on the Worker.
@@ -352,7 +352,7 @@ The following source inventory was checked against the active PR branch. Every r
 - [x] Production migrations 0002 and 0003 applied; migration history, expected columns/indexes, 8 existing projects, 0 shortcuts, and referential integrity verified.
 
 ## Post-release verification
-- [x] Current merged frontend release and Access configuration verified through Cloudflare API; PR #23 is merged and Worker version 9 is serving 100% of traffic. Owner-authenticated browser verification remains pending.
+- [x] Current merged frontend release and Access configuration verified through Cloudflare API; PRs #23 and #25 are merged and Worker version 10 is serving 100% of traffic. Owner-authenticated browser verification remains pending.
 - [ ] Owner completes Access login from their browser.
 - [ ] Confirm production title, styling, and dashboard load in the owner browser.
 - [ ] Verify authenticated project and shortcut create/update/delete.
