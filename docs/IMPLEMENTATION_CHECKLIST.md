@@ -391,3 +391,5 @@ No staging environment was created, per owner direction. No paid AI or external 
 - [x] Add a regression guard that every static frontend form has a submit event handler.
 
 - [x] Add regression guard for unreferenced static frontend buttons.
+
+- [x] Add accessible names to all dialogs and enforce accessible labels for every non-hidden form control.
