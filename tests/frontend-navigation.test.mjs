@@ -98,6 +98,12 @@ test("every static frontend form has a submit workflow handler", () => {
   assert.deepEqual(missing, []);
 });
 
+test("every static frontend button is referenced by an interaction workflow", () => {
+  const buttonIds = [...html.matchAll(/<button[^>]*id="([^"]+)"/g)].map((match) => match[1]);
+  const missing = buttonIds.filter((id) => !js.includes('$("#' + id + '")'));
+  assert.deepEqual(missing, []);
+});
+
 test("owner command center exposes live, actionable cross-module signals", () => {
   for (const id of ["command-center","command-action-queue","command-platform-pulse","command-recent-activity","refresh-command-center"]) {
     assert.match(html, new RegExp('id="' + id + '"'));
