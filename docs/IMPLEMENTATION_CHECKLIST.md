@@ -413,3 +413,5 @@ No staging environment was created, per owner direction. No paid AI or external 
 - [x] Record static frontend interaction and accessibility evidence in the frontend audit.
 
 - [x] Preserve primary records and disclose optional-source failures in seven multi-source modules.
+
+- [x] Preserve available Integrations data when one provider/inventory/history endpoint fails.
