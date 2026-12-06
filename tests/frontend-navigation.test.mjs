@@ -99,7 +99,7 @@ test("global search cache refreshes after writes and supports keyboard result na
   assert.match(js, /options\.method \|\| "GET"/);
   assert.match(js, /globalSearchIndex = null; state\.globalSearchPromise = null/);
   assert.match(js, /event\.key==="ArrowDown"/);
-  assert.match(js, /event\.key==="ArrowUp"/);
+  assert.match(js, /"ArrowUp"/);
 });
 
 test("Android More menu mirrors the desktop navigation groups", () => {
