@@ -71,6 +71,19 @@ test("owner command center exposes live, actionable cross-module signals", () =>
   assert.match(js, /Some data sources could not be checked|data source\(s\) could not be checked/);
 });
 
+test("owner command center is the first operational section after the hero", () => {
+  const heroIndex = html.indexOf('<section class="hero"');
+  const commandIndex = html.indexOf('<section id="command-center"');
+  const overviewIndex = html.indexOf('<section class="overview"');
+  assert.ok(heroIndex >= 0 && commandIndex > heroIndex && overviewIndex > commandIndex);
+});
+
+test("desktop navigation groups all module destinations by operating domain", () => {
+  for (const label of ["PORTFOLIO","WORK &amp; ORCHESTRATION","COLLABORATION &amp; KNOWLEDGE","PLATFORMS &amp; AI","OBSERVABILITY &amp; GOVERNANCE"]) {
+    assert.ok(html.includes(label), "navigation group exists: " + label);
+  }
+});
+
 test("owner command center is hidden outside portfolio views", () => {
   assert.match(js, /\$\("#command-center"\)\.hidden = !portfolioView;/);
 });
