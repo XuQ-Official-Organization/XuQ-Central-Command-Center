@@ -2537,6 +2537,11 @@ document.addEventListener("keydown",(event)=>{
   if(event.key==="/"&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){event.preventDefault();$("#search").focus();}
 });
 $("#search").addEventListener("keydown", (event) => {
+  if(event.key==="Escape"&&!$("#global-search-results").hidden){
+    $("#global-search-results").hidden=true;
+    $("#search").setAttribute("aria-expanded","false");
+    return;
+  }
   if(event.key==="Enter"&&!$("#global-search-results").hidden){
     const first=$("#global-search-results").querySelector("[data-global-search-result]");
     if(first){event.preventDefault();first.click();}
