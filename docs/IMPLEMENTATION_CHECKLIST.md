@@ -382,3 +382,6 @@ No staging environment was created, per owner direction. No paid AI or external 
 - [ ] Verify global search and command dashboard in authenticated desktop/Android sessions.
 
 - [x] Aggregate recent cross-module activity on the owner command center with partial-source failure disclosure.
+
+- [x] Add a first-class read-only Security module on desktop and Android using existing owner-scoped security/governance APIs.
+- [ ] Verify Security module in an authenticated owner browser session; this is not an independent security certification.
