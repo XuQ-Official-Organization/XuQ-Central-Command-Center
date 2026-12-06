@@ -33,6 +33,10 @@ async function loadJwkSet(domain: string, forceRefresh = false): Promise<JwkSet 
       return cachedJwkSet.value;
     }
   }
+  if (forceRefresh && cachedJwkSet?.domain === domain) {
+    // Record the attempt before network I/O so failed refreshes are throttled too.
+    cachedJwkSet.lastForcedRefreshAt = now;
+  }
   const response = await fetch(`https://${domain}/cdn-cgi/access/certs`, {
     headers: { Accept: "application/json" }
   });
