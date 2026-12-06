@@ -156,3 +156,5 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Explicitly state that this is operational visibility, not an independent security certification, and that remote execution/privileged changes remain gated.
 - [x] Add desktop/Android navigation and regression coverage; current head CI, all 245 tests, secret scanning, dependency audit, and Worker build passed.
 - [ ] Complete authenticated owner-session review of the Security view, actual production data states, and access boundaries.
+
+- [x] Extend route-to-frontend parity regression coverage to dynamic resource routes (task templates/runs/comments/dependencies, monitoring incidents, MCP, AI provider connections/routing profiles, automations/runs, conversations, AI Offices/memberships/handoffs, orchestration plans, agents/assignments, knowledge, approvals, provider connections, projects, and shortcuts).
