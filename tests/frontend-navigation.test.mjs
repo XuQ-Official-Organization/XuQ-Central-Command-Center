@@ -105,17 +105,17 @@ test("every static frontend button is referenced by an interaction workflow", ()
 });
 
 test("all dialogs and form controls expose accessible labels", () => {
-  const dialogTags = [...html.matchAll(/<dialog\\b[^>]*>/g)].map((match) => match[0]);
+  const dialogTags = [...html.matchAll(/<dialog\b[^>]*>/g)].map((match) => match[0]);
   assert.ok(dialogTags.length > 0);
   for (const tag of dialogTags) assert.match(tag, /aria-label=|aria-labelledby=/);
-  const controls = [...html.matchAll(/<(input|select|textarea)\\b[^>]*>/g)];
+  const controls = [...html.matchAll(/<(input|select|textarea)\b[^>]*>/g)];
   for (const match of controls) {
     const tag = match[0];
-    if (/\\btype="hidden"/.test(tag)) continue;
-    const id = tag.match(/\\bid="([^"]+)"/)?.[1];
-    const explicit = id && new RegExp('<label[^>]*\\\\bfor="' + id + '"').test(html);
+    if (/\btype="hidden"/.test(tag)) continue;
+    const id = tag.match(/\bid="([^"]+)"/)?.[1];
+    const explicit = id && new RegExp('<label[^>]*\\bfor="' + id + '"').test(html);
     const wrapped = html.lastIndexOf("<label", match.index) > html.lastIndexOf("</label>", match.index) && html.indexOf("</label>", match.index) >= 0;
-    assert.ok(/\\baria-label=|\\baria-labelledby=/.test(tag) || explicit || wrapped, "Unlabeled form control: " + tag);
+    assert.ok(/\baria-label=|\baria-labelledby=/.test(tag) || explicit || wrapped, "Unlabeled form control: " + tag);
   }
 });
 
