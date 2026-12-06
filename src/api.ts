@@ -2110,9 +2110,6 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         currentId = parentGraph.get(currentId);
       }
     }
-    for (let i = 0; i < statements.length; i += 90) {
-      await env.DB.batch(statements.slice(i, i + 90));
-    }
     const parentUpdates: D1PreparedStatement[] = [];
     for (const link of parentLinks) {
       const parentId = importedIds.get(link.parentId);
@@ -2120,9 +2117,11 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         parentUpdates.push(env.DB.prepare("UPDATE projects SET parent_id = ? WHERE id = ? AND owner_id = ?").bind(parentId, link.id, ownerId));
       }
     }
-    for (let i = 0; i < parentUpdates.length; i += 90) {
-      await env.DB.batch(parentUpdates.slice(i, i + 90));
+    if (statements.length + parentUpdates.length > 90) {
+      return json({ error: "This backup contains too many records for one atomic import. Split it into smaller backups and retry." }, 413);
     }
+    statements.push(...parentUpdates);
+    if (statements.length) await env.DB.batch(statements);
     return json({ imported: importedProjects }, 201);
   }
 
