@@ -3,6 +3,18 @@ export interface Env {
   APP_NAME?: string;
   ACCESS_TEAM_DOMAIN?: string;
   ACCESS_AUD?: string;
+  /** Base64url-encoded 32-byte AES-256 key stored only as a Worker secret. */
+  PROVIDER_CREDENTIAL_ENCRYPTION_KEY?: string;
+  /** Optional versioned keyring for controlled credential-key rotation. V1 falls back to the legacy binding. */
+  PROVIDER_CREDENTIAL_ENCRYPTION_KEY_V1?: string;
+  PROVIDER_CREDENTIAL_ENCRYPTION_KEY_V2?: string;
+  /** Active credential key version ("1" or "2"); defaults to "1". */
+  PROVIDER_CREDENTIAL_ENCRYPTION_KEY_VERSION?: string;
+  /** GitHub App credentials; configure only as Worker secrets after owner approval. */
+  GITHUB_APP_ID?: string;
+  GITHUB_APP_PRIVATE_KEY?: string;
+  /** GitHub App slug used to construct the owner-authorized installation URL. */
+  GITHUB_APP_SLUG?: string;
 }
 
 export interface Project {

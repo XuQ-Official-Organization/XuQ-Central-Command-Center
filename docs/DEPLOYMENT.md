@@ -65,6 +65,14 @@ The owner explicitly chose direct production rollout without a staging environme
 2. Review live Worker logs after the owner smoke test.
 
 The application is deployed to production. Automated CI, dependency audit, build, and Gitleaks checks are passing. The release is not marked fully verified until owner-session browser smoke tests and live Worker log review pass.
+## Active development branch (not production)
+
+Draft PR #17, [Define provider-independent unified management architecture](https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/17), is being developed on `feat/unified-management-architecture`.
+
+Draft PR #17 contains provider-inventory and credential foundations alongside existing Command Center AI Operations modules that overlap with the separate `auXQent-AI-Office` product. The overlap is intentional to preserve the Command Center's existing functionality; it is not a reason to delete, hide, or force-move modules or migrations. PR #17 remains unmerged while the two applications' responsibilities, database ownership, cross-app navigation, and side-effect authority are reconciled. As of 2026-12-06, migrations 0004–0023 were applied to production under explicit owner approval after a completed D1 export. The production migration ledger records 0001–0023, `PRAGMA foreign_key_check` returned zero violations, and the existing 17 projects / 0 shortcuts were preserved. `PROVIDER_CREDENTIAL_ENCRYPTION_KEY` is configured as a Worker secret and its binding is verified. GitHub App secrets remain unconfigured. PR #17 remains draft and unmerged; no branch code has been deployed. No paid AI, external MCP execution, or provider mutation has been activated.
+
+The branch's latest verified commit and workflow results must be checked on the pull request before release review. Successful branch checks do not mean the changes are live in production.
+
 ## Automated release checks
 
 The merged release passed:
@@ -75,7 +83,9 @@ The merged release passed:
 - Gitleaks secret scanning with pinned `ghcr.io/gitleaks/gitleaks:v8.30.1` container (both Dependency audit and Secret scanning jobs passed on the current main workflow).
 - Wrangler production dry-run build and artifact upload.
 
-The production Worker was uploaded from the successful GitHub Actions build artifact. Upload metadata explicitly retained the existing Access and D1 bindings.\n\nLatest verification commit: `f5f0982f35056a62193d664bec93c78a49128bad`; CI, security workflow, and production build artifact all passed.
+The production Worker was uploaded from the successful GitHub Actions build artifact. Upload metadata explicitly retained the existing Access and D1 bindings.
+
+Latest verification commit: `f5f0982f35056a62193d664bec93c78a49128bad`; CI, security workflow, and production build artifact all passed.
 
 ## Final owner smoke test
 
@@ -97,3 +107,24 @@ These owner-session checks cannot be completed from the deployment API session. 
 - Do not configure paid AI or external MCP execution.
 - Do not enable automatic production deployment.
 - Keep production access restricted to the owner.
+
+
+## GitHub App integration (Draft PR #17 only)
+
+The branch contains an owner-authenticated GitHub App installation flow and read-only organization/repository discovery. This is not in production. It depends on the provider inventory and encrypted vault migrations 0004–0005 plus GitHub state migration 0007. Approval migration 0006 is also part of the draft branch but is not required for read-only GitHub discovery.
+
+Before live verification, an owner-approved GitHub App must be created/configured with:
+- App slug as non-secret Worker configuration `GITHUB_APP_SLUG`.
+- App ID as a protected Worker secret/binding `GITHUB_APP_ID`.
+- App private key as a protected Worker secret `GITHUB_APP_PRIVATE_KEY`.
+- Setup URL `https://xuq-central-command-center.xuq-official.workers.dev/api/github/installations/callback`.
+- Read-only organization and repository metadata permissions only.
+
+The Worker encryption key is configured, but `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, and `GITHUB_APP_SLUG` remain unconfigured. No provider credentials have been stored. The GitHub provider remains at adapter-contract status until the owner configures the dedicated GitHub App and completes real installation and owner-session discovery tests.
+
+
+## Supabase read-only integration (Draft PR #17 only)
+
+The draft branch now includes a Supabase Management API adapter for scoped PAT verification, organization health checks, and read-only organization/project discovery. It uses only GET requests and stores the PAT only in the encrypted Worker credential vault. This integration is not live in production.
+
+Migrations 0004 and 0005 are applied and the Worker encryption key is configured. For live Supabase verification, create a scoped Supabase PAT with only Organizations Read and Organization Projects Read access for the intended organization. Do not use a legacy full-access token. Connect and verify from the authenticated Command Center browser session; then check the organization and discover projects. No database content, API keys, project secrets, or SQL access is requested by this adapter.
