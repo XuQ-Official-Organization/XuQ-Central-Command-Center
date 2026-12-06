@@ -4,6 +4,7 @@ import type { Env } from "./types";
 import indexHtml from "../public/index.html";
 import appJs from "./assets/app.js.txt";
 import stylesCss from "./assets/styles.css.txt";
+import serviceWorker from "./assets/sw.js.txt";
 
 const securityHeaders = {
   "X-Content-Type-Options": "nosniff",
@@ -12,6 +13,23 @@ const securityHeaders = {
   "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
   "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
 };
+
+const webManifest = JSON.stringify({
+  name: "XûQ Central Command Center",
+  short_name: "XûQ Command",
+  description: "The central control space for the XûQ ecosystem.",
+  id: "/",
+  start_url: "/",
+  scope: "/",
+  display: "standalone",
+  display_override: ["standalone", "minimal-ui"],
+  orientation: "any",
+  background_color: "#0b0e12",
+  theme_color: "#080b12",
+  icons: [{ src: "/icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any maskable" }]
+});
+
+const appIcon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0b0e12"/><path d="M118 112h88l188 288h-88zM394 112h-88L118 400h88z" fill="#c9f06a"/></svg>';
 
 const secure = (response: Response): Response => {
   const headers = new Headers(response.headers);
@@ -28,6 +46,15 @@ const staticAsset = (pathname: string): Response => {
   }
   if (pathname === "/styles.css") {
     return new Response(stylesCss, { headers: { "Content-Type": "text/css; charset=utf-8", "Cache-Control": "public, max-age=300" } });
+  }
+  if (pathname === "/manifest.webmanifest") {
+    return new Response(webManifest, { headers: { "Content-Type": "application/manifest+json; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
+  }
+  if (pathname === "/icon.svg") {
+    return new Response(appIcon, { headers: { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "public, max-age=86400" } });
+  }
+  if (pathname === "/sw.js") {
+    return new Response(serviceWorker, { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-cache", "Service-Worker-Allowed": "/" } });
   }
   return new Response("Not found.", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
 };
