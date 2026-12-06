@@ -80,9 +80,9 @@ test("Security exposes accurate current capability boundaries with module links"
   for (const name of ["Task Engine","AI Workforce & Central Agent","Orchestrator","Automation","AI Providers","MCP","Monitoring","Administration","Messenger","Knowledge","AI Offices"]) {
     assert.ok(js.includes('module:"' + name + '"'), "Missing capability boundary for " + name);
   }
-  assert.match(js, /SCHEDULES AND EVENT TRIGGERS REMAIN DISABLED/);
-  assert.match(js, /REMOTE DISCOVERY AND TOOL EXECUTION ARE DISABLED/);
-  assert.match(js, /PAID AI AND INFERENCE ARE DISABLED/);
+  assert.match(js, /schedules and event triggers remain disabled/i);
+  assert.match(js, /remote discovery and tool execution are disabled/i);
+  assert.match(js, /paid AI and inference are disabled/i);
 });
 
 test("Security is a first-class desktop and Android module with a read-only control view", () => {
