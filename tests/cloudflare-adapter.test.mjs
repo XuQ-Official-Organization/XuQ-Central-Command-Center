@@ -16,7 +16,7 @@ const response = (body, status = 200) => new Response(JSON.stringify(body), {
   headers: { "Content-Type": "application/json" }
 });
 
-test("Cloudflare token verification checks active status and returns only bounded account metadata", async () => {
+test("Cloudflare token verification paginates all accounts and returns only safe metadata", async () => {
   const adapter = await loadAdapter();
   const originalFetch = globalThis.fetch;
   const calls = [];
@@ -25,21 +25,41 @@ test("Cloudflare token verification checks active status and returns only bounde
     if (String(url).endsWith("/user/tokens/verify")) {
       return response({ success: true, result: { id: "token-id", status: "active" } });
     }
-    return response({ success: true, result: [
-      { id: "account-1", name: "Primary", secret: "must-not-leak" },
-      { id: "account-2", name: "Secondary" }
-    ] });
+    if (String(url).endsWith("page=1")) return response({
+      success: true,
+      result: [{ id: "account-1", name: "Primary", secret: "must-not-leak" }, { id: "account-2", name: "Secondary" }],
+      result_info: { page: 1, total_pages: 2 }
+    });
+    return response({
+      success: true,
+      result: [{ id: "account-3", name: "Third" }],
+      result_info: { page: 2, total_pages: 2 }
+    });
   };
   try {
     const result = await adapter.verifyCloudflareToken("A".repeat(32));
     assert.equal(result.tokenId, "token-id");
     assert.deepEqual(result.accounts, [
       { id: "account-1", name: "Primary" },
-      { id: "account-2", name: "Secondary" }
+      { id: "account-2", name: "Secondary" },
+      { id: "account-3", name: "Third" }
     ]);
-    assert.equal(calls.length, 2);
+    assert.equal(calls.length, 3);
     assert.equal(calls[0].options.headers.Authorization, "Bearer " + "A".repeat(32));
     assert.ok(calls.every((call) => call.url.startsWith("https://api.cloudflare.com/client/v4/")));
+    assert.ok(calls.some((call) => call.url.endsWith("/accounts?per_page=50&page=2")));
+    assert.doesNotMatch(JSON.stringify(result), /must-not-leak|secret/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Cloudflare token verification rejects unreasonable account pagination metadata", async () => {
+  const adapter = await loadAdapter();
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => String(url).endsWith("/user/tokens/verify")
+    ? response({ success: true, result: { id: "token-id", status: "active" } })
+    : response({ success: true, result: [], result_info: { page: 1, total_pages: 1001 } });
+  try {
+    await assert.rejects(() => adapter.verifyCloudflareToken("A".repeat(32)), /cloudflare_account_pagination_invalid/);
   } finally { globalThis.fetch = originalFetch; }
 });
 
