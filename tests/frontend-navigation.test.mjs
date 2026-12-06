@@ -199,6 +199,16 @@ test("all dialogs and form controls expose accessible labels", () => {
   }
 });
 
+test("Integrations preserves available catalogs and inventory when one source fails", () => {
+  const start = js.indexOf("const loadIntegrations =");
+  const end = js.indexOf("const loadApprovals =", start);
+  const loader = js.slice(start, end);
+  assert.match(loader, /Promise\.allSettled/);
+  for (const source of ["providersResult","connectionsResult","resourcesResult","syncResult","auditResult"]) assert.ok(loader.includes(source));
+  assert.match(loader, /integrationFailures/);
+  assert.match(loader, /Resource inventory is unavailable/);
+});
+
 test("multi-source modules preserve primary data when supporting endpoints fail", () => {
   for (const name of ["loadApprovals","loadTasks","loadWorkforce","loadMonitoring","loadAnalytics","loadOrchestrator","loadMessenger"]) {
     const start = js.indexOf("const " + name + " =");
