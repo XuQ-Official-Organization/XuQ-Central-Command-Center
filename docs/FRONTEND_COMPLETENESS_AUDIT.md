@@ -114,3 +114,19 @@ This is the first P0 implementation pass only. P0 is not release-complete until 
 - [x] Add cross-module global search across projects, shortcuts, discovered resources, tasks, agents, AI Offices, conversations, knowledge documents, orchestration plans, automations, incidents, approvals, and provider accounts.
 - [x] Make global search disclose partial data-source failures rather than implying complete coverage.
 - [ ] Verify global search performance and accessibility in authenticated desktop and Android sessions; confirm all module datasets and result destinations against production data.
+
+
+## Static API-route-to-frontend parity check
+
+A static comparison of the authenticated browser bundle's literal `api(...)` calls against the Worker route dispatch found no obvious orphaned user-facing base API module route. The backend-only literal routes identified are:
+
+| Backend route | Reason it has no direct UI call | Assessment |
+|---|---|---|
+| `GET /api/health` | Worker/platform health endpoint, separate from the authenticated Operations and Monitoring screens | Internal health endpoint; not an orphaned owner workflow. |
+| `GET /api/github/installations/callback` | GitHub App OAuth installation callback is a redirect/callback flow | Internal integration callback; not a standalone screen. |
+| `GET /api/admin/overview` | Alias of the `/api/admin` overview endpoint already used by Administration | Alias; covered by the existing Administration view. |
+| `POST /api/mcp-servers` | Compatibility alias; browser UI uses `/api/mcp/servers` | Alias; covered by the MCP registry UI. |
+
+Nested dynamic routes (task comments/runs/dependencies, office members/resources/events/handoffs, conversation messages/read state, knowledge versions, automation versions/runs/steps, MCP credentials/review/tools, and project/shortcut CRUD) are invoked by module-specific UI flows. This is a static source comparison, not runtime proof; authenticated browser verification is still required.
+
+**Finding:** the principal gaps identified so far are incomplete backend capabilities and unfinished end-to-end workflows, rather than a large set of already-implemented base API routes with no frontend. Do not add duplicate screens for aliases or internal callbacks. Prioritize closing the capability and workflow gaps listed above.
