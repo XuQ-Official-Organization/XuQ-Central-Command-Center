@@ -64,6 +64,7 @@ See:
 - [GitHub setup](docs/GITHUB_SETUP.md)
 - [Deployment runbook](docs/DEPLOYMENT.md)
 - [Security](docs/SECURITY.md)
+- [Master feature catalog — 224-capability scope](docs/MASTER_FEATURE_CATALOG.md)
 - [Implementation checklist](docs/IMPLEMENTATION_CHECKLIST.md)
 
 ## Development commands
