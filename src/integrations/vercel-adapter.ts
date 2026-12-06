@@ -53,24 +53,38 @@ export async function verifyVercelToken(tokenValue: unknown, fetcher: typeof fet
   if (!user || typeof user.id !== "string" || !/^[A-Za-z0-9_-]{6,128}$/.test(user.id)) {
     throw new Error("vercel_response_invalid");
   }
-  const teamsResponse = await request<VercelPage<VercelTeam>>(token, "/v2/teams?limit=100", fetcher);
-  if (!Array.isArray(teamsResponse?.teams)) throw new Error("vercel_response_invalid");
   const accounts: VercelVerification["accounts"] = [{
     id: "user:" + user.id,
     name: (user.name || user.username || "Personal account").slice(0, 120),
     slug: (user.username || user.id).slice(0, 100),
     account_type: "personal"
   }];
-  for (const team of teamsResponse.teams.slice(0, 100)) {
-    if (!team || typeof team.id !== "string" || !/^team_[A-Za-z0-9]{6,80}$/.test(team.id) || typeof team.name !== "string") continue;
-    accounts.push({
-      id: team.id,
-      name: team.name.slice(0, 120),
-      slug: typeof team.slug === "string" ? team.slug.slice(0, 100) : team.id,
-      account_type: "team"
-    });
+  let since: string | null = null;
+  const seenCursors = new Set<string>();
+  for (let page = 0; page < 100; page++) {
+    const query = new URLSearchParams({ limit: "100" });
+    if (since !== null) query.set("since", since);
+    const teamsResponse = await request<VercelPage<VercelTeam>>(token, "/v2/teams?" + query.toString(), fetcher);
+    if (!Array.isArray(teamsResponse?.teams)) throw new Error("vercel_response_invalid");
+    for (const team of teamsResponse.teams.slice(0, 100)) {
+      if (!team || typeof team.id !== "string" || !/^team_[A-Za-z0-9]{6,80}$/.test(team.id) || typeof team.name !== "string") continue;
+      accounts.push({
+        id: team.id,
+        name: team.name.slice(0, 120),
+        slug: typeof team.slug === "string" ? team.slug.slice(0, 100) : team.id,
+        account_type: "team"
+      });
+    }
+    const next = teamsResponse.pagination?.next;
+    if (next === undefined || next === null || next === "") return { accounts };
+    const nextCursor = String(next);
+    if (!/^\\d{1,20}$/.test(nextCursor) || seenCursors.has(nextCursor) || nextCursor === since) {
+      throw new Error("vercel_pagination_invalid");
+    }
+    seenCursors.add(nextCursor);
+    since = nextCursor;
   }
-  return { accounts };
+  throw new Error("vercel_pagination_limit_exceeded");
 }
 
 export function createVercelAdapter(
