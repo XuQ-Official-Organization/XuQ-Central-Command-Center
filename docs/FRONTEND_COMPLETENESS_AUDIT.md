@@ -170,3 +170,5 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Extend contrast checks to light theme and correct low-contrast subtle, descriptive, footer, and Android brand-caption text.
 
 - [x] Add regression coverage that every desktop/mobile navigation destination is routed to a real module view or the portfolio view.
+
+- [x] Extend global search to supported platform catalog entries, Task Engine templates, workforce assignments, and workforce event records.
