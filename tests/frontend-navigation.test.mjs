@@ -102,6 +102,17 @@ test("global search cache refreshes after writes and supports keyboard result na
   assert.match(js, /event\.key==="ArrowUp"/);
 });
 
+test("Android More menu mirrors the desktop navigation groups", () => {
+  const dialog = html.match(/<dialog id="mobile-more-dialog"[\s\S]*?<\/dialog>/)?.[0] || "";
+  for (const label of ["WORK &amp; ORCHESTRATION","COLLABORATION &amp; KNOWLEDGE","PLATFORMS &amp; AI","OBSERVABILITY &amp; GOVERNANCE"]) {
+    assert.ok(dialog.includes(label), "mobile navigation group exists: " + label);
+  }
+  const mobileViews = new Set([...dialog.matchAll(/data-view="([^"]+)"/g)].map((match) => match[1]));
+  const desktopViews = new Set([...html.matchAll(/<button class="nav-item(?: active)?" data-view="([^"]+)"/g)].map((match) => match[1]));
+  const expected = [...desktopViews].filter((view) => !["all","favorites","recent"].includes(view)).sort();
+  assert.deepEqual([...mobileViews].sort(), expected);
+});
+
 test("owner command center is hidden outside portfolio views", () => {
   assert.match(js, /\$\("#command-center"\)\.hidden = !portfolioView;/);
 });
