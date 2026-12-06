@@ -1128,7 +1128,7 @@ $("#cloudflare-connect-form").addEventListener("submit", async (event) => {
   submit.disabled=true;
   $("#cloudflare-connect-status").textContent="Saving encrypted provider credentials…";
   try {
-    await api("/api/provider-connections",{method:"POST",body:JSON.stringify({provider_key:state.pendingProviderKey,token:state.pendingProviderToken,external_account_id:$("#cloudflare-account").value})});
+    await api("/api/provider-connections",{method:"POST",body:JSON.stringify({provider_key:state.pendingProviderKey,token:state.pendingProviderToken,external_account_id:$("#cloudflare-account").value}),headers:await approvalHeadersFor("provider.connection.create","provider_catalog",state.pendingProviderKey)});
     state.pendingProviderToken="";
     $("#cloudflare-api-token").value="";
     providerDialog.close();
