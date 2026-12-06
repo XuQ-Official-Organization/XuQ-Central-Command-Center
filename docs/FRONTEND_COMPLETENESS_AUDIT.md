@@ -176,3 +176,5 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Complete global-search keyboard dismissal with Escape while restoring the collapsed ARIA state.
 
 - [x] Bound nested AI Office and Automation detail requests to four concurrent parent records; isolate per-record failures and keep available cards visible with explicit partial-data notices instead of failing the entire module.
+
+- [x] Add a read-only capability-readiness panel to Security covering all major modules and clearly distinguishing current record/configuration/planning support from disabled or not-yet-implemented execution capabilities; each item links to its module.
