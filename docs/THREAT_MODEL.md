@@ -60,7 +60,7 @@
 ## 5. High-risk execution policy
 
 The following are intentionally unavailable:
-- Production database writes and production deployment.
+- Unapproved production data/schema changes and production deployments remain prohibited. Migrations 0004–0023 were applied on 2026-12-06 only after explicit owner approval and a completed D1 export; no application/provider data was written by the migration set.
 - Paid AI and all model inference.
 - MCP tool execution and external MCP requests.
 - Automation schedule/event execution.
@@ -89,7 +89,7 @@ Before any of these capabilities is enabled, the release must demonstrate:
 ## 7. Release security gates
 
 A production release is blocked until:
-- All migrations are reviewed and applied to a dedicated staging environment with explicit owner approval.
+- Production migrations 0004–0023 were reviewed at schema level and applied directly to production under explicit owner approval after a completed D1 export; the owner selected direct production rather than staging. Migration ledger and foreign-key checks passed. This does not replace the outstanding independent security review.
 - Tenant-isolation, CSRF, XSS, SSRF, secret-handling, rate-limit, and approval-race tests pass.
 - Provider and MCP execution remain disabled unless separately approved and reviewed.
 - Dependency and secret scans pass on the exact release commit.
