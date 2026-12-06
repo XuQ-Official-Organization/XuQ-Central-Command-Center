@@ -191,3 +191,5 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Dark and light theme secondary text contrast has regression coverage against the WCAG AA 4.5:1 small-text threshold.
 - [x] Canonical/public browser JavaScript and CSS assets are checked for synchronization.
 - [ ] These are source-level regression checks, not a substitute for authenticated production browser testing, assistive-technology testing, or independent accessibility certification.
+
+- [x] Make Approvals, Task Engine, AI Workforce, Monitoring, Analytics, Orchestrator, and Messenger preserve their primary records when optional supporting API sources fail; surface partial-data notices instead of blanking the entire module.
