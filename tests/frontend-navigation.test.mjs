@@ -312,5 +312,5 @@ test("PWA manifest, standalone metadata, icon and service worker are exposed wit
   assert.match(serviceWorker, /url\.pathname\.startsWith\("\/api\/"\)/);
   assert.doesNotMatch(serviceWorker, /cache\.put\([^)]*\/api\//);
   assert.match(js, /serviceWorker\.register\("\/sw\.js"/);
-  assert.match(css, /@media \(max-width:900px\), \(pointer:coarse\) and \(max-width:1100px\)/);
+  assert.match(css, /@media\\s*\\(max-width:900px\\),\\s*\\(pointer:coarse\\)\\s*and\\s*\\(max-width:1100px\\)/);
 });
