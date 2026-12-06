@@ -2630,3 +2630,9 @@ $("#command-center").addEventListener("click", (event) => {
 $("#refresh-command-center").addEventListener("click", () => loadCommandOverview());
 load();
 loadOperations();
+
+if ("serviceWorker" in navigator && window.isSecureContext) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
+  }, { once: true });
+}

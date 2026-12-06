@@ -5691,9 +5691,10 @@ async function handleApi(request4, env, ownerId) {
 __name(handleApi, "handleApi");
 
 // src/index.ts
-import indexHtml from "./527b59e18fd8fa6ae2ad6f4ba6e0c4de99ee319a-index.html";
-import appJs from "./ae93dc055c961a81c49e300361a6cbeb50596188-app.js.txt";
-import stylesCss from "./b29c7dc7106997df087e024cc29fc3c5c279f300-styles.css.txt";
+import indexHtml from "./5f2ad895afc4af9f73dd0f4d80b49d399cda999d-index.html";
+import appJs from "./ec87bbbda0044b05a74b9b7d0c07ec71cbe91fce-app.js.txt";
+import stylesCss from "./0cf7e3b1d1866b1f67fdfdbfef6b1c60e4c6c35c-styles.css.txt";
+import serviceWorker from "./eeba727db4ce5e2d2cc0a4e59eb707a03b55bd02-sw.js.txt";
 var securityHeaders = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
@@ -5701,6 +5702,21 @@ var securityHeaders = {
   "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
   "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
 };
+var webManifest = JSON.stringify({
+  name: "X\xFBQ Central Command Center",
+  short_name: "X\xFBQ Command",
+  description: "The central control space for the X\xFBQ ecosystem.",
+  id: "/",
+  start_url: "/",
+  scope: "/",
+  display: "standalone",
+  display_override: ["standalone", "minimal-ui"],
+  orientation: "any",
+  background_color: "#0b0e12",
+  theme_color: "#080b12",
+  icons: [{ src: "/icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any maskable" }]
+});
+var appIcon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0b0e12"/><path d="M118 112h88l188 288h-88zM394 112h-88L118 400h88z" fill="#c9f06a"/></svg>';
 var secure = /* @__PURE__ */ __name((response) => {
   const headers = new Headers(response.headers);
   for (const [key, value] of Object.entries(securityHeaders)) headers.set(key, value);
@@ -5715,6 +5731,15 @@ var staticAsset = /* @__PURE__ */ __name((pathname) => {
   }
   if (pathname === "/styles.css") {
     return new Response(stylesCss, { headers: { "Content-Type": "text/css; charset=utf-8", "Cache-Control": "public, max-age=300" } });
+  }
+  if (pathname === "/manifest.webmanifest") {
+    return new Response(webManifest, { headers: { "Content-Type": "application/manifest+json; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
+  }
+  if (pathname === "/icon.svg") {
+    return new Response(appIcon, { headers: { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "public, max-age=86400" } });
+  }
+  if (pathname === "/sw.js") {
+    return new Response(serviceWorker, { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-cache", "Service-Worker-Allowed": "/" } });
   }
   return new Response("Not found.", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
 }, "staticAsset");
