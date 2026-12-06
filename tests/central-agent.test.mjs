@@ -167,3 +167,9 @@ test("Central Agent idempotency keys reject reuse with a different title, reques
     /central_agent_idempotency_conflict/
   );
 });
+
+test("Central Agent API reports idempotency payload conflicts as HTTP 409", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  assert.ok(api.includes('code === "central_agent_idempotency_conflict" ? 409 : 400'));
+  assert.ok(api.includes("This idempotency key was already used for a different task request."));
+});
