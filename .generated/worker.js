@@ -5692,7 +5692,7 @@ __name(handleApi, "handleApi");
 
 // src/index.ts
 import indexHtml from "./263c5ea374a7bd7b9d195ab10a53cc2b6aa8fe73-index.html";
-import appJs from "./42e1c34b4d2dfc13fda6ebdf6d4886928c448ea5-app.js.txt";
+import appJs from "./d17c4dc675847359da2f4557f62ab861664affa3-app.js.txt";
 import stylesCss from "./d6ef92afff691c38e8ac0ccc146f3fbce5c10274-styles.css.txt";
 var securityHeaders = {
   "X-Content-Type-Options": "nosniff",
