@@ -4,9 +4,10 @@ import { readFile } from "node:fs/promises";
 import { Script } from "node:vm";
 
 const root = new URL("../", import.meta.url);
-const [html, js, css, canonicalCss] = await Promise.all([
+const [html, js, publicJs, css, canonicalCss] = await Promise.all([
   readFile(new URL("public/index.html", root), "utf8"),
   readFile(new URL("src/assets/app.js.txt", root), "utf8"),
+  readFile(new URL("public/app.js", root), "utf8"),
   readFile(new URL("public/styles.css", root), "utf8"),
   readFile(new URL("src/assets/styles.css.txt", root), "utf8")
 ]);
@@ -54,4 +55,8 @@ test("module views hide dashboard-only hero, overview, operations, and portfolio
   for (const selector of [".hero", ".overview", ".operations-section", ".projects-section"]) {
     assert.ok(js.includes('$(".' + selector.slice(1) + '").hidden = !portfolioView;'), selector + " follows portfolio view visibility");
   }
+});
+
+test("public browser bundle stays synchronized with its canonical source", () => {
+  assert.equal(publicJs, js);
 });
