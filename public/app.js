@@ -17,7 +17,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, mcpRegistry: null, adminData: null, agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare", commandOverview: null };
+const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, mcpRegistry: null, adminData: null, agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare", commandOverview: null, globalSearchIndex: null, globalSearchPromise: null };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -69,6 +69,65 @@ const loadOperations = async () => {
   } catch (error) {
     panel.innerHTML = '<div class="operation-status"><span class="operation-indicator attention"></span><div><strong>Diagnostics unavailable</strong><small>'+escapeHtml(error.message)+'</small></div><span class="operation-state">UNKNOWN</span></div>';
     $("#operations-checked").textContent = "The checks could not be completed.";
+  }
+};
+const globalSearchSources = [
+  { path:"/api/projects", key:"projects", kind:"Project", view:"all" },
+  { path:"/api/resources?limit=100&offset=0", key:"resources", kind:"Resource", view:"integrations" },
+  { path:"/api/tasks?limit=100", key:"tasks", kind:"Task", view:"tasks" },
+  { path:"/api/agents", key:"agents", kind:"Agent", view:"workforce" },
+  { path:"/api/ai-offices", key:"offices", kind:"AI Office", view:"ai-offices" },
+  { path:"/api/conversations", key:"conversations", kind:"Conversation", view:"messenger" },
+  { path:"/api/knowledge?limit=100", key:"documents", kind:"Knowledge", view:"knowledge" },
+  { path:"/api/orchestration-plans", key:"plans", kind:"Orchestration plan", view:"orchestrator" },
+  { path:"/api/automations", key:"workflows", kind:"Automation", view:"automation" },
+  { path:"/api/monitoring/incidents", key:"incidents", kind:"Incident", view:"monitoring" },
+  { path:"/api/approvals", key:"approvals", kind:"Approval", view:"approvals" },
+  { path:"/api/provider-connections", key:"connections", kind:"Provider account", view:"integrations" }
+];
+const buildGlobalSearchIndex = async () => {
+  if (state.globalSearchIndex) return state.globalSearchIndex;
+  if (state.globalSearchPromise) return state.globalSearchPromise;
+  state.globalSearchPromise = Promise.allSettled(globalSearchSources.map((source)=>api(source.path))).then((results)=>{
+    const items=[];
+    let unavailable=0;
+    results.forEach((result,index)=>{
+      const source=globalSearchSources[index];
+      if(result.status!=="fulfilled"){unavailable++;return;}
+      const rows=result.value[source.key]||[];
+      for(const record of rows){
+        const title=record.name||record.title||record.display_name||record.action||record.code||record.id||source.kind;
+        const detail=record.description||record.summary||record.last_message||[record.status,record.priority,record.provider_key,record.workspace_name].filter(Boolean).join(" · ")||source.kind;
+        items.push({kind:source.kind,view:source.view,title:String(title),detail:String(detail),search:JSON.stringify(record).toLowerCase()});
+        if(source.key==="projects"&&Array.isArray(record.shortcuts)){
+          for(const shortcut of record.shortcuts){
+            items.push({kind:"Shortcut",view:"all",title:String(shortcut.title||"Shortcut"),detail:String(record.name||"Project")+" · "+String(shortcut.url||""),search:JSON.stringify(shortcut).toLowerCase()+" "+String(record.name||"").toLowerCase()});
+          }
+        }
+      }
+    });
+    state.globalSearchIndex={items,unavailable};
+    return state.globalSearchIndex;
+  }).catch((error)=>{state.globalSearchPromise=null;throw error;});
+  return state.globalSearchPromise;
+};
+const renderGlobalSearch = async (value) => {
+  const panel=$("#global-search-results");
+  const input=$("#search");
+  if(!panel||!input)return;
+  const query=String(value||"").trim().toLowerCase();
+  if(query.length<2){panel.hidden=true;input.setAttribute("aria-expanded","false");return;}
+  panel.hidden=false;
+  input.setAttribute("aria-expanded","true");
+  panel.innerHTML='<div class="global-search-loading">Searching across your workspace…</div>';
+  try{
+    const index=await buildGlobalSearchIndex();
+    if(input.value.trim().toLowerCase()!==query)return;
+    const matches=index.items.filter((item)=>(item.title+" "+item.detail+" "+item.kind+" "+item.search).toLowerCase().includes(query)).slice(0,12);
+    panel.innerHTML=(matches.length?matches.map((item,i)=>'<button class="global-search-result" type="button" role="option" aria-selected="false" data-global-search-result="'+i+'"><span class="global-search-type">'+escapeHtml(item.kind)+'</span><span class="global-search-copy"><strong>'+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.detail)+'</small></span><span class="global-search-arrow" aria-hidden="true">↗</span></button>').join(""):'<div class="global-search-empty">No matching records found in the available workspace data.</div>')+(index.unavailable?'<div class="global-search-note">'+index.unavailable+' module data source(s) were unavailable. Results may be incomplete.</div>':'');
+    state._visibleGlobalSearch=matches;
+  }catch(error){
+    panel.innerHTML='<div class="global-search-empty">Global search is unavailable: '+escapeHtml(error.message)+'</div>';
   }
 };
 const loadCommandOverview = async () => {
@@ -1074,7 +1133,7 @@ const reorder = async (items, currentId, direction, endpoint) => {
   await Promise.all(ordered.map((item,order)=>api(endpoint(item.id),{method:"PATCH",body:JSON.stringify({sort_order:order})})));
   await load();
 };
-$("#search").addEventListener("input", (event) => { state.query = event.target.value; if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else if (state.view === "orchestrator") filterOrchestrator(); else if (state.view === "analytics") filterAnalytics(); else if (state.view === "monitoring") filterMonitoring(); else if (state.view === "knowledge") renderKnowledge(); else if (state.view === "central-agent") loadCentralAgent(); else if (state.view === "ai-offices") filterAIOffices(); else if (state.view === "messenger") filterMessenger(); else if (state.view === "automation") filterAutomation(); else if (state.view === "ai-providers") filterAIProviders(); else if (state.view === "mcp") filterMCP(); else if (state.view === "admin") filterAdmin(); else render(); });
+$("#search").addEventListener("input", (event) => { state.query = event.target.value; renderGlobalSearch(event.target.value); if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else if (state.view === "orchestrator") filterOrchestrator(); else if (state.view === "analytics") filterAnalytics(); else if (state.view === "monitoring") filterMonitoring(); else if (state.view === "knowledge") renderKnowledge(); else if (state.view === "central-agent") loadCentralAgent(); else if (state.view === "ai-offices") filterAIOffices(); else if (state.view === "messenger") filterMessenger(); else if (state.view === "automation") filterAutomation(); else if (state.view === "ai-providers") filterAIProviders(); else if (state.view === "mcp") filterMCP(); else if (state.view === "admin") filterAdmin(); else render(); });
 $("#category-filter").addEventListener("change", (event) => { state.category = event.target.value; render(); });
 $("#environment-filter").addEventListener("change", (event) => { state.environment = event.target.value; render(); });
 $("#refresh-operations").addEventListener("click", loadOperations);
@@ -2361,8 +2420,20 @@ $("#import-file").addEventListener("change", async (event) => {
   } catch(error) { showNotice(error.message); } finally { event.target.value=""; }
 });
 document.addEventListener("keydown",(event)=>{
+  if(event.key==="Escape"){const panel=$("#global-search-results");if(panel&&!panel.hidden){panel.hidden=true;$("#search").setAttribute("aria-expanded","false");}}
   if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==="k"){event.preventDefault();$("#search").focus();}
   if(event.key==="/"&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){event.preventDefault();$("#search").focus();}
+});
+$("#global-search-results").addEventListener("click", (event) => {
+  const result=event.target.closest("[data-global-search-result]");
+  if(!result)return;
+  const item=state._visibleGlobalSearch?.[Number(result.dataset.globalSearchResult)];
+  if(!item)return;
+  $("#global-search-results").hidden=true;
+  $("#search").setAttribute("aria-expanded","false");
+  $("#search").value="";
+  state.query="";
+  setView(item.view);
 });
 $("#command-center").addEventListener("click", (event) => {
   const target = event.target.closest("[data-command-view]");
