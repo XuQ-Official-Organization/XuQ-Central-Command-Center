@@ -380,3 +380,5 @@ No staging environment was created, per owner direction. No paid AI or external 
 - [x] Add cross-module global search with owner-scoped read APIs and explicit partial-source failure disclosure.
 - [x] Prioritize the owner command center and group navigation by operating domain.
 - [ ] Verify global search and command dashboard in authenticated desktop/Android sessions.
+
+- [x] Aggregate recent cross-module activity on the owner command center with partial-source failure disclosure.
