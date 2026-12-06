@@ -161,13 +161,18 @@ export async function updateTaskRunStatus(
   if (status !== current.status) {
     const started = status === "running" ? "started_at = COALESCE(started_at, CURRENT_TIMESTAMP)," : "";
     const finished = ["succeeded", "failed", "cancelled"].includes(status) ? "finished_at = CURRENT_TIMESTAMP," : "";
-    const update = await env.DB.prepare(
+    const update = env.DB.prepare(
       "UPDATE task_runs SET status = ?, result_summary = ?, error_code = ?, " + started + " " + finished + " updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ? AND execution_mode = 'manual'"
-    ).bind(status, resultSummary.trim(), errorCode, runId, ownerId, current.status).run();
-    if ((update.meta?.changes ?? 0) !== 1) throw new Error("task_run_status_conflict");
-    await appendTaskRunEvent(env, ownerId, current.task_id, runId, actorId, "task_run.status.changed", {
-      from: current.status, to: status, error_code: errorCode
-    });
+    ).bind(status, resultSummary.trim(), errorCode, runId, ownerId, current.status);
+    const event = env.DB.prepare(
+      "INSERT INTO task_run_events (id, owner_id, task_id, run_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+    ).bind(
+      crypto.randomUUID(), ownerId, current.task_id, runId, actorId, "task_run.status.changed",
+      JSON.stringify({ from: current.status, to: status, error_code: errorCode })
+    );
+    // D1 batch is transactional: the status update and its audit event commit or roll back together.
+    const results = await env.DB.batch([update, event]);
+    if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("task_run_status_conflict");
   }
   return await env.DB.prepare(
     "SELECT * FROM task_runs WHERE id = ? AND owner_id = ?"
