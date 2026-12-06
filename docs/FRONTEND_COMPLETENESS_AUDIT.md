@@ -140,3 +140,5 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [ ] Verify performance, focus behavior, touch usability, and real result coverage on authenticated Android and desktop sessions.
 
 - [x] Exclude credential-, secret-, token-, password-, private-key-, encrypted-, and serialized audit-detail fields from global search indexing.
+
+- [x] Add first-run owner actions for an empty portfolio and an unconnected provider workspace; show `NOT CONNECTED` instead of treating zero connections as healthy.
