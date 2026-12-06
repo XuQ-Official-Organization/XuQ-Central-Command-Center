@@ -66,6 +66,16 @@ test("every user-facing literal backend route has a browser UI caller", () => {
   assert.deepEqual(uncovered, []);
 });
 
+test("Security is a first-class desktop and Android module with a read-only control view", () => {
+  assert.match(html, /<button class="nav-item" data-view="security"/);
+  const dialog=html.match(/<dialog id="mobile-more-dialog"[\s\S]*?<\/dialog>/)?.[0]||"";
+  assert.match(dialog, /data-view="security"/);
+  for(const id of ["security-section","security-summary","security-controls","security-actions","security-activity","refresh-security"])assert.match(html,new RegExp('id="'+id+'"'));
+  for(const endpoint of ["/api/operations","/api/admin","/api/approvals","/api/provider-connections","/api/mcp","/api/monitoring/overview","/api/audit-events","/api/approval-events"])assert.ok(js.includes(endpoint));
+  assert.match(js,/const loadSecurity = async/);
+  assert.match(html,/This page is read-only operational visibility/);
+});
+
 test("owner command center exposes live, actionable cross-module signals", () => {
   for (const id of ["command-center","command-action-queue","command-platform-pulse","command-recent-activity","refresh-command-center"]) {
     assert.match(html, new RegExp('id="' + id + '"'));
