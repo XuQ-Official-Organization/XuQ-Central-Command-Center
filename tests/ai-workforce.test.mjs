@@ -49,6 +49,13 @@ test("AI Workforce service stores descriptive agent metadata only and never exec
   assert.match(service, /WHERE owner_id = \?/);
   assert.match(service, /operatingMode \?\? "manual_only"/);
   assert.match(service, /agent\.created/);
+  assert.match(service, /DB\.batch\(\[/);
+  assert.match(service, /INSERT INTO agent_events[\s\S]*?SELECT \?, \?, \?, \?, \?, \? WHERE changes\(\) = 1/);
+  assert.match(service, /WHERE id = \? AND owner_id = \? AND status = \?/);
+  assert.match(service, /agent_status_conflict/);
+  assert.match(service, /agent_assignment_conflict/);
+  assert.match(service, /task_already_assigned/);
+  assert.match(service, /The database status trigger appends the audit event in this same atomic update/);
   assert.match(service, /updated_by = \?/);
   assert.match(service, /updated_by, notes/);
   assert.match(service, /agent_assignment_task_terminal/);
@@ -68,6 +75,9 @@ test("AI Workforce API exposes owner-scoped registry and task assignment without
   assert.match(api, /createAgent\(env, ownerId, ownerId/);
   assert.match(api, /assignAgentToTask\(env, ownerId, ownerId/);
   assert.match(api, /updateAgentAssignment\(env, ownerId, ownerId/);
+  assert.match(api, /agent_status_conflict[^}]*\}[^;]*code === "agent_status_conflict" \? 409 : 400/);
+  assert.match(api, /agent_assignment_conflict[^}]*\}[^;]*code === "agent_assignment_conflict" \? 409 : 400/);
+  assert.match(api, /code === "task_already_assigned" \? 409 : 400/);
   assert.match(api, /listAgentEvents\(env, ownerId\)/);
   assert.match(html, /AI Workforce/);
   assert.match(html, /id="workforce-section"/);
