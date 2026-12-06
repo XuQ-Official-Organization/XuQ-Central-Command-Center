@@ -329,9 +329,10 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         task_run_status_invalid: "Choose a valid task run status.",
         task_run_transition_invalid: "That task run status transition is not allowed.",
         task_run_summary_invalid: "The result summary must be 2,000 characters or fewer.",
-        task_run_error_code_invalid: "The error code is invalid."
+        task_run_error_code_invalid: "The error code is invalid.",
+        task_run_status_conflict: "This task run changed in another request. Refresh the task and retry your update."
       };
-      return json({ error: messages[code] ?? "The task run could not be updated." }, 400);
+      return json({ error: messages[code] ?? "The task run could not be updated." }, code === "task_run_status_conflict" ? 409 : 400);
     }
   }
 
