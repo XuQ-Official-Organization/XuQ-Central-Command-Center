@@ -213,3 +213,27 @@ test("Cloudflare disconnect is owner-scoped and removes only local credentials",
   assert.match(vault, /DELETE FROM provider_credentials WHERE owner_id = \? AND connection_id = \?/);
   assert.doesNotMatch(route, /api\.cloudflare\.com[\s\S]*DELETE/);
 });
+
+
+test("Cloudflare adapter health checks validate credentials without enumerating accounts", async () => {
+  const adapterModule = await loadAdapter();
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    calls.push(String(url));
+    return response({ success: true, result: { id: "token-id", status: "active" } });
+  };
+  try {
+    const adapter = adapterModule.createCloudflareAdapter(async () => "F".repeat(32), {
+      key: "cloudflare", name: "Cloudflare", description: "Read-only Cloudflare adapter",
+      resourceTypes: ["worker", "d1_database"], connectionMode: "api_token", implementationStatus: "read_only"
+    });
+    const context = {
+      ownerId: "owner-1", connectionId: "connection-1", providerKey: "cloudflare",
+      externalAccountId: "account_123", grantedScopes: [], credentialRef: "opaque-ref"
+    };
+    assert.equal((await adapter.checkHealth(context)).status, "connected");
+    assert.equal(calls.length, 1);
+    assert.ok(calls[0].endsWith("/user/tokens/verify"));
+  } finally { globalThis.fetch = originalFetch; }
+});
