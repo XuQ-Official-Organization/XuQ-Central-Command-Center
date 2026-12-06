@@ -385,3 +385,5 @@ No staging environment was created, per owner direction. No paid AI or external 
 
 - [x] Add a first-class read-only Security module on desktop and Android using existing owner-scoped security/governance APIs.
 - [ ] Verify Security module in an authenticated owner browser session; this is not an independent security certification.
+
+- [x] Add regression coverage for dynamic backend resource routes to ensure matching browser workflow call sites exist.
