@@ -120,7 +120,7 @@ The following source inventory was checked against the active PR branch. Every r
 - [x] GitHub read-only health checks and organization/repository discovery are wired through the owner-scoped provider connection routes.
 - [x] GitHub connect, health-check, organization/repository discovery, and local disconnect controls are available in the Integrations view.
 - [x] Apply and verify production D1 migrations 0004–0007 and configure the Worker encryption secret under explicit owner approval; production ledger confirms migrations 0001–0023.
-- [ ] Create and configure the dedicated Command Center GitHub App (App slug, App ID, private key, Setup URL, repository Metadata read-only permission); then verify a real owner installation, health check, and organization/repository discovery end to end.
+- [x] Dedicated Command Center GitHub App created and installed by the owner for XuQ-Official-Organization with repository Metadata read-only permission; Setup URL configured. [ ] Verify exact Worker binding values (Cloudflare masks secret values), callback, health check, and organization/repository discovery end to end.
 - [x] Cloudflare adapter implements the provider-neutral contract for health checks and read-only resource discovery.
 - [x] Cloudflare API token verification checks active token status and returns only bounded account metadata.
 - [x] Cloudflare connection UI masks token input, verifies accessible accounts, and keeps the token only in transient page memory until connection or dialog close.
@@ -143,9 +143,9 @@ The following source inventory was checked against the active PR branch. Every r
 - [x] Credential store/delete service operations are owner-scoped and append redacted audit summaries without logging credential payloads.
 - [x] Runtime AES-GCM tests verify encrypt/decrypt round-trip, fresh IVs, tamper rejection, owner/connection substitution rejection, missing-key failure, and payload size limits.
 - [x] Credential encryption key is defined as an optional Worker-only secret binding and is absent from browser assets and API responses.
-- [~] Configure and verify the Worker encryption secret under explicit owner approval; encrypted credential round-trip and key-rotation verification remain pending.
+- [x] Configure the Worker encryption secret under explicit owner approval; Cloudflare binding presence verified. [ ] Encrypted credential round-trip and key-rotation verification remain pending.
 - [ ] Exercise encrypted credential round-trip and key-rotation procedures in an approved non-production environment.
-- [~] GitHub App authorization and read-only discovery code is implemented; live setup and owner-session verification remain pending.
+- [~] GitHub App authorization and read-only discovery code is implemented; owner installation and Metadata permission are confirmed. Live callback, health, discovery, and owner-session verification remain pending.
 - [x] Supabase Management API PAT verification uses the official organizations endpoint and returns bounded organization metadata only.
 - [x] Supabase adapter implements owner-scoped health checks and read-only organization/project discovery with bounded offset pagination and safe normalized metadata.
 - [x] Supabase credentials use the existing server-side AES-256-GCM vault; connect, health check, discovery, and local disconnect are wired through owner-scoped routes.
@@ -347,7 +347,7 @@ The following source inventory was checked against the active PR branch. Every r
 - [x] Production migrations 0002 and 0003 applied; migration history, expected columns/indexes, 8 existing projects, 0 shortcuts, and referential integrity verified.
 
 ## Post-release verification
-- [~] Production deployment and Access configuration verified through Cloudflare API; owner-authenticated browser verification remains pending.
+- [~] Production baseline deployment and Access configuration verified through Cloudflare API. PR #17 is merged, but the latest verified production Worker deployment predates its merge; merged-code deployment and owner-authenticated browser verification remain pending.
 - [ ] Owner completes Access login from their browser.
 - [ ] Confirm production title, styling, and dashboard load in the owner browser.
 - [ ] Verify authenticated project and shortcut create/update/delete.
