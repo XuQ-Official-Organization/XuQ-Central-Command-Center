@@ -762,7 +762,7 @@ const loadAIOffices = async () => {
       }];
     });
     state.aiOfficeData = Object.fromEntries(officeData.filter((item) => Array.isArray(item)));
-    const officeDataIssues = Object.values(state.aiOfficeData).filter((item) => item.partial).length;
+    const officeDataIssues = officeData.filter((item) => !Array.isArray(item) || item[1].partial).length;
     const supportingIssues = [agentResult,taskResult,knowledgeResult,planResult].filter((result) => result.status === "rejected").length;
 
     const activeMembers = Object.values(state.aiOfficeData).reduce((sum, item) => sum + item.members.filter((member) => member.status === "active").length, 0);
