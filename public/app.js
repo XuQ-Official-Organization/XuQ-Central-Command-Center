@@ -249,24 +249,32 @@ const loadIntegrations = async (append = false) => {
   const notice = $("#integrations-notice");
   try {
     const offset = append ? state.resourceOffset : 0;
-    const [providers, connections, resources, sync, audit] = await Promise.all([
+    const [providersResult, connectionsResult, resourcesResult, syncResult, auditResult] = await Promise.allSettled([
       api("/api/providers"),
       api("/api/provider-connections"),
       api("/api/resources?limit=50&offset="+offset),
       api("/api/provider-sync-state"),
       api("/api/audit-events")
     ]);
-    state.integrationData = { providers: providers.providers || [], connections: connections.connections || [], resources: resources.resources || [], total: resources.total || 0, nextOffset: resources.next_offset, sync: sync.sync || [], events: audit.events || [] };
-    if (append && state._resourceRows) state.integrationData.resources = [...state._resourceRows, ...state.integrationData.resources];
+    const providers=providersResult.status==="fulfilled"?providersResult.value:{providers:[]};
+    const connections=connectionsResult.status==="fulfilled"?connectionsResult.value:{connections:[]};
+    const resources=resourcesResult.status==="fulfilled"?resourcesResult.value:{resources:[],total:append?state.integrationData?.total||0:0,next_offset:null};
+    const sync=syncResult.status==="fulfilled"?syncResult.value:{sync:[]};
+    const audit=auditResult.status==="fulfilled"?auditResult.value:{events:[]};
+    state.integrationData = { providers: providers.providers || [], connections: connections.connections || [], resources: resources.resources || [], total: resources.total || 0, nextOffset: resources.next_offset ?? null, sync: sync.sync || [], events: audit.events || [] };
+    if (append && state._resourceRows && resourcesResult.status==="fulfilled") state.integrationData.resources = [...state._resourceRows, ...state.integrationData.resources];
+    else if (append && state._resourceRows) state.integrationData.resources = state._resourceRows;
     state._resourceRows = state.integrationData.resources;
     state.resourceOffset = state.integrationData.resources.length;
+    const integrationFailures=[providersResult,connectionsResult,resourcesResult,syncResult,auditResult].filter((item)=>item.status==="rejected").length;
     $("#integration-summary").innerHTML = [
       ["PROVIDERS",state.integrationData.providers.length],
       ["CONNECTED ACCOUNTS",state.integrationData.connections.filter((item)=>item.status==="connected").length],
       ["INVENTORY RESOURCES",state.integrationData.total],
       ["SYNC JOBS",state.integrationData.sync.length]
     ].map(([label,value])=>'<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
-    renderIntegrationRows($("#provider-catalog"),state.integrationData.providers,"No providers are registered.",(provider)=>{
+    if(providersResult.status==="rejected")$("#provider-catalog").innerHTML='<div class="command-unavailable">Provider catalog is unavailable. Refresh to retry.</div>';
+    else renderIntegrationRows($("#provider-catalog"),state.integrationData.providers,"No providers are registered.",(provider)=>{
       const count=state.integrationData.connections.filter((item)=>item.provider_key===provider.key).length;
       const isCloudflare=provider.key==="cloudflare";
       const isGitHub=provider.key==="github";
@@ -275,7 +283,8 @@ const loadIntegrations = async (append = false) => {
       const status=provider.implementationStatus==="read_only"?"READ ONLY":provider.implementationStatus==="adapter_contract"?"ADAPTER READY · LIVE VERIFICATION PENDING":"CATALOG ONLY";
       return '<article class="provider-card"><div class="provider-card-top"><span class="provider-mark">'+escapeHtml(provider.name.slice(0,1))+'</span><span class="integration-state state-catalog">'+status+'</span></div><h4>'+escapeHtml(provider.name)+'</h4><p>'+escapeHtml(provider.description)+'</p><div class="provider-card-meta"><span>'+escapeHtml(provider.resourceTypes.length)+' resource types</span><span>'+escapeHtml(count)+' accounts</span></div>'+(isCloudflare?'<button class="secondary-button provider-connect-button" type="button" data-connect-provider="cloudflare">Connect Cloudflare</button>':isSupabase?'<button class="secondary-button provider-connect-button" type="button" data-connect-provider="supabase">Connect Supabase</button>' :isGitHub?'<button class="secondary-button provider-connect-button" type="button" data-connect-provider="github">Connect GitHub App</button>':isVercel?'<button class="secondary-button provider-connect-button" type="button" data-connect-provider="vercel">Connect Vercel</button>':'')+'</article>';
     });
-    renderIntegrationRows($("#provider-connections"),state.integrationData.connections,"No provider accounts are connected yet. Connect a supported provider to begin read-only resource discovery.",(item)=>
+    if(connectionsResult.status==="rejected")$("#provider-connections").innerHTML='<div class="command-unavailable">Provider account data is unavailable. Refresh to retry.</div>';
+    else renderIntegrationRows($("#provider-connections"),state.integrationData.connections,"No provider accounts are connected yet. Connect a supported provider to begin read-only resource discovery.",(item)=>
       '<article class="integration-row"><div><strong>'+escapeHtml(item.display_name)+'</strong><small>'+escapeHtml(item.provider_key)+' · '+escapeHtml(item.external_account_id)+'</small>'+(item.provider_key==="cloudflare"||item.provider_key==="github"||item.provider_key==="supabase"||item.provider_key==="vercel"?'<div class="provider-discovery-actions">'+(item.status!=="disconnected"?'<button class="mini-button" type="button" data-check-connection="'+escapeHtml(item.id)+'">Check connection</button>':'')+(item.status==="connected"?(item.provider_key==="cloudflare"?'<button class="mini-button" type="button" data-discover="worker" data-connection="'+escapeHtml(item.id)+'">Discover Workers</button><button class="mini-button" type="button" data-discover="d1_database" data-connection="'+escapeHtml(item.id)+'">Discover D1</button>':item.provider_key==="github"?'<button class="mini-button" type="button" data-discover="organization" data-connection="'+escapeHtml(item.id)+'">Discover Organization</button><button class="mini-button" type="button" data-discover="repository" data-connection="'+escapeHtml(item.id)+'">Discover Repositories</button>':item.provider_key==="vercel"?(item.external_account_id.startsWith("user:")?'<button class="mini-button" type="button" data-discover="user" data-connection="'+escapeHtml(item.id)+'">Discover Personal Account</button>':'<button class="mini-button" type="button" data-discover="team" data-connection="'+escapeHtml(item.id)+'">Discover Team</button>')+'<button class="mini-button" type="button" data-discover="project" data-connection="'+escapeHtml(item.id)+'">Discover Projects</button>':'<button class="mini-button" type="button" data-discover="organization" data-connection="'+escapeHtml(item.id)+'">Discover Organization</button><button class="mini-button" type="button" data-discover="project" data-connection="'+escapeHtml(item.id)+'">Discover Projects</button>')+'<button class="mini-button" type="button" data-disconnect-connection="'+escapeHtml(item.id)+'">Disconnect</button>':'')+'</div>':'')+'</div><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(item.status.replaceAll("_"," ").toUpperCase())+'</span></article>'
     );
     $("#resource-total").textContent=state.integrationData.total+" resources";
@@ -283,18 +292,20 @@ const loadIntegrations = async (append = false) => {
       const link = typeof item.canonical_url==="string" && /^https:\/\//i.test(item.canonical_url) ? '<a href="'+escapeHtml(item.canonical_url)+'" target="_blank" rel="noopener noreferrer">Open provider resource ↗</a>' : "";
       return '<tr><td><strong>'+escapeHtml(item.display_name)+'</strong><small>'+escapeHtml(item.workspace_name || "Unassigned")+'</small></td><td>'+escapeHtml(item.provider_key)+'<small>'+escapeHtml(item.resource_type)+'</small></td><td><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(item.status.toUpperCase())+'</span></td><td>'+escapeHtml(item.environment)+'</td><td>'+escapeHtml(item.last_synced_at || "Not synced")+'</td><td>'+link+'</td></tr>';
     }).join("");
-    $("#resource-inventory").innerHTML=resourceRows ? '<table class="integration-table"><thead><tr><th>RESOURCE</th><th>PROVIDER</th><th>STATUS</th><th>ENVIRONMENT</th><th>LAST SYNC</th><th>LINK</th></tr></thead><tbody>'+resourceRows+'</tbody></table>' : '<div class="integration-empty">No discovered resources yet. Provider discovery will populate this inventory after secure account authorization is implemented.</div>';
+    $("#resource-inventory").innerHTML=resourcesResult.status==="rejected"?'<div class="command-unavailable">Resource inventory is unavailable. Refresh to retry.</div>':resourceRows ? '<table class="integration-table"><thead><tr><th>RESOURCE</th><th>PROVIDER</th><th>STATUS</th><th>ENVIRONMENT</th><th>LAST SYNC</th><th>LINK</th></tr></thead><tbody>'+resourceRows+'</tbody></table>' : '<div class="integration-empty">No discovered resources yet. Provider discovery will populate this inventory after secure account authorization is implemented.</div>';
     $("#load-more-resources").hidden=state.integrationData.nextOffset===null;
     $("#load-more-resources").disabled=state.integrationData.nextOffset===null;
-    renderIntegrationRows($("#provider-sync"),state.integrationData.sync,"No synchronization runs recorded yet.",(item)=>
+    if(syncResult.status==="rejected")$("#provider-sync").innerHTML='<div class="command-unavailable">Synchronization state is unavailable. Refresh to retry.</div>';
+    else renderIntegrationRows($("#provider-sync"),state.integrationData.sync,"No synchronization runs recorded yet.",(item)=>
       '<article class="integration-row"><div><strong>'+escapeHtml(item.connection_name)+' · '+escapeHtml(item.resource_type)+'</strong><small>Last success: '+escapeHtml(item.last_success_at || "Never")+'</small></div><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(item.status.toUpperCase())+'</span></article>'
     );
-    renderIntegrationRows($("#integration-audit"),state.integrationData.events,"No audit events recorded yet.",(item)=>
+    if(auditResult.status==="rejected")$("#integration-audit").innerHTML='<div class="command-unavailable">Integration audit history is unavailable. Refresh to retry.</div>';
+    else renderIntegrationRows($("#integration-audit"),state.integrationData.events,"No audit events recorded yet.",(item)=>
       '<article class="integration-row"><div><strong>'+escapeHtml(item.action)+'</strong><small>'+escapeHtml(item.target_type)+' · '+escapeHtml(item.provider_key || "Internal")+' · '+escapeHtml(item.created_at)+'</small></div><span class="integration-state state-'+escapeHtml(item.result)+'">'+escapeHtml(item.result.toUpperCase())+'</span></article>'
     );
     filterIntegrations();
     $("#integrations-checked").textContent="Last checked: "+new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"short"}).format(new Date());
-    notice.textContent="";
+    notice.textContent=integrationFailures ? integrationFailures+" integration data source(s) are unavailable. Available provider and resource data remains visible; refresh to retry." : "";
   } catch(error) {
     notice.textContent=error.message+" If the provider inventory migration has not been approved and applied, these tables are not available yet.";
   }
