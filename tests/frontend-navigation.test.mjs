@@ -68,7 +68,7 @@ test("owner command center exposes live, actionable cross-module signals", () =>
     assert.match(html, new RegExp('data-command-view="' + view + '"'));
   }
   assert.match(js, /Promise\.allSettled\(/);
-  assert.match(js, /Some data sources could not be checked|data source\(s\) could not be checked/);
+  assert.match(js, /operational source\(s\) could not be checked/);
 });
 
 test("owner command center is the first operational section after the hero", () => {
