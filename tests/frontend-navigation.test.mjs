@@ -58,6 +58,15 @@ test("module views hide dashboard-only hero, overview, operations, and portfolio
   }
 });
 
+test("every desktop navigation destination has a routed module view", () => {
+  const destinations = new Set([...html.matchAll(/data-view="([^"]+)"/g)].map((match) => match[1]));
+  assert.ok(js.includes('const portfolioView = ["all", "favorites", "recent"].includes(view);'));
+  for (const destination of destinations) {
+    if (["all","favorites","recent"].includes(destination)) continue;
+    assert.ok(js.includes('view === "' + destination + '"'), "Missing module route for " + destination);
+  }
+});
+
 test("every user-facing literal backend route has a browser UI caller", () => {
   const backendRoutes = new Set([...apiSource.matchAll(/path === ["'`]([^"'`]+)["'`]/g)].map((match) => match[1]));
   const browserRoutes = new Set([...js.matchAll(/api\(\s*["'`]([^"'`]+)["'`]/g)].map((match) => match[1].split("?")[0]));
