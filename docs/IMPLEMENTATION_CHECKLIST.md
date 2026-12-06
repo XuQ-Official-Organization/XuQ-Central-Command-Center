@@ -389,3 +389,5 @@ No staging environment was created, per owner direction. No paid AI or external 
 - [x] Add regression coverage for dynamic backend resource routes to ensure matching browser workflow call sites exist.
 
 - [x] Add a regression guard that every static frontend form has a submit event handler.
+
+- [x] Add regression guard for unreferenced static frontend buttons.
