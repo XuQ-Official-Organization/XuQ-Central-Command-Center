@@ -157,12 +157,16 @@ const loadCommandOverview = async () => {
   queue.innerHTML = '<div class="command-loading">Checking owner actions…</div>';
   pulse.innerHTML = '<div class="command-loading">Checking connected systems…</div>';
   activity.innerHTML = '<div class="command-loading">Loading recent activity…</div>';
-  const [monitoringResult, approvalsResult, tasksResult, connectionsResult, auditResult] = await Promise.allSettled([
+  const [monitoringResult, approvalsResult, tasksResult, connectionsResult, auditResult, approvalEventsResult, agentEventsResult, centralAgentResult, incidentsResult] = await Promise.allSettled([
     api("/api/monitoring/overview"),
     api("/api/approvals"),
     api("/api/tasks?limit=100"),
     api("/api/provider-connections"),
-    api("/api/audit-events")
+    api("/api/audit-events"),
+    api("/api/approval-events"),
+    api("/api/agent-events"),
+    api("/api/central-agent/overview"),
+    api("/api/monitoring/incidents")
   ]);
   const monitoring = monitoringResult.status === "fulfilled" ? monitoringResult.value.monitoring : null;
   const approvals = approvalsResult.status === "fulfilled" ? approvalsResult.value.approvals || [] : [];
@@ -181,13 +185,14 @@ const loadCommandOverview = async () => {
   if (connectionsResult.status==="fulfilled" && connections.length===0) actions.push({ view:"integrations", title:"Connect your first platform", detail:"Connect GitHub, Cloudflare, Supabase, or Vercel to begin owner-scoped resource discovery.", state:"SETUP" });
   else if (connectionIssues.length) actions.push({ view:"integrations", title:connectionIssues.length+" provider connection"+(connectionIssues.length===1?"":"s")+" need attention", detail:"Check disconnected or unverified accounts before relying on resource discovery.", state:"CHECK CONNECTION" });
   if (!state.projects.length) actions.push({ view:"all", action:"new-project", title:"Create your first workspace", detail:"Add a business, project, website, or system to build your ecosystem portfolio.", state:"GET STARTED" });
-  const failures = [monitoringResult,approvalsResult,tasksResult,connectionsResult,auditResult].filter((item)=>item.status==="rejected").length;
-  if (!actions.length && failures === 0) {
+  const actionFailures = [monitoringResult,approvalsResult,tasksResult,connectionsResult].filter((item)=>item.status==="rejected").length;
+  const activityFailures = [auditResult,approvalEventsResult,agentEventsResult,centralAgentResult,incidentsResult].filter((item)=>item.status==="rejected").length;
+  if (!actions.length && actionFailures === 0) {
     queue.innerHTML = '<div class="command-clear"><span class="command-clear-mark">✓</span><div><strong>No outstanding owner actions detected</strong><p>The available approval, task, monitoring, and connection checks returned no current attention items.</p></div></div>';
   } else {
     queue.innerHTML = actions.map((item)=>'<button class="command-action" type="button" '+(item.action?'data-command-action="'+escapeHtml(item.action)+'"':'data-command-view="'+escapeHtml(item.view)+'"')+'><span class="command-action-copy"><strong>'+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.detail)+'</small></span><span class="command-action-state">'+escapeHtml(item.state)+'</span><span class="command-action-arrow" aria-hidden="true">↗</span></button>').join("") +
-      (failures ? '<p class="command-data-note">'+failures+' data source(s) could not be checked. This is not a clean bill of health; open the relevant module to inspect availability.</p>' : "");
-    if (!actions.length && failures) queue.innerHTML = '<div class="command-unavailable"><strong>Owner action status is incomplete</strong><p>Some sources could not be checked. Open the relevant modules to verify current state.</p></div>';
+      (actionFailures ? '<p class="command-data-note">'+actionFailures+' operational source(s) could not be checked. This is not a clean bill of health; open the relevant module to inspect availability.</p>' : "");
+    if (!actions.length && actionFailures) queue.innerHTML = '<div class="command-unavailable"><strong>Owner action status is incomplete</strong><p>Some sources could not be checked. Open the relevant modules to verify current state.</p></div>';
   }
   const connected = connections.filter((item)=>item.status==="connected").length;
   const pulseRows = [
@@ -197,7 +202,15 @@ const loadCommandOverview = async () => {
     {label:"Task register",value:tasksResult.status==="fulfilled"?tasks.length+" tracked":"UNAVAILABLE",detail:tasksResult.status==="fulfilled"?blockedTasks.length+" blocked · "+overdueTasks.length+" overdue":"Task data could not be loaded",view:"tasks",ok:tasksResult.status==="fulfilled"&&!blockedTasks.length&&!overdueTasks.length}
   ];
   pulse.innerHTML = pulseRows.map((item)=>'<button class="command-pulse-row" type="button" data-command-view="'+item.view+'"><span class="command-pulse-dot '+(item.ok?"good":"attention")+'"></span><span class="command-pulse-copy"><strong>'+escapeHtml(item.label)+'</strong><small>'+escapeHtml(item.detail)+'</small></span><span class="command-pulse-value">'+escapeHtml(item.value)+'</span><span aria-hidden="true">↗</span></button>').join("");
-  activity.innerHTML = auditResult.status==="fulfilled" ? (events.length ? events.slice(0,5).map((item)=>'<div class="command-activity-row"><span class="command-activity-dot"></span><div><strong>'+escapeHtml(item.event_type || item.action || "Workspace event")+'</strong><small>'+escapeHtml(item.created_at || "Time unavailable")+'</small></div><span class="command-activity-kind">'+escapeHtml(item.target_type || item.resource_type || "EVENT")+'</span></div>').join("") : '<div class="command-empty">No audit activity has been recorded yet.</div>') : '<div class="command-unavailable"><strong>Activity is unavailable</strong><p>The audit event source could not be loaded.</p></div>';
+  const activityRows=[];
+  if(auditResult.status==="fulfilled")for(const item of events)activityRows.push({title:item.action||"Integration event",detail:[item.provider_key,item.target_type,item.target_id,item.result].filter(Boolean).join(" · "),created_at:item.created_at,kind:"AUDIT"});
+  if(approvalEventsResult.status==="fulfilled")for(const item of approvalEventsResult.value.events||[]){const detail=item.details||{};activityRows.push({title:detail.action||item.event_type||"Approval event",detail:["Approval",detail.target_type,detail.target_id,item.event_type].filter(Boolean).join(" · "),created_at:item.created_at,kind:"APPROVAL"});}
+  if(agentEventsResult.status==="fulfilled")for(const item of agentEventsResult.value.events||[])activityRows.push({title:item.event_type||"Agent event",detail:[item.agent_name||item.agent_id,item.task_title||item.task_id].filter(Boolean).join(" · "),created_at:item.created_at,kind:"WORKFORCE"});
+  if(centralAgentResult.status==="fulfilled")for(const item of centralAgentResult.value.intakes||[])activityRows.push({title:item.title||"Central Agent intake",detail:["CENTRAL AGENT",item.status,item.priority].filter(Boolean).join(" · "),created_at:item.created_at,kind:"INTAKE"});
+  if(incidentsResult.status==="fulfilled")for(const item of incidentsResult.value.incidents||[])activityRows.push({title:item.title||item.code||"Monitoring incident",detail:["MONITORING",item.severity,item.status].filter(Boolean).join(" · "),created_at:item.created_at||item.updated_at,kind:"INCIDENT"});
+  activityRows.sort((a,b)=>Date.parse(b.created_at||0)-Date.parse(a.created_at||0));
+  activity.innerHTML=activityRows.length?activityRows.slice(0,6).map((item)=>'<div class="command-activity-row"><span class="command-activity-dot"></span><div><strong>'+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.detail||item.created_at||"Workspace event")+'</small></div><span class="command-activity-kind">'+escapeHtml(item.kind)+'</span></div>').join(""):activityFailures?'<div class="command-unavailable"><strong>Recent activity is incomplete</strong><p>'+activityFailures+' activity source(s) could not be loaded.</p></div>':'<div class="command-empty">No recent activity has been recorded yet.</div>';
+  if(activityFailures&&activityRows.length)activity.innerHTML+='<p class="command-data-note">'+activityFailures+' activity source(s) were unavailable; this feed may be incomplete.</p>';
   state.commandOverview = { monitoring, pendingApprovals:pendingApprovals.length, blockedTasks:blockedTasks.length, overdueTasks:overdueTasks.length, connected, totalConnections:connections.length, checkedAt:new Date().toISOString() };
   $("#command-checked").textContent = "Last checked "+new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"short"}).format(new Date(state.commandOverview.checkedAt));
 };
