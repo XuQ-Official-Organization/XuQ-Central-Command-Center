@@ -376,3 +376,7 @@ No staging environment was created, per owner direction. No paid AI or external 
 - [x] Add regression tests for dashboard API sources, action destinations, and portfolio-view visibility.
 - [ ] Complete authenticated owner-session mobile/desktop verification and accessibility review.
 - [ ] Complete remaining P1–P4 frontend/backend parity and production-release gates in `docs/FRONTEND_COMPLETENESS_AUDIT.md`.
+
+- [x] Add cross-module global search with owner-scoped read APIs and explicit partial-source failure disclosure.
+- [x] Prioritize the owner command center and group navigation by operating domain.
+- [ ] Verify global search and command dashboard in authenticated desktop/Android sessions.
