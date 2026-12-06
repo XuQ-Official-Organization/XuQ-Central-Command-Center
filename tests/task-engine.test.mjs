@@ -1,3 +1,5 @@
+  assert.match(api, /task_update_conflict: "This task changed in another request/);
+  assert.match(api, /code === "task_update_conflict" \? 409/);
 import test from "node:test";
 import assert from "node:assert/strict";
 import ts from "typescript";
