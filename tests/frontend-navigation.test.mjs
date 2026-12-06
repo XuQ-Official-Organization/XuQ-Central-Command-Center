@@ -90,7 +90,7 @@ test("global search exposes a cross-module owner-scoped search index", () => {
   }
   assert.match(html, /id="global-search-results"/);
   assert.match(html, /Search everything across your XûQ workspace/);
-  assert.match(js, /Promise\.allSettled\(globalSearchSources/);
+  assert.match(js, /Promise\.allSettled\(uniquePaths/);
   assert.match(js, /Results may be incomplete/);
 });
 
