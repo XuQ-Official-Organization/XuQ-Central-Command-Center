@@ -83,7 +83,7 @@ test("Security exposes accurate current capability boundaries with module links"
   assert.match(js, /schedules and event triggers remain disabled/i);
   assert.match(js, /remote discovery and tool execution are disabled/i);
   assert.match(js, /paid AI and inference are disabled/i);
-  const capabilityBlock = js.match(/const capabilityBoundaries=\\[([\\s\\S]*?)\\];/)?.[1] || "";
+  const capabilityBlock = js.match(/const capabilityBoundaries=\[([\s\S]*?)\];/)?.[1] || "";
   const navViews = new Set([...html.matchAll(/data-view="([^"]+)"/g)].map((match) => match[1]));
   for (const match of capabilityBlock.matchAll(/view:"([^"]+)"/g)) {
     assert.ok(navViews.has(match[1]), "Capability item links to an existing module: " + match[1]);
