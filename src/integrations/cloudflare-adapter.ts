@@ -41,7 +41,7 @@ const request = async <T>(token: string, path: string): Promise<CloudflareEnvelo
 
 export async function verifyCloudflareToken(tokenValue: unknown, includeAccounts = true): Promise<CloudflareVerification> {
   const token = typeof tokenValue === "string" ? tokenValue.trim() : "";
-  if (token.length < 20 || token.length > 4096 || /\\s/.test(token)) {
+  if (token.length < 20 || token.length > 4096 || /\s/.test(token)) {
     throw new Error("cloudflare_token_invalid");
   }
   const verification = await request<{ id: string; status: string }>(token, "/user/tokens/verify");
@@ -74,7 +74,7 @@ export async function discoverCloudflareResources(
 ): Promise<{ resources: NormalizedResource[]; nextCursor: string | null; complete: boolean }> {
   const token = typeof tokenValue === "string" ? tokenValue : "";
   if (!token || !/^[A-Za-z0-9_-]{1,128}$/.test(accountId)) throw new Error("cloudflare_connection_invalid");
-  if (cursor !== null && !/^\\d{1,6}$/.test(cursor)) throw new Error("cloudflare_cursor_invalid");
+  if (cursor !== null && !/^\d{1,6}$/.test(cursor)) throw new Error("cloudflare_cursor_invalid");
   const page = cursor === null ? 1 : Number(cursor);
   if (!Number.isSafeInteger(page) || page < 1 || page > 10000) throw new Error("cloudflare_cursor_invalid");
 
