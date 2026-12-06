@@ -180,3 +180,14 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Add a read-only capability-readiness panel to Security covering all major modules and clearly distinguishing current record/configuration/planning support from disabled or not-yet-implemented execution capabilities; each item links to its module.
 
 - [x] Explicitly surface Organization access boundaries and the GitHub read-only inventory capability in the Security readiness panel, matching the planned product domains without inventing separate backend APIs.
+
+
+### Static frontend interaction and accessibility evidence
+- [x] Every literal backend route path has a browser API caller, with internal health/OAuth and compatibility aliases explicitly excluded.
+- [x] Dynamic resource route prefixes have matching browser workflow call sites.
+- [x] Every desktop navigation destination maps to a routed module view and the Android More menu mirrors desktop destinations.
+- [x] All 21 static forms have submit handlers; all 120 static buttons are referenced by interaction code.
+- [x] All 9 native dialogs have accessible names; all 102 non-hidden form controls have accessible labels; static buttons have accessible names.
+- [x] Dark and light theme secondary text contrast has regression coverage against the WCAG AA 4.5:1 small-text threshold.
+- [x] Canonical/public browser JavaScript and CSS assets are checked for synchronization.
+- [ ] These are source-level regression checks, not a substitute for authenticated production browser testing, assistive-technology testing, or independent accessibility certification.
