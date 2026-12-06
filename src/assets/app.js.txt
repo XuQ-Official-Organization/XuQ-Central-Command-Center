@@ -1078,6 +1078,20 @@ const loadSecurity = async () => {
   const servers=mcp?.servers||[];
   const unreviewed=servers.filter((item)=>item.trust_level==="unreviewed"&&item.status!=="revoked");
   const tools=mcp?.tools||[];
+  const capabilityBoundaries=[
+    {module:"Task Engine",state:"MANUAL RECORDS ONLY",detail:"Tasks, dependencies, comments, templates, and manual run records are supported; no autonomous dispatcher.",view:"tasks"},
+    {module:"AI Workforce & Central Agent",state:"PROFILES / INTAKE ONLY",detail:"Agent profiles, assignments, and owner intake/context are available; model inference and autonomous delegation are disabled.",view:"workforce"},
+    {module:"Orchestrator",state:"PLANNING ONLY",detail:"Dependency-aware plans and readiness records are available; no agent dispatch or execution.",view:"orchestrator"},
+    {module:"Automation",state:"DRY-RUN ONLY",detail:"Versioned workflows and dry-run plans are supported; schedules and event triggers remain disabled.",view:"automation"},
+    {module:"AI Providers",state:"CONFIGURATION ONLY",detail:"Encrypted credentials, model profiles, and routing profiles are configuration records; paid AI and inference are disabled.",view:"ai-providers"},
+    {module:"MCP",state:"REGISTRY ONLY",detail:"Server trust review and tool metadata are supported; remote discovery and tool execution are disabled.",view:"mcp"},
+    {module:"Monitoring",state:"ON-DEMAND VISIBILITY",detail:"Health summaries and incident lifecycle are available; scheduled probes and alert delivery are not active.",view:"monitoring"},
+    {module:"Administration",state:"OWNER SETTINGS ONLY",detail:"Owner profile, workspace preferences, and notification preferences are supported; invitations, role changes, and session management are not implemented.",view:"admin"},
+    {module:"Messenger",state:"MESSAGE RECORDS",detail:"Conversations, messages, and read state are supported; real-time delivery and notification routing are not active.",view:"messenger"},
+    {module:"Knowledge",state:"OWNER LIBRARY",detail:"Owner-scoped documents, search, and immutable versions are supported; external source fetching is not automatic.",view:"knowledge"},
+    {module:"AI Offices",state:"COORDINATION METADATA",detail:"Office membership, resource links, and handoffs are stored; cross-application execution is not enabled.",view:"ai-offices"}
+  ];
+  $("#security-capability-boundaries").innerHTML=capabilityBoundaries.map((item)=>'<article class="security-control-card"><div><strong>'+escapeHtml(item.module)+'</strong><small>'+escapeHtml(item.detail)+'</small></div><span class="security-state unknown">'+escapeHtml(item.state)+'</span><button class="mini-button" type="button" data-security-view="'+item.view+'" aria-label="Open '+escapeHtml(item.module)+'">↗</button></article>').join("");
   const controlsData=[
     {label:"Authenticated application",status:operations?operations.application.status:"unavailable",detail:operations?operations.application.name:"Owner-authenticated application diagnostics unavailable",view:"admin"},
     {label:"D1 database",status:operations?operations.database.status:"unavailable",detail:operations?"Authenticated database connectivity":"Database diagnostics unavailable",view:"admin"},
