@@ -1,0 +1,90 @@
+# Frontend completeness and operating-experience audit
+
+Audit baseline: `main` at the current repository default branch, 2026-12-06.
+Scope: **XûQ Central Command Center only**. The separate aûXQént AI Office repository is not modified.
+Status: evidence-based source audit. This document does not claim authenticated production browser verification.
+
+## Executive finding
+
+The application already has a substantial responsive UI and API-backed modules. The main weakness is not simply missing navigation. It is the gap between a module being represented in the interface and a complete, discoverable, trustworthy owner workflow. Several important backend capabilities are intentionally planning-only or read-only, and several administrative/operational capabilities remain unimplemented. The interface must communicate these boundaries precisely rather than presenting inert controls as live operations.
+
+## Existing UI-to-backend coverage observed
+
+| Area | Existing frontend evidence | Backend evidence | Current limitation |
+|---|---|---|---|
+| Portfolio / Projects | Portfolio, hierarchy, filters, favorites, recent links, shortcut and project forms | `/api/projects`, `/api/shortcuts`, `/api/operations`, `/api/export`, `/api/import` | Owner-session end-to-end browser verification remains open. |
+| Integrations | Provider catalog, connection cards, resource inventory, sync state, audit history | Provider connection, verification, discovery, resource, sync, and audit routes | Only supported adapters/resource types should be shown as actionable; adapter readiness is not the same as verified live access. |
+| Approvals | Action requests, decision controls, approval history | Approval create/list/decision APIs and one-time authorization services | Must verify every real mutation boundary consumes exact-target approvals; an approval record alone must never imply execution. |
+| Task Engine | Tasks, templates, comments, dependencies, runs and run events | Task, template, comment, dependency, run, and event APIs | Task records and manual run lifecycle do not constitute an autonomous dispatcher. |
+| AI Workforce | Agent directory, assignments, workforce events | Agent, assignment, and event APIs | Profiles/assignments are organizational metadata; model execution is disabled. |
+| Central Agent | Intake and read-only context | Central Agent overview and intake APIs | Policy-aware delegation, recovery, budgets, notifications, and escalation are incomplete. |
+| AI Offices | Office directory, membership, resources, handoffs | Office, membership, resource, handoff, and event APIs | Cross-application ownership/contract remains open; this app must not silently share or mutate AI Office data. |
+| Messenger | Inbox, conversations, messages, read state | Conversation, message, read, status, and event APIs | Retention/export/deletion policy, notification routing, and real-time delivery remain incomplete. |
+| Knowledge | Knowledge library, editor, versions, events | Knowledge document/version/event APIs | Confirm full search, source provenance, and lifecycle workflows in owner-session tests. |
+| Orchestrator | Plan creation, task picker, plan events | Plan create/list/status/event APIs | Planning/status records are not an execution engine. |
+| Automation | Workflow editor, immutable versions, dry-run runs and step inspection | Workflow/version/trigger/plan/run/step/cancel APIs | Triggers remain disabled; deterministic execution, schedule reliability, recovery, notifications, and approval integration are incomplete. |
+| AI Providers | Provider catalog, encrypted credential management, model/routing profiles, route preview | Provider control-plane and credential APIs | Live discovery/health, credential scope/rotation verification, usage/cost controls, evaluation, and execution routing remain incomplete; paid AI remains disabled. |
+| MCP | Server registry, encrypted credentials, review, tool metadata, schema preview | MCP registry, credential, review, metadata and preview APIs | No remote protocol discovery or tool execution; SSRF-safe egress and independent security review are prerequisites. |
+| Analytics | Overview and historical snapshots | Analytics overview and snapshot APIs | Validate metric provenance, freshness, empty/error states, and retention. |
+| Monitoring | Health signals, incident history and lifecycle controls | Monitoring overview, incident evaluation, list, event and update APIs | Scheduled probes, alert routing, and notification channels remain incomplete. |
+| Administration | Profile, preferences, notifications, role/permission information and audit history | Admin overview/profile/preferences/notification APIs | Membership/invitations, session/device visibility, access reviews, account recovery, and privileged policy changes are not implemented. |
+
+## Confirmed experience gaps to address
+
+1. **No unified command home:** the portfolio landing view is primarily a project directory with decorative hero, metrics, and diagnostics. It does not yet prioritize owner attention, recent operational changes, pending decisions, integration health, and next actions in one coherent command surface.
+2. **Flat navigation hierarchy:** many modules have similar visual weight. Group navigation by user intent and domain without hiding any existing destination: Portfolio; Work & orchestration; Collaboration & knowledge; Integrations & AI; Observability; Governance.
+3. **Weak capability-state language:** distinguish `available`, `configured`, `connected`, `verified`, `read-only`, `planning-only`, `disabled`, `needs approval`, `degraded`, `unavailable`, and `not yet implemented`. Do not label a feature live merely because a card or API route exists.
+4. **Inconsistent loading/empty/error states:** each module should distinguish loading, empty-but-healthy, zero, unavailable, unauthorized, degraded, and failed states; include a useful recovery action when safe.
+5. **Limited cross-module discoverability:** global search should locate portfolio records, provider resources, tasks, agents, plans, conversations, knowledge, incidents, approvals, and module destinations while respecting the current view and authorization.
+6. **Weak owner action queue:** surface pending approvals, failed/stale syncs, open incidents, overdue/blocked tasks, incomplete setup, and disconnected/degraded integrations with links to the relevant module.
+7. **Insufficient onboarding:** first-run guidance should explain how to add a project, connect a supported provider, discover resources, pin destinations, and understand disabled execution boundaries.
+8. **Mobile-first workflow audit:** verify all module destinations, dense tables, editors, dialogs, filters, keyboard alternatives, focus order, safe-area spacing, and touch targets on Android-sized screens.
+9. **Accessibility and usability:** audit semantic headings/landmarks, accessible names, keyboard operation, focus management, contrast, reduced motion, error announcements, and non-color status communication.
+10. **Visual identity consistency:** use the exact product name **XûQ Central Command Center**; remove awkward concatenated brand fragments and avoid redundant slogan/hero content.
+
+## Backend gaps that must not be disguised as frontend work
+
+- Monitoring: scheduled probes, alert routing, notification delivery.
+- Agent/office control plane: policy-aware delegation, checkpoints, budgets, retries/recovery, escalation.
+- Automation: deterministic execution, schedule reliability, missed-run recovery, and central approval enforcement.
+- AI providers: live model discovery/health, rotation and scope verification, budgets/metering, evaluations, approved execution routing.
+- MCP: safe remote health/protocol discovery, tool allowlists, runtime argument validation, sandboxing, approval-gated invocation.
+- Administration: identity invitation/approval, session/device inventory, access review, retention/export and recovery.
+- Security: route-wide CSRF/XSS/injection/IDOR coverage, approval race testing at every side-effect boundary, supply-chain provenance, retention and incident response, independent security review.
+
+These items require backend/security work and tests before their frontend controls can be activated. Paid AI, autonomous agent side effects, scheduled automation, production writes, and external MCP execution remain disabled unless separately approved.
+
+## Delivery sequence
+
+### P0 — Owner command experience
+- Rebuild the landing page around an actionable ecosystem pulse, owner action queue, portfolio, connected platform status, and recent activity.
+- Make each metric traceable to a real API/source and link it to its filtered destination.
+- Add clear freshness timestamps and honest capability states.
+- Improve first-run empty states and setup guidance.
+- Preserve all existing module routes and Android access.
+
+### P1 — Frontend-to-API parity
+- Create a route-to-screen inventory for every authenticated API route and every visible action.
+- Identify API routes with no UI, UI controls with no route, and routes whose UI hides errors or partial states.
+- Complete missing safe read-only and owner CRUD workflows; add disabled/approval states for unsafe or not-yet-implemented operations.
+- Add global cross-module search and actionable notifications only when supported by durable backend state.
+
+### P2 — Module UX completion
+- Review every module for complete list/detail/create/edit/archive/delete flows where backend-supported.
+- Standardize filters, sorting, pagination, bulk-safe actions, empty states, validation, confirmation, and activity history.
+- Ensure all data is owner-scoped and never imply remote mutation from a local metadata update.
+
+### P3 — Security, accessibility, and verification
+- Add component/DOM regression tests, route coverage tests, keyboard/accessibility checks, responsive viewport tests, and error-state tests.
+- Verify route-wide authorization, CSRF, XSS, IDOR, approval enforcement, audit behavior, and safe URL handling.
+- Run the full CI, dependency audit, secret scan, production build, and security review.
+- Complete owner-authenticated browser smoke tests for every module and critical workflow.
+
+### P4 — Release gates
+- No production deployment, production DB migration, secret/settings change, paid AI, or external MCP activation without separate explicit owner approval.
+- No merge without explicit owner approval.
+- Verify production Worker version, traffic allocation, D1 binding/schema, Access boundary, logs, rollback readiness, and post-deployment browser behavior before calling the release complete.
+
+## Acceptance rule
+
+A feature is complete only when its user-facing workflow, API behavior, persistence/integration, authorization, error handling, automated tests, mobile usability, and release evidence are verified. A menu item, placeholder, static card, or source file alone is not completion.
