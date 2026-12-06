@@ -68,8 +68,6 @@ test("Task Engine service is owner-scoped and records auditable events without a
   assert.match(service, /task_run_execution_disabled/);
   assert.match(service, /task_run\.status\.changed/);
   assert.match(service, /task_run_idempotency_conflict/);
-  assert.match(api, /task_update_conflict: "This task changed in another request/);
-  assert.match(api, /code === "task_update_conflict" \? 409/);
   assert.match(service, /idempotency_key = \?/);
   assert.match(service, /listTaskRunEvents/);
   assert.doesNotMatch(service, /fetch\(|dispatchAgent|executeTask|runWorkflow/);
@@ -87,6 +85,8 @@ test("Task Engine API and UI are owner-scoped, auditable, and do not execute tas
   assert.match(api, /addTaskDependency\(env, ownerId, ownerId/);
   assert.match(api, /createManualTaskRun\(env, ownerId, ownerId/);
   assert.match(api, /updateTaskRunStatus\(env, ownerId, ownerId/);
+  assert.match(api, /task_update_conflict: "This task changed in another request/);
+  assert.match(api, /code === "task_update_conflict" \\? 409/);
   assert.match(api, /task_run_execution_disabled/);
   assert.match(api, /Only manual task runs can be updated through this endpoint/);
   assert.match(api, /Agent and automation execution are disabled/);
