@@ -65,6 +65,7 @@ export function buildAIRoutingPreview(
       display_name: model.display_name,
       provider_key: providerKey,
       provider_name: model.provider_name,
+      status: modelStatus,
       model_status: modelStatus,
       provider_status: providerStatus,
       capabilities: parseCapabilities(model.capabilities_json),
