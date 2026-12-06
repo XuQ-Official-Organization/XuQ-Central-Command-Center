@@ -45,14 +45,12 @@ export async function listAIProviderControlPlane(env: Env, ownerId: string): Pro
   };
 }
 
-const appendAIProviderEvent = async (
+const aiProviderEventStatement = (
   env: Env, ownerId: string, actorId: string, eventType: string,
   connectionId: string | null, details: Record<string, unknown>
-): Promise<void> => {
-  await env.DB.prepare(
-    "INSERT INTO ai_provider_events (id, owner_id, connection_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?)"
-  ).bind(crypto.randomUUID(), ownerId, connectionId, actorId, eventType, JSON.stringify(details)).run();
-};
+) => env.DB.prepare(
+  "INSERT INTO ai_provider_events (id, owner_id, connection_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+).bind(crypto.randomUUID(), ownerId, connectionId, actorId, eventType, JSON.stringify(details));
 
 export async function createAIProviderConnection(
   env: Env, ownerId: string, actorId: string,
@@ -73,12 +71,14 @@ export async function createAIProviderConnection(
   }
   if (provider.key === "cloudflare_workers_ai" && baseUrl) throw new Error("ai_provider_url_invalid");
   const id = crypto.randomUUID();
-  await env.DB.prepare(
-    "INSERT INTO ai_provider_connections (id, owner_id, provider_key, display_name, account_label, base_url, status, execution_enabled, created_by) VALUES (?, ?, ?, ?, ?, ?, 'unverified', 0, ?)"
-  ).bind(id, ownerId, provider.key, displayName, accountLabel, baseUrl, actorId).run();
-  await appendAIProviderEvent(env, ownerId, actorId, "ai_provider.connection.created", id, {
-    provider_key: provider.key, status: "unverified", execution_enabled: false
-  });
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO ai_provider_connections (id, owner_id, provider_key, display_name, account_label, base_url, status, execution_enabled, created_by) VALUES (?, ?, ?, ?, ?, ?, 'unverified', 0, ?)"
+    ).bind(id, ownerId, provider.key, displayName, accountLabel, baseUrl, actorId),
+    aiProviderEventStatement(env, ownerId, actorId, "ai_provider.connection.created", id, {
+      provider_key: provider.key, status: "unverified", execution_enabled: false
+    })
+  ]);
   return await env.DB.prepare(
     "SELECT id, provider_key, display_name, account_label, base_url, status, execution_enabled, created_at FROM ai_provider_connections WHERE id = ? AND owner_id = ?"
   ).bind(id, ownerId).first<Record<string, unknown>>() ?? {};
@@ -105,11 +105,11 @@ export async function storeAIProviderCredential(
     ).bind(credentialId, ownerId, connectionId, encrypted.ciphertext_b64, encrypted.iv_b64, encrypted.algorithm, encrypted.key_version),
     env.DB.prepare(
       "UPDATE ai_provider_connections SET credential_ref = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
-    ).bind(credentialId, connectionId, ownerId)
+    ).bind(credentialId, connectionId, ownerId),
+    aiProviderEventStatement(env, ownerId, actorId, existing ? "ai_provider.credential.rotated" : "ai_provider.credential.stored", connectionId, {
+      algorithm: encrypted.algorithm, key_version: encrypted.key_version
+    })
   ]);
-  await appendAIProviderEvent(env, ownerId, actorId, existing ? "ai_provider.credential.rotated" : "ai_provider.credential.stored", connectionId, {
-    algorithm: encrypted.algorithm, key_version: encrypted.key_version
-  });
 }
 
 export async function loadAIProviderCredential(
@@ -132,12 +132,14 @@ export async function revokeAIProviderCredential(
     "SELECT id FROM ai_provider_connections WHERE id = ? AND owner_id = ?"
   ).bind(connectionId, ownerId).first<{ id: string }>();
   if (!connection) throw new Error("ai_provider_connection_not_found");
-  await env.DB.prepare(
-    "DELETE FROM ai_provider_credentials WHERE owner_id = ? AND connection_id = ?"
-  ).bind(ownerId, connectionId).run();
-  await appendAIProviderEvent(env, ownerId, actorId, "ai_provider.credential.revoked", connectionId, {
-    credential_removed: true, execution_enabled: false
-  });
+  await env.DB.batch([
+    env.DB.prepare(
+      "DELETE FROM ai_provider_credentials WHERE owner_id = ? AND connection_id = ?"
+    ).bind(ownerId, connectionId),
+    aiProviderEventStatement(env, ownerId, actorId, "ai_provider.credential.revoked", connectionId, {
+      credential_removed: true, execution_enabled: false
+    })
+  ]);
 }
 
 export async function createAIModelProfile(
@@ -163,12 +165,14 @@ export async function createAIModelProfile(
     throw new Error("ai_model_context_window_invalid");
   }
   const id = crypto.randomUUID();
-  await env.DB.prepare(
-    "INSERT INTO ai_model_profiles (id, owner_id, connection_id, model_key, display_name, capabilities_json, context_window, status, execution_enabled, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', 0, ?)"
-  ).bind(id, ownerId, input.connectionId, modelKey, displayName, JSON.stringify(capabilities), contextWindow, actorId).run();
-  await appendAIProviderEvent(env, ownerId, actorId, "ai_provider.model.profile.created", input.connectionId, {
-    model_profile_id: id, model_key: modelKey, capabilities
-  });
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO ai_model_profiles (id, owner_id, connection_id, model_key, display_name, capabilities_json, context_window, status, execution_enabled, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', 0, ?)"
+    ).bind(id, ownerId, input.connectionId, modelKey, displayName, JSON.stringify(capabilities), contextWindow, actorId),
+    aiProviderEventStatement(env, ownerId, actorId, "ai_provider.model.profile.created", input.connectionId, {
+      model_profile_id: id, model_key: modelKey, capabilities
+    })
+  ]);
   return await env.DB.prepare("SELECT * FROM ai_model_profiles WHERE id = ? AND owner_id = ?")
     .bind(id, ownerId).first<Record<string, unknown>>() ?? {};
 }
@@ -193,13 +197,15 @@ export async function createAIRoutingProfile(
   ).bind(ownerId, name).first<{ version_number: number | null }>();
   const versionNumber = (latest?.version_number ?? 0) + 1;
   const id = crypto.randomUUID();
-  await env.DB.prepare(
-    "INSERT INTO ai_routing_profiles (id, owner_id, name, purpose, primary_model_profile_id, fallback_profile_ids_json, version_number, status, execution_enabled, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', 0, ?)"
-  ).bind(id, ownerId, name, purpose, input.primaryModelProfileId, JSON.stringify(fallbackIds), versionNumber, actorId).run();
-  await appendAIProviderEvent(env, ownerId, actorId, "ai_provider.routing.profile.version.created", null, {
-    routing_profile_id: id, purpose, version_number: versionNumber,
-    primary_model_profile_id: input.primaryModelProfileId, fallback_count: fallbackIds.length
-  });
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO ai_routing_profiles (id, owner_id, name, purpose, primary_model_profile_id, fallback_profile_ids_json, version_number, status, execution_enabled, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', 0, ?)"
+    ).bind(id, ownerId, name, purpose, input.primaryModelProfileId, JSON.stringify(fallbackIds), versionNumber, actorId),
+    aiProviderEventStatement(env, ownerId, actorId, "ai_provider.routing.profile.version.created", null, {
+      routing_profile_id: id, purpose, version_number: versionNumber,
+      primary_model_profile_id: input.primaryModelProfileId, fallback_count: fallbackIds.length
+    })
+  ]);
   return await env.DB.prepare("SELECT * FROM ai_routing_profiles WHERE id = ? AND owner_id = ?")
     .bind(id, ownerId).first<Record<string, unknown>>() ?? {};
 }
