@@ -61,7 +61,7 @@ export async function listConversationMessages(
 ): Promise<Array<Record<string, unknown>>> {
   const safeLimit = Math.max(1, Math.min(100, Number.isFinite(limit) ? Math.trunc(limit) : 100));
   const result = await env.DB.prepare(
-    "SELECT m.id, m.conversation_id, m.sender_type, m.sender_id, m.body, m.reply_to_id, m.created_at, a.display_name AS sender_name FROM messages m LEFT JOIN agent_profiles a ON a.id = m.sender_id AND a.owner_id = m.owner_id AND m.sender_type = 'agent' WHERE m.owner_id = ? AND m.conversation_id = ? ORDER BY m.created_at ASC, m.id ASC LIMIT ?"
+    "SELECT recent.id, recent.conversation_id, recent.sender_type, recent.sender_id, recent.body, recent.reply_to_id, recent.created_at, recent.sender_name FROM (SELECT m.id, m.conversation_id, m.sender_type, m.sender_id, m.body, m.reply_to_id, m.created_at, a.display_name AS sender_name FROM messages m LEFT JOIN agent_profiles a ON a.id = m.sender_id AND a.owner_id = m.owner_id AND m.sender_type = 'agent' WHERE m.owner_id = ? AND m.conversation_id = ? ORDER BY m.created_at DESC, m.id DESC LIMIT ?) recent ORDER BY recent.created_at ASC, recent.id ASC"
   ).bind(ownerId, conversationId, safeLimit).all<Record<string, unknown>>();
   return result.results.map((message) => ({
     ...message,
