@@ -142,6 +142,17 @@ test("restores valid records in one atomic owner-scoped batch with fresh ID rema
   assert.equal(taskStatement.values[2], remappedProjectIds[1]);
   assert.ok(env.lastBatch.every((statement) => !statement.values.includes("source-owner")));
   assert.ok(env.lastBatch.some((statement) => statement.values.includes("destination-owner")));
+  const approvalLookup = env.prepared.find((statement) => statement.sql.includes("FROM action_approvals"));
+  assert.ok(approvalLookup);
+  assert.equal(approvalLookup.values[4], "backup.restore");
+  assert.equal(approvalLookup.values[5], "backup");
+  assert.equal(approvalLookup.values[6], result.source_sha256);
+  assert.equal(approvalLookup.values[7], "production");
+  assert.equal(approvalLookup.values[8], "production");
+  assert.ok(env.prepared.some((statement) => statement.sql.includes("UPDATE action_approvals SET status = 'consumed'")));
+  const membershipIndex = env.lastBatch.findIndex((statement) => /INSERT OR IGNORE INTO admin_memberships/.test(statement.sql));
+  const auditIndex = env.lastBatch.findIndex((statement) => /INSERT INTO admin_audit_events/.test(statement.sql));
+  assert.ok(membershipIndex >= 0 && auditIndex > membershipIndex);
 });
 
 test("returns the prior receipt without another write for an identical idempotent retry", async () => {
