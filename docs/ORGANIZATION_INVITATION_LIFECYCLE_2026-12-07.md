@@ -17,7 +17,7 @@ All endpoints are behind the Worker Cloudflare Access JWT authentication boundar
 
 - The invitation token is 256 bits of cryptographically random data. Only its SHA-256 hash is persisted.
 - Invitee email is normalized and only its SHA-256 hash is persisted.
-- The owner role cannot be granted by invitation.
+- The owner role cannot be granted by invitation. Only an organization owner may invite a new administrator; administrators may invite operators and viewers.
 - Acceptance binds both the signed Access email claim and the authenticated Access subject supplied by the Worker. The browser cannot choose the subject.
 - Expired, reused, revoked, mismatched, and suspended-organization invitations fail closed.
 - Invitation consumption, membership creation, and the append-only audit event are performed in a single D1 batch.
@@ -26,7 +26,7 @@ All endpoints are behind the Worker Cloudflare Access JWT authentication boundar
 
 ## Preconditions and remaining work
 
-1. PR #88's membership resolver and migration 0027 must be reviewed and accepted before this stacked PR.
+1. This branch includes the membership resolver foundation from PR #88; the two PRs are parallel candidates. Do not merge both.
 2. Confirm the canonical XûQ organization ID and provision its first owner membership through an owner-approved process. These routes intentionally do not bootstrap an organization or infer the owner from the first request.
 3. Complete dynamic member directory synchronization, suspension/revocation propagation, duplicate/existing-member handling, invitation delivery, and full route-wide tenant authorization.
 4. Add D1 integration tests against the actual SQLite/D1 engine for transaction rollback, concurrent redemption, and the `changes()`-guarded single-use batch.
