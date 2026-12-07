@@ -31,6 +31,7 @@
         <button class="nav-item" data-view="recent"><span class="nav-icon">↺</span><span>Recently opened</span></button>
         <div class="nav-group-label">ECOSYSTEM MANAGEMENT</div>
         <button class="nav-item" data-view="organization"><span class="nav-icon">◈</span><span>Organization</span></button>
+        <button class="nav-item" data-view="github"><span class="nav-icon">⌘</span><span>GitHub</span></button>
         <div class="nav-group-label">WORK &amp; ORCHESTRATION</div>
         <button class="nav-item" data-view="tasks"><span class="nav-icon">☷</span><span>Task Engine</span></button>
         <button class="nav-item" data-view="workforce"><span class="nav-icon">✦</span><span>AI Workforce</span></button>
@@ -491,6 +492,23 @@
         <p id="monitoring-generated" class="field-help"></p>
       </section>
 
+      <section id="github-section" class="operations-section" aria-labelledby="github-title" hidden>
+        <div class="operations-heading">
+          <div><span class="section-kicker">ENGINEERING &amp; SOURCE CONTROL</span><h2 id="github-title">GitHub</h2><p>Connected organization repositories and read-only engineering signals.</p></div>
+          <button class="secondary-button" type="button" data-view="integrations">Manage integrations</button>
+        </div>
+        <p id="github-workspace-notice" class="operations-checked" role="status" aria-live="polite">Loading GitHub organization inventory…</p>
+        <div id="github-workspace-summary" class="integration-summary"></div>
+        <section class="integration-block" aria-labelledby="github-connections-title">
+          <div class="integration-block-heading"><div><h3 id="github-connections-title">Connected organizations</h3><p>GitHub App installations available to this owner-scoped workspace.</p></div></div>
+          <div id="github-connections" class="integration-list"><div class="loading">Loading GitHub connections…</div></div>
+        </section>
+        <section class="integration-block" aria-labelledby="github-repositories-title">
+          <div class="integration-block-heading"><div><h3 id="github-repositories-title">Repository inventory</h3><p>Discovered repositories. Open Integrations for pull request, branch, commit and workflow-run review.</p></div><span id="github-repository-count" class="integration-count">0 repositories</span></div>
+          <div id="github-repositories" class="integration-list"><div class="loading">Loading repositories…</div></div>
+        </section>
+      </section>
+
       <section id="organization-section" class="operations-section" aria-labelledby="organization-title" hidden>
         <div class="operations-heading">
           <div><span class="section-kicker">ECOSYSTEM MANAGEMENT</span><h2 id="organization-title">Organization</h2><p>Organization profile, current workspace membership and role foundations.</p></div>
@@ -770,6 +788,7 @@
     <nav class="mobile-more-grid" aria-label="All Command Center modules">
       <div class="mobile-module-group">ECOSYSTEM MANAGEMENT</div>
       <button class="mobile-module-link" type="button" data-view="organization"><span class="mobile-module-icon">◈</span><span class="mobile-module-copy"><strong>Organization</strong><small>Profile, membership and role foundations</small></span></button>
+      <button class="mobile-module-link" type="button" data-view="github"><span class="mobile-module-icon">⌘</span><span class="mobile-module-copy"><strong>GitHub</strong><small>Repositories, branches, pull requests and CI runs</small></span></button>
       <div class="mobile-module-group">WORK &amp; ORCHESTRATION</div>
       <button class="mobile-module-link" type="button" data-view="tasks"><span class="mobile-module-icon">☷</span><span class="mobile-module-copy"><strong>Task Engine</strong><small>Tasks and execution records</small></span></button>
       <button class="mobile-module-link" type="button" data-view="workforce"><span class="mobile-module-icon">✦</span><span class="mobile-module-copy"><strong>AI Workforce</strong><small>Agents and assignments</small></span></button>
