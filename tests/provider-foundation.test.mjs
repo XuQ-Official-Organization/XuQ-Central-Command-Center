@@ -64,7 +64,7 @@ test("provider catalog lists only resource types implemented by each read-only a
   const registry = await readFile(new URL("../src/integrations/registry.ts", import.meta.url), "utf8");
   const expected = {
     github: ["organization", "repository"],
-    cloudflare: ["worker", "d1_database"],
+    cloudflare: ["worker", "d1_database", "r2_bucket", "kv_namespace"],
     supabase: ["organization", "project"],
     vercel: ["team", "user", "project"]
   };
