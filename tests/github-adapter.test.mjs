@@ -142,3 +142,44 @@ test("GitHub pull request reader maps provider authorization and availability fa
   await assert.rejects(() => listGitHubPullRequests("token", "xuq-official", "repo", "open", 1, async () => response({}, {}, 403)), /github_authorization_failed/);
   await assert.rejects(() => listGitHubPullRequests("token", "xuq-official", "repo", "open", 1, async () => response({}, {}, 503)), /github_provider_unavailable/);
 });
+
+test("GitHub branch discovery returns protected status and paginated safe branch links", async () => {
+  const { listGitHubBranches } = await loadAdapter();
+  const requests = [];
+  const result = await listGitHubBranches("token", "xuq-official", "Agent-auXQent", 1, async (url, init) => {
+    requests.push({ url: String(url), method: init.method });
+    return response([{ name: "feature/review", protected: true, commit: { sha: "abcdef1234567890" } }], {
+      Link: '<https://api.github.com/repos/xuq-official/Agent-auXQent/branches?per_page=50&page=2>; rel="next"'
+    });
+  });
+  assert.equal(result.branches[0].name, "feature/review");
+  assert.equal(result.branches[0].protected, true);
+  assert.equal(result.branches[0].commitSha, "abcdef1234567890");
+  assert.match(result.branches[0].htmlUrl, /tree\/feature\/review$/);
+  assert.equal(result.nextPage, 2);
+  assert.equal(requests[0].method, "GET");
+});
+
+test("GitHub commit discovery normalizes message, author, date and safe provider link", async () => {
+  const { listGitHubCommits } = await loadAdapter();
+  const result = await listGitHubCommits("token", "xuq-official", "Agent-auXQent", 1, async () => response([{
+    sha: "abcdef1234567890",
+    html_url: "https://github.com/xuq-official/Agent-auXQent/commit/abcdef1234567890",
+    commit: { message: "Fix navigation\n\nKeep the destination filter.", author: { name: "Contributor", date: "2026-12-07T06:00:00Z" } },
+    author: { login: "contributor" }
+  }]));
+  assert.equal(result.commits[0].sha, "abcdef1234567890");
+  assert.equal(result.commits[0].authorName, "Contributor");
+  assert.equal(result.commits[0].authorLogin, "contributor");
+  assert.equal(result.commits[0].committedAt, "2026-12-07T06:00:00Z");
+  assert.equal(result.commits[0].htmlUrl, "https://github.com/xuq-official/Agent-auXQent/commit/abcdef1234567890");
+  assert.equal(JSON.stringify(result).includes("token"), false);
+});
+
+test("GitHub branch and commit readers reject invalid repositories and page cursors", async () => {
+  const { listGitHubBranches, listGitHubCommits } = await loadAdapter();
+  const fetcher = async () => response([]);
+  await assert.rejects(() => listGitHubBranches("token", "xuq-official", "../repo", 1, fetcher), /github_repository_invalid/);
+  await assert.rejects(() => listGitHubBranches("token", "xuq-official", "repo", 0, fetcher), /github_cursor_invalid/);
+  await assert.rejects(() => listGitHubCommits("token", "xuq-official", "repo", 10001, fetcher), /github_cursor_invalid/);
+});
