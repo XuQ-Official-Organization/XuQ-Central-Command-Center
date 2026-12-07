@@ -311,3 +311,14 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Audit all 125 static button elements in the HTML shell by ID, route, command action, form submission, or dialog-close behavior.
 - [x] Add a regression guard that rejects unclassified static buttons and requires handlers for command navigation and dialog close actions.
 - [ ] Continue verifying dynamically rendered buttons against their owning module workflows and authenticated runtime behavior.
+
+ 
+### GitHub pull request review — 2026-12-07
+- [x] Add a read-only paginated pull request reader using the server-side GitHub App installation token.
+- [x] Restrict pull request requests to a connected, owner-scoped GitHub organization and repositories whose owner matches that connection.
+- [x] Add state filter (open/closed/all), safe normalized response fields, and pagination.
+- [x] Add repository inventory action and responsive review panel; no write, review, approval, or merge actions are exposed.
+- [x] Add adapter, API-scope, and frontend regression tests.
+- [x] Pass typecheck/tests, dependency audit, secret scanning, and Worker/static-assets build (no deployment).
+- [ ] Verify against the authenticated live GitHub installation and a repository with multiple pull-request pages.
+- [ ] Implement remaining GitHub engineering workflows: branch/commit/change history, CI checks, code ownership, security/dependency alerts, release provenance, and compliance.
