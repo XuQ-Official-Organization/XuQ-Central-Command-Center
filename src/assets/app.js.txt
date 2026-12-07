@@ -54,6 +54,7 @@
     const showFallbackView = () => {
       // Keep navigation usable if the main view transition throws during recovery.
       const portfolio = ["all", "favorites", "recent"].includes(view);
+      try { state.view = view; } catch { /* The shell may recover before feature state initializes. */ }
       for (const selector of [".hero", "#command-center", ".overview", ".operations-section", ".projects-section"]) {
         const element = document.querySelector(selector);
         if (element) element.hidden = !portfolio;
@@ -68,6 +69,20 @@
         if (active) item.setAttribute("aria-current", "page");
         else item.removeAttribute("aria-current");
       });
+      const fallbackLoader = window.__xuqLoadView;
+      if (typeof fallbackLoader === "function") {
+        try {
+          Promise.resolve(fallbackLoader(view)).catch((error) => {
+            console.error("Fallback navigation could not load module data.", error);
+            const notice = document.querySelector("#notice");
+            if (notice) notice.textContent = "The module opened, but its data could not be loaded. Refresh the workspace and try again.";
+          });
+        } catch (error) {
+          console.error("Fallback navigation could not start module data loading.", error);
+          const notice = document.querySelector("#notice");
+          if (notice) notice.textContent = "The module opened, but its data could not be loaded. Refresh the workspace and try again.";
+        }
+      }
     };
     if (typeof navigate === "function") {
       event.preventDefault();
@@ -1689,6 +1704,19 @@ const render = () => {
   };
   const roots = state.projects.filter((project) => included.has(project.id) && (!project.parent_id || !included.has(project.parent_id)));
   grid.innerHTML = roots.map((project) => renderNode(project)).join("");
+};
+window.__xuqLoadView = (view) => {
+  const loaders = {
+    organization: loadOrganization, github: loadGitHubWorkspace, integrations: loadIntegrations,
+    approvals: loadApprovals, tasks: loadTasks, workforce: loadWorkforce, orchestrator: loadOrchestrator,
+    analytics: loadAnalytics, monitoring: loadMonitoring, knowledge: loadKnowledge,
+    "central-agent": loadCentralAgent, "ai-offices": loadAIOffices, messenger: loadMessenger,
+    automation: loadAutomation, "ai-providers": loadAIProviders, mcp: loadMCPRegistry,
+    admin: loadAdmin, security: loadSecurity
+  };
+  if (loaders[view]) return loaders[view]();
+  if (["all", "favorites", "recent"].includes(view)) return load();
+  throw new Error("workspace_view_unavailable");
 };
 const reorder = async (items, currentId, direction, endpoint) => {
   const ordered = [...items].sort((a,b)=>a.sort_order-b.sort_order);
