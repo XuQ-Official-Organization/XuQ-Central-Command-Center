@@ -9,7 +9,8 @@ This section is the current source of truth. Older dated snapshots and PR notes 
 - Current default-branch commit verified during this audit: `6a439f1d04f9f56aa91779a6e35fff8e2a3c0505`.
 - PR #82: **closed and merged**; merge commit `d74fa524c42823600ef306f8184259b5f13e31c9`.
 - PR #84: **closed and merged**; merge commit `1a7f8c5ca923cb6caf52966ca2bb5baa8ac36b91`.
-- PR #85: documentation-only release-state reconciliation; **open and unmerged**. Latest head `126b918667d99c093e1f9eb405e9b1226c5ade4d`; CI, typecheck, 427 tests, Worker build artifact, secret scanning, and dependency audit all passed. Artifact ID `16064337598`; SHA-256 `ebec2b08463a9dba7563f560cf36dd35a5884bc1288aec4e516a6ff11767180e`. Artifact is not deployed.
+- PR #85: documentation-only release-state reconciliation; **open and unmerged**. Latest head `27059654271b6d84417b65f474284781d71b9b23`. The immediately preceding source-identical/docs-only head `126b918667d99c093e1f9eb405e9b1226c5ade4d` passed CI, typecheck, 427 tests, Worker build, secret scanning, and dependency audit; artifact ID `16064337598`, SHA-256 `ebec2b08463a9dba7563f560cf36dd35a5884bc1288aec4e516a6ff11767180e`. No new workflow run was returned for the latest docs-only head; artifact is not deployed.
+- PR #86: Cloudflare R2/Workers KV discovery API fix; **open and unmerged**. Exact head `fc9b21f438b13a7d849f6d8a3d961dd2d8460271` passed CI (428/428 tests), Worker build, dependency audit, and secret scanning. Candidate artifact ID `16065911434`, 350,678 bytes, SHA-256 `7bc50666ea6c9e58b522bbd8f64b2aa75428dd928882454c63bfc69844cf051c`. Not deployed.
 - The latest default-branch commit is later than both merge commits. It updates generated Worker/static assets and is marked `[skip ci]`. No GitHub Actions push workflow run was returned for this exact SHA. Therefore, do not claim that the exact current `main` commit has passed CI.
 - Current feature matrix: **224 total; 163 Partial; 61 Unverified; 0 Verified**. Canonical count for regression verification: **163 Partial, 61 Unverified, and 0 Verified rows (224 total)**. The matrix's 224 named capabilities remain the baseline; 0 Verified means no capability currently meets the complete source, test, security, runtime, and release evidence standard.
 - Production Worker: `xuq-central-command-center`, version 12, 100% traffic, source commit `5015e7f0f951e4a84d248109242711fb1f370754`. This is behind current `main`.
@@ -49,6 +50,8 @@ This section is the current source of truth. Older dated snapshots and PR notes 
 - End-to-end specification: [PLATFORM_IMPLEMENTATION_BLUEPRINT.md](PLATFORM_IMPLEMENTATION_BLUEPRINT.md).
 - Frontend completion mandate: [COMPLETE_FRONTEND_AND_FEATURE_COMPLETION_MANDATE.md](COMPLETE_FRONTEND_AND_FEATURE_COMPLETION_MANDATE.md).
 - Cloudflare release handoff: [AGENT_LEE_CLOUDFLARE_RELEASE_HANDOFF.md](AGENT_LEE_CLOUDFLARE_RELEASE_HANDOFF.md).
+- API authorization audit: [API_AUTHORIZATION_AUDIT_2026-12-07.md](API_AUTHORIZATION_AUDIT_2026-12-07.md).
+- Provider integration/credential lifecycle audit: [PROVIDER_INTEGRATION_AND_CREDENTIAL_LIFECYCLE_AUDIT_2026-12-07.md](PROVIDER_INTEGRATION_AND_CREDENTIAL_LIFECYCLE_AUDIT_2026-12-07.md).
 - Organization identity/membership blocker: [ORGANIZATION_IDENTITY_AND_MEMBERSHIP_GAP.md](ORGANIZATION_IDENTITY_AND_MEMBERSHIP_GAP.md).
 
 **Archive note:** The remainder of this document preserves prior implementation inventories and dated audit notes. Any older statement that PR #82 or #84 is open/unmerged, any older matrix count, and any older Worker/D1 baseline is superseded by this snapshot. Do not delete historical evidence; append a dated correction when new verified state is available.
