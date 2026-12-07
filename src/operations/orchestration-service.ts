@@ -110,6 +110,120 @@ async function validatePlanReadiness(env: Env, ownerId: string, planId: string):
   }
 }
 
+
+export interface OrchestrationSimulationTask {
+  task_id: string;
+  task_title: string;
+  task_status: string;
+  position: number;
+}
+export interface OrchestrationSimulationDependency {
+  task_id: string;
+  depends_on_task_id: string;
+  blocker_title: string;
+  blocker_status: string;
+}
+export interface OrchestrationSimulationIssue {
+  code: "task_cancelled" | "dependency_order_invalid" | "external_dependency_unresolved";
+  task_id: string;
+  dependency_task_id?: string;
+  message: string;
+}
+export interface OrchestrationSimulationStep extends OrchestrationSimulationTask {
+  state: "completed" | "ordered" | "waiting" | "blocked";
+  waiting_for: string[];
+  blockers: string[];
+}
+export interface OrchestrationSimulation {
+  plan_id: string;
+  plan_title: string;
+  plan_status: OrchestrationStatus;
+  simulated_at: string;
+  step_count: number;
+  ordered_count: number;
+  waiting_count: number;
+  blocked_count: number;
+  completed_count: number;
+  can_mark_ready: boolean;
+  can_complete: boolean;
+  issues: OrchestrationSimulationIssue[];
+  steps: OrchestrationSimulationStep[];
+}
+
+export function buildOrchestrationSimulation(
+  plan: Pick<OrchestrationPlan, "id" | "title" | "status">,
+  tasks: OrchestrationSimulationTask[],
+  dependencies: OrchestrationSimulationDependency[],
+  simulatedAt = new Date().toISOString()
+): OrchestrationSimulation {
+  const positions = new Map(tasks.map((task) => [task.task_id, task.position]));
+  const taskById = new Map(tasks.map((task) => [task.task_id, task]));
+  const issues: OrchestrationSimulationIssue[] = [];
+  const steps = [...tasks].sort((a, b) => a.position - b.position).map((task) => {
+    const blockers: string[] = [];
+    const waitingFor: string[] = [];
+    if (task.task_status === "cancelled") {
+      blockers.push("Task is cancelled and cannot participate in a ready plan.");
+      issues.push({ code: "task_cancelled", task_id: task.task_id, message: blockers[blockers.length - 1] });
+    }
+    for (const dependency of dependencies.filter((item) => item.task_id === task.task_id)) {
+      const dependencyPosition = positions.get(dependency.depends_on_task_id);
+      if (dependencyPosition !== undefined) {
+        if (dependencyPosition >= task.position) {
+          const message = "An in-plan dependency is ordered after its dependent task.";
+          blockers.push(message);
+          issues.push({ code: "dependency_order_invalid", task_id: task.task_id, dependency_task_id: dependency.depends_on_task_id, message });
+        } else if (taskById.get(dependency.depends_on_task_id)?.task_status !== "completed") {
+          waitingFor.push(dependency.depends_on_task_id);
+        }
+      } else if (dependency.blocker_status !== "completed") {
+        const message = "An external dependency is not completed.";
+        blockers.push(message);
+        issues.push({ code: "external_dependency_unresolved", task_id: task.task_id, dependency_task_id: dependency.depends_on_task_id, message });
+      }
+    }
+    const state: OrchestrationSimulationStep["state"] = blockers.length ? "blocked"
+      : task.task_status === "completed" ? "completed"
+      : waitingFor.length ? "waiting" : "ordered";
+    return { ...task, state, waiting_for: waitingFor, blockers };
+  });
+  const blockedCount = steps.filter((step) => step.state === "blocked").length;
+  const waitingCount = steps.filter((step) => step.state === "waiting").length;
+  const completedCount = steps.filter((step) => step.state === "completed").length;
+  const orderedCount = steps.filter((step) => step.state === "ordered").length;
+  return {
+    plan_id: plan.id, plan_title: plan.title, plan_status: plan.status,
+    simulated_at: simulatedAt, step_count: steps.length,
+    ordered_count: orderedCount, waiting_count: waitingCount,
+    blocked_count: blockedCount, completed_count: completedCount,
+    can_mark_ready: steps.length > 0 && blockedCount === 0,
+    can_complete: steps.length > 0 && completedCount === steps.length,
+    issues, steps
+  };
+}
+
+export async function simulateOrchestrationPlan(
+  env: Env, ownerId: string, planId: string
+): Promise<OrchestrationSimulation | null> {
+  const plan = await env.DB.prepare(
+    "SELECT id, title, status FROM orchestration_plans WHERE id = ? AND owner_id = ?"
+  ).bind(planId, ownerId).first<Pick<OrchestrationPlan, "id" | "title" | "status">>();
+  if (!plan) return null;
+  const tasks = await env.DB.prepare(
+    "SELECT s.task_id, s.position, t.title AS task_title, t.status AS task_status FROM orchestration_plan_steps s JOIN tasks t ON t.id = s.task_id AND t.owner_id = s.owner_id WHERE s.owner_id = ? AND s.plan_id = ? ORDER BY s.position"
+  ).bind(ownerId, planId).all<OrchestrationSimulationTask>();
+  const taskIds = tasks.results.map((task) => task.task_id);
+  let dependencies: OrchestrationSimulationDependency[] = [];
+  if (taskIds.length) {
+    const placeholders = taskIds.map(() => "?").join(",");
+    const result = await env.DB.prepare(
+      "SELECT d.task_id, d.depends_on_task_id, blocker.title AS blocker_title, blocker.status AS blocker_status FROM task_dependencies d JOIN tasks blocker ON blocker.id = d.depends_on_task_id AND blocker.owner_id = d.owner_id WHERE d.owner_id = ? AND d.task_id IN (" + placeholders + ")"
+    ).bind(ownerId, ...taskIds).all<OrchestrationSimulationDependency>();
+    dependencies = result.results;
+  }
+  return buildOrchestrationSimulation(plan, tasks.results, dependencies);
+}
+
 export async function updateOrchestrationPlanStatus(
   env: Env, ownerId: string, actorId: string, planId: string, status: OrchestrationStatus
 ): Promise<OrchestrationPlan | null> {
