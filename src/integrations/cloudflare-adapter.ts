@@ -74,17 +74,35 @@ export async function discoverCloudflareResources(
 ): Promise<{ resources: NormalizedResource[]; nextCursor: string | null; complete: boolean }> {
   const token = typeof tokenValue === "string" ? tokenValue : "";
   if (!token || !/^[A-Za-z0-9_-]{1,128}$/.test(accountId)) throw new Error("cloudflare_connection_invalid");
-  if (cursor !== null && !/^\d{1,6}$/.test(cursor)) throw new Error("cloudflare_cursor_invalid");
-  const page = cursor === null ? 1 : Number(cursor);
-  if (!Number.isSafeInteger(page) || page < 1 || page > 10000) throw new Error("cloudflare_cursor_invalid");
+  const isR2 = resourceType === "r2_bucket";
+  const isKV = resourceType === "kv_namespace";
+  if (isR2) {
+    if (cursor !== null && (!cursor.startsWith("r2:") || cursor.length > 2050 || /[\\u0000-\\u001f]/.test(cursor))) {
+      throw new Error("cloudflare_cursor_invalid");
+    }
+  } else if (cursor !== null && !/^\\d{1,6}$/.test(cursor)) {
+    throw new Error("cloudflare_cursor_invalid");
+  }
+  const page = cursor === null || isR2 ? 1 : Number(cursor);
+  if (!isR2 && (!Number.isSafeInteger(page) || page < 1 || page > 10000)) throw new Error("cloudflare_cursor_invalid");
 
   let path: string;
   if (resourceType === "worker") path = `/accounts/${encodeURIComponent(accountId)}/workers/scripts?page=${page}&per_page=${PAGE_SIZE}`;
   else if (resourceType === "d1_database") path = `/accounts/${encodeURIComponent(accountId)}/d1/database?page=${page}&per_page=${PAGE_SIZE}`;
-  else throw new Error("cloudflare_resource_type_unsupported");
+  else if (isKV) path = `/accounts/${encodeURIComponent(accountId)}/storage/kv/namespaces?page=${page}&per_page=${PAGE_SIZE}`;
+  else if (isR2) {
+    const params = new URLSearchParams();
+    params.set("per_page", String(PAGE_SIZE));
+    if (cursor) params.set("cursor", cursor.slice(3));
+    path = `/accounts/${encodeURIComponent(accountId)}/r2/buckets?${params.toString()}`;
+  } else throw new Error("cloudflare_resource_type_unsupported");
 
-  const envelope = await request<Array<Record<string, unknown>>>(token, path);
-  const rows = Array.isArray(envelope.result) ? envelope.result : [];
+  const envelope = await request<unknown>(token, path);
+  const r2Result = isR2 && typeof envelope.result === "object" && envelope.result !== null
+    ? envelope.result as Record<string, unknown> : null;
+  const rows = isR2
+    ? (Array.isArray(r2Result?.buckets) ? r2Result.buckets : [])
+    : (Array.isArray(envelope.result) ? envelope.result : []);
   const resources: NormalizedResource[] = rows.slice(0, PAGE_SIZE).flatMap((row): NormalizedResource[] => {
     if (resourceType === "worker") {
       const name = typeof row.id === "string" ? row.id.slice(0, 160) : "";
@@ -119,6 +137,35 @@ export async function discoverCloudflareResources(
         }
       }];
     }
+    if (isR2) {
+      const name = typeof row.name === "string" ? row.name.slice(0, 160) : "";
+      if (!name) return [];
+      return [{
+        providerKey: "cloudflare", resourceType: "r2_bucket", externalResourceId: name,
+        displayName: name, description: "Cloudflare R2 object-storage bucket",
+        canonicalUrl: null, environment: "production", status: "unknown",
+        capabilities: ["read", "inspect"],
+        metadata: {
+          ...(typeof row.creation_date === "string" ? { creation_date: row.creation_date.slice(0, 40) } : {}),
+          ...(typeof row.location === "string" ? { location: row.location.slice(0, 40) } : {}),
+          ...(typeof row.storage_class === "string" ? { storage_class: row.storage_class.slice(0, 40) } : {})
+        }
+      }];
+    }
+    if (isKV) {
+      const id = typeof row.id === "string" ? row.id.slice(0, 160) : "";
+      const title = typeof row.title === "string" ? row.title.slice(0, 160) : "";
+      if (!id || !title) return [];
+      return [{
+        providerKey: "cloudflare", resourceType: "kv_namespace", externalResourceId: id,
+        displayName: title, description: "Cloudflare Workers KV namespace",
+        canonicalUrl: null, environment: "production", status: "unknown",
+        capabilities: ["read", "inspect"],
+        metadata: {
+          ...(typeof row.supports_url_encoding === "boolean" ? { supports_url_encoding: row.supports_url_encoding } : {})
+        }
+      }];
+    }
     const id = typeof row.uuid === "string" ? row.uuid.slice(0, 160) : "";
     const name = typeof row.name === "string" ? row.name.slice(0, 160) : "";
     if (!id || !name) return [];
@@ -141,6 +188,11 @@ export async function discoverCloudflareResources(
       }
     }];
   });
+  if (isR2) {
+    const next = typeof r2Result?.cursor === "string" && r2Result.cursor.length <= 2048 ? r2Result.cursor : null;
+    const hasMore = r2Result?.truncated === true && Boolean(next);
+    return { resources, nextCursor: hasMore ? "r2:" + next : null, complete: !hasMore };
+  }
   const totalPages = Number(envelope.result_info?.total_pages ?? page);
   const hasMore = Number.isFinite(totalPages) && totalPages > page;
   return { resources, nextCursor: hasMore ? String(page + 1) : null, complete: !hasMore };
