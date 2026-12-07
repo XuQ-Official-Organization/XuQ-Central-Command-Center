@@ -63,7 +63,7 @@ test("analytics line chart requires at least two persisted snapshots", () => {
     captured_at: "2026-12-07 10:00:00",
     metrics: { totals: { tasks: 4, openTasks: 2, activityEvents7d: 6 } }
   }]);
-  assert.match(elements["#analytics-history-line"].innerHTML, /Trend history is not ready yet/);
+  assert.match(elements["#analytics-history-line"].innerHTML, /Not enough snapshots in this range/);
 });
 
 test("analytics line chart plots task, open-task and activity series chronologically", () => {
