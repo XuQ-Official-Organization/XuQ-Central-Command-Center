@@ -288,7 +288,8 @@ const loadIntegrations = async (append = false) => {
     );
     $("#resource-total").textContent=state.integrationData.total+" resources";
     const resourceRows=state.integrationData.resources.map((item)=>{
-      const link = typeof item.canonical_url==="string" && /^https:\/\//i.test(item.canonical_url) ? '<a href="'+escapeHtml(item.canonical_url)+'" target="_blank" rel="noopener noreferrer">Open provider resource ↗</a>' : "";
+      const resourceHref = safeHttpUrl(item.canonical_url);
+      const link = resourceHref && new URL(resourceHref).protocol === "https:" ? '<a href="'+escapeHtml(resourceHref)+'" target="_blank" rel="noopener noreferrer">Open provider resource ↗</a>' : "";
       return '<tr><td><strong>'+escapeHtml(item.display_name)+'</strong><small>'+escapeHtml(item.workspace_name || "Unassigned")+'</small></td><td>'+escapeHtml(item.provider_key)+'<small>'+escapeHtml(item.resource_type)+'</small></td><td><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(item.status.toUpperCase())+'</span></td><td>'+escapeHtml(item.environment)+'</td><td>'+escapeHtml(item.last_synced_at || "Not synced")+'</td><td>'+link+'</td></tr>';
     }).join("");
     $("#resource-inventory").innerHTML=resourceRows ? '<table class="integration-table"><thead><tr><th>RESOURCE</th><th>PROVIDER</th><th>STATUS</th><th>ENVIRONMENT</th><th>LAST SYNC</th><th>LINK</th></tr></thead><tbody>'+resourceRows+'</tbody></table>' : '<div class="integration-empty">No discovered resources yet. Provider discovery will populate this inventory after secure account authorization is implemented.</div>';
@@ -1122,7 +1123,7 @@ const loadSecurity = async () => {
     ["NEED ATTENTION",attention],
     ["UNAVAILABLE",unavailable]
   ].map(([label,value])=>'<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
-  controls.innerHTML=controlsData.map((item)=>'<article class="security-control-card"><div><strong>'+escapeHtml(item.label)+'</strong><small>'+escapeHtml(item.detail)+'</small></div><span class="security-state '+(["healthy","operational","configured"].includes(item.status)?"good":item.status==="unavailable"||item.status==="unknown"?"unknown":"attention")+'">'+escapeHtml(String(item.status).replaceAll("_"," ").toUpperCase())+'</span><button class="mini-button" type="button" data-security-view="'+item.view+'" aria-label="Open '+escapeHtml(item.label)+' details">↗</button></article>').join("");
+  controls.innerHTML=controlsData.map((item)=>'<article class="security-control-card"><div><strong>'+escapeHtml(item.label)+'</strong><small>'+escapeHtml(item.detail)+'</small></div><span class="security-state '+(["healthy","operational","configured"].includes(item.status)?"good":item.status==="unavailable"||item.status==="unknown"?"unknown":"attention")+'">'+escapeHtml(String(item.status).replaceAll("_"," ").toUpperCase())+'</span><button class="mini-button" type="button" data-security-view="'+escapeHtml(item.view)+'" aria-label="Open '+escapeHtml(item.label)+' details">↗</button></article>').join("");
   const governanceActions=[];
   if(pending.length)governanceActions.push({view:"approvals",title:pending.length+" pending approval request(s)",detail:"Review action, target, risk, and environment before deciding."});
   if(providerIssues.length)governanceActions.push({view:"integrations",title:providerIssues.length+" provider account(s) need attention",detail:"Review connection status and verify the selected account."});
