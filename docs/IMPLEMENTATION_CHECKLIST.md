@@ -3,11 +3,11 @@
 ## Current continuation snapshot — 2026-12-07
 
 - Active implementation branch: `work/complete-frontend-and-feature-parity`.
-- Latest verified code commit: `ca66a585790c967cad7c8b70202d6822e98e8264`.
+- Latest verified code commit: `8bd391f38f427bb47868b6fda31486564d81f475`.
 - PR #82: open, Draft, unmerged; base is `main` at `5015e7f0f951e4a84d248109242711fb1f370754`.
 - Latest commit CI: Typecheck/tests, dependency audit, secret scanning, and Worker/static-assets build all passed.
-- Current capability matrix: 224 rows; 16 evidence-backed Partial, 208 Unverified. No capability is being called fully Verified from source-only evidence.
-- Latest frontend slices: scrollable desktop sidebar, active-navigation `aria-current`, explicit module section/loader parity tests, paginated global resource search with incomplete-source signaling, static button interaction classification, and read-only GitHub pull request review from repository inventory.
+- Current capability matrix: 224 rows; 18 evidence-backed Partial, 206 Unverified. No capability is being called fully Verified from source-only evidence.
+- Latest frontend slices: scrollable desktop sidebar, active-navigation `aria-current`, explicit module section/loader parity tests, paginated global resource search with incomplete-source signaling, static button interaction classification, and read-only GitHub pull request, branch, and commit review from repository inventory.
 - Authenticated desktop/Android runtime verification remains outstanding. No merge, production deployment, staging write, production database/settings/secret change, paid AI activation, or external MCP execution was performed by this continuation.
 - Resume from the latest branch head and the first incomplete item below; do not revert to stale PR references or older branch heads without checking current GitHub state.
 
