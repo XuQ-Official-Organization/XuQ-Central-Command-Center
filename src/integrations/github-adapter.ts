@@ -530,6 +530,77 @@ export async function listGitHubDependabotAlerts(
 }
 
 
+export interface GitHubCodeScanningAlert {
+  number: number;
+  state: string;
+  severity: string | null;
+  ruleId: string | null;
+  ruleName: string | null;
+  ruleDescription: string | null;
+  toolName: string | null;
+  toolVersion: string | null;
+  path: string | null;
+  startLine: number | null;
+  endLine: number | null;
+  ref: string | null;
+  commitSha: string | null;
+  message: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+  htmlUrl: string | null;
+}
+
+export async function listGitHubCodeScanningAlerts(
+  token: string, owner: string, repository: string, page: number, fetcher: typeof fetch = fetch
+): Promise<{ alerts: GitHubCodeScanningAlert[]; nextPage: number | null }> {
+  if (!token) throw new Error("github_credential_unavailable");
+  if (!validOwner(owner) || !/^[A-Za-z0-9_.-]{1,100}$/.test(repository) || repository === "." || repository === "..") throw new Error("github_repository_invalid");
+  if (!Number.isSafeInteger(page) || page < 1 || page > 10000) throw new Error("github_cursor_invalid");
+  const result = await githubRequest<Array<{
+    number: number; state?: string; html_url?: string; created_at?: string; updated_at?: string;
+    rule?: { id?: string; name?: string; description?: string; severity?: string };
+    tool?: { name?: string; version?: string };
+    most_recent_instance?: {
+      ref?: string; commit_sha?: string; message?: { text?: string };
+      location?: { path?: string; start_line?: number; end_line?: number };
+    };
+  }>>(
+    token,
+    "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/code-scanning/alerts?per_page=" + PAGE_SIZE + "&page=" + page + "&state=open",
+    fetcher
+  );
+  if (!Array.isArray(result.data)) throw new Error("github_response_invalid");
+  const alerts = result.data.slice(0, PAGE_SIZE).flatMap((item): GitHubCodeScanningAlert[] => {
+    if (!Number.isSafeInteger(item.number) || !item.number) return [];
+    const instance = item.most_recent_instance;
+    const htmlUrl = typeof item.html_url === "string" && item.html_url.startsWith("https://github.com/") ? item.html_url : null;
+    const startLine = typeof instance?.location?.start_line === "number" && Number.isSafeInteger(instance.location.start_line) ? instance.location.start_line : null;
+    const endLine = typeof instance?.location?.end_line === "number" && Number.isSafeInteger(instance.location.end_line) ? instance.location.end_line : null;
+    return [{
+      number: item.number,
+      state: typeof item.state === "string" ? item.state.slice(0, 40) : "open",
+      severity: typeof item.rule?.severity === "string" ? item.rule.severity.slice(0, 30) : null,
+      ruleId: typeof item.rule?.id === "string" ? item.rule.id.slice(0, 160) : null,
+      ruleName: typeof item.rule?.name === "string" ? item.rule.name.slice(0, 160) : null,
+      ruleDescription: typeof item.rule?.description === "string" ? item.rule.description.slice(0, 500) : null,
+      toolName: typeof item.tool?.name === "string" ? item.tool.name.slice(0, 80) : null,
+      toolVersion: typeof item.tool?.version === "string" ? item.tool.version.slice(0, 60) : null,
+      path: typeof instance?.location?.path === "string" ? instance.location.path.slice(0, 500) : null,
+      startLine,
+      endLine,
+      ref: typeof instance?.ref === "string" ? instance.ref.slice(0, 240) : null,
+      commitSha: typeof instance?.commit_sha === "string" ? instance.commit_sha.slice(0, 64) : null,
+      message: typeof instance?.message?.text === "string" ? instance.message.text.slice(0, 500) : null,
+      createdAt: typeof item.created_at === "string" ? item.created_at.slice(0, 40) : null,
+      updatedAt: typeof item.updated_at === "string" ? item.updated_at.slice(0, 40) : null,
+      htmlUrl
+    }];
+  });
+  const nextPage = result.nextPage && result.nextPage > page && result.nextPage <= 10000 ? result.nextPage : null;
+  return { alerts, nextPage };
+}
+
+
 export interface GitHubCodeOwnerRule {
   pattern: string;
   owners: string[];
