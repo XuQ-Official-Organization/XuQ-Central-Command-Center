@@ -77,7 +77,8 @@ test("AI Workforce activity history is owner-scoped, append-only, paginated and 
   const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
   assert.match(api, /path === "\/api\/agent-events"/);
   assert.match(api, /listAgentEvents\(env, ownerId, limit, offset\)/);
-  assert.match(api, /has_more: events\.length === limit/);
+  assert.match(api, /SELECT COUNT\(\*\) AS total FROM agent_events WHERE owner_id = \?/);
+  assert.match(api, /offset \+ events\.length < totalCount/);
   assert.match(api, /url\.searchParams\.get\("limit"\)/);
   assert.match(api, /url\.searchParams\.get\("offset"\)/);
 
