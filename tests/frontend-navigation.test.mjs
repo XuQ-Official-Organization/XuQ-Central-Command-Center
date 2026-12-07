@@ -94,6 +94,7 @@ test("Knowledge freshness report is visible, owner-scoped and review-only", () =
   assert.ok(js.includes('api("/api/knowledge/freshness")'));
   assert.ok(js.includes("renderKnowledgeFreshness"));
   assert.ok(js.includes('data-knowledge-edit="'));
+  assert.ok(js.includes('$("#knowledge-freshness-list").addEventListener("click"'));
 });
 
 test("New Task uses an early delegated handler and does not depend on late feature initialization", () => {
