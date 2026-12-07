@@ -55,3 +55,16 @@ test("Analytics snapshot APIs and UI support capture and historical trend compar
   assert.match(app, /renderAnalyticsSnapshots/);
   assert.match(app, /vs previous/);
 });
+
+test("Analytics snapshot history rejects malformed or incomplete metric payloads", async () => {
+  const service = await readFile(new URL("../src/operations/analytics-snapshot-service.ts", import.meta.url), "utf8");
+  assert.match(service, /function isAnalyticsOverview\(value: unknown\): value is AnalyticsOverview/);
+  for (const key of ["tasks", "openTasks", "overdueTasks", "agents", "knowledgeDocuments", "orchestrationPlans", "taskRuns", "providerConnections", "discoveredResources", "activityEvents7d"]) {
+    assert.ok(service.includes('"'+key+'"'), "snapshot validator must check total " + key);
+  }
+  for (const key of ["tasksByStatus", "tasksByPriority", "agentsByStatus", "knowledgeByStatus", "plansByStatus", "runsByStatus", "connectionsByProvider", "resourcesByProvider"]) {
+    assert.ok(service.includes('"'+key+'"'), "snapshot validator must check row collection " + key);
+  }
+  assert.match(service, /if \(!isAnalyticsOverview\(metrics\)\) return \[\]/);
+  assert.match(service, /Number\.isSafeInteger/);
+});
