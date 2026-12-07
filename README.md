@@ -32,7 +32,7 @@ The Command Center owns ecosystem-level identity and policy contracts, canonical
 
 - The canonical 224-capability feature catalog and implementation matrix are maintained in `docs/`.
 - PR #82 is an open draft implementation branch containing frontend interaction hardening, GitHub/Cloudflare read-only inventory improvements, project dependency support, documentation, and regression tests.
-- The latest verified checks on PR #82 head `28a73ec076157a0d8cc7e2af2679d067f0721338` passed CI, repository security, dependency audit, secret scanning, and the production Worker/static-assets build artifact.
+- The latest verified checks on PR #82 head `d5fd68dbbec60b0be66061e8eed0921218a53a84` passed CI (**391 tests, 0 failures**), repository security, dependency audit, secret scanning, and the production Worker/static-assets build artifact. The capability-matrix integrity test also enforces 224 contiguous IDs and synchronizes the checklist's status counts.
 - Those are branch-level checks only. Authenticated Android/desktop runtime acceptance, complete capability verification, merge approval, production migration review, and production deployment verification remain outstanding.
 - The Organization module still lacks a proven shared-tenant identity contract, trusted dynamic member directory, invitation lifecycle, tenant-wide authorization, and multi-user acceptance.
 - Cloudflare provider inventory is read-only. Provider-side Worker/D1 management is not represented as implemented.
