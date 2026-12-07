@@ -2,6 +2,7 @@
 // cannot leave every sidebar and mobile navigation control inert.
 (() => {
   const sections = {
+    organization: "#organization-section",
     integrations: "#integrations-section",
     approvals: "#approvals-section",
     tasks: "#task-section",
@@ -1288,6 +1289,42 @@ const loadMCPRegistry = async () => {
     notice.textContent = error.message + " Confirm migration 0021 is available before using MCP.";
   }
 };
+const loadOrganization = async () => {
+  const notice = $("#organization-notice");
+  try {
+    const result = await api("/api/admin");
+    state.adminData = result;
+    const profile = result.profile || {};
+    const members = result.members || [];
+    const roles = (result.roles || []).reduce((groups, item) => {
+      const existing = groups.find((group) => group.role === item.role);
+      if (existing) existing.permissions.push(item.permission_key);
+      else groups.push({ role: item.role, permissions: [item.permission_key] });
+      return groups;
+    }, []);
+    $("#organization-summary").innerHTML = [
+      ["MEMBERSHIP RECORDS", members.length],
+      ["DEFINED ROLES", roles.length],
+      ["MEMBER MANAGEMENT", result.membership_management_enabled ? "ENABLED" : "NOT AVAILABLE"]
+    ].map(([label,value])=>'<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
+    $("#organization-profile").innerHTML = '<article class="integration-row"><div><strong>'+escapeHtml(profile.organization_display_name || "Organization name not set")+'</strong><small>Timezone: '+escapeHtml(profile.timezone || "Not configured")+' · Contact: '+escapeHtml(profile.contact_label || "Not configured")+'</small></div><span class="integration-state state-catalog">OWNER SCOPE</span></article>';
+    $("#organization-members").innerHTML = members.length ? members.map((member)=>
+      '<article class="integration-row"><div><strong>'+(member.role === "owner" ? "Workspace owner" : "Workspace member")+'</strong><small>Membership created '+escapeHtml(member.created_at || "date unavailable")+'</small></div><span class="integration-state state-'+(member.status==="active"?"healthy":"attention")+'">'+escapeHtml(String(member.role).toUpperCase())+' · '+escapeHtml(String(member.status).toUpperCase())+'</span></article>'
+    ).join("") : '<div class="integration-empty">No membership records are available.</div>';
+    $("#organization-membership-status").textContent = result.membership_management_enabled
+      ? "Membership lifecycle controls are available."
+      : "Additional members, invitations and delegated roles are not available yet. The application currently scopes data by individual Cloudflare Access subject; a shared organization tenant and trusted dynamic member directory are still required.";
+    $("#organization-roles").innerHTML = roles.length ? roles.map((group)=>
+      '<article class="integration-row"><div><strong>'+escapeHtml(group.role.toUpperCase())+'</strong><small>'+escapeHtml(group.permissions.join(" · "))+'</small></div><span class="integration-state state-catalog">'+escapeHtml(group.permissions.length)+' PERMISSIONS</span></article>'
+    ).join("") : '<div class="integration-empty">No role permissions are configured.</div>';
+    notice.textContent = "Organization profile and current owner-scoped membership loaded. This is not yet a shared multi-member organization.";
+  } catch (error) {
+    notice.textContent = error.message + " Organization data could not be loaded.";
+    $("#organization-profile").textContent = "Organization profile unavailable.";
+    $("#organization-members").textContent = "Membership data unavailable.";
+    $("#organization-roles").textContent = "Role catalog unavailable.";
+  }
+};
 const loadAdmin = async () => {
   const notice = $("#admin-notice");
   try {
@@ -1426,6 +1463,7 @@ const setView = (view) => {
     else button.removeAttribute("aria-current");
   });
   $("#mobile-more-toggle").classList.toggle("active", !["all", "favorites", "recent", "integrations", "approvals"].includes(view));
+  const organization = view === "organization";
   const integrations = view === "integrations";
   const approvals = view === "approvals";
   const tasks = view === "tasks";
@@ -1448,6 +1486,7 @@ const setView = (view) => {
   $(".overview").hidden = !portfolioView;
   $(".operations-section").hidden = !portfolioView;
   $(".projects-section").hidden = !portfolioView;
+  $("#organization-section").hidden = !organization;
   $("#integrations-section").hidden = !integrations;
   $("#approvals-section").hidden = !approvals;
   $("#task-section").hidden = !tasks;
@@ -1464,7 +1503,7 @@ const setView = (view) => {
   $("#mcp-section").hidden = !mcp;
   $("#admin-section").hidden = !admin;
   $("#security-section").hidden = !security;
-  $("#add-project").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger || automation || aiProviders || mcp || admin || security;
+  $("#add-project").hidden = organization || integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger || automation || aiProviders || mcp || admin || security;
   $("#add-task").hidden = !tasks;
   $("#add-agent").hidden = !workforce;
   $("#add-orchestration-plan").hidden = !orchestrator;
@@ -1475,6 +1514,7 @@ const setView = (view) => {
   $("#add-automation").hidden = !automation;
   $("#add-ai-provider").hidden = !aiProviders;
   $("#add-mcp-server").hidden = !mcp;
+  if (organization) { loadOrganization(); return; }
   if (integrations) { loadIntegrations(); return; }
   if (approvals) { loadApprovals(); return; }
   if (tasks) { loadTasks(); return; }
