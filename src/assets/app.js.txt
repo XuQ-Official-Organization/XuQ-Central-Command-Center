@@ -405,7 +405,7 @@ const loadCommandOverview = async () => {
   queue.innerHTML = '<div class="command-loading">Checking owner actions…</div>';
   pulse.innerHTML = '<div class="command-loading">Checking connected systems…</div>';
   activity.innerHTML = '<div class="command-loading">Loading recent activity…</div>';
-  const [monitoringResult, approvalsResult, tasksResult, connectionsResult, auditResult, approvalEventsResult, agentEventsResult, centralAgentResult, incidentsResult] = await Promise.allSettled([
+  const [monitoringResult, approvalsResult, tasksResult, connectionsResult, auditResult, approvalEventsResult, agentEventsResult, centralAgentResult, incidentsResult, analyticsResult, analyticsSnapshotsResult] = await Promise.allSettled([
     api("/api/monitoring/overview"),
     api("/api/approvals"),
     api("/api/tasks?limit=100"),
@@ -414,8 +414,31 @@ const loadCommandOverview = async () => {
     api("/api/approval-events"),
     api("/api/agent-events"),
     api("/api/central-agent/overview"),
-    api("/api/monitoring/incidents")
+    api("/api/monitoring/incidents"),
+    api("/api/analytics/overview"),
+    api("/api/analytics/snapshots")
   ]);
+  const commandChartTargets = {
+    bar: "#command-analytics-status-bar",
+    donut: "#command-analytics-status-donut",
+    trend: "#command-analytics-history-line"
+  };
+  if (analyticsResult.status === "fulfilled") {
+    renderAnalyticsCharts(
+      analyticsResult.value.analytics,
+      analyticsSnapshotsResult.status === "fulfilled" ? analyticsSnapshotsResult.value.snapshots || [] : [],
+      commandChartTargets
+    );
+    if (analyticsSnapshotsResult.status === "rejected") {
+      const trend = $(commandChartTargets.trend);
+      if (trend) trend.innerHTML = '<div class="chart-empty"><strong>Trend history is unavailable.</strong><span>'+escapeHtml(analyticsSnapshotsResult.reason?.message || "The snapshot service could not be reached.")+'</span></div>';
+    }
+  } else {
+    for (const selector of Object.values(commandChartTargets)) {
+      const target = $(selector);
+      if (target) target.innerHTML = '<div class="chart-empty"><strong>Analytics data is unavailable.</strong><span>'+escapeHtml(analyticsResult.reason?.message || "The analytics service could not be reached.")+'</span></div>';
+    }
+  }
   const monitoring = monitoringResult.status === "fulfilled" ? monitoringResult.value.monitoring : null;
   const approvals = approvalsResult.status === "fulfilled" ? approvalsResult.value.approvals || [] : [];
   const tasks = tasksResult.status === "fulfilled" ? tasksResult.value.tasks || [] : [];
@@ -1140,14 +1163,14 @@ const analyticsGroups = [
   ["Discovered resources", "resourcesByProvider", "provider_key"]
 ];
 const analyticsChartPalette = ["#c9f06a", "#79b8ff", "#e6a66a", "#c29bff", "#78d5c2", "#f08e9a"];
-const renderAnalyticsCharts = (analytics, snapshots) => {
+const renderAnalyticsCharts = (analytics, snapshots, targets = {}) => {
   const statusRows = (analytics?.tasksByStatus || []).map((row) => ({
     label: String(row.status || "unknown").replaceAll("_", " "),
     value: Math.max(0, Number(row.count || 0))
   })).sort((a, b) => b.value - a.value);
-  const barTarget = $("#analytics-status-bar");
-  const donutTarget = $("#analytics-status-donut");
-  const trendTarget = $("#analytics-history-line");
+  const barTarget = $(targets.bar || "#analytics-status-bar");
+  const donutTarget = $(targets.donut || "#analytics-status-donut");
+  const trendTarget = $(targets.trend || "#analytics-history-line");
   if (barTarget) {
     if (!statusRows.length || statusRows.every((row) => row.value === 0)) {
       barTarget.innerHTML = '<div class="integration-empty">No task status records are available yet.</div>';
