@@ -59,3 +59,12 @@
 | Authenticated Android/desktop acceptance | Not verified |
 
 **Do not mark Security or Organization complete. Do not deploy on the basis of this source audit.** No production, staging, database, settings, secret, or external-execution changes were made.
+
+## Supplemental SQL ownership scan
+
+A static scan of `src/api.ts` found 84 direct `DB.prepare(...).bind(...)` statements. Three SQL literals did not contain `owner_id` in the literal itself:
+
+- The two `INSERT INTO shortcuts` statements. The interactive create route checks `ownsProject(env, ownerId, projectId)` before inserting. The backup import path creates new project IDs under the authenticated owner and inserts shortcuts against those newly generated IDs. These are indirect ownership controls and should remain covered by regression tests.
+- The resource-inventory count query builds its `WHERE` clause dynamically. The filter array is initialized with `r.owner_id = ?` and the first bound value is the authenticated `ownerId`; the corresponding item query reuses the same filter.
+
+This is a source-pattern scan, not a formal SQL taint analysis. It does not replace a full review of every service-layer statement, migration trigger, export/import edge case, or runtime cross-tenant test.
