@@ -227,6 +227,44 @@ test("GitHub workflow catalog reader returns bounded read-only workflow metadata
   assert.equal(requests[0].authorization, "Bearer token");
 });
 
+test("GitHub default branch protection reader returns normalized read-only controls", async () => {
+  const { getGitHubDefaultBranchProtection } = await loadAdapter();
+  const requests = [];
+  const result = await getGitHubDefaultBranchProtection("token", "xuq-official", "Agent-auXQent", async (url, init) => {
+    requests.push({ url: String(url), method: init.method });
+    if (String(url).endsWith("/repos/xuq-official/Agent-auXQent")) {
+      return response({ default_branch: "main" });
+    }
+    return response({
+      required_pull_request_reviews: { required_approving_review_count: 2, dismiss_stale_reviews: true, require_code_owner_reviews: true },
+      required_status_checks: { contexts: ["CI / test", "Security"], strict: true },
+      enforce_admins: { enabled: true }, allow_force_pushes: { enabled: false },
+      allow_deletions: { enabled: false }, required_conversation_resolution: { enabled: true }
+    });
+  });
+  assert.equal(result.branch, "main");
+  assert.equal(result.protected, true);
+  assert.equal(result.requiredApprovingReviewCount, 2);
+  assert.equal(result.requireCodeOwnerReviews, true);
+  assert.deepEqual(result.requiredStatusChecks, ["CI / test", "Security"]);
+  assert.equal(result.enforceAdmins, true);
+  assert.equal(result.allowForcePushes, false);
+  assert.equal(result.requiredConversationResolution, true);
+  assert.equal(requests.length, 2);
+  assert.ok(requests.every((item) => item.method === "GET"));
+});
+
+test("GitHub default branch protection reader distinguishes an unprotected default branch", async () => {
+  const { getGitHubDefaultBranchProtection } = await loadAdapter();
+  const result = await getGitHubDefaultBranchProtection("token", "xuq-official", "Agent-auXQent", async (url) => {
+    if (String(url).endsWith("/repos/xuq-official/Agent-auXQent")) return response({ default_branch: "main" });
+    return response({ message: "Branch not protected" }, {}, 404);
+  });
+  assert.equal(result.branch, "main");
+  assert.equal(result.protected, false);
+  assert.match(result.message, /no branch protection/i);
+});
+
 test("GitHub Dependabot alert reader returns normalized open vulnerability metadata and pagination", async () => {
   const { listGitHubDependabotAlerts } = await loadAdapter();
   const requests = [];
