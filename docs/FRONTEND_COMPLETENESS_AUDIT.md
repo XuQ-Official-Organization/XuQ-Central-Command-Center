@@ -246,3 +246,10 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Include Central Agent and incident source failures in the action-queue completeness count; do not show a clean action state when these sources are unavailable.
 - [x] Add source-level regression coverage for both new action categories and incomplete-source reporting.
 - [ ] Run branch CI and verify the rendered queue in an authenticated owner browser session.
+
+ 
+### Operational source failure routing — 2026-12-07
+- [x] Convert each rejected operational dashboard request into a source-specific action with a destination module.
+- [x] Distinguish unavailable source state from a healthy/empty result; explicitly state that the dashboard cannot confirm current state.
+- [x] Keep the aggregate incomplete-data warning and add regression coverage for all six operational sources.
+- [ ] Await CI and perform authenticated owner-session runtime verification.
