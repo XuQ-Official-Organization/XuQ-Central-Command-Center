@@ -121,7 +121,7 @@ test("Orchestrator dry-run simulation classifies ordered, waiting, blocked and c
   assert.equal(cancelled.can_mark_ready, false);
   assert.equal(cancelled.issues[0].code, "task_cancelled");
 
-  const completed = service.buildOrchestrationSimulation(plan, [
+  const completed = service.buildOrchestrationSimulation({ ...plan, status: "ready" }, [
     { task_id: "done", task_title: "Done", task_status: "completed", position: 0 }
   ], []);
   assert.equal(completed.can_complete, true);
