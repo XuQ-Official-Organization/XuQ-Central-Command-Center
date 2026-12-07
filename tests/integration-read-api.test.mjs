@@ -164,3 +164,20 @@ test("global request guard bounds all state-changing JSON bodies without consumi
   const invalidLength = new Request(url, { method: "POST", headers: { "Content-Type": "application/json", "Content-Length": "NaN" }, body: "{}" });
   assert.equal(await hasBoundedJsonBody(invalidLength, 1024), false);
 });
+
+test("GitHub pull request API is owner-scoped, organization-bound and read-only", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const routeStart = api.indexOf('if (request.method === "GET" && path === "/api/github/pull-requests")');
+  const routeEnd = api.indexOf('if (request.method === "GET" && path === "/api/provider-connections")', routeStart);
+  assert.ok(routeStart >= 0 && routeEnd > routeStart, "GitHub pull request route must be registered before provider connection reads");
+  const route = api.slice(routeStart, routeEnd);
+  assert.match(route, /provider_key = 'github' AND status = 'connected'/);
+  assert.match(route, /WHERE id = \? AND owner_id = \?/);
+  assert.match(route, /repositoryOwner\.toLowerCase\(\) !== connection\.external_account_id\.toLowerCase\(\)/);
+  assert.match(route, /loadProviderCredential\(env, ownerId, connection\.id\)/);
+  assert.match(route, /createGitHubInstallationToken\(env, installationId\)/);
+  assert.match(route, /listGitHubPullRequests\(installation\.token/);
+  assert.match(route, /request\.method === "GET"/);
+  assert.doesNotMatch(route, /POST|PUT|PATCH|DELETE/);
+  assert.match(api, /import \{ createGitHubAdapter, listGitHubPullRequests \}/);
+});
