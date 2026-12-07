@@ -26,14 +26,12 @@ export const isPrivateOrLocalHost = (hostname: string): boolean => {
   return false;
 };
 
-const appendEvent = async (
+const mcpEventStatement = (
   env: Env, ownerId: string, actorId: string, eventType: string,
   serverId: string | null, toolId: string | null, details: Record<string, unknown> = {}
-): Promise<void> => {
-  await env.DB.prepare(
-    "INSERT INTO mcp_events (id, owner_id, server_id, tool_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?, ?)"
-  ).bind(crypto.randomUUID(), ownerId, serverId, toolId, actorId, eventType, JSON.stringify(details)).run();
-};
+) => env.DB.prepare(
+  "INSERT INTO mcp_events (id, owner_id, server_id, tool_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+).bind(crypto.randomUUID(), ownerId, serverId, toolId, actorId, eventType, JSON.stringify(details));
 
 export async function listMCPRegistry(env: Env, ownerId: string): Promise<Record<string, unknown>> {
   await env.DB.prepare("INSERT OR IGNORE INTO mcp_policy (owner_id) VALUES (?)").bind(ownerId).run();
@@ -79,12 +77,14 @@ export async function createMCPServer(
   if (!Array.isArray(scopes) || scopes.length > 12 || scopes.some((scope) => !ALLOWED_SCOPES.has(scope)) ||
       new Set(scopes).size !== scopes.length) throw new Error("mcp_scopes_invalid");
   const id = crypto.randomUUID();
-  await env.DB.prepare(
-    "INSERT INTO mcp_servers (id, owner_id, name, transport, endpoint_url, trust_level, health_status, status, execution_enabled, granted_scopes_json, created_by) VALUES (?, ?, ?, ?, ?, 'unreviewed', 'unverified', 'configured', 0, ?, ?)"
-  ).bind(id, ownerId, name, input.transport, endpoint.toString(), JSON.stringify(scopes), actorId).run();
-  await appendEvent(env, ownerId, actorId, "mcp.server.registered", id, null, {
-    transport: input.transport, trust_level: "unreviewed", health_status: "unverified", execution_enabled: false
-  });
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO mcp_servers (id, owner_id, name, transport, endpoint_url, trust_level, health_status, status, execution_enabled, granted_scopes_json, created_by) VALUES (?, ?, ?, ?, ?, 'unreviewed', 'unverified', 'configured', 0, ?, ?)"
+    ).bind(id, ownerId, name, input.transport, endpoint.toString(), JSON.stringify(scopes), actorId),
+    mcpEventStatement(env, ownerId, actorId, "mcp.server.registered", id, null, {
+      transport: input.transport, trust_level: "unreviewed", health_status: "unverified", execution_enabled: false
+    })
+  ]);
   return await env.DB.prepare(
     "SELECT id, name, transport, endpoint_url, trust_level, health_status, status, execution_enabled, granted_scopes_json FROM mcp_servers WHERE id = ? AND owner_id = ?"
   ).bind(id, ownerId).first<Record<string, unknown>>() ?? {};
@@ -98,12 +98,14 @@ export async function storeMCPServerCredential(env: Env, ownerId: string, actorI
   const encrypted = await encryptMCPServerCredential(env, ownerId, serverId, credential);
   const existing = await env.DB.prepare("SELECT id FROM mcp_server_credentials WHERE owner_id = ? AND server_id = ?").bind(ownerId, serverId).first<{ id: string }>();
   const id = existing?.id ?? crypto.randomUUID();
-  await env.DB.prepare(
-    "INSERT INTO mcp_server_credentials (id, owner_id, server_id, ciphertext_b64, iv_b64, algorithm, key_version) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(owner_id, server_id) DO UPDATE SET ciphertext_b64 = excluded.ciphertext_b64, iv_b64 = excluded.iv_b64, algorithm = excluded.algorithm, key_version = excluded.key_version, updated_at = CURRENT_TIMESTAMP"
-  ).bind(id, ownerId, serverId, encrypted.ciphertext_b64, encrypted.iv_b64, encrypted.algorithm, encrypted.key_version).run();
-  await appendEvent(env, ownerId, actorId, existing ? "mcp.credential.rotated" : "mcp.credential.stored", serverId, null, {
-    algorithm: encrypted.algorithm, key_version: encrypted.key_version
-  });
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO mcp_server_credentials (id, owner_id, server_id, ciphertext_b64, iv_b64, algorithm, key_version) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(owner_id, server_id) DO UPDATE SET ciphertext_b64 = excluded.ciphertext_b64, iv_b64 = excluded.iv_b64, algorithm = excluded.algorithm, key_version = excluded.key_version, updated_at = CURRENT_TIMESTAMP"
+    ).bind(id, ownerId, serverId, encrypted.ciphertext_b64, encrypted.iv_b64, encrypted.algorithm, encrypted.key_version),
+    mcpEventStatement(env, ownerId, actorId, existing ? "mcp.credential.rotated" : "mcp.credential.stored", serverId, null, {
+      algorithm: encrypted.algorithm, key_version: encrypted.key_version
+    })
+  ]);
 }
 
 export async function loadMCPServerCredential(env: Env, ownerId: string, serverId: string): Promise<string | null> {
@@ -116,8 +118,10 @@ export async function loadMCPServerCredential(env: Env, ownerId: string, serverI
 export async function revokeMCPServerCredential(env: Env, ownerId: string, actorId: string, serverId: string): Promise<void> {
   const server = await env.DB.prepare("SELECT id FROM mcp_servers WHERE id = ? AND owner_id = ?").bind(serverId, ownerId).first<{ id: string }>();
   if (!server) throw new Error("mcp_server_not_found");
-  await env.DB.prepare("DELETE FROM mcp_server_credentials WHERE owner_id = ? AND server_id = ?").bind(ownerId, serverId).run();
-  await appendEvent(env, ownerId, actorId, "mcp.credential.revoked", serverId, null, { credential_removed: true });
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM mcp_server_credentials WHERE owner_id = ? AND server_id = ?").bind(ownerId, serverId),
+    mcpEventStatement(env, ownerId, actorId, "mcp.credential.revoked", serverId, null, { credential_removed: true })
+  ]);
 }
 
 export async function registerMCPToolMetadata(
@@ -135,10 +139,12 @@ export async function registerMCPToolMetadata(
   if (input.inputSchema.type !== "object" || (input.outputSchema && input.outputSchema.type !== "object") ||
       inputJson.length > 12_000 || (outputJson?.length ?? 0) > 12_000) throw new Error("mcp_tool_schema_invalid");
   const id = crypto.randomUUID();
-  await env.DB.prepare(
-    "INSERT INTO mcp_tools (id, owner_id, server_id, tool_name, description, input_schema_json, output_schema_json, risk_level, enabled, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)"
-  ).bind(id, ownerId, serverId, name, description, inputJson, outputJson, input.riskLevel, actorId).run();
-  await appendEvent(env, ownerId, actorId, "mcp.tool.metadata.registered", serverId, id, { tool_name: name, risk_level: input.riskLevel, enabled: false });
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO mcp_tools (id, owner_id, server_id, tool_name, description, input_schema_json, output_schema_json, risk_level, enabled, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)"
+    ).bind(id, ownerId, serverId, name, description, inputJson, outputJson, input.riskLevel, actorId),
+    mcpEventStatement(env, ownerId, actorId, "mcp.tool.metadata.registered", serverId, id, { tool_name: name, risk_level: input.riskLevel, enabled: false })
+  ]);
   return await env.DB.prepare("SELECT * FROM mcp_tools WHERE id = ? AND owner_id = ?").bind(id, ownerId).first<Record<string, unknown>>() ?? {};
 }
 
@@ -152,14 +158,14 @@ export async function updateMCPServerReview(
   const nextStatus = status ?? current.status;
   const statements = [env.DB.prepare(
     "UPDATE mcp_servers SET trust_level = ?, status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND trust_level = ? AND status = ?"
-  ).bind(trustLevel, nextStatus, serverId, ownerId, current.trust_level, current.status)];
+  ).bind(trustLevel, nextStatus, serverId, ownerId, current.trust_level, current.status),
+  mcpEventStatement(env, ownerId, actorId, nextStatus === "revoked" ? "mcp.server.revoked" : "mcp.server.review_updated", serverId, null, {
+    previous_trust: current.trust_level, trust_level: trustLevel, previous_status: current.status, status: nextStatus,
+    credential_removed: nextStatus === "revoked"
+  })];
   if (nextStatus === "revoked") statements.push(env.DB.prepare("DELETE FROM mcp_server_credentials WHERE owner_id = ? AND server_id = ?").bind(ownerId, serverId));
   const results = await env.DB.batch(statements);
   if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("mcp_update_conflict");
-  await appendEvent(env, ownerId, actorId, nextStatus === "revoked" ? "mcp.server.revoked" : "mcp.server.review_updated", serverId, null, {
-    previous_trust: current.trust_level, trust_level: trustLevel, previous_status: current.status, status: nextStatus,
-    credential_removed: nextStatus === "revoked"
-  });
   return await env.DB.prepare("SELECT id, name, trust_level, health_status, status, execution_enabled FROM mcp_servers WHERE id = ? AND owner_id = ?").bind(serverId, ownerId).first<Record<string, unknown>>();
 }
 
