@@ -1870,7 +1870,22 @@ const refreshParentOptions = (selected = "", exclude = "") => {
   select.innerHTML='<option value="">Top-level workspace</option>'+options;
   select.value=selected || "";
 };
-$("#add-project").addEventListener("click", () => { $("#project-form").reset(); refreshParentOptions(); $("#project-dialog-title").textContent="Add project"; $("#project-form").dataset.mode="create"; delete $("#project-form").dataset.id; projectDialog.showModal(); });
+const refreshDependencyOptions = (selected = [], exclude = "") => {
+  const select = $("#project-dependencies");
+  const chosen = new Set(selected);
+  select.innerHTML = state.projects.filter((item)=>item.id!==exclude).map((item)=>
+    '<option value="'+escapeHtml(item.id)+'"'+(chosen.has(item.id)?' selected':'')+'>'+escapeHtml(item.name)+'</option>'
+  ).join("");
+};
+$("#add-project").addEventListener("click", () => {
+  $("#project-form").reset();
+  refreshParentOptions();
+  refreshDependencyOptions();
+  $("#project-dialog-title").textContent="Add project";
+  $("#project-form").dataset.mode="create";
+  delete $("#project-form").dataset.id;
+  projectDialog.showModal();
+});
 $("#add-mcp-server").addEventListener("click", () => {
   $("#mcp-server-form").elements.name.focus();
   $("#mcp-server-form").scrollIntoView({ behavior: "smooth", block: "center" });
@@ -2865,12 +2880,22 @@ $("#task-template-list").addEventListener("click", async (event) => {
   finally { button.disabled = false; }
 });
 $("#project-form").addEventListener("submit", async (event) => {
-  event.preventDefault(); const form = new FormData(event.currentTarget);
+  event.preventDefault();
+  const formElement = event.currentTarget;
+  const form = new FormData(formElement);
   try {
     const payload = Object.fromEntries(form.entries());
-    if (event.currentTarget.dataset.mode === "edit") await api("/api/projects/"+event.currentTarget.dataset.id,{method:"PATCH",body:JSON.stringify(payload)});
-    else await api("/api/projects",{method:"POST",body:JSON.stringify(payload)});
-    projectDialog.close(); showNotice("Project saved."); await load();
+    const dependencyIds = [...formElement.elements.dependencies.selectedOptions].map((option)=>option.value);
+    delete payload.dependencies;
+    let projectId = formElement.dataset.id || "";
+    if (formElement.dataset.mode === "edit") {
+      await api("/api/projects/"+encodeURIComponent(projectId),{method:"PATCH",body:JSON.stringify(payload)});
+    } else {
+      const created = await api("/api/projects",{method:"POST",body:JSON.stringify(payload)});
+      projectId = created.id;
+    }
+    await api("/api/projects/"+encodeURIComponent(projectId)+"/dependencies",{method:"PUT",body:JSON.stringify({dependency_ids:dependencyIds})});
+    projectDialog.close(); showNotice("Project and dependency settings saved."); await load();
   } catch(error) { showNotice(error.message); }
 });
 $("#shortcut-form").addEventListener("submit", async (event) => {
@@ -2896,7 +2921,10 @@ grid.addEventListener("click", async (event) => {
       select.value=project.id; form.dataset.mode="create"; delete form.dataset.id;
       $("#shortcut-dialog-title").textContent="Add shortcut"; shortcutDialog.showModal();
     } else if (button.classList.contains("edit-project")) {
-      const form=$("#project-form"); form.reset(); form.elements.name.value=project.name; form.elements.description.value=project.description; form.elements.notes.value=project.notes || ""; form.elements.icon.value=project.icon; form.elements.kind.value=project.kind || "project"; form.elements.status.value=project.status || "active"; refreshParentOptions(project.parent_id || "", project.id); form.dataset.mode="edit"; form.dataset.id=project.id; $("#project-dialog-title").textContent="Edit project"; projectDialog.showModal();
+      const form=$("#project-form"); form.reset(); form.elements.name.value=project.name; form.elements.description.value=project.description; form.elements.notes.value=project.notes || ""; form.elements.icon.value=project.icon; form.elements.kind.value=project.kind || "project"; form.elements.status.value=project.status || "active"; refreshParentOptions(project.parent_id || "", project.id); form.dataset.mode="edit"; form.dataset.id=project.id; $("#project-dialog-title").textContent="Edit project";
+      const dependencyData = await api("/api/projects/"+encodeURIComponent(project.id)+"/dependencies");
+      refreshDependencyOptions((dependencyData.dependencies || []).map((item)=>item.depends_on_project_id), project.id);
+      projectDialog.showModal();
     } else if (button.classList.contains("delete-project")) {
       const children = state.projects.filter((item)=>item.parent_id===project.id);
       if (children.length) showNotice("Move or delete the "+children.length+" direct child workspace(s) before deleting this workspace.");
