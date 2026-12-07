@@ -26,9 +26,9 @@ Do not assume these values remain current. Re-read Cloudflare state before any r
 ## GitHub candidate currently under review
 
 - Main implementation PR: https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/82
-- Latest verified PR #82 code-bearing candidate head: `8d26d3835588550eb8ce2518369edb547e72ce17`; exact-head CI reports **414 tests passed, 0 failed**, and CI, Repository Security, and Production Build Artifact all succeeded.
-- Current PR #82 head: `fa89258425e2592157901861d7290cf8e69d5cb8`, open, Draft, unmerged. It is a checklist-documentation-only commit ahead of the verified code-bearing head; exact-head CI, Repository Security, and Production Build Artifact workflows are pending/in progress. Do not deploy a prior artifact as if it were built from the current head.
-- Candidate approval requests default to 15 minutes and are clamped to 1 minute–24 hours. The capability matrix records **157 Partial, 67 Unverified, 0 Verified**; automated checks do not establish complete capability acceptance.
+- Latest verified code-bearing PR #82 candidate: `7a844c53fcdc1278f9bbf88588429785e572a166`; exact-head CI reports **416 tests passed, 0 failed**, and CI, Repository Security, and Production Build Artifact all succeeded.
+- Current PR #82 head: `6e4e1b7ba55997ffcecda90753e61bb5dc7d40f1`, open, Draft, unmerged. This is a documentation-only checklist refresh on top of the verified code-bearing candidate; the checklist-only commit does not change the Worker artifact. Do not deploy a historical artifact as if it were built from the finally approved commit.
+- Candidate approval requests default to 15 minutes and are clamped to 1 minute–24 hours. The capability matrix records **158 Partial, 66 Unverified, 0 Verified**; automated checks do not establish complete capability acceptance.
 - Documentation-only README PR: https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/84
 - PR #84 is open, Draft, unmerged.
 - The candidate build workflow creates a Worker/static-assets artifact; it does **not** deploy to Cloudflare.
