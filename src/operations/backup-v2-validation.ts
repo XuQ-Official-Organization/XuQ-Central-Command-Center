@@ -105,6 +105,12 @@ function validateDatasetRecord(dataset: string, row: Record<string, unknown>): s
   }
   if (dataset === "tasks" && row.status !== "inbox") return "backup_record_state_unsafe";
   if (dataset === "agent_profiles" && (row.status !== "draft" || row.operating_mode !== "manual_only")) return "backup_record_state_unsafe";
+  if (dataset === "agent_profiles") {
+    if (row.provider_key !== undefined && row.provider_key !== null &&
+        (typeof row.provider_key !== "string" || !/^[a-z0-9][a-z0-9_-]{0,39}$/i.test(row.provider_key))) return "backup_record_value_invalid";
+    if (row.model_key !== undefined && row.model_key !== null &&
+        (typeof row.model_key !== "string" || !/^[a-z0-9][a-z0-9._:/-]{0,99}$/i.test(row.model_key))) return "backup_record_value_invalid";
+  }
   if (dataset === "knowledge_documents" && (row.status !== "draft" || row.current_version !== 1)) return "backup_record_state_unsafe";
   if (dataset === "task_templates" && row.due_offset_days !== undefined &&
       row.due_offset_days !== null && (Number(row.due_offset_days) < 0 || Number(row.due_offset_days) > 365)) return "backup_record_value_invalid";
