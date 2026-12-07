@@ -181,11 +181,10 @@ test("Cloudflare R2 bucket discovery follows opaque cursors and returns only saf
       success: true,
       result: {
         buckets: [{ name: "assets", creation_date: "2026-12-01T00:00:00Z", location: "WNAM", storage_class: "Standard", credentials: "must-not-leak" }],
-        truncated: true,
-        cursor: "opaque-next_cursor"
-      }
+      },
+      result_info: { cursor: "opaque-next_cursor" }
     });
-    return response({ success: true, result: { buckets: [{ name: "archives" }], truncated: false, cursor: null } });
+    return response({ success: true, result: { buckets: [{ name: "archives" }] }, result_info: { cursor: null } });
   };
   try {
     const first = await adapter.discoverCloudflareResources("G".repeat(32), "account_123", "r2_bucket", null);
