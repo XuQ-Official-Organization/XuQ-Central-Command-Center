@@ -191,11 +191,13 @@ export async function updateAgentAssignment(
 }
 
 export async function listAgentEvents(
-  env: Env, ownerId: string
+  env: Env, ownerId: string, limitInput = 50, offsetInput = 0
 ): Promise<Array<Record<string, unknown>>> {
+  const limit = Number.isSafeInteger(limitInput) ? Math.min(Math.max(limitInput, 1), 100) : 50;
+  const offset = Number.isSafeInteger(offsetInput) ? Math.min(Math.max(offsetInput, 0), 1_000_000) : 0;
   const result = await env.DB.prepare(
-    "SELECT id, agent_id, task_id, assignment_id, actor_id, event_type, details_json, created_at FROM agent_events WHERE owner_id = ? ORDER BY created_at DESC, id DESC LIMIT 100"
-  ).bind(ownerId).all<Record<string, unknown>>();
+    "SELECT id, agent_id, task_id, assignment_id, actor_id, event_type, details_json, created_at FROM agent_events WHERE owner_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
+  ).bind(ownerId, limit, offset).all<Record<string, unknown>>();
   return result.results.map((row) => {
     let details: unknown = {};
     try { details = JSON.parse(String(row.details_json ?? "{}")); } catch { details = {}; }
