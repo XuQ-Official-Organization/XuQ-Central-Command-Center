@@ -666,10 +666,13 @@ test("GitHub has a dedicated desktop and mobile workspace backed by paginated ow
   assert.match(js, /inventoryComplete/);
 });
 
-test("GitHub repository review exposes Dependabot security alerts with explicit severity", () => {
+test("GitHub repository review exposes Dependabot and CodeQL alerts as read-only insights", () => {
   assert.match(js, /data-github-insight="dependabot_alerts"/);
+  assert.match(js, /data-github-insight="code_scanning_alerts"/);
+  assert.match(js, /Code scanning/);
   assert.match(js, /GitHub dependency security alerts/);
   assert.match(js, /firstPatchedVersion/);
+  assert.match(js, /ruleDescription/);
   assert.match(js, /severity\.toUpperCase\(\)/);
 });
 
