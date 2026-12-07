@@ -288,3 +288,11 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Clear stale active-page semantics when navigating to another module.
 - [x] Add regression coverage requiring every sidebar module to have a content section and data loader.
 - [ ] Verify active navigation announcements with assistive technology in authenticated browser sessions.
+
+ 
+### Global search inventory completeness — 2026-12-07
+- [x] Follow the resource inventory API's `next_offset` cursor instead of indexing only the first 100 resources.
+- [x] Stop safely at the API's 10,000 offset ceiling and report incomplete search coverage instead of silently presenting a complete result set.
+- [x] Treat malformed/non-advancing cursors as incomplete and surface the existing partial-source warning.
+- [x] Add regression coverage for pagination and incomplete-result signaling.
+- [ ] Verify searches against an authenticated account with more than 100 resources and confirm all pages are indexed.
