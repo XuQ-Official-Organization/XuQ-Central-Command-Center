@@ -305,3 +305,10 @@ test("AI Workforce assignment listing cannot return assignments for another tena
   assert.match(DB.queries[0].sql, /WHERE x\.owner_id = \? AND x\.task_id = \? AND t\.owner_id = \? AND a\.owner_id = \?/);
   assert.deepEqual(DB.queries[0].values, ["owner-b", "task-owned-by-a", "owner-b", "owner-b"]);
 });
+
+test("Shortcut update keeps the authenticated project owner predicate in the final write", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  assert.match(api, /SELECT s\.id FROM shortcuts s JOIN projects p ON p\.id = s\.project_id WHERE s\.id = \? AND p\.owner_id = \?/);
+  assert.match(api, /UPDATE shortcuts SET \$\{assignments\}, updated_at = CURRENT_TIMESTAMP WHERE id = \? AND project_id IN \(SELECT id FROM projects WHERE owner_id = \?\)/);
+  assert.match(api, /\.bind\(\.\.\.values, id, ownerId\)\.run\(\)/);
+});
