@@ -8,7 +8,7 @@
 - Current exact-head test summary is 420/420 passed; do not substitute older test totals from superseded commits.
 - Current capability matrix: 224 rows; **161 Partial, 63 Unverified, 0 Verified**. This is source/test evidence assessment only; no capability is called fully verified without authenticated runtime and release evidence.
 - Canonical matrix count for regression verification: **161 Partial, 63 Unverified, and 0 Verified rows (224 total)**.
-- PR #84: open, Draft, documentation-only, latest head `not reverified`; it corrects the README's full product scope and production baseline. Neither PR has been merged.
+- PR #84: open, Draft, documentation-only, latest head `811479796be4599cffcf28da5adcf036ea52d0d9`; it corrects the README's full product scope and production baseline. Neither PR has been merged.
 - Added Project Analytics: owner-scoped per-project Task Engine workload, blocked/overdue/completed/cancelled counts, completion rate, and last task activity, with API, responsive UI, global search integration, and tests. Cross-provider budgets/resources and historical project trends remain incomplete.
 - Added configured-model discovery controls to AI Providers: search model profiles and filter by provider and capability. The endpoint remains owner-scoped and returns configured profiles/static provider metadata only; live provider discovery and model execution are not performed.
 - Added owner-scoped AI Workforce assignment outcome monitoring: per-agent workload, open/completed/declined/cancelled assignments, resolved-only completion rate, and last assignment activity; API/UI/tests included. This is not model-quality or execution telemetry, and execution remains disabled.
