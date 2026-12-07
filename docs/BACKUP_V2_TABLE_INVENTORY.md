@@ -126,3 +126,26 @@ No code may write data from a backup until:
 - Failure-injection tests prove zero committed rows on failed restore.
 - A retry with the same idempotency key is proven not to duplicate records.
 - The complete round-trip suite passes without provider, messaging, agent, automation, AI, or MCP side effects.
+
+
+## Column-level security observations (verified migration definitions)
+
+The following exact fields make these tables sensitive and must be handled server-side:
+
+- `provider_credentials`: `ciphertext_b64`, `iv_b64`, `algorithm`, `key_version`; exclude the entire table.
+- `ai_provider_credentials`: same encrypted credential fields; exclude the entire table.
+- `mcp_server_credentials`: same encrypted credential fields; exclude the entire table.
+- `ai_provider_connections.credential_ref`: strip and set null; do not preserve dangling references.
+- `mcp_servers.granted_scopes_json`: do not restore as granted authority; reset to empty safe scopes and require re-consent/review.
+- `mcp_servers.endpoint_url`: treat as untrusted data; no URL fetch, DNS lookup, health check, or tool discovery during restore.
+- `mcp_tools.input_schema_json` and `output_schema_json`: validate as bounded JSON metadata only; keep tools disabled and do not invoke them.
+- `action_approvals`: includes `requester_id`, `approver_id`, `status`, `consumed_at`, and `consumed_by`; exclude the table to prevent restoring execution authority.
+- `admin_memberships`: includes `subject_id`, `role`, and `status`; exclude to prevent restoring account membership/role authority.
+- `admin_role_permissions`: system role/permission mapping; exclude and keep governed by application migrations.
+- `conversation_participants`: includes participant identity, role, status, and read state; do not restore as access grants. A future archived-message export must be separately designed so restored messages cannot be read by unauthorized participants.
+- `ai_office_memberships`: includes `agent_id`, `membership_role`, and `status`; do not restore as active membership or authority.
+- `automation_triggers`: the migration enforces `enabled = 0`; restore must preserve this guard and not attempt to activate schedules.
+- `ai_provider_policy` and `mcp_policy`: their migrations enforce execution-disabled policy. Do not weaken or bypass these constraints to make an import succeed.
+- `admin_audit_events`, `audit_events`, and all domain event tables have append-only triggers; exclude them from live restore rather than disabling triggers.
+
+These observations were derived from the migration column declarations and trigger definitions. They do not yet constitute a complete column allowlist for every portable table; that remains a prerequisite for implementation.
