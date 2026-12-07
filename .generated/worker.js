@@ -1698,6 +1698,132 @@ async function authorizeControlPlaneChange(env, input) {
 }
 __name(authorizeControlPlaneChange, "authorizeControlPlaneChange");
 
+// src/operations/organization-membership-service.ts
+var ROLE_PERMISSIONS = {
+  owner: ["organization:read", "organization:operate", "organization:administer", "organization:own"],
+  administrator: ["organization:read", "organization:operate", "organization:administer"],
+  operator: ["organization:read", "organization:operate"],
+  viewer: ["organization:read"]
+};
+async function resolveActiveOrganizationMembership(env, organizationId, authenticatedSubjectId) {
+  if (!organizationId || organizationId.length > 80 || !authenticatedSubjectId || authenticatedSubjectId.length > 255) return null;
+  const row = await env.DB.prepare(
+    "SELECT o.id AS organization_id, o.display_name AS organization_name, o.status AS organization_status, m.subject_id, m.role, m.status AS membership_status FROM organizations o JOIN organization_memberships m ON m.organization_id = o.id WHERE o.id = ? AND m.subject_id = ? LIMIT 1"
+  ).bind(organizationId, authenticatedSubjectId).first();
+  if (!row || row.organization_status !== "active" || row.membership_status !== "active" || !Object.hasOwn(ROLE_PERMISSIONS, row.role)) return null;
+  return {
+    organization_id: row.organization_id,
+    organization_name: row.organization_name,
+    subject_id: row.subject_id,
+    role: row.role,
+    membership_status: "active",
+    organization_status: "active"
+  };
+}
+__name(resolveActiveOrganizationMembership, "resolveActiveOrganizationMembership");
+function organizationRoleAllows(role, permission) {
+  return ROLE_PERMISSIONS[role]?.includes(permission) ?? false;
+}
+__name(organizationRoleAllows, "organizationRoleAllows");
+async function authorizeOrganizationPermission(env, organizationId, authenticatedSubjectId, permission) {
+  const membership = await resolveActiveOrganizationMembership(env, organizationId, authenticatedSubjectId);
+  if (!membership || !organizationRoleAllows(membership.role, permission)) return null;
+  return membership;
+}
+__name(authorizeOrganizationPermission, "authorizeOrganizationPermission");
+
+// src/operations/organization-invitation-service.ts
+var normalizeEmail = /* @__PURE__ */ __name((value) => value.trim().toLowerCase(), "normalizeEmail");
+var sha256Hex = /* @__PURE__ */ __name(async (value) => {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}, "sha256Hex");
+var randomToken = /* @__PURE__ */ __name(() => {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}, "randomToken");
+var validEmail = /* @__PURE__ */ __name((value) => value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value), "validEmail");
+async function createOrganizationInvitation(env, input) {
+  const actor = await authorizeOrganizationPermission(env, input.organizationId, input.actorSubject, "organization:administer");
+  if (!actor) throw new Error("organization_permission_denied");
+  const email = normalizeEmail(input.inviteeEmail);
+  if (!validEmail(email)) throw new Error("organization_invitation_email_invalid");
+  if (!["administrator", "operator", "viewer"].includes(input.role)) throw new Error("organization_invitation_role_invalid");
+  if (actor.role !== "owner" && input.role === "administrator") throw new Error("organization_invitation_role_forbidden");
+  const hours = input.expiresInHours ?? 72;
+  if (!Number.isInteger(hours) || hours < 1 || hours > 168) throw new Error("organization_invitation_expiry_invalid");
+  const token = randomToken();
+  const [emailHash, tokenHash] = await Promise.all([sha256Hex(email), sha256Hex(token)]);
+  const id = crypto.randomUUID();
+  const expiresAt = new Date(Date.now() + hours * 60 * 60 * 1e3).toISOString();
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO organization_invitations (id, organization_id, invitee_email_sha256, token_sha256, role, status, invited_by_subject, expires_at) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)"
+    ).bind(id, input.organizationId, emailHash, tokenHash, input.role, input.actorSubject, expiresAt),
+    env.DB.prepare(
+      "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, target_subject, details_json) VALUES (?, ?, ?, 'organization.invitation.created', NULL, ?)"
+    ).bind(crypto.randomUUID(), input.organizationId, input.actorSubject, JSON.stringify({ invitation_id: id, role: input.role, expires_at: expiresAt }))
+  ]);
+  if (Number(results[0]?.meta?.changes ?? 0) !== 1 || Number(results[1]?.meta?.changes ?? 0) !== 1) {
+    throw new Error("organization_invitation_create_failed");
+  }
+  return { id, token, role: input.role, expiresAt };
+}
+__name(createOrganizationInvitation, "createOrganizationInvitation");
+async function listOrganizationInvitations(env, organizationId, actorSubject) {
+  const actor = await authorizeOrganizationPermission(env, organizationId, actorSubject, "organization:administer");
+  if (!actor) throw new Error("organization_permission_denied");
+  const result = await env.DB.prepare(
+    "SELECT id, role, status, invited_by_subject, accepted_by_subject, expires_at, accepted_at, created_at FROM organization_invitations WHERE organization_id = ? ORDER BY created_at DESC LIMIT 100"
+  ).bind(organizationId).all();
+  return result.results;
+}
+__name(listOrganizationInvitations, "listOrganizationInvitations");
+async function revokeOrganizationInvitation(env, input) {
+  const actor = await authorizeOrganizationPermission(env, input.organizationId, input.actorSubject, "organization:administer");
+  if (!actor) throw new Error("organization_permission_denied");
+  const revokedAt = (/* @__PURE__ */ new Date()).toISOString();
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE organization_invitations SET status = 'revoked', updated_at = ? WHERE id = ? AND organization_id = ? AND status = 'pending' AND julianday(expires_at) > julianday('now')"
+    ).bind(revokedAt, input.invitationId, input.organizationId),
+    env.DB.prepare(
+      "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, details_json) SELECT ?, ?, ?, 'organization.invitation.revoked', ? WHERE EXISTS (SELECT 1 FROM organization_invitations WHERE id = ? AND organization_id = ? AND status = 'revoked' AND updated_at = ?)"
+    ).bind(crypto.randomUUID(), input.organizationId, input.actorSubject, JSON.stringify({ invitation_id: input.invitationId }), input.invitationId, input.organizationId, revokedAt)
+  ]);
+  return Number(results[0]?.meta?.changes ?? 0) === 1;
+}
+__name(revokeOrganizationInvitation, "revokeOrganizationInvitation");
+async function acceptOrganizationInvitation(env, input) {
+  if (!/^[a-f0-9]{64}$/.test(input.token) || !input.authenticatedSubject || input.authenticatedSubject.length > 255) {
+    throw new Error("organization_invitation_invalid");
+  }
+  const email = normalizeEmail(input.authenticatedEmail);
+  if (!validEmail(email)) throw new Error("organization_invitation_email_mismatch");
+  const [tokenHash, emailHash] = await Promise.all([sha256Hex(input.token), sha256Hex(email)]);
+  const invitation = await env.DB.prepare(
+    "SELECT i.id, i.organization_id, i.role FROM organization_invitations i JOIN organizations o ON o.id = i.organization_id AND o.status = 'active' WHERE i.token_sha256 = ? AND i.invitee_email_sha256 = ? AND i.status = 'pending' AND i.julianday(expires_at) > julianday('now') LIMIT 1"
+  ).bind(tokenHash, emailHash).first();
+  if (!invitation) throw new Error("organization_invitation_invalid_or_expired");
+  const acceptedAt = (/* @__PURE__ */ new Date()).toISOString();
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE organization_invitations SET status = 'accepted', accepted_by_subject = ?, accepted_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND token_sha256 = ? AND invitee_email_sha256 = ? AND status = 'pending' AND julianday(expires_at) > julianday('now') AND EXISTS (SELECT 1 FROM organizations WHERE id = organization_invitations.organization_id AND status = 'active')"
+    ).bind(input.authenticatedSubject, acceptedAt, invitation.id, tokenHash, emailHash),
+    env.DB.prepare(
+      "INSERT INTO organization_memberships (organization_id, subject_id, role, status, invited_by_subject, joined_at) SELECT CASE WHEN i.status = 'accepted' AND i.accepted_by_subject = ? AND i.accepted_at = ? AND o.status = 'active' THEN i.organization_id ELSE NULL END, ?, CASE WHEN i.status = 'accepted' AND i.accepted_by_subject = ? AND i.accepted_at = ? AND o.status = 'active' THEN i.role ELSE NULL END, 'active', i.invited_by_subject, ? FROM organization_invitations i JOIN organizations o ON o.id = i.organization_id WHERE i.id = ?"
+    ).bind(input.authenticatedSubject, acceptedAt, input.authenticatedSubject, input.authenticatedSubject, acceptedAt, acceptedAt, invitation.id),
+    env.DB.prepare(
+      "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, details_json) VALUES (?, ?, ?, 'organization.invitation.accepted', ?)"
+    ).bind(crypto.randomUUID(), invitation.organization_id, input.authenticatedSubject, JSON.stringify({ invitation_id: invitation.id, role: invitation.role }))
+  ]);
+  if (Number(results[0]?.meta?.changes ?? 0) !== 1 || Number(results[1]?.meta?.changes ?? 0) !== 1 || Number(results[2]?.meta?.changes ?? 0) !== 1) {
+    throw new Error("organization_invitation_invalid_or_already_used");
+  }
+  return { organizationId: invitation.organization_id, role: invitation.role };
+}
+__name(acceptOrganizationInvitation, "acceptOrganizationInvitation");
+
 // src/operations/task-service.ts
 var TASK_STATUSES = /* @__PURE__ */ new Set(["inbox", "ready", "in_progress", "blocked", "completed", "cancelled"]);
 var TASK_PRIORITIES = /* @__PURE__ */ new Set(["low", "normal", "high", "urgent"]);
@@ -5189,13 +5315,13 @@ function canonicalize(value, depth = 0) {
   }).join(",") + "}";
 }
 __name(canonicalize, "canonicalize");
-async function sha256Hex(value) {
+async function sha256Hex2(value) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
-__name(sha256Hex, "sha256Hex");
+__name(sha256Hex2, "sha256Hex");
 async function fingerprintBackupV2Envelope(value) {
-  return await sha256Hex(canonicalize(value));
+  return await sha256Hex2(canonicalize(value));
 }
 __name(fingerprintBackupV2Envelope, "fingerprintBackupV2Envelope");
 async function createBackupV2ManifestEntry(rows) {
@@ -5203,7 +5329,7 @@ async function createBackupV2ManifestEntry(rows) {
   return {
     record_count: rows.length,
     byte_count: new TextEncoder().encode(canonical).byteLength,
-    sha256: await sha256Hex(canonical)
+    sha256: await sha256Hex2(canonical)
   };
 }
 __name(createBackupV2ManifestEntry, "createBackupV2ManifestEntry");
@@ -5275,7 +5401,7 @@ async function validateBackupV2Envelope(value) {
       const byteCount = new TextEncoder().encode(canonical).byteLength;
       canonicalByteCount += byteCount;
       if (manifest.byte_count !== byteCount) errors.push("backup_byte_count_mismatch:" + name);
-      if (await sha256Hex(canonical) !== manifest.sha256) errors.push("backup_checksum_mismatch:" + name);
+      if (await sha256Hex2(canonical) !== manifest.sha256) errors.push("backup_checksum_mismatch:" + name);
     } catch (error) {
       const code = error instanceof Error ? error.message : "backup_dataset_invalid";
       errors.push(code + ":" + name);
@@ -5830,7 +5956,7 @@ var providerError = /* @__PURE__ */ __name((error) => {
     vercel_credential_unavailable: "The encrypted Vercel credential is unavailable."
   }[code] ?? "The provider request could not be completed.";
 }, "providerError");
-async function handleApi(request4, env, ownerId) {
+async function handleApi(request4, env, ownerId, authenticatedEmail) {
   const url = new URL(request4.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
   if (request4.method === "GET" && path === "/api/health") {
@@ -5956,6 +6082,63 @@ async function handleApi(request4, env, ownerId) {
       }, 400);
     }
     return json({ ...preview, execution_available: env.BACKUP_V2_RESTORE_ENABLED === "true" && await backupRestoreSchemaReady(env) });
+  }
+  const invitationCollection = path.match(/^\/api\/organizations\/([^/]{16,80})\/invitations$/);
+  if (invitationCollection && request4.method === "GET") {
+    try {
+      const invitations = await listOrganizationInvitations(env, invitationCollection[1], ownerId);
+      return json({ invitations });
+    } catch (error) {
+      const denied = error instanceof Error && error.message === "organization_permission_denied";
+      return json({ error: denied ? "Organization administrator permission is required." : "Invitations could not be loaded." }, denied ? 403 : 503);
+    }
+  }
+  if (invitationCollection && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid invitation request is required." }, 400);
+    try {
+      const invitation = await createOrganizationInvitation(env, {
+        organizationId: invitationCollection[1],
+        actorSubject: ownerId,
+        inviteeEmail: typeof body.email === "string" ? body.email : "",
+        role: typeof body.role === "string" ? body.role : "",
+        ...body.expires_in_hours === void 0 ? {} : { expiresInHours: Number(body.expires_in_hours) }
+      });
+      return json({ invitation, delivery: "manual", token_notice: "Copy this one-time token now. It is not stored in plaintext and cannot be retrieved later." }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const status = code === "organization_permission_denied" || code === "organization_invitation_role_forbidden" ? 403 : code.startsWith("organization_invitation_") ? 400 : 503;
+      return json({ error: code === "organization_invitation_role_forbidden" ? "Only an organization owner may invite administrators." : status === 403 ? "Organization administrator permission is required." : status === 400 ? "The invitation details are invalid." : "The invitation could not be created." }, status);
+    }
+  }
+  const invitationRevoke = path.match(/^\/api\/organizations\/([^/]{16,80})\/invitations\/([^/]{1,80})$/);
+  if (invitationRevoke && request4.method === "DELETE") {
+    try {
+      const revoked = await revokeOrganizationInvitation(env, {
+        organizationId: invitationRevoke[1],
+        invitationId: invitationRevoke[2],
+        actorSubject: ownerId
+      });
+      return revoked ? json({ revoked: true }) : json({ error: "The invitation is no longer pending or does not exist." }, 404);
+    } catch (error) {
+      const denied = error instanceof Error && error.message === "organization_permission_denied";
+      return json({ error: denied ? "Organization administrator permission is required." : "The invitation could not be revoked." }, denied ? 403 : 503);
+    }
+  }
+  if (request4.method === "POST" && path === "/api/organization-invitations/accept") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid invitation acceptance request is required." }, 400);
+    if (!authenticatedEmail) return json({ error: "The signed-in identity has no email claim." }, 403);
+    try {
+      const membership = await acceptOrganizationInvitation(env, {
+        token: typeof body.token === "string" ? body.token : "",
+        authenticatedSubject: ownerId,
+        authenticatedEmail
+      });
+      return json({ accepted: true, membership });
+    } catch {
+      return json({ error: "The invitation is invalid, expired, already used, or does not match this signed-in email." }, 400);
+    }
   }
   await ensureOwnerData(env, ownerId);
   if (path === "/api/tasks" && request4.method === "GET") {
@@ -8284,8 +8467,8 @@ async function handleApi(request4, env, ownerId) {
 __name(handleApi, "handleApi");
 
 // src/index.ts
-import indexHtml from "./09a2c4958946abdbd684641ce7cc7649192e8881-index.html";
-import appJs from "./8d7838ed64532c3852ab8442f2039bfb606e05fe-app.js.txt";
+import indexHtml from "./d1908b06f712dc06c0a424deb7bb10cde1764410-index.html";
+import appJs from "./09cf8cf50d24d4288986a88df5a1ceaf4c7d3721-app.js.txt";
 import stylesCss from "./b6a8647f41fb8e3025bf18e306a0fe53733551a7-styles.css.txt";
 import serviceWorker from "./329f05688b0504943f63baa16a24a5ad6fd93a2c-sw.js.txt";
 var securityHeaders = {
@@ -8348,7 +8531,7 @@ var index_default = {
       } }));
       const identity = await authenticate(request4, env);
       if (!identity) return secure(Response.json({ error: "Authentication required." }, { status: 401, headers: { "Cache-Control": "no-store" } }));
-      return secure(await handleApi(request4, env, identity.sub));
+      return secure(await handleApi(request4, env, identity.sub, identity.email));
     }
     return secure(staticAsset(url.pathname));
   }
