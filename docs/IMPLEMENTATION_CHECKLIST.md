@@ -3,9 +3,9 @@
 ## Current continuation snapshot — 2026-12-07
 
 - Active implementation branch: `work/complete-frontend-and-feature-parity`.
-- Latest code-bearing candidate head with all three workflows passing: `0a4381e4515abe3c070c99839d2dedd63a5da8f8` (CI, Repository Security, Production Build Artifact). Current PR #82 head `543e3f109a223a19bc8ae5d79ebac80e077e4024` is three documentation/test-only commits ahead of that verified code-bearing head; rerun exact-head checks before treating the current PR head as verified. Neither result establishes authenticated runtime acceptance or production release.
-- PR #82: open, Draft, unmerged; current head `543e3f109a223a19bc8ae5d79ebac80e077e4024`, base `main` at `5015e7f0f951e4a84d248109242711fb1f370754` (checked 2026-12-07).
-- The latest full candidate suite previously recorded **402 tests passed, 0 failed** on an earlier candidate head. Do not attribute that numeric count to the current head unless the current CI job summary independently confirms it. Current exact-head workflow status: CI success, Repository Security success, Production Build Artifact success.
+- Latest verified PR #82 head: `52bcbb72dbdf02d7d8b1514b439fe224ea352521` (checked 2026-12-07). Exact-head CI: **413 passed, 0 failed**; Repository Security and Production Build Artifact also succeeded. These are automated source/build checks only; they do not establish authenticated runtime acceptance or production release.
+- PR #82: open, Draft, unmerged; current head `52bcbb72dbdf02d7d8b1514b439fe224ea352521`, base `main` at `5015e7f0f951e4a84d248109242711fb1f370754` (checked 2026-12-07).
+- Current exact-head test summary is 413/413 passed; do not substitute older test totals from superseded commits.
 - Current capability matrix: 224 rows; **156 Partial, 68 Unverified, 0 Verified**. This is source/test evidence assessment only; no capability is called fully verified without authenticated runtime and release evidence.
 - Canonical matrix count for regression verification: **156 Partial, 68 Unverified, and 0 Verified rows (224 total)**.
 - PR #84: open, Draft, documentation-only, latest head `f1fda69777b3ce1303ad5b2ab6567f4ee552ed25`; it corrects the README's full product scope and production baseline. Neither PR has been merged.
