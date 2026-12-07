@@ -1,4 +1,5 @@
 import type { Env } from "../types";
+import { consumeActionApproval, getUsableActionApproval } from "./approval-service";
 import {
   BACKUP_V2_MAX_RESTORE_RECORDS,
   BACKUP_V2_RESTORE_INSERT_CHUNK_SIZE,
@@ -177,6 +178,10 @@ function buildRestoreStatements(
   ).bind(receipt.id, receipt.owner_id, receipt.idempotency_key, receipt.source_sha256, receipt.result_json));
 
   statements.push(env.DB.prepare(
+    "INSERT OR IGNORE INTO admin_memberships (owner_id, subject_id, role, status, created_by) VALUES (?, ?, 'owner', 'active', ?)"
+  ).bind(ownerId, actorId, actorId));
+
+  statements.push(env.DB.prepare(
     "INSERT INTO admin_audit_events (id, owner_id, actor_id, event_type, target_type, target_id, details_json) VALUES (?, ?, ?, 'backup.v2.restored', 'backup', ?, ?)"
   ).bind(crypto.randomUUID(), ownerId, actorId, sourceSha256, JSON.stringify({
     idempotency_key: idempotencyKey,
@@ -204,17 +209,19 @@ function replayResult(receipt: { source_sha256: string; result_json: string }, s
 
 /**
  * Atomic additive restore engine. It is intentionally not wired to an API route.
- * The caller must add an explicit owner approval and a default-off feature gate
- * before this function can be invoked by a deployed Worker.
+ * Every invocation requires a one-use owner approval bound to the exact backup
+ * fingerprint. The function is intentionally not wired to an HTTP route.
  */
 export async function restoreBackupV2(
   env: Env,
   ownerId: string,
   actorId: string,
   idempotencyKey: string,
+  approvalId: string,
   backup: unknown
 ): Promise<BackupV2RestoreResult> {
   if (!/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) throw new Error("backup_idempotency_key_invalid");
+  if (!approvalId || approvalId.length > 128) throw new Error("backup_restore_approval_required");
   if (!ownerId || ownerId.length > 255 || !actorId || actorId.length > 255) throw new Error("backup_restore_identity_invalid");
 
   const validation = await validateBackupV2Envelope(backup);
@@ -233,6 +240,22 @@ export async function restoreBackupV2(
   const sourceSha256 = await fingerprintBackupV2Envelope(backup);
   const existing = await findReceipt(env, ownerId, idempotencyKey);
   if (existing) return replayResult(existing, sourceSha256);
+
+  const approvalInput = {
+    ownerId,
+    actorId,
+    approverId: ownerId,
+    approvalId,
+    action: "backup.restore",
+    targetType: "backup",
+    targetId: sourceSha256,
+    riskLevel: "production" as const,
+    environment: "production" as const
+  };
+  const approval = await getUsableActionApproval(env, approvalInput);
+  if (!approval) throw new Error("backup_restore_approval_required");
+  const consumed = await consumeActionApproval(env, approvalInput);
+  if (!consumed) throw new Error("backup_restore_approval_consumed");
 
   const datasets = envelope.datasets;
   const idMaps = makeIdMaps(datasets);
