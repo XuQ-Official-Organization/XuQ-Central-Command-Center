@@ -220,3 +220,41 @@ test("Knowledge index readiness UI accurately reports that verified indexed sear
   assert.doesNotMatch(app, /Indexed search remains disabled until its separate search integration is released/);
   assert.equal(publicApp, app, "browser bundle must match the canonical source");
 });
+
+test("Knowledge freshness classification uses stable 60/90 day thresholds and clamps future dates", async () => {
+  const source = await readFile(new URL("../src/operations/knowledge-service.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const service = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+  const now = Date.parse("2026-12-07T00:00:00.000Z");
+  assert.deepEqual(service.classifyKnowledgeFreshness("2026-11-07T00:00:00.000Z", now), { days_since_update: 30, freshness: "fresh" });
+  assert.deepEqual(service.classifyKnowledgeFreshness("2026-10-08T00:00:00.000Z", now), { days_since_update: 60, freshness: "aging" });
+  assert.deepEqual(service.classifyKnowledgeFreshness("2026-09-08T00:00:00.000Z", now), { days_since_update: 90, freshness: "stale" });
+  assert.deepEqual(service.classifyKnowledgeFreshness("2026-12-09T00:00:00.000Z", now), { days_since_update: 0, freshness: "fresh" });
+  assert.deepEqual(service.classifyKnowledgeFreshness("not-a-date", now), { days_since_update: 0, freshness: "fresh" });
+});
+
+test("Knowledge freshness report scopes both aggregate counts and review queue to the owner", async () => {
+  const source = await readFile(new URL("../src/operations/knowledge-service.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const service = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+  const calls = [];
+  const DB = {
+    prepare(sql) {
+      const query = { sql, bindings: [], bind(...values) { this.bindings = values; calls.push({ sql, bindings: values }); return this; } };
+      query.first = async () => ({ total_documents: 3, fresh_documents: 1, aging_documents: 1, stale_documents: 1 });
+      query.all = async () => ({ results: [{ id: "old", title: "Old SOP", status: "published", source_type: "note", current_version: 2, updated_at: "2026-09-08T00:00:00.000Z", days_since_update: 90 }] });
+      return query;
+    }
+  };
+  const report = await service.getKnowledgeFreshnessReport({ DB }, "owner-1", Date.parse("2026-12-07T00:00:00.000Z"));
+  assert.equal(report.summary.total_documents, 3);
+  assert.equal(report.summary.stale_documents, 1);
+  assert.equal(report.review_queue[0].freshness, "stale");
+  assert.ok(calls.every((call) => call.sql.includes("owner_id = ?")));
+  assert.ok(calls.every((call) => call.bindings.includes("owner-1")));
+});
+
