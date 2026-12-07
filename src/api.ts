@@ -331,7 +331,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     }
   }
 
-  const organizationMembersMatch = path.match(/^\\/api\\/organizations\\/([^/]{16,80})\\/members$/);
+  const organizationMembersMatch = path.match(/^\/api\/organizations\/([^/]{16,80})\/members$/);
   if (organizationMembersMatch && request.method === "GET") {
     try {
       return json({ members: await listOrganizationMembers(env, organizationMembersMatch[1]!, ownerId) });
@@ -368,7 +368,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       return json({ error: messages[code] ?? "The organization membership could not be updated." }, status);
     }
   }
-  const organizationAuditMatch = path.match(/^\\/api\\/organizations\\/([^/]{16,80})\\/audit-events$/);
+  const organizationAuditMatch = path.match(/^\/api\/organizations\/([^/]{16,80})\/audit-events$/);
   if (organizationAuditMatch && request.method === "GET") {
     try {
       return json({ events: await listOrganizationAuditEvents(env, organizationAuditMatch[1]!, ownerId) });
