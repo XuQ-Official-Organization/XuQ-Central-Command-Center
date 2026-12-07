@@ -6,8 +6,8 @@
 - Latest verified implementation code commit: `c36fea0180e9ca6edfa0ff1804fe034b3f796a8d`; subsequent commits on this branch reconcile documentation/evidence only. This code commit passed 396 tests and all CI, security and Worker/static-assets build checks.
 - PR #82: open, Draft, unmerged; latest head `978865919ef9ad51892ebfa610f9a27d85cdc6c2`, base `main` at `5015e7f0f951e4a84d248109242711fb1f370754`.
 - Latest verified CI on implementation code commit `c36fea0180e9ca6edfa0ff1804fe034b3f796a8d`: **397 tests passed, 0 failed**; typecheck, browser JavaScript syntax, whitespace checks, dependency audit, secret scanning, Repository Security and Worker/static-assets build artifact all passed. Approval request expiry now defaults to 15 minutes and is clamped to a 1-minute–24-hour window; tests cover the default and both clamp boundaries.
-- Current capability matrix: 224 rows; **152 Partial, 72 Unverified, 0 Verified**. This is source/test evidence assessment only; no capability is called fully verified without authenticated runtime and release evidence.
-- Canonical matrix count for regression verification: **152 Partial, 72 Unverified, and 0 Verified rows (224 total)**.
+- Current capability matrix: 224 rows; **153 Partial, 71 Unverified, 0 Verified**. This is source/test evidence assessment only; no capability is called fully verified without authenticated runtime and release evidence.
+- Canonical matrix count for regression verification: **153 Partial, 71 Unverified, and 0 Verified rows (224 total)**.
 - PR #84: open, Draft, documentation-only, latest head `f1fda69777b3ce1303ad5b2ab6567f4ee552ed25`; it corrects the README's full product scope and production baseline. Neither PR has been merged.
 - Candidate implementation includes early delegated New Task handling, sidebar recovery with module-specific data loaders, Organization and GitHub views, read-only GitHub PR/branch/commit/Actions/artifact/Dependabot insights, provider inventory, resource lifecycle/search, project dependencies, paginated Workforce activity history with exact owner-scoped total/has-more metadata and expandable event details, database-level transitive dependency-cycle guards in candidate migration 0026, and a bounded configurable approval-request expiry (15-minute default, 1-minute to 24-hour clamp).
 - Production audit dated 2026-12-07: Worker `xuq-central-command-center`, version 12, serves 100% traffic from source commit `5015e7f0f951e4a84d248109242711fb1f370754`; D1 binding is `xuq-central-command-center-db`; production migration ledger is 0001–0025. Candidate migration 0026 is **not applied**. Production still serves the older `main` assets and does not include the PR #82 fixes/features.
@@ -760,3 +760,12 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 - [x] Add regression tests for representative safe intents and rejection.
 - [ ] Verify in authenticated Android and desktop sessions.
 - [ ] AI interpretation and multilingual command support remain incomplete.
+
+
+### Orchestrator read-only plan simulation — 2026-12-07
+- [x] Add a read-only simulation endpoint and owner-scoped dependency preview.
+- [x] Add dry-run UI with ordered, waiting, blocked and completed task states.
+- [x] Add regression tests for valid/invalid dependency order, external blockers, cancelled tasks, empty plans and completed plans.
+- [x] Assert simulation uses owner-scoped reads and performs no writes or task execution.
+- [ ] Verify the simulation in authenticated Android and desktop sessions.
+- [ ] Cross-provider simulation and resource estimates remain incomplete.
