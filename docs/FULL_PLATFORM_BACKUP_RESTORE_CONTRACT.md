@@ -1,0 +1,166 @@
+# Full-Platform Backup and Restore Contract
+
+**Status:** Design contract; implementation not yet complete  
+**Scope:** Owner-scoped XûQ Central Command Center data  
+**Current format:** v1 project/shortcut export only  
+**Target format:** v2 manifest-based full-platform backup  
+**Safety:** No secrets, credential ciphertext, encryption keys, sessions, or executable external configuration are portable.
+
+## 1. Current verified limitation
+
+The current `GET /api/export` returns `version: 1`, `exported_at`, and `projects`. The current `POST /api/import` accepts at most 100 projects and their nested shortcuts. It does not cover the broader platform state represented by migrations 0004–0023, including provider/resource inventory, tasks and runs, AI workforce, knowledge, orchestration, monitoring, analytics, AI Offices, Messenger, Automation, AI provider control-plane metadata, MCP registry metadata, Administration preferences, approvals, and audit history.
+
+The current importer has historically used multiple D1 batches for project rows and parent links. A failure after an earlier batch can leave a partial import. PR #39 contains a proposed atomic-import correction for the existing project/shortcut importer; it remains a separate, unmerged change and must not be assumed to be in production.
+
+## 2. Goals and non-goals
+
+### Goals
+- Produce a versioned, integrity-checkable export of all supported owner-owned application data.
+- Support preview and validation before any restore writes.
+- Restore into the currently authenticated owner only; never accept an owner ID from the backup as authority.
+- Preserve internal relationships through a source-ID to newly-generated-ID map.
+- Make a restore all-or-nothing within explicit size and statement limits.
+- Make repeated restore submissions safe through an idempotency key and a recorded restore receipt.
+- Clearly disclose unsupported, excluded, skipped, and transformed records.
+
+### Non-goals
+- Replicating Cloudflare, GitHub, Supabase, Vercel, or other providers' source-of-truth resources.
+- Restoring production infrastructure, Worker settings, bindings, secrets, provider access tokens, encryption keys, sessions, or external credentials.
+- Automatically reconnecting providers or activating automation, AI execution, paid AI, or MCP execution.
+- Replaying append-only audit/event history as if it were newly occurring activity.
+- Cross-owner migration or accepting arbitrary SQL/database dumps.
+
+## 3. Target v2 envelope
+
+The export is a JSON document with:
+- `format`: stable identifier, `xuq-central-command-center-backup`.
+- `version`: integer format version, initially 2.
+- `created_at`: ISO-8601 UTC timestamp.
+- `source_app`: exact product name, `XûQ Central Command Center`.
+- `schema_version`: highest supported application migration number at export time.
+- `manifest`: dataset names, record counts, byte counts, and per-dataset SHA-256 checksums.
+- `datasets`: named arrays of validated records.
+- `excluded`: machine-readable categories intentionally not exported, with reasons.
+- `compatibility`: minimum and maximum supported schema/format compatibility declarations.
+
+The checksum is calculated over a documented canonical UTF-8 JSON serialization of each dataset (stable key ordering, stable record ordering, no insignificant whitespace). A checksum detects corruption; it is not a signature and does not prove who created the file.
+
+## 4. Data inclusion and exclusion policy
+
+### Portable application data (subject to owner-scope and schema validation)
+- Projects, hierarchy, and shortcuts.
+- Workspace resource inventory and safe provider connection metadata; strip all credential references.
+- Tasks, task dependencies, and task templates.
+- AI Workforce profile and assignment configuration, but no execution state that would resume work.
+- Knowledge documents and version content.
+- Orchestration plan definitions and ordered task references.
+- AI Office definitions, memberships, resource links, and handoff records.
+- Messenger conversation metadata, participants, and messages only if the format explicitly marks them as archived historical content; import must not notify, trigger execution, or impersonate a sender.
+- Automation workflow definitions and immutable versions; imported triggers must be disabled and runs must not be resumed.
+- AI provider connection/model/routing metadata with all credential references cleared and execution flags forced off.
+- MCP server/tool registry metadata only as disabled, untrusted configuration; no credentials and no remote calls.
+- Administration display preferences and account profile fields, but not authentication or access-control authority.
+- Other mutable owner-owned configuration only after an explicit allowlist entry, relationship mapping, size limit, and regression tests are added.
+
+### Excluded from portable restore
+- `provider_credentials`, `ai_provider_credentials`, `mcp_server_credentials`, ciphertext, IVs, key versions, credential references, and all secret-store values.
+- Worker secrets, environment variables, Access credentials, signing keys, encryption keys, API tokens, cookies, sessions, and OAuth refresh tokens.
+- Approval records and approval-event state. An imported backup must never recreate an approval or preserve the authority to execute a previously approved action.
+- Append-only audit and operational event tables (including audit, task, agent, knowledge, orchestration, monitoring, Messenger, automation, provider, MCP, and administration event histories). They may be considered for a separately designed read-only evidence export; they are never replayed into live event tables.
+- Rate-limit buckets, transient sync cursors, active locks, ephemeral execution leases, and derived caches.
+- Analytics snapshots and monitoring incidents as live state; these are derived/operational and should be recalculated after restore unless a future read-only archive format is explicitly approved.
+- External resources themselves. A resource inventory record is metadata, not a provider backup.
+
+## 5. Restore safety model
+
+1. Require an authenticated owner session and same-origin request.
+2. Enforce a strict upload byte limit before parsing; reject oversized bodies before allocating dataset structures.
+3. Validate format identifier, version, schema compatibility, manifest, checksum, dataset names, record counts, field types, maximum string lengths, enum values, JSON fields, and relationship references.
+4. Reject unknown datasets by default. Never silently accept arbitrary table names or column names.
+5. Derive `owner_id` from the authenticated session and overwrite any owner field in the backup. Reject cross-owner references.
+6. Generate new primary keys for restored entities. Build explicit old-ID to new-ID maps; never trust imported IDs as live identifiers.
+7. Resolve relationships in dependency order and validate every parent/child relation before writing.
+8. Force safe states: provider connections require re-verification; credential references become null; automation triggers disabled; automation runs omitted; agent assignments become proposed or unassigned; AI/model execution disabled; paid AI disabled; MCP servers/tools disabled and untrusted; no approval restored.
+9. Do not call providers, send messages, emit notifications, schedule jobs, run automations, execute agents, or contact MCP endpoints during preview or restore.
+10. Require an explicit final confirmation after preview. A generic page load or file selection is not confirmation.
+11. Execute all validated inserts and relationship updates in one bounded transactional D1 batch. If the restore cannot fit the documented transaction/statement/size limits, reject it before writing; do not split it into partially committed batches.
+12. Persist a restore receipt in the same transaction, keyed by owner and idempotency key, so a retry returns the original result instead of duplicating data.
+13. Return imported, skipped, transformed, and rejected counts plus a receipt ID. Do not expose secret values or raw database errors.
+
+## 6. Conflict and identity policy
+
+- Restore is additive by default; it never overwrites or deletes existing live records.
+- Duplicate names are allowed only where the underlying schema permits them; otherwise preview reports deterministic conflict handling (for example, a clearly marked imported suffix) before confirmation.
+- Imported references may point only to records within the same backup or to explicitly supported, verified existing owner records.
+- No backup-supplied external provider IDs are used to mutate remote services.
+- A failed validation causes zero writes.
+- A failed transactional batch causes zero committed restore records.
+- A successful restore is idempotent for the same owner and idempotency key.
+
+## 7. Preview and user experience requirements
+
+The preview must show:
+- Backup format and source schema version.
+- Creation date and integrity-check result.
+- Dataset-by-dataset counts.
+- Estimated total records and bytes to be written.
+- Conflicts, unsupported datasets, and compatibility warnings.
+- Security transformations (for example, provider credentials removed; automation/MCP/AI execution disabled).
+- Whether the restore is additive and the exact destination owner/workspace.
+- A clear statement that external provider resources are not restored.
+
+The final action must be a separately labelled owner confirmation. The UI must provide a downloadable validation report and a receipt after success.
+
+## 8. Limits and resilience
+
+- Define and test maximum upload bytes, per-dataset records, total records, maximum string/JSON field sizes, maximum relationship depth, and maximum SQL statements.
+- Reject duplicate source IDs within a dataset and duplicate manifest dataset names.
+- Reject malformed timestamps, invalid enum values, non-finite numbers, unsafe integer values, invalid JSON, missing required fields, and unexpected object keys.
+- Use bounded pagination for export; the exported manifest must make truncation impossible to mistake for completeness.
+- If export exceeds a limit, fail with a precise error and do not emit a partial backup labelled complete.
+- Ensure download responses use `Cache-Control: no-store` and do not persist backup contents in browser caches or application logs.
+
+## 9. Verification matrix
+
+Before marking v2 complete, automated tests must cover:
+- Every allowlisted table and every excluded table.
+- Owner isolation and cross-tenant foreign-key attempts.
+- Schema/format version compatibility and unknown datasets.
+- Checksum tampering, truncated files, malformed JSON, duplicate IDs, invalid fields, and oversized payloads.
+- Every relationship map and dependency ordering.
+- Credentials and secret-like fields never appear in exported bytes or logs.
+- Forced-disabled execution states after restore.
+- No provider, AI, MCP, automation, notification, or messaging side effects during preview/restore.
+- Additive conflict behavior and stable preview output.
+- Failure injection at validation, statement construction, D1 batch, and receipt persistence.
+- Atomicity: zero restored rows on any failed transaction.
+- Idempotency: repeated submission creates no duplicates.
+- Export/import round trip across every supported dataset.
+- Android and desktop download, upload, preview, confirmation, and receipt flows.
+- Production smoke tests only after a separately approved release.
+
+## 10. Delivery sequence and release gates
+
+1. Inventory every migration table, trigger, foreign key, owner guard, append-only rule, and execution guard. Publish the explicit table allowlist and exclusion list.
+2. Implement canonical serializer, checksum generation, export pagination/limits, and secret-leak tests.
+3. Implement pure validation and restore planning with no database writes.
+4. Implement relationship remapping and safe-state transformation with exhaustive unit tests.
+5. Implement atomic D1 transaction and idempotency receipt; prove rollback under injected failures.
+6. Add authenticated API routes and Android/desktop UI preview/confirmation.
+7. Run full tests, dependency audit, secret scanning, Worker build, route security review, and owner-isolation tests.
+8. Keep all provider/AI/automation/MCP execution disabled. Obtain explicit approval before any staging writes, production DB changes, production settings/secrets changes, or production deployment.
+9. Verify production only after the owner completes authenticated browser smoke tests and the deployment is explicitly approved.
+
+## 11. Current completion status
+
+- [x] Confirm current v1 export/import coverage is projects and shortcuts only.
+- [x] Inspect the migration set through 0023 and identify additional data domains and security-sensitive records.
+- [x] Define v2 envelope, inclusion/exclusion policy, restore safety, conflict behavior, limits, and verification gates.
+- [ ] Implement explicit table inventory and data adapters.
+- [ ] Implement v2 export.
+- [ ] Implement preview-only validation and restore planning.
+- [ ] Implement atomic restore and idempotency receipt.
+- [ ] Implement UI and end-to-end tests.
+- [ ] Complete security review and release verification.
+
+This contract is a design artifact, not a claim that backup/restore is implemented or production-ready.
