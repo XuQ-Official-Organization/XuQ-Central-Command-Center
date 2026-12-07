@@ -64,3 +64,10 @@ test("Shortcut PATCH repeats owner scope in the final UPDATE statement", async (
   assert.ok(api.includes("WHERE id = ? AND project_id IN (SELECT id FROM projects WHERE owner_id = ?)"));
   assert.ok(api.includes(".bind(...values, id, ownerId).run()"));
 });
+
+
+test("GitHub installation callback inserts provider connection under authenticated owner", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  assert.ok(api.includes("INSERT INTO provider_connections (id, owner_id, provider_key, display_name, external_account_id, status, scopes_json) VALUES (?, ?, 'github', ?, ?, 'pending', '[]')"));
+  assert.ok(api.includes(".bind(connectionId, ownerId, installation.accountLogin, installation.accountLogin).run()"));
+});
