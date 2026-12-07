@@ -3,9 +3,9 @@
 ## Current continuation snapshot — 2026-12-07
 
 - Active implementation branch: `work/complete-frontend-and-feature-parity`.
-- Current candidate branch head: `6d0c3b29fee8d380b5936b8a3df3fb01e6a8f15a`; CI, production build artifact and repository security checks all pass on this exact head.
-- PR #82: open, Draft, unmerged; latest head `6d0c3b29fee8d380b5936b8a3df3fb01e6a8f15a`, base `main` at `5015e7f0f951e4a84d248109242711fb1f370754`.
-- Latest verified CI on PR #82 head `6d0c3b29fee8d380b5936b8a3df3fb01e6a8f15a`: **395 tests passed, 0 failed**; typecheck, browser JavaScript syntax, whitespace checks, dependency audit, secret scanning, Repository Security and Worker/static-assets build artifact all passed. Approval request expiry now defaults to 15 minutes and is clamped to a 1-minute–24-hour window; tests cover the default and both clamp boundaries.
+- Current candidate branch head: `978865919ef9ad51892ebfa610f9a27d85cdc6c2`; CI, production build artifact and repository security checks all pass on this exact head.
+- PR #82: open, Draft, unmerged; latest head `978865919ef9ad51892ebfa610f9a27d85cdc6c2`, base `main` at `5015e7f0f951e4a84d248109242711fb1f370754`.
+- Latest verified CI on PR #82 head `978865919ef9ad51892ebfa610f9a27d85cdc6c2`: **395 tests passed, 0 failed**; typecheck, browser JavaScript syntax, whitespace checks, dependency audit, secret scanning, Repository Security and Worker/static-assets build artifact all passed. Approval request expiry now defaults to 15 minutes and is clamped to a 1-minute–24-hour window; tests cover the default and both clamp boundaries.
 - Current capability matrix: 224 rows; **149 Partial, 75 Unverified, 0 Verified**. This is source/test evidence assessment only; no capability is called fully verified without authenticated runtime and release evidence.
 - PR #84: open, Draft, documentation-only, latest head `8d4bac0d68b1d49add978a31b87fee65d6c4efba`; it corrects the README's full product scope and production baseline. Neither PR has been merged.
 - Candidate implementation includes early delegated New Task handling, sidebar recovery with module-specific data loaders, Organization and GitHub views, read-only GitHub PR/branch/commit/Actions/artifact/Dependabot insights, provider inventory, resource lifecycle/search, project dependencies, database-level transitive dependency-cycle guards in candidate migration 0026, and a bounded configurable approval-request expiry (15-minute default, 1-minute to 24-hour clamp).
