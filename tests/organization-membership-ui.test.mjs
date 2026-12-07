@@ -21,6 +21,8 @@ test("Organization UI exposes member administration and audit panels with the ca
   assert.match(app, /subject_id: row\.dataset\.organizationMember/);
   assert.match(app, /escapeHtml\(subject\)/);
   assert.match(app, /server enforces organization roles and last-owner protection/);
+  assert.match(app, /window\.confirm\("Revoke this organization membership/);
+  assert.match(app, /await loadOrganizationMembers\(\)/);
 });
 
 test("Organization browser JavaScript and deployed Worker text asset stay byte-identical", async () => {
