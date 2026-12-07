@@ -49,6 +49,7 @@
         <div class="nav-group-label">OBSERVABILITY &amp; GOVERNANCE</div>
         <button class="nav-item" data-view="security"><span class="nav-icon">⬡</span><span>Security</span></button>
         <button class="nav-item" data-view="monitoring"><span class="nav-icon">◉</span><span>Monitoring</span></button>
+        <button class="nav-item" data-view="emergency"><span class="nav-icon">!</span><span>Emergency Ops</span></button>
         <button class="nav-item" data-view="analytics"><span class="nav-icon">▥</span><span>Analytics</span></button>
         <button class="nav-item" data-view="approvals"><span class="nav-icon">✓</span><span>Approvals</span></button>
         <button class="nav-item" data-view="admin"><span class="nav-icon">⚙</span><span>Administration</span></button>
@@ -474,6 +475,33 @@
         <div id="analytics-breakdowns" class="analytics-breakdowns"><div class="loading">Loading cross-module metrics…</div></div>
         <section class="integration-block" aria-labelledby="analytics-history-title"><div class="integration-block-heading"><div><h3 id="analytics-history-title">Historical snapshots</h3><p>Immutable, owner-scoped point-in-time metrics. Capture snapshots to build trend history.</p></div></div><div id="analytics-history" class="analytics-history"><div class="loading">Loading snapshot history…</div></div></section>
         <p id="analytics-generated" class="field-help"></p>
+      </section>
+
+      <section id="emergency-section" class="operations-section" hidden aria-labelledby="emergency-title">
+        <div class="operations-heading">
+          <div><span class="section-kicker">INCIDENT COMMAND &amp; RESPONSE VISIBILITY</span><h2 id="emergency-title">Emergency Operations</h2><p>A consolidated, owner-scoped view of monitoring incidents, critical signals and pending approvals.</p></div>
+          <div class="monitoring-actions"><button class="secondary-button" type="button" data-view="monitoring">Open Monitoring</button><button class="secondary-button" type="button" data-view="approvals">Review Approvals</button></div>
+        </div>
+        <p id="emergency-notice" class="notice" role="status" aria-live="polite">Loading emergency operations signals…</p>
+        <div id="emergency-summary" class="integration-summary"></div>
+        <section class="integration-block" aria-labelledby="emergency-incidents-title">
+          <div class="integration-block-heading"><div><h3 id="emergency-incidents-title">Active incidents</h3><p>Open and acknowledged incidents from Monitoring.</p></div></div>
+          <div id="emergency-incidents" class="monitoring-incidents"><div class="loading">Loading active incidents…</div></div>
+        </section>
+        <section class="integration-block" aria-labelledby="emergency-approvals-title">
+          <div class="integration-block-heading"><div><h3 id="emergency-approvals-title">Pending owner approvals</h3><p>Unexpired approval requests that may affect workspace operations.</p></div></div>
+          <div id="emergency-approvals" class="integration-list"><div class="loading">Loading pending approvals…</div></div>
+        </section>
+        <div class="workforce-boundary"><strong>Manual owner control only</strong><span>This view aggregates operational signals. It does not stop services, execute tasks, dispatch agents, change provider settings, or perform automated containment.</span></div>
+        <section class="integration-block" aria-labelledby="emergency-checklist-title">
+          <div class="integration-block-heading"><div><h3 id="emergency-checklist-title">Response review checklist</h3><p>Use existing owner-controlled workflows; record decisions in their corresponding audit trails.</p></div></div>
+          <ol class="orchestration-steps">
+            <li><span class="orchestration-position">1</span><div><strong>Assess current impact</strong><small>Review monitoring status and affected resources.</small></div></li>
+            <li><span class="orchestration-position">2</span><div><strong>Review incident evidence</strong><small>Open incident event history before deciding on a response.</small></div></li>
+            <li><span class="orchestration-position">3</span><div><strong>Check approval boundaries</strong><small>Confirm owner approval for sensitive or production actions.</small></div></li>
+            <li><span class="orchestration-position">4</span><div><strong>Verify recovery</strong><small>Recheck monitoring and preserve the resulting audit evidence.</small></div></li>
+          </ol>
+        </section>
       </section>
 
       <section id="monitoring-section" class="monitoring-section" hidden aria-labelledby="monitoring-title">
