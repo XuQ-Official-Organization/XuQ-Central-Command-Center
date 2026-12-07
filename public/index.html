@@ -29,6 +29,8 @@
         <button class="nav-item active" data-view="all"><span class="nav-icon">▦</span><span>All projects</span><span class="nav-count" id="nav-project-count">—</span></button>
         <button class="nav-item" data-view="favorites"><span class="nav-icon">☆</span><span>Favorites</span></button>
         <button class="nav-item" data-view="recent"><span class="nav-icon">↺</span><span>Recently opened</span></button>
+        <div class="nav-group-label">ECOSYSTEM MANAGEMENT</div>
+        <button class="nav-item" data-view="organization"><span class="nav-icon">◈</span><span>Organization</span></button>
         <div class="nav-group-label">WORK &amp; ORCHESTRATION</div>
         <button class="nav-item" data-view="tasks"><span class="nav-icon">☷</span><span>Task Engine</span></button>
         <button class="nav-item" data-view="workforce"><span class="nav-icon">✦</span><span>AI Workforce</span></button>
@@ -489,6 +491,20 @@
         <p id="monitoring-generated" class="field-help"></p>
       </section>
 
+      <section id="organization-section" class="operations-section" aria-labelledby="organization-title" hidden>
+        <div class="operations-heading">
+          <div><span class="section-kicker">ECOSYSTEM MANAGEMENT</span><h2 id="organization-title">Organization</h2><p>Organization profile, current workspace membership and role foundations.</p></div>
+          <button class="secondary-button" type="button" data-view="admin">Open Administration</button>
+        </div>
+        <p id="organization-notice" class="operations-checked" role="status" aria-live="polite">Loading organization profile…</p>
+        <div id="organization-summary" class="integration-summary"></div>
+        <div class="admin-grid">
+          <section class="integration-block admin-card" aria-labelledby="organization-profile-title"><div class="integration-block-heading"><div><h3 id="organization-profile-title">Organization profile</h3><p>Current owner-scoped workspace identity.</p></div></div><div id="organization-profile" class="integration-list"><div class="loading">Loading profile…</div></div></section>
+          <section class="integration-block admin-card" aria-labelledby="organization-members-title"><div class="integration-block-heading"><div><h3 id="organization-members-title">Membership</h3><p>Verified membership records currently available to the application.</p></div></div><div id="organization-members" class="integration-list"><div class="loading">Loading membership…</div></div><div id="organization-membership-status" class="integration-empty"></div></section>
+          <section class="integration-block admin-card" aria-labelledby="organization-roles-title"><div class="integration-block-heading"><div><h3 id="organization-roles-title">Role and permission catalog</h3><p>Defined role permissions; enforcement and delegation are not implied by catalog visibility.</p></div></div><div id="organization-roles" class="integration-list"><div class="loading">Loading roles…</div></div></section>
+        </div>
+      </section>
+
       <section id="integrations-section" class="integrations-section" hidden aria-labelledby="integrations-title">
         <div class="integrations-heading">
           <div><span class="section-kicker">CONNECTED OPERATIONS</span><h2 id="integrations-title">Integrations &amp; resources</h2><p>One inventory for provider accounts, managed resources, synchronization and operational history.</p></div>
@@ -752,6 +768,8 @@
       <button id="mobile-more-close" class="icon-button" type="button" aria-label="Close all modules">×</button>
     </div>
     <nav class="mobile-more-grid" aria-label="All Command Center modules">
+      <div class="mobile-module-group">ECOSYSTEM MANAGEMENT</div>
+      <button class="mobile-module-link" type="button" data-view="organization"><span class="mobile-module-icon">◈</span><span class="mobile-module-copy"><strong>Organization</strong><small>Profile, membership and role foundations</small></span></button>
       <div class="mobile-module-group">WORK &amp; ORCHESTRATION</div>
       <button class="mobile-module-link" type="button" data-view="tasks"><span class="mobile-module-icon">☷</span><span class="mobile-module-copy"><strong>Task Engine</strong><small>Tasks and execution records</small></span></button>
       <button class="mobile-module-link" type="button" data-view="workforce"><span class="mobile-module-icon">✦</span><span class="mobile-module-copy"><strong>AI Workforce</strong><small>Agents and assignments</small></span></button>
