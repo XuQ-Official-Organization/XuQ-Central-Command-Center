@@ -1,6 +1,6 @@
 # Full-Platform Backup and Restore Contract
 
-**Status:** v2 export, preview, and atomic restore engine implemented; gated HTTP/UI integration in PR #71 pending review and CI  
+**Status:** v2 export, preview, and atomic restore engine implemented; gated HTTP/UI integration in PR #74 pending review and CI  
 **Scope:** Owner-scoped XûQ Central Command Center data  
 **Current format:** v1 and v2 manifest-based portable export; v1 import and v2 preview  
 **Target format:** v2 manifest-based portable backup with default-off, owner-approved restore  
@@ -8,7 +8,7 @@
 
 ## 1. Current verified limitation
 
-`GET /api/export` now supports v1 and v2. The v2 export is a portable allowlisted dataset snapshot; `POST /api/import/preview` validates it without writes. The legacy `POST /api/import` remains limited to v1 project/shortcut imports. PR #57 added migration 0024 and the atomic additive v2 restore engine; PR #70 integrated migration 0025 for Knowledge derived indexing. The engine is wired through a default-off HTTP gate and explicit owner approval in PR #71, but that integration is not yet merged or deployed. The last audited production D1 ledger remains 0001–0023; migrations 0024 and 0025 require separate owner approval before production application. The restore engine never restores credentials, approvals, memberships, audit history, automation execution, or external MCP execution.
+`GET /api/export` now supports v1 and v2. The v2 export is a portable allowlisted dataset snapshot; `POST /api/import/preview` validates it without writes. The legacy `POST /api/import` remains limited to v1 project/shortcut imports. PR #57 added migration 0024 and the atomic additive v2 restore engine; PR #70 integrated migration 0025 for Knowledge derived indexing. The engine is wired through a default-off HTTP gate and explicit owner approval in PR #74, but that integration is not yet merged or deployed. The last audited production D1 ledger remains 0001–0023; migrations 0024 and 0025 require separate owner approval before production application. The restore engine never restores credentials, approvals, memberships, audit history, automation execution, or external MCP execution.
 
 The legacy v1 importer remains separate. The v2 restore engine uses a single bounded D1 batch with an owner-scoped idempotency receipt and is not allowed to split a restore into partially committed batches.
 
