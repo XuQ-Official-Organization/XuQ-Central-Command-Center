@@ -262,6 +262,15 @@ test("owner action queue surfaces active incidents and accepted Central Agent in
   assert.ok(js.includes("No autonomous execution is enabled"));
   assert.ok(js.includes("centralAgentResult,incidentsResult"));
 });
+test("owner action queue routes each unavailable operational source to its module", () => {
+  assert.ok(js.includes("const unavailableOperationalSources = ["));
+  for (const source of ["Monitoring overview", "Approval requests", "Task register", "Provider connections", "Central Agent intake", "Monitoring incidents"]) {
+    assert.ok(js.includes('label: "' + source + '"'));
+  }
+  assert.ok(js.includes('state: "CHECK SOURCE"'));
+  assert.ok(js.includes("The dashboard cannot confirm its current state."));
+});
+
 test("owner command center is the first operational section after the hero", () => {
   const heroIndex = html.indexOf('<section class="hero"');
   const commandIndex = html.indexOf('<section id="command-center"');
