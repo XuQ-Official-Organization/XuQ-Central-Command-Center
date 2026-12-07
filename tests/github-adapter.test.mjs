@@ -316,3 +316,59 @@ test("GitHub Dependabot alert reader returns normalized open vulnerability metad
   assert.match(requests[0].url, /state=open/);
   assert.equal(requests[0].method, "GET");
 });
+
+
+test("GitHub CODEOWNERS parser normalizes rules, multiple owners and source line numbers", async () => {
+  const { parseGitHubCodeOwners } = await loadAdapter();
+  const rules = parseGitHubCodeOwners([
+    "# repository ownership",
+    "",
+    "/src/ @xuq-official/backend",
+    "*.md @xuq-official/docs @reviewer",
+    "/unsafe/ owner-without-at-sign"
+  ].join("\n"));
+  assert.equal(rules.length, 2);
+  assert.deepEqual(rules[0], { pattern: "/src/", owners: ["@xuq-official/backend"], line: 3 });
+  assert.deepEqual(rules[1].owners, ["@xuq-official/docs", "@reviewer"]);
+  assert.equal(rules[1].line, 4);
+  assert.throws(() => parseGitHubCodeOwners("x".repeat(100_001)), /github_codeowners_content_invalid/);
+});
+
+test("GitHub CODEOWNERS reader searches supported paths on the default branch and returns safe rules", async () => {
+  const { getGitHubCodeOwners } = await loadAdapter();
+  const calls = [];
+  const encoded = Buffer.from("# owners\n/src/ @xuq-official/engineering\n*.md @xuq-official/docs", "utf8").toString("base64");
+  const result = await getGitHubCodeOwners("installation-token", "xuq-official", "Agent-auXQent", async (url, init) => {
+    calls.push({ url: String(url), method: init.method, authorization: init.headers.Authorization });
+    if (String(url).endsWith("/repos/xuq-official/Agent-auXQent")) return response({ default_branch: "main" });
+    if (String(url).includes("/contents/.github/CODEOWNERS?")) return response({}, {}, 404);
+    if (String(url).includes("/contents/CODEOWNERS?")) return response({ type: "file", encoding: "base64", size: encoded.length, content: encoded, path: "CODEOWNERS" });
+    throw new Error("unexpected_github_request");
+  });
+  assert.equal(result.defaultBranch, "main");
+  assert.equal(result.path, "CODEOWNERS");
+  assert.equal(result.rules.length, 2);
+  assert.deepEqual(result.rules[0].owners, ["@xuq-official/engineering"]);
+  assert.equal(calls.length, 3);
+  assert.ok(calls.every((call) => call.method === "GET" && call.authorization === "Bearer installation-token"));
+  assert.equal(JSON.stringify(result).includes("installation-token"), false);
+});
+
+test("GitHub CODEOWNERS reader reports missing files and enforces content size and permission errors", async () => {
+  const { getGitHubCodeOwners } = await loadAdapter();
+  const missing = await getGitHubCodeOwners("token", "xuq-official", "repo", async (url) => {
+    if (String(url).endsWith("/repos/xuq-official/repo")) return response({ default_branch: "main" });
+    return response({}, {}, 404);
+  });
+  assert.equal(missing.path, null);
+  assert.equal(missing.rules.length, 0);
+  assert.match(missing.message, /No CODEOWNERS file/);
+
+  await assert.rejects(() => getGitHubCodeOwners("token", "xuq-official", "repo", async (url) => {
+    if (String(url).endsWith("/repos/xuq-official/repo")) return response({ default_branch: "main" });
+    return response({ type: "file", encoding: "base64", size: 100_001, content: "" });
+  }), /github_codeowners_too_large/);
+
+  await assert.rejects(() => getGitHubCodeOwners("token", "xuq-official", "repo", async () => response({}, {}, 403)), /github_authorization_failed/);
+  await assert.rejects(() => getGitHubCodeOwners("", "xuq-official", "repo", async () => response({})), /github_credential_unavailable/);
+});
