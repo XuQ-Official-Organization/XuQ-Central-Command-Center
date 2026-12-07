@@ -16,9 +16,9 @@ The canonical product scope is the 224-capability baseline across 20 domains in 
 - **Active Worker deployment:** version 12, serving 100% of traffic
 - **Active deployment source commit:** `5015e7f0f951e4a84d248109242711fb1f370754` on `main`
 - **Production D1 migration ledger:** `0001` through `0025` confirmed by read-only query
-- **Candidate migration:** `0026_project_dependencies.sql` exists on the implementation branch and is not applied in the audited production database.
+- **Source migrations:** `0001`–`0027` are present in current `main`. Migrations `0026_project_dependencies.sql` and `0027_organization_tenant_identity.sql` were not applied in the last verified production D1 audit.
 
-This is the verified deployed baseline, **not a claim that the complete product has been released**. The active production Worker does not include the newer, unmerged implementation work on PR #82. A 100% traffic allocation confirms routing only; it does not prove end-to-end product acceptance.
+This is the verified deployed baseline, **not a claim that the complete product has been released**. The active production Worker does not include the newer unmerged implementation work described below. The last production audit is dated 2026-12-07 and was not freshly reverified on 2026-12-08; the available Cloudflare connector resolves to a different account, so Agent Lee must confirm the correct Command Center account and repeat a read-only preflight. A 100% traffic allocation confirms routing only; it does not prove end-to-end product acceptance.
 
 ## Product boundaries and modules
 
@@ -31,14 +31,19 @@ The Command Center owns ecosystem-level identity and policy contracts, canonical
 ## Implementation and release status
 
 - The canonical 224-capability feature catalog and implementation matrix are maintained in `docs/`.
-- PR #82 and PR #84 are **closed and merged**. The latest verified default-branch commit is `6a439f1d04f9f56aa91779a6e35fff8e2a3c0505`; it is later than both merge commits.
-- The exact latest `main` commit has no returned push-workflow run because its commit is marked `[skip ci]`. Prior PR checks and artifacts are historical evidence for their exact SHAs and must not be represented as checks for the current `main` head.
+- Verified current default-branch head: `414dbb996b936dd4054bc067f19345651bc24f56` (`build: refresh locked dependencies and Worker modules [skip ci]`). This exact main commit has no push CI run; prior PR checks must not be represented as checks for main.
+- PR #88 and PR #90 are **merged**. PR #90 adds secure organization invitations and the fail-closed membership resolver foundation.
+- PR #91 is open and ready for review; it adds evidence-backed dashboard/Analytics Bar, Donut, Multi-line, grouped project Bar and provider-status charts. Its tested application source commit passed 458/458 tests, typecheck, Worker dry-run build and security checks. Authenticated browser acceptance remains outstanding.
+- PR #93 is open and ready for review; it fixes the organization invitation expiry lookup and passed 444/444 tests plus build and security checks.
+- PR #94 is a Draft backend Organization membership administration candidate; it passed 447/447 tests plus build and security checks. Canonical tenant provisioning and trusted owner mapping remain blockers.
+- PR #95 is a Draft frontend Organization membership/audit UI candidate stacked on PR #91; it passed 461/461 tests plus build and security checks. It depends on PR #94's APIs.
+- PR #69 and PR #92 are stale documentation branches and must be reconciled before any merge; neither is required to preserve the newer verified work above.
 - Current feature matrix: 224 total; **163 Partial, 61 Unverified, 0 Verified**. No capability is marked fully verified without the complete applicable source, test, authorization, runtime, and release evidence.
-- The production Worker is version 12 at 100% traffic from source commit `5015e7f0f951e4a84d248109242711fb1f370754`, behind current `main`. Production D1 migration ledger is `0001`–`0025`; migration `0026_project_dependencies.sql` remains unapplied.
-- Authenticated Android/desktop acceptance, Organization tenant/membership architecture, full provider lifecycle, and end-to-end verification remain incomplete. Agent execution, automation dispatch, paid AI, and external MCP execution remain disabled.
-- These are the verified deployed baseline and repository status, **not a claim that the complete product has been released**. See `docs/IMPLEMENTATION_CHECKLIST.md` for the authoritative continuation and release gates.
-- The Organization module still lacks a proven shared-tenant identity contract, trusted dynamic member directory, invitation lifecycle, tenant-wide authorization, and multi-user acceptance.
-- Cloudflare provider inventory is read-only. Provider-side Worker/D1 management is not represented as implemented.
+- Last audited production Worker baseline (2026-12-07): version 12 at 100% traffic from source commit `5015e7f0f951e4a84d248109242711fb1f370754`, behind current `main`. Last audited production D1 ledger is `0001`–`0025`; migrations `0026` and `0027` remain unapplied in that audit. Reverify with Agent Lee before any release.
+- Authenticated Android/desktop acceptance, Organization tenant provisioning/route-wide authorization, full provider credential lifecycle, and end-to-end verification remain incomplete. Agent execution, automation dispatch, paid AI, and external MCP execution remain disabled.
+- These are source/repository status and a dated deployed baseline, **not a claim that the complete product has been released**. See `docs/IMPLEMENTATION_CHECKLIST.md` for the authoritative continuation and release gates.
+- The Organization module has invitation and membership-management implementation candidates, but still lacks a canonical tenant, trusted dynamic member directory, initial owner mapping, legacy data mapping, route-wide tenant authorization and multi-user runtime acceptance.
+- Cloudflare provider inventory remains read-only. Provider-side Worker/D1 management and complete credential lifecycle are not represented as implemented.
 - Paid AI and external MCP execution remain disabled unless separately approved.
 
 Use `docs/IMPLEMENTATION_CHECKLIST.md` as the continuation ledger. Update it with evidence and exact commits/tests; never mark a capability complete based only on source presence.
