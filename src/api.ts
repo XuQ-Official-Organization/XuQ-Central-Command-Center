@@ -291,8 +291,8 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       const invitation = await createOrganizationInvitation(env, {
         organizationId: invitationCollection[1]!,
         actorSubject: ownerId,
-        inviteeEmail: cleanText(body.email, 254),
-        role: cleanText(body.role, 24) as "administrator" | "operator" | "viewer",
+        inviteeEmail: typeof body.email === "string" ? body.email : "",
+        role: (typeof body.role === "string" ? body.role : "") as "administrator" | "operator" | "viewer",
         ...(body.expires_in_hours === undefined ? {} : { expiresInHours: Number(body.expires_in_hours) })
       });
       return json({ invitation, delivery: "manual", token_notice: "Copy this one-time token now. It is not stored in plaintext and cannot be retrieved later." }, 201);
@@ -320,7 +320,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     if (!authenticatedEmail) return json({ error: "The signed-in identity has no email claim." }, 403);
     try {
       const membership = await acceptOrganizationInvitation(env, {
-        token: cleanText(body.token, 64),
+        token: typeof body.token === "string" ? body.token : "",
         authenticatedSubject: ownerId,
         authenticatedEmail
       });
