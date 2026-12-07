@@ -318,6 +318,41 @@ test("GitHub Dependabot alert reader returns normalized open vulnerability metad
 });
 
 
+test("GitHub code scanning alert reader returns safe normalized vulnerability locations and pagination", async () => {
+  const { listGitHubCodeScanningAlerts } = await loadAdapter();
+  const requests = [];
+  const result = await listGitHubCodeScanningAlerts("token", "xuq-official", "Agent-auXQent", 1, async (url, init) => {
+    requests.push({ url: String(url), method: init.method, authorization: init.headers.Authorization });
+    return response([{
+      number: 23,
+      state: "open",
+      html_url: "https://github.com/xuq-official/Agent-auXQent/code-scanning/23",
+      created_at: "2026-12-07T07:00:00Z",
+      updated_at: "2026-12-07T07:05:00Z",
+      rule: { id: "js/sql-injection", name: "SQL injection", description: "Untrusted input reaches a query.", severity: "high" },
+      tool: { name: "CodeQL", version: "2.20.0" },
+      most_recent_instance: {
+        ref: "refs/heads/main",
+        commit_sha: "a".repeat(40),
+        message: { text: "A user-controlled value reaches this query." },
+        location: { path: "src/db.ts", start_line: 42, end_line: 44 }
+      }
+    }], { Link: '<https://api.github.com/repos/xuq-official/Agent-auXQent/code-scanning/alerts?per_page=50&page=2&state=open>; rel="next"' });
+  });
+  assert.equal(result.alerts[0].number, 23);
+  assert.equal(result.alerts[0].severity, "high");
+  assert.equal(result.alerts[0].ruleId, "js/sql-injection");
+  assert.equal(result.alerts[0].toolName, "CodeQL");
+  assert.equal(result.alerts[0].path, "src/db.ts");
+  assert.equal(result.alerts[0].startLine, 42);
+  assert.equal(result.alerts[0].endLine, 44);
+  assert.equal(result.alerts[0].commitSha, "a".repeat(40));
+  assert.equal(result.nextPage, 2);
+  assert.match(requests[0].url, /code-scanning\/alerts\?per_page=50&page=1&state=open/);
+  assert.equal(requests[0].method, "GET");
+  assert.equal(requests[0].authorization, "Bearer token");
+});
+
 test("GitHub CODEOWNERS parser normalizes rules, multiple owners and source line numbers", async () => {
   const { parseGitHubCodeOwners } = await loadAdapter();
   const rules = parseGitHubCodeOwners([
