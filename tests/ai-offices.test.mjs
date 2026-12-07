@@ -165,6 +165,15 @@ test("AI Office state and audit writes roll back together when an audit insert f
   const { database, env, service } = await createOfficeSQLiteHarness();
   try {
     const owner = "owner-a";
+    database.exec(`
+      CREATE TRIGGER fail_office_create_event
+      BEFORE INSERT ON ai_office_events
+      WHEN NEW.event_type = 'ai_office.created'
+      BEGIN SELECT RAISE(ABORT, 'forced_office_create_event_failure'); END;
+    `);
+    await assert.rejects(() => service.createAIOffice(env, owner, owner, { name: "Operations" }), /ai_office_create_failed/);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM ai_offices WHERE owner_id = ?").get(owner).count, 0);
+    database.exec("DROP TRIGGER fail_office_create_event");
     const office = await service.createAIOffice(env, owner, owner, { name: "Operations" });
     assert.equal(database.prepare("SELECT COUNT(*) AS count FROM ai_office_events WHERE office_id = ?").get(office.id).count, 1);
 
@@ -197,6 +206,18 @@ test("AI Office state and audit writes roll back together when an audit insert f
     const membership = await service.addAIOfficeMember(env, owner, owner, office.id, "agent-a", "member");
     assert.equal(membership.status, "invited");
     assert.equal(database.prepare("SELECT COUNT(*) AS count FROM ai_office_events WHERE office_id = ? AND event_type = 'ai_office.member.invited'").get(office.id).count, 1);
+
+    database.exec(`
+      CREATE TRIGGER fail_member_status_event
+      BEFORE INSERT ON ai_office_events
+      WHEN NEW.event_type = 'ai_office.member.status.changed'
+      BEGIN SELECT RAISE(ABORT, 'forced_member_status_event_failure'); END;
+    `);
+    await assert.rejects(() => service.updateAIOfficeMemberStatus(env, owner, owner, membership.id, "active"), /forced_member_status_event_failure/);
+    assert.equal(database.prepare("SELECT status FROM ai_office_memberships WHERE id = ?").get(membership.id).status, "invited");
+    database.exec("DROP TRIGGER fail_member_status_event");
+    await service.updateAIOfficeMemberStatus(env, owner, owner, membership.id, "active");
+    assert.equal(database.prepare("SELECT status FROM ai_office_memberships WHERE id = ?").get(membership.id).status, "active");
 
     database.prepare("INSERT INTO tasks (id, owner_id, status) VALUES (?, ?, ?)").run("task-a", owner, "inbox");
     database.exec(`
