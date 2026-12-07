@@ -226,3 +226,15 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - Merge status: open draft PR; not merged.
 - Production status: unchanged; no deployment performed.
 - Runtime caveat: no authenticated production browser session was available, so the reported New Task issue is not yet reproduced/closed in the actual owner browser.
+
+
+### Follow-up control inventory — 2026-12-07
+- [x] Enumerated all **45 ID-addressable buttons** in the current browser HTML.
+- [x] Confirmed each of the 45 has a direct event binding or a specifically documented delegated/form-submit binding; the three non-direct cases are New Task, Cloudflare provider form submission, and Android More toggle.
+- [x] Added a regression test that fails if any ID-addressable button lacks a direct or explicitly delegated interaction binding.
+- [x] CI passed for candidate `2cac735baed073ce52e5e76a08313704c8a50a02`: **345 tests passed, 0 failed**, typecheck, browser JS syntax, whitespace, dependency audit, secret scan, and Worker build dry-run.
+- [ ] This is a source-level wiring audit, not a full browser interaction test. Controls without IDs and dynamically rendered controls still require broader inventory and runtime coverage.
+- [ ] Reproduce the original report in an authenticated owner session, on Android and desktop, before claiming the user's visible New Task issue is resolved.
+
+**Latest control-audit CI run:** https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/actions/runs/47759562927  
+**No merge or production deployment performed.**
