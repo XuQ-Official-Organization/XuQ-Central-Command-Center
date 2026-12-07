@@ -15,6 +15,37 @@ const [html, js, publicJs, css, canonicalCss, apiSource, serviceWorker, workerSo
   readFile(new URL("src/index.ts", root), "utf8")
 ]);
 
+test("Universal Command Interface exposes searchable owner-safe navigation and dialog commands", () => {
+  const start = js.indexOf("const universalCommandCatalog = [");
+  const end = js.indexOf("\n];", start) + 3;
+  assert.ok(start >= 0 && end > start, "command catalog exists");
+  const catalogContext = {};
+  const catalogSource = js.slice(start, end).replace("const universalCommandCatalog =", "globalThis.universalCommandCatalog =");
+  new Script(catalogSource, { filename: "universal-command-catalog.js" }).runInNewContext(catalogContext);
+  const commands = catalogContext.universalCommandCatalog;
+  assert.ok(commands.length >= 25, "module navigation and safe owner actions are discoverable");
+  const destinations = new Set([...html.matchAll(/data-view="([^"]+)"/g)].map((match) => match[1]));
+  const elementIds = new Set([...html.matchAll(/\\bid="([^"]+)"/g)].map((match) => match[1]));
+  for (const command of commands) {
+    if (command.view) assert.ok(destinations.has(command.view), "command destination exists: " + command.title);
+    if (command.button) assert.ok(elementIds.has(command.button.slice(1)), "command target exists: " + command.button);
+    assert.ok(["view", "dialog", "theme", "refresh"].includes(command.action), "command action is allowlisted");
+  }
+  assert.ok(js.includes('rawQuery.startsWith(">")'));
+  assert.ok(js.includes("data-command-result="));
+  assert.ok(js.includes('const commandResult=event.target.closest("[data-command-result]")'));
+  assert.match(html, /type > for commands/);
+  assert.doesNotMatch(catalogSource, /execute[-_ ]?(agent|automation|mcp|provider)|deploy|delete|merge/i);
+});
+
+test("Universal Command Interface supports keyboard selection without filtering the active module", () => {
+  assert.ok(js.includes('querySelector("[data-global-search-result], [data-command-result]")'));
+  assert.ok(js.includes('querySelectorAll("[data-global-search-result], [data-command-result]")'));
+  assert.ok(js.includes('state.query = event.target.value.trim().startsWith(">") ? "" : event.target.value'));
+  assert.match(js, /command\\.action === "dialog"[\\s\\S]*?button\\.click\\(\\)/);
+  assert.match(js, /command\\.action === "refresh"[\\s\\S]*?loadOperations\\(\\)/);
+});
+
 test("New Task uses an early delegated handler and does not depend on late feature initialization", () => {
   const earlyHandler = js.indexOf('const addTaskButton = target?.closest("#add-task")');
   const stateDeclaration = js.indexOf("const state = {");
