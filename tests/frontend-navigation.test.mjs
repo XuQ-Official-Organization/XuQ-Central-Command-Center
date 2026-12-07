@@ -480,3 +480,10 @@ test("GitHub has a dedicated desktop and mobile workspace backed by paginated ow
   assert.match(js, /data-github-discover="repository"/);
   assert.match(js, /inventoryComplete/);
 });
+
+test("GitHub repository review exposes Dependabot security alerts with explicit severity", () => {
+  assert.match(js, /data-github-insight="dependabot_alerts"/);
+  assert.match(js, /GitHub dependency security alerts/);
+  assert.match(js, /firstPatchedVersion/);
+  assert.match(js, /severity\.toUpperCase\(\)/);
+});
