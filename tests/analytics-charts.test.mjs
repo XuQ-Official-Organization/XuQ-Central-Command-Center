@@ -8,7 +8,7 @@ const html = await readFile(new URL("../public/index.html", import.meta.url), "u
 const start = app.indexOf("const analyticsChartPalette = [");
 const end = app.indexOf("\nconst renderAnalyticsSnapshots", start);
 assert.ok(start >= 0 && end > start, "analytics chart renderer exists");
-const source = app.slice(start, end) + "\nglobalThis.renderAnalyticsCharts = renderAnalyticsCharts; globalThis.renderProjectAnalyticsChart = renderProjectAnalyticsChart;";
+const source = app.slice(start, end) + "\nglobalThis.renderAnalyticsCharts = renderAnalyticsCharts; globalThis.renderProjectAnalyticsChart = renderProjectAnalyticsChart; globalThis.renderProviderConnectionStackedChart = renderProviderConnectionStackedChart;";
 const elements = Object.fromEntries([
   "#analytics-status-bar",
   "#analytics-status-donut",
@@ -17,7 +17,8 @@ const elements = Object.fromEntries([
   "#command-analytics-status-donut",
   "#command-analytics-history-line",
   "#analytics-project-grouped-bar",
-  "#analytics-trend-range"
+  "#analytics-trend-range",
+  "#analytics-provider-stacked-bar"
 ].map((selector) => [selector, { innerHTML: "", value: "90" }]));
 const context = {
   $: (selector) => elements[selector] || null,
@@ -147,4 +148,25 @@ test("historical trend range filters persisted snapshots without fabricating mis
   elements["#analytics-trend-range"].value = "90";
   render({ tasksByStatus: [] }, snapshots, { trend: "#analytics-history-line", range: "#analytics-trend-range" });
   assert.match(elements["#analytics-history-line"].innerHTML, /<polyline/);
+});
+
+test("provider connection chart renders a 100 percent stacked comparison from provider status counts", () => {
+  context.renderProviderConnectionStackedChart({ connectionsByProvider: [
+    { provider_key: "github", status: "connected", count: 3 },
+    { provider_key: "github", status: "disconnected", count: 1 },
+    { provider_key: "cloudflare", status: "connected", count: 2 },
+    { provider_key: "cloudflare", status: "needs_reauth", count: 2 }
+  ] });
+  const chart = elements["#analytics-provider-stacked-bar"].innerHTML;
+  assert.match(chart, /Provider connection mix/);
+  assert.match(chart, /github/);
+  assert.match(chart, /cloudflare/);
+  assert.match(chart, /Connected/);
+  assert.match(chart, /Other states/);
+  assert.match(chart, /width="210\.00"/);
+});
+
+test("provider connection chart shows an honest empty state when there are no provider records", () => {
+  context.renderProviderConnectionStackedChart({ connectionsByProvider: [] });
+  assert.match(elements["#analytics-provider-stacked-bar"].innerHTML, /No provider connection records/);
 });
