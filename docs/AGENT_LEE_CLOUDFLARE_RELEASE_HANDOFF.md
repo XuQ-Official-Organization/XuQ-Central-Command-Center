@@ -1,0 +1,93 @@
+# Agent Lee — Cloudflare Production Release Handoff
+
+**Product:** XûQ Central Command Center  
+**Scope:** This handoff is only for the Command Center. Do not modify or deploy the separate aûXQént AI Office application.  
+**Mode:** Read-only preflight and release-plan preparation only until the owner explicitly authorizes each production database/deployment action.  
+**No staging:** The owner prefers a direct production release and does not want staging writes.
+
+## Verified production baseline
+
+The 2026-12-07 read-only audit records:
+
+- Worker: `xuq-central-command-center`
+- Expected Workers.dev URL: `https://xuq-central-command-center.xuq-official.workers.dev`
+- Active Worker version: 12, serving 100% of traffic
+- Active source commit: `5015e7f0f951e4a84d248109242711fb1f370754` on `main`
+- D1 binding: `DB` → `xuq-central-command-center-db`
+- D1 database UUID: `8d5cead5-8016-4aa5-94de-b2d0ec0a75cd`
+- Production migration ledger: `0001` through `0025`
+- Candidate migration `0026_project_dependencies.sql` is **not applied** in production.
+- Active Worker compatibility date: `2026-12-02`
+- Compatibility flag: `nodejs_compat`
+- Workers.dev enabled; observability enabled; no scheduled handler was identified in the audit.
+
+Do not assume these values remain current. Re-read Cloudflare state before any release action and report any discrepancy.
+
+## GitHub candidate currently under review
+
+- Main implementation PR: https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/82
+- Latest verified candidate head at handoff creation: `b2fc39e4e58611710d80c5be56599bca078486b7`
+- PR #82 is open, Draft, unmerged.
+- Latest candidate checks: 391 tests passed, 0 failed; typecheck, dependency audit, secret scanning, Repository Security and Worker/static-assets build artifact passed.
+- Documentation-only README PR: https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/84
+- PR #84 is open, Draft, unmerged.
+- The candidate build workflow creates a Worker/static-assets artifact; it does **not** deploy to Cloudflare.
+
+The candidate contains new frontend navigation recovery, module-specific fallback data loaders, Organization/GitHub workspace views, read-only provider insights, resource lifecycle/search controls, project dependencies and migration 0026 database-level cycle-prevention triggers. The production Worker still serves the older `main` assets and does not contain these candidate changes.
+
+## Mandatory read-only preflight
+
+Before proposing any release action:
+
+1. Confirm the selected Cloudflare account is the XûQ official Command Center account; do not switch accounts based on a remembered browser session.
+2. Confirm Worker name, workers.dev hostname, current active version, source commit annotation, traffic allocation, compatibility date/flags, bindings and observability.
+3. Confirm D1 binding target and database UUID; read the migration ledger and foreign-key/integrity status without writing.
+4. Confirm whether migration 0026 is still unapplied and whether any schema drift exists.
+5. Inspect the Worker build/deployment configuration and confirm how static assets and the Worker bundle are published together.
+6. Confirm the deployed `main` commit still differs from the candidate PR #82 head.
+7. Report current secrets/bindings only by name and presence. Never print, export, rotate, replace, or disclose secret values.
+8. Do not create a staging environment or write to staging.
+
+## Candidate migration 0026 review
+
+Review `migrations/0026_project_dependencies.sql` from PR #82 head:
+
+- `project_dependencies` is owner-scoped and links two projects owned by the same owner.
+- Foreign keys, self-dependency checks, unique edge constraints and indexes are defined.
+- Owner mismatch triggers reject cross-owner edges.
+- Recursive-CTE triggers reject transitive dependency cycles on INSERT and UPDATE, including cycles that could arise from concurrent dependency replacements.
+- Migration tests execute the ordered migration set against a fresh SQLite database and exercise owner mismatch, self-dependency and transitive cycle rejection.
+
+Before any production application, independently verify D1 compatibility and the exact migration SQL. Prepare, but do not execute, a production backup/export and restore/rollback plan. A passing local SQLite migration test is not proof that production D1 has applied the migration.
+
+## Release sequence — approval gates are mandatory
+
+Do not perform the following until the owner has explicitly approved the specific action:
+
+1. PR #82 review and merge.
+2. PR #84 documentation review and merge.
+3. Production D1 backup/export and migration 0026 application.
+4. Production Worker deployment of the approved commit.
+5. Any production setting, binding or secret mutation.
+
+For each approval request, state the exact target, commit, migration, expected impact, backup, rollback, verification plan and any irreversible effects. Approval for code deployment must not be treated as automatic approval for a production database migration or secret/settings change.
+
+## Post-release verification plan
+
+After separate approvals and execution:
+
+- Confirm the active Worker version/source commit and 100% traffic allocation.
+- Confirm Worker routes, assets and API responses use the approved commit.
+- Confirm D1 migration ledger includes 0026 and foreign-key/integrity checks are clean.
+- Confirm owner-scoped authentication, task creation, project dependency operations, Organization/GitHub views, resource inventory and navigation behavior.
+- Confirm the app remains fail-closed for paid AI, external MCP and autonomous agent/automation execution.
+- Verify no unrelated Worker, D1 database, account, AI Office application, secret or Access policy was changed.
+- Provide exact before/after version IDs, commit SHA, migration result, test/runtime evidence, rollback state and remaining blockers.
+
+## Non-negotiable boundaries
+
+- Do not deploy, merge, write to production D1, change Worker settings/bindings/secrets, change Access policies, or write to staging without the relevant explicit owner approval.
+- Do not activate paid AI, model inference, agent dispatch, automation execution or external MCP tools.
+- Do not modify the separate aûXQént AI Office Worker or repository.
+- Do not claim production release from a successful build, GitHub merge, Worker upload, or 100% traffic allocation alone.
+- Do not mark the full Command Center production-released until the complete capability matrix, authenticated Android/desktop runtime acceptance, security/recovery checks and post-deployment verification pass.
