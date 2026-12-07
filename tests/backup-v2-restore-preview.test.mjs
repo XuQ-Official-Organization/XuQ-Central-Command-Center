@@ -11,7 +11,7 @@ const javascript = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 }
 }).outputText;
 const moduleUrl = "data:text/javascript;base64," + Buffer.from(javascript).toString("base64");
-const { createBackupV2RestorePreview, BACKUP_V2_FORMAT } = await import(moduleUrl);
+const { createBackupV2RestorePreview, fingerprintBackupV2Envelope, BACKUP_V2_FORMAT } = await import(moduleUrl);
 
 function canonicalize(value) {
   if (value === null || typeof value !== "object") return JSON.stringify(value);
@@ -64,6 +64,7 @@ test("creates an informational preview with new-ID and relationship counts only"
   assert.equal(preview.preview_only, true);
   assert.equal(preview.restore_ready, false);
   assert.equal(preview.execution_enabled, false);
+  assert.equal(preview.source_sha256, await fingerprintBackupV2Envelope(envelope));
   assert.equal(preview.total_records, 10);
   assert.equal(preview.restore_capacity.max_records, 900);
   assert.equal(preview.restore_capacity.within_limit, true);
