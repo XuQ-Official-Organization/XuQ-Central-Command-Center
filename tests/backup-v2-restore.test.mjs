@@ -54,7 +54,7 @@ async function makeEnvelope(taskCount = 1) {
   };
 }
 
-function createEnv({ receipt = null, failBatch = false, receiptAfterBatch = null } = {}) {
+function createEnv({ receipt = null, failBatch = false, receiptAfterBatch = null, approval = true } = {}) {
   const prepared = [];
   let batchCalls = 0;
   let receiptReads = 0;
@@ -68,10 +68,26 @@ function createEnv({ receipt = null, failBatch = false, receiptAfterBatch = null
             return {
               ...statement,
               async first() {
+                if (sql.includes("FROM action_approvals")) {
+                  return approval ? {
+                    id: values[0], owner_id: values[1], requester_id: values[2], approver_id: values[3],
+                    action: values[4], target_type: values[5], target_id: values[6],
+                    risk_level: values[7], environment: values[8],
+                    decided_at: "2026-12-07T00:00:00.000Z",
+                    expires_at: "2026-12-08T00:00:00.000Z",
+                    consumed_at: null
+                  } : null;
+                }
                 if (!sql.includes("SELECT source_sha256, result_json FROM backup_restore_receipts")) return null;
                 receiptReads += 1;
                 if (receiptReads === 1) return receipt;
                 return receiptAfterBatch ?? receipt;
+              },
+              async run() {
+                if (sql.includes("UPDATE action_approvals SET status = 'consumed'")) {
+                  return { meta: { changes: approval ? 1 : 0 } };
+                }
+                throw new Error("Unexpected D1 write: " + sql);
               }
             };
           }
@@ -94,7 +110,7 @@ function createEnv({ receipt = null, failBatch = false, receiptAfterBatch = null
 test("restores valid records in one atomic owner-scoped batch with fresh ID remapping", async () => {
   const backup = await makeEnvelope(1);
   const env = createEnv();
-  const result = await restoreBackupV2(env, "destination-owner", "owner-actor", "restore-request-0001", backup);
+  const result = await restoreBackupV2(env, "destination-owner", "destination-owner", "restore-request-0001", "approval-request-0001", backup);
 
   assert.equal(env.batchCalls, 1);
   assert.equal(result.replayed, false);
@@ -138,7 +154,7 @@ test("returns the prior receipt without another write for an identical idempoten
     })
   };
   const env = createEnv({ receipt: stored });
-  const result = await restoreBackupV2(env, "destination-owner", "owner-actor", "restore-request-0002", backup);
+  const result = await restoreBackupV2(env, "destination-owner", "destination-owner", "restore-request-0002", "approval-request-0002", backup);
   assert.equal(env.batchCalls, 0);
   assert.equal(result.replayed, true);
 });
@@ -152,7 +168,7 @@ test("rejects idempotency-key reuse for a different backup", async () => {
   };
   const env = createEnv({ receipt: stored });
   await assert.rejects(
-    () => restoreBackupV2(env, "destination-owner", "owner-actor", "restore-request-0003", backup),
+    () => restoreBackupV2(env, "destination-owner", "destination-owner", "restore-request-0003", "approval-request-0003", backup),
     /backup_idempotency_conflict/
   );
   assert.equal(env.batchCalls, 0);
@@ -163,7 +179,7 @@ test("fails closed before D1 writes for invalid or oversized restore payloads", 
   invalid.datasets.projects[0].name = "tampered";
   const invalidEnv = createEnv();
   await assert.rejects(
-    () => restoreBackupV2(invalidEnv, "destination-owner", "owner-actor", "restore-request-0004", invalid),
+    () => restoreBackupV2(invalidEnv, "destination-owner", "destination-owner", "restore-request-0004", "approval-request-0004", invalid),
     /backup_validation_failed/
   );
   assert.equal(invalidEnv.batchCalls, 0);
@@ -171,7 +187,7 @@ test("fails closed before D1 writes for invalid or oversized restore payloads", 
   const oversized = await makeEnvelope(901);
   const oversizedEnv = createEnv();
   await assert.rejects(
-    () => restoreBackupV2(oversizedEnv, "destination-owner", "owner-actor", "restore-request-0005", oversized),
+    () => restoreBackupV2(oversizedEnv, "destination-owner", "destination-owner", "restore-request-0005", "approval-request-0005", oversized),
     /backup_restore_record_limit_exceeded/
   );
   assert.equal(oversizedEnv.batchCalls, 0);
@@ -181,7 +197,7 @@ test("a failed D1 batch leaves no successful receipt and surfaces the failure", 
   const backup = await makeEnvelope(1);
   const env = createEnv({ failBatch: true });
   await assert.rejects(
-    () => restoreBackupV2(env, "destination-owner", "owner-actor", "restore-request-0006", backup),
+    () => restoreBackupV2(env, "destination-owner", "destination-owner", "restore-request-0006", "approval-request-0006", backup),
     /simulated_atomic_batch_failure/
   );
   assert.equal(env.batchCalls, 1);
@@ -203,7 +219,7 @@ test("resolves a concurrent same-key batch race by returning the committed recei
   env.DB.batch = async () => {
     throw new Error("unique constraint failed");
   };
-  const result = await restoreBackupV2(env, "destination-owner", "owner-actor", "restore-request-0007", backup);
+  const result = await restoreBackupV2(env, "destination-owner", "destination-owner", "restore-request-0007", "approval-request-0007", backup);
   assert.equal(result.replayed, true);
   assert.equal(env.receiptReads, 2);
   assert.equal(env.batchCalls, 0);
