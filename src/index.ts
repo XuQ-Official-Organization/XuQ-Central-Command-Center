@@ -3,7 +3,8 @@ import { handleApi } from "./api";
 import type { Env } from "./types";
 import indexHtml from "../public/index.html";
 import appJs from "./assets/app.js.txt";
-import stylesCss from "./assets/styles.css.txt";\nimport serviceWorker from "./assets/sw.js.txt";
+import stylesCss from "./assets/styles.css.txt";
+import serviceWorker from "./assets/sw.js.txt";
 
 const securityHeaders = {
   "X-Content-Type-Options": "nosniff",
