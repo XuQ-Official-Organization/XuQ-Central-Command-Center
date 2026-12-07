@@ -248,6 +248,20 @@ const renderGlobalSearch = async (value) => {
     panel.innerHTML='<div class="global-search-empty">Global search is unavailable: '+escapeHtml(error.message)+'</div>';
   }
 };
+const formatActivityAge = (value) => {
+  if (!value) return "Timestamp unavailable";
+  const timestamp = Date.parse(value);
+  if (!Number.isFinite(timestamp)) return "Timestamp unavailable";
+  const elapsed = Math.max(0, Date.now() - timestamp);
+  const minutes = Math.floor(elapsed / 60000);
+  if (minutes < 1) return "Recorded just now";
+  if (minutes < 60) return "Recorded " + minutes + "m ago";
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return "Recorded " + hours + "h ago";
+  const days = Math.floor(hours / 24);
+  if (days < 30) return "Recorded " + days + "d ago";
+  return "Recorded " + new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(timestamp));
+};
 const loadCommandOverview = async () => {
   const queue = $("#command-action-queue");
   const pulse = $("#command-platform-pulse");
@@ -355,7 +369,7 @@ const loadCommandOverview = async () => {
   if(centralAgentResult.status==="fulfilled")for(const item of centralAgentResult.value.intakes||[])activityRows.push({title:item.title||"Central Agent intake",detail:["CENTRAL AGENT",item.status,item.priority].filter(Boolean).join(" · "),created_at:item.created_at,kind:"INTAKE"});
   if(incidentsResult.status==="fulfilled")for(const item of incidentsResult.value.incidents||[])activityRows.push({title:item.title||item.code||"Monitoring incident",detail:["MONITORING",item.severity,item.status].filter(Boolean).join(" · "),created_at:item.created_at||item.updated_at,kind:"INCIDENT"});
   activityRows.sort((a,b)=>Date.parse(b.created_at||0)-Date.parse(a.created_at||0));
-  activity.innerHTML=activityRows.length?activityRows.slice(0,6).map((item)=>'<div class="command-activity-row"><span class="command-activity-dot"></span><div><strong>'+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.detail||item.created_at||"Workspace event")+'</small></div><span class="command-activity-kind">'+escapeHtml(item.kind)+'</span></div>').join(""):activityFailures?'<div class="command-unavailable"><strong>Recent activity is incomplete</strong><p>'+activityFailures+' activity source(s) could not be loaded.</p></div>':'<div class="command-empty">No recent activity has been recorded yet.</div>';
+  activity.innerHTML=activityRows.length?activityRows.slice(0,6).map((item)=>'<div class="command-activity-row"><span class="command-activity-dot"></span><div><strong>'+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.detail||"Workspace event")+(item.detail?" · ":"")+escapeHtml(formatActivityAge(item.created_at))+'</small></div><span class="command-activity-kind">'+escapeHtml(item.kind)+'</span></div>').join(""):activityFailures?'<div class="command-unavailable"><strong>Recent activity is incomplete</strong><p>'+activityFailures+' activity source(s) could not be loaded.</p></div>':'<div class="command-empty">No recent activity has been recorded yet.</div>';
   if(activityFailures&&activityRows.length)activity.innerHTML+='<p class="command-data-note">'+activityFailures+' activity source(s) were unavailable; this feed may be incomplete.</p>';
   state.commandOverview = { monitoring, pendingApprovals:pendingApprovals.length, blockedTasks:blockedTasks.length, overdueTasks:overdueTasks.length, connected, totalConnections:connections.length, checkedAt:new Date().toISOString() };
   $("#command-checked").textContent = "Last checked "+new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"short"}).format(new Date(state.commandOverview.checkedAt));
