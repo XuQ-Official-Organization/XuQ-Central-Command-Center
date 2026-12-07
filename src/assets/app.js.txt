@@ -440,7 +440,9 @@ const loadIntegrations = async (append = false) => {
       const link = resourceHref && new URL(resourceHref).protocol === "https:" ? '<a href="'+escapeHtml(resourceHref)+'" target="_blank" rel="noopener noreferrer">Open provider resource ↗</a>' : "";
       const githubConnection = item.provider_key === "github" && item.resource_type === "repository" ? state.integrationData.connections.find((connection) => connection.id === item.connection_id && connection.provider_key === "github" && connection.status === "connected") : null;
       const pullRequestAction = githubConnection ? '<div class="provider-discovery-actions"><button class="mini-button" type="button" data-github-pulls data-connection="'+escapeHtml(githubConnection.id)+'" data-repository="'+escapeHtml(githubConnection.external_account_id+"/"+item.display_name)+'">Pull requests</button><button class="mini-button" type="button" data-github-insight="branches" data-connection="'+escapeHtml(githubConnection.id)+'" data-repository="'+escapeHtml(githubConnection.external_account_id+"/"+item.display_name)+'">Branches</button><button class="mini-button" type="button" data-github-insight="commits" data-connection="'+escapeHtml(githubConnection.id)+'" data-repository="'+escapeHtml(githubConnection.external_account_id+"/"+item.display_name)+'">Commits</button><button class="mini-button" type="button" data-github-insight="workflow_runs" data-connection="'+escapeHtml(githubConnection.id)+'" data-repository="'+escapeHtml(githubConnection.external_account_id+"/"+item.display_name)+'">CI runs</button></div>' : "";
-      return '<tr><td><strong>'+escapeHtml(item.display_name)+'</strong><small>'+escapeHtml(item.workspace_name || "Unassigned")+'</small></td><td>'+escapeHtml(item.provider_key)+'<small>'+escapeHtml(item.resource_type)+'</small></td><td><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(item.status.toUpperCase())+'</span></td><td>'+escapeHtml(item.environment)+'</td><td>'+escapeHtml(item.last_synced_at || "Not synced")+'</td><td>'+link+pullRequestAction+'</td></tr>';
+      const workspaceOptions = '<option value="">Unassigned</option>'+state.projects.map((project)=>'<option value="'+escapeHtml(project.id)+'"'+(item.workspace_id===project.id?' selected':'')+'>'+escapeHtml(project.name)+'</option>').join("");
+      const ownershipControl = '<div class="provider-discovery-actions"><select data-resource-workspace aria-label="Assign '+escapeHtml(item.display_name)+' to workspace">'+workspaceOptions+'</select><button class="mini-button" type="button" data-assign-resource="'+escapeHtml(item.id)+'">Assign</button></div>';
+      return '<tr><td><strong>'+escapeHtml(item.display_name)+'</strong><small>'+escapeHtml(item.workspace_name || "Unassigned")+'</small></td><td>'+escapeHtml(item.provider_key)+'<small>'+escapeHtml(item.resource_type)+'</small></td><td><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(item.status.toUpperCase())+'</span></td><td>'+escapeHtml(item.environment)+'</td><td>'+escapeHtml(item.last_synced_at || "Not synced")+'</td><td>'+link+pullRequestAction+ownershipControl+'</td></tr>';
     }).join("");
     $("#resource-inventory").innerHTML=resourceRows ? '<table class="integration-table"><thead><tr><th>RESOURCE</th><th>PROVIDER</th><th>STATUS</th><th>ENVIRONMENT</th><th>LAST SYNC</th><th>LINK / ACTIONS</th></tr></thead><tbody>'+resourceRows+'</tbody></table>' : '<div class="integration-empty">No discovered resources yet. Provider discovery will populate this inventory after secure account authorization is implemented.</div>';
     $("#load-more-resources").hidden=state.integrationData.nextOffset===null;
@@ -1747,6 +1749,24 @@ $("#provider-connections").addEventListener("click", async (event) => {
 
 
 $("#resource-inventory").addEventListener("click", async (event) => {
+  const assignButton = event.target.closest("[data-assign-resource]");
+  if (assignButton) {
+    const resourceId = assignButton.dataset.assignResource;
+    const row = assignButton.closest("tr");
+    const workspace = row?.querySelector("[data-resource-workspace]");
+    if (!resourceId || !workspace) return;
+    assignButton.disabled = true;
+    try {
+      await api("/api/resources/"+encodeURIComponent(resourceId)+"/workspace",{method:"PATCH",body:JSON.stringify({workspace_id:workspace.value||null})});
+      $("#integrations-notice").textContent = "Resource workspace assignment saved.";
+      await loadIntegrations();
+    } catch(error) {
+      $("#integrations-notice").textContent = error.message;
+    } finally {
+      assignButton.disabled = false;
+    }
+    return;
+  }
   const button = event.target.closest("[data-github-pulls], [data-github-insight]");
   if (!button) return;
   const repository = button.dataset.repository || "";
