@@ -468,3 +468,15 @@ test("Organization is a real desktop and mobile view backed by current owner mem
   assert.match(js, /result\.membership_management_enabled/);
   assert.match(js, /shared organization tenant and trusted dynamic member directory are still required/);
 });
+
+test("GitHub has a dedicated desktop and mobile workspace backed by paginated owner-scoped inventory", () => {
+  assert.match(html, /data-view="github"/);
+  assert.match(html, /id="github-section"/);
+  assert.match(html, /id="github-connections"/);
+  assert.match(html, /id="github-repositories"/);
+  assert.match(js, /github: "#github-section"/);
+  assert.match(js, /const loadGitHubWorkspace = async/);
+  assert.match(js, /api\("\/api\/resources\?provider=github&limit=100&offset="/);
+  assert.match(js, /data-github-discover="repository"/);
+  assert.match(js, /inventoryComplete/);
+});
