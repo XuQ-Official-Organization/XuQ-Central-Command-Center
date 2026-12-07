@@ -3,7 +3,7 @@ import type { Env, Project } from "./types";
 import { getProviderDefinition, listProviderDefinitions } from "./integrations/registry";
 import { deleteProviderCredential, loadProviderCredential, storeProviderCredential } from "./integrations/credential-vault";
 import { createCloudflareAdapter, verifyCloudflareToken } from "./integrations/cloudflare-adapter";
-import { createGitHubAdapter, listGitHubActionsArtifacts, listGitHubBranches, listGitHubCommits, listGitHubDependabotAlerts, getGitHubDefaultBranchProtection, listGitHubPullRequests, listGitHubWorkflowRuns, listGitHubWorkflows } from "./integrations/github-adapter";
+import { createGitHubAdapter, listGitHubActionsArtifacts, listGitHubBranches, listGitHubCommits, listGitHubDependabotAlerts, getGitHubDefaultBranchProtection, getGitHubCodeOwners, listGitHubPullRequests, listGitHubWorkflowRuns, listGitHubWorkflows } from "./integrations/github-adapter";
 import { createGitHubInstallationToken, fetchGitHubInstallation } from "./integrations/github-app-auth";
 import { createSupabaseAdapter, verifySupabaseToken } from "./integrations/supabase-adapter";
 import { createVercelAdapter, verifyVercelToken } from "./integrations/vercel-adapter";
@@ -1756,7 +1756,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     const [repositoryOwner, repositoryName, ...extra] = repository.split("/");
     const kind = cleanText(url.searchParams.get("kind"), 20);
     const pageValue = Number(url.searchParams.get("page") ?? 1);
-    if (!connectionId || !repositoryOwner || !repositoryName || extra.length || !["branches", "commits", "workflow_runs", "workflows", "branch_protection", "artifacts", "dependabot_alerts"].includes(kind) || !Number.isSafeInteger(pageValue) || pageValue < 1 || pageValue > 10000) {
+    if (!connectionId || !repositoryOwner || !repositoryName || extra.length || !["branches", "commits", "workflow_runs", "workflows", "branch_protection", "artifacts", "dependabot_alerts", "codeowners"].includes(kind) || !Number.isSafeInteger(pageValue) || pageValue < 1 || pageValue > 10000) {
       return json({ error: "Provide a connected GitHub account, owner/repository, supported insight type, and page." }, 400);
     }
     const connection = await env.DB.prepare(
@@ -1796,13 +1796,21 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         const result = await listGitHubActionsArtifacts(installation.token, repositoryOwner, repositoryName, pageValue);
         return json({ repository, kind, items: result.artifacts, next_page: result.nextPage });
       }
+      if (kind === "codeowners") {
+        const result = await getGitHubCodeOwners(installation.token, repositoryOwner, repositoryName);
+        return json({
+          repository, kind, items: result.rules, next_page: null,
+          codeowners_path: result.path, default_branch: result.defaultBranch, message: result.message
+        });
+      }
       const result = await listGitHubDependabotAlerts(installation.token, repositoryOwner, repositoryName, pageValue);
       return json({ repository, kind, items: result.alerts, next_page: result.nextPage });
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
-      const status = code === "github_authorization_failed" ? 403 : code === "github_resource_not_found" ? 404 : code === "github_repository_invalid" || code === "github_cursor_invalid" ? 400 : 502;
-      const message = code === "github_authorization_failed" ? "GitHub installation cannot read this repository." :
+      const status = code === "github_authorization_failed" ? 403 : code === "github_resource_not_found" ? 404 : code === "github_codeowners_too_large" ? 413 : code === "github_repository_invalid" || code === "github_cursor_invalid" ? 400 : 502;
+      const message = code === "github_authorization_failed" ? "GitHub installation cannot read this repository. CODEOWNERS requires repository contents read permission." :
         code === "github_resource_not_found" ? "GitHub repository was not found." :
+        code === "github_codeowners_too_large" ? "The CODEOWNERS file exceeds the safe inspection limit." :
         code === "github_provider_unavailable" ? "GitHub is temporarily unavailable. Try again later." :
         "GitHub repository insights could not be loaded.";
       return json({ error: message }, status);
