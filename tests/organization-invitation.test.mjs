@@ -1,0 +1,114 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import ts from "typescript";
+
+const loadService = async (authorized = true) => {
+  let source = await readFile(new URL("../src/operations/organization-invitation-service.ts", import.meta.url), "utf8");
+  source = source.replace(
+    'import { authorizeOrganizationPermission } from "./organization-membership-service";',
+    `const authorizeOrganizationPermission = async () => ${authorized ? '{ role: "owner" }' : 'null'};`
+  );
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  return import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+};
+
+const makeDb = (firstRow = null, batchChanges = [1, 1, 1]) => {
+  const statements = [];
+  return {
+    statements,
+    DB: {
+      prepare(sql) {
+        const statement = { sql, values: [] };
+        statements.push(statement);
+        return {
+          bind(...values) { statement.values = values; return this; },
+          async first() { return firstRow; },
+          async all() { return { results: [] }; }
+        };
+      },
+      async batch(items) {
+        return items.map((_, index) => ({ meta: { changes: batchChanges[index] ?? 0 } }));
+      }
+    }
+  };
+};
+
+test("invitation creation stores only SHA-256 hashes and never grants the owner role", async () => {
+  const { createOrganizationInvitation } = await loadService();
+  const db = makeDb();
+  const result = await createOrganizationInvitation(db, {
+    organizationId: "org-xuq-central-001", actorSubject: "access-owner-sub",
+    inviteeEmail: " New.Member@Example.com ", role: "viewer", expiresInHours: 48
+  });
+  assert.equal(result.role, "viewer");
+  assert.equal(result.token.length, 64);
+  assert.equal(db.statements.length, 2);
+  const insert = db.statements[0];
+  assert.match(insert.sql, /invitee_email_sha256, token_sha256/);
+  assert.doesNotMatch(insert.values, new RegExp("New.Member@Example.com", "i"));
+  assert.equal(insert.values[2].length, 64);
+  assert.equal(insert.values[3].length, 64);
+  assert.ok(Date.parse(result.expiresAt) > Date.now());
+});
+
+test("invitation creation fails closed without organization administrator permission", async () => {
+  const { createOrganizationInvitation } = await loadService(false);
+  const db = makeDb();
+  await assert.rejects(() => createOrganizationInvitation(db, {
+    organizationId: "org-xuq-central-001", actorSubject: "viewer-sub",
+    inviteeEmail: "member@example.com", role: "viewer"
+  }), /organization_permission_denied/);
+  assert.equal(db.statements.length, 0);
+});
+
+test("invitation acceptance binds the token to the signed-in email and subject and consumes it atomically", async () => {
+  const { acceptOrganizationInvitation } = await loadService();
+  const db = makeDb({ id: "invite-1", organization_id: "org-xuq-central-001", role: "operator" }, [1, 1, 1]);
+  const result = await acceptOrganizationInvitation(db, {
+    token: "a".repeat(64), authenticatedSubject: "access-member-sub",
+    authenticatedEmail: " Member@Example.com "
+  });
+  assert.deepEqual(result, { organizationId: "org-xuq-central-001", role: "operator" });
+  assert.equal(db.statements.length, 4);
+  assert.match(db.statements[0].sql, /status = 'pending'/);
+  assert.match(db.statements[1].sql, /INSERT INTO organization_memberships/);
+  assert.match(db.statements[1].sql, /changes\(\) = 1/);
+  assert.equal(db.statements[1].values[0], "access-member-sub");
+  assert.match(db.statements[2].sql, /organization\.invitation\.accepted/);
+});
+
+test("invitation acceptance rejects missing, malformed, or nonmatching identity data", async () => {
+  const { acceptOrganizationInvitation } = await loadService();
+  const db = makeDb();
+  await assert.rejects(() => acceptOrganizationInvitation(db, {
+    token: "short", authenticatedSubject: "sub", authenticatedEmail: "member@example.com"
+  }), /organization_invitation_invalid/);
+  await assert.rejects(() => acceptOrganizationInvitation(db, {
+    token: "a".repeat(64), authenticatedSubject: "sub", authenticatedEmail: "not-an-email"
+  }), /organization_invitation_email_mismatch/);
+  assert.equal(db.statements.length, 0);
+});
+
+test("invitation acceptance rejects a previously consumed or missing invitation", async () => {
+  const { acceptOrganizationInvitation } = await loadService();
+  const db = makeDb(null);
+  await assert.rejects(() => acceptOrganizationInvitation(db, {
+    token: "a".repeat(64), authenticatedSubject: "sub", authenticatedEmail: "member@example.com"
+  }), /organization_invitation_invalid_or_expired/);
+  assert.equal(db.statements.length, 1);
+});
+
+test("invitation API uses the verified Access email claim and never accepts a browser-supplied subject", async () => {
+  const [api, worker] = await Promise.all([
+    readFile(new URL("../src/api.ts", import.meta.url), "utf8"),
+    readFile(new URL("../src/index.ts", import.meta.url), "utf8")
+  ]);
+  assert.match(api, /handleApi\(request: Request, env: Env, ownerId: string, authenticatedEmail\?: string\)/);
+  assert.match(worker, /handleApi\(request, env, identity\.sub, identity\.email\)/);
+  assert.match(api, /authenticatedSubject: ownerId/);
+  assert.match(api, /authenticatedEmail/);
+  assert.match(api, /organization-invitations\/accept/);
+});
