@@ -29,7 +29,7 @@
 - Canonical 224-capability scope: [MASTER_FEATURE_CATALOG.md](MASTER_FEATURE_CATALOG.md).
 - Cloudflare release handoff for Agent Lee: [AGENT_LEE_CLOUDFLARE_RELEASE_HANDOFF.md](AGENT_LEE_CLOUDFLARE_RELEASE_HANDOFF.md).
 - Organization tenant/membership blockers: [ORGANIZATION_IDENTITY_AND_MEMBERSHIP_GAP.md](ORGANIZATION_IDENTITY_AND_MEMBERSHIP_GAP.md).
-- Per-capability evidence tracking for all 224 baseline entries: [FEATURE_IMPLEMENTATION_MATRIX.md](FEATURE_IMPLEMENTATION_MATRIX.md). Rows were initially Unverified; the current evidence audit has advanced 144 to Partial and leaves 80 Unverified. Update status only when evidence changes; source presence alone never means Verified.
+- Per-capability evidence tracking for all 224 baseline entries: [FEATURE_IMPLEMENTATION_MATRIX.md](FEATURE_IMPLEMENTATION_MATRIX.md). Rows were initially Unverified; the current evidence audit has advanced 150 to Partial and leaves 74 Unverified. Update status only when evidence changes; source presence alone never means Verified.
 - Full implementation, UI/UX, provider-independence, resilience, security, testing, and release specification: [PLATFORM_IMPLEMENTATION_BLUEPRINT.md](PLATFORM_IMPLEMENTATION_BLUEPRINT.md).
 - Scope finalization does not change implementation status. Continue to mark each capability only from source, test, runtime, and release evidence. Do not infer completion from the existence of the catalog or blueprint.
 - The complete implementation matrix must retain the exact feature IDs/names and record owner, acceptance criteria, frontend, backend, database, integrations, authorization, security, tests, recovery, monitoring, documentation, status, blockers, and evidence for every capability.
