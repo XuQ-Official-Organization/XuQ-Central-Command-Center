@@ -11,12 +11,12 @@
 |---|---|---|
 | Repository source audit | TESTED | Main files and analytics service/API contracts inspected |
 | Analytics chart source changes | TESTED | `public/index.html`, `public/app.js`, `public/styles.css` on the implementation branch |
-| Branch CI | TESTED | PR #91 CI run `47854415776` passed at commit `5b5a08385155eb7e162f7eec0afbe70e149d5e6d` |
+| Branch CI | TESTED | PR #91 CI run `47855064939` passed at commit `ca669663a13f5dd1014692cda4cfcf86c79c3d95` |
 | TypeScript check | TESTED | PR #91 CI Typecheck step passed |
-| Automated tests | TESTED | 452/452 tests passed, 0 failed; includes grouped project comparison chart tests; includes dashboard chart renderer and command-home integration coverage in `tests/analytics-charts.test.mjs` and `tests/frontend-navigation.test.mjs` |
+| Automated tests | TESTED | 453/453 tests passed, 0 failed; includes grouped project comparison chart tests; includes dashboard chart renderer and command-home integration coverage in `tests/analytics-charts.test.mjs` and `tests/frontend-navigation.test.mjs` |
 | Browser JavaScript syntax | TESTED | PR #91 CI `node --check public/app.js` passed |
-| Worker dry-run build | TESTED | PR #91 build run `47854415970` passed; `wrangler deploy --dry-run --outdir dist` completed, bundle 989.68 KiB / gzip 187.37 KiB; no deployment |
-| Dependency/security audit | TESTED | Dependency audit and Gitleaks secret scanning passed in PR #91 Repository Security run `47854415750` |
+| Worker dry-run build | TESTED | PR #91 build run `47855064781` passed; `wrangler deploy --dry-run --outdir dist` completed, bundle 995.63 KiB / gzip 188.55 KiB; no deployment |
+| Dependency/security audit | TESTED | Dependency audit and Gitleaks secret scanning passed in PR #91 Repository Security run `47855064952` |
 | Android authenticated runtime | BLOCKED | Requires owner signed-in browser acceptance after approved deployment |
 | Desktop authenticated runtime | BLOCKED | Requires owner signed-in browser acceptance after approved deployment |
 | Production deployment of this branch | BLOCKED | Not authorized by this implementation branch; separate approval required |
