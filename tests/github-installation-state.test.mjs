@@ -19,7 +19,7 @@ test("GitHub installation callback is authenticated, owner-bound, single-use, an
   const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
   const index = await readFile(new URL("../src/index.ts", import.meta.url), "utf8");
   assert.match(index, /authenticate\(request, env\)/);
-  assert.match(index, /handleApi\(request, env, identity\.sub\)/);
+  assert.match(index, /handleApi\(request, env, identity\.sub, identity\.email\)/);
   assert.match(api, /POST" && path === "\/api\/github\/installations\/start"/);
   assert.match(api, /isSameOriginJson\(request, url\)/);
   assert.match(api, /github_installation_states WHERE state_hash = \? AND consumed_at IS NULL AND expires_at > CURRENT_TIMESTAMP/);

@@ -1722,7 +1722,7 @@ const loadOrganization = async () => {
     ).join("") : '<div class="integration-empty">No membership records are available.</div>';
     $("#organization-membership-status").textContent = result.membership_management_enabled
       ? "Membership lifecycle controls are available."
-      : "Additional members, invitations and delegated roles are not available yet. The application currently scopes data by individual Cloudflare Access subject; a shared organization tenant and trusted dynamic member directory are still required.";
+      : "The shared organization tenant and trusted dynamic member directory are still required. Invitation APIs remain unavailable until the canonical organization and owner membership are provisioned; delivery is manual and full tenant route authorization remains required.";
     $("#organization-roles").innerHTML = roles.length ? roles.map((group)=>
       '<article class="integration-row"><div><strong>'+escapeHtml(group.role.toUpperCase())+'</strong><small>'+escapeHtml(group.permissions.join(" · "))+'</small></div><span class="integration-state state-catalog">'+escapeHtml(group.permissions.length)+' PERMISSIONS</span></article>'
     ).join("") : '<div class="integration-empty">No role permissions are configured.</div>';
@@ -1732,6 +1732,26 @@ const loadOrganization = async () => {
     $("#organization-profile").textContent = "Organization profile unavailable.";
     $("#organization-members").textContent = "Membership data unavailable.";
     $("#organization-roles").textContent = "Role catalog unavailable.";
+  }
+  await loadOrganizationInvitations();
+};
+const loadOrganizationInvitations = async () => {
+  const organizationId = $("#organization-id").value.trim();
+  const list = $("#organization-invitations");
+  if (!organizationId) {
+    list.innerHTML = '<div class="integration-empty">Enter the owner-provisioned canonical organization ID to load invitations.</div>';
+    return;
+  }
+  list.innerHTML = '<div class="command-loading">Loading organization invitations…</div>';
+  try {
+    const result = await api("/api/organizations/"+encodeURIComponent(organizationId)+"/invitations");
+    list.innerHTML = (result.invitations || []).map((invitation) =>
+      '<article class="integration-row"><div><strong>'+escapeHtml(String(invitation.role).toUpperCase())+' · '+escapeHtml(String(invitation.status).toUpperCase())+'</strong><small>Expires '+escapeHtml(invitation.expires_at)+' · Created '+escapeHtml(invitation.created_at)+'</small></div>' +
+      (invitation.status === "pending" ? '<button class="secondary-button" type="button" data-revoke-organization-invitation="'+escapeHtml(invitation.id)+'">Revoke</button>' : '<span class="integration-state state-catalog">HISTORY</span>') +
+      '</article>'
+    ).join("") || '<div class="integration-empty">No invitations have been created for this organization.</div>';
+  } catch (error) {
+    list.textContent = error.message + " Confirm that the canonical organization ID is provisioned and your membership is active.";
   }
 };
 const loadAdmin = async () => {
@@ -2067,6 +2087,62 @@ for (const selector of ["#ai-model-search", "#ai-model-provider-filter", "#ai-mo
   $(selector).addEventListener("change", filterAIProviders);
 }
 $("#refresh-mcp").addEventListener("click", loadMCPRegistry);
+$("#load-organization-invitations").addEventListener("click", loadOrganizationInvitations);
+$("#organization-invitation-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button[type="submit"]');
+  const organizationId = $("#organization-id").value.trim();
+  if (organizationId.length < 16 || organizationId.length > 80) {
+    $("#organization-invitations").textContent = "Enter a valid owner-provisioned organization ID.";
+    return;
+  }
+  button.disabled = true;
+  try {
+    const data = Object.fromEntries(new FormData(form).entries());
+    const result = await api("/api/organizations/"+encodeURIComponent(organizationId)+"/invitations", {
+      method: "POST",
+      body: JSON.stringify({ email: data.email, role: data.role, expires_in_hours: Number(data.expires_in_hours) })
+    });
+    $("#organization-invitation-token").hidden = false;
+    $("#organization-invitation-token").textContent = "One-time invitation token — copy and deliver securely now: " + result.invitation.token;
+    form.elements.email.value = "";
+    await loadOrganizationInvitations();
+  } catch (error) {
+    $("#organization-invitations").textContent = error.message;
+  } finally { button.disabled = false; }
+});
+$("#organization-invitations").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-revoke-organization-invitation]");
+  if (!button) return;
+  const organizationId = $("#organization-id").value.trim();
+  button.disabled = true;
+  try {
+    await api("/api/organizations/"+encodeURIComponent(organizationId)+"/invitations/"+encodeURIComponent(button.dataset.revokeOrganizationInvitation), {
+      method: "DELETE", body: JSON.stringify({})
+    });
+    await loadOrganizationInvitations();
+  } catch (error) {
+    $("#organization-invitations").textContent = error.message;
+  } finally { button.disabled = false; }
+});
+$("#organization-invitation-accept-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    const data = Object.fromEntries(new FormData(form).entries());
+    const result = await api("/api/organization-invitations/accept", {
+      method: "POST", body: JSON.stringify({ token: data.token })
+    });
+    $("#organization-invitation-accept-notice").textContent = "Invitation accepted. Organization role: " + result.membership.role + ".";
+    form.reset();
+    await loadOrganization();
+  } catch (error) {
+    $("#organization-invitation-accept-notice").textContent = error.message;
+  } finally { button.disabled = false; }
+});
 $("#refresh-admin").addEventListener("click", loadAdmin);
 $("#export-audit-events").addEventListener("click", async (event) => {
   const button = event.currentTarget;
