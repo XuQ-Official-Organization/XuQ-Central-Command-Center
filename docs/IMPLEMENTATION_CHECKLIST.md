@@ -1,48 +1,50 @@
 # Implementation checklist
 
-## Authoritative continuation snapshot — 2026-12-07 (refreshed)
+## Authoritative continuation snapshot — 2026-12-08
 
-This is the current source of truth. Older snapshots and historical PR notes below must not be used to infer current repository or production state.
+This snapshot supersedes the dated status blocks below. Keep the historical implementation inventory as an archive, but do not use its older PR or SHA statements as current state.
 
-- Product: **XûQ Central Command Center**.
-- Repository: `XuQ-Official-Organization/XuQ-Central-Command-Center`.
-- Current default branch commit: `7e86197118519c79a7e9cce7144293ff7cc2a856` (`build: refresh locked dependencies and Worker modules [skip ci]`). The exact commit has no recorded push CI run because it is marked `[skip ci]`; do not claim exact-SHA CI.
-- PR #85 (release-state documentation reconciliation): **merged** at `a834cf58825ff6eadbb6c43dc96bb3481c20be09`.
-- PR #86 (Cloudflare R2 and Workers KV discovery dispatcher fix): **merged** at `2ea12291989186054b7ca8e2c9c1b4817f19db33`. Source CI previously passed 428/428 tests, build, dependency audit, and secret scanning.
-- PR #87 (organization tenant identity schema foundation): **merged** at `03885f8c0879c848bebbffd3725c0ad24b8f9f43`. Migration `0027_organization_tenant_identity.sql` is now in main. It is additive only and is **not applied to production**.
-- PR #88 (fail-closed organization membership resolver): **open, unmerged**. Exact head `f27be31c6d5384c488d5702dd87df8eb2e6842d7`. CI passed typecheck and **434/434 tests, 0 failed**; Worker build succeeded without deployment; dependency audit and secret scanning passed. Its resolver is also included in PR #90; treat #88 as a parallel duplicate candidate and do not merge both.
-- PR #90 (organization membership and invitation lifecycle): **open, unmerged**. Exact head `6aa6fa1ff8a93c182ff2597ab739231e950ebf3d`; passed typecheck and **441/441 tests**, browser JavaScript syntax, whitespace validation, Worker build, dependency audit, and secret scanning. Adds invitation UI/API and fail-closed membership resolver; still requires canonical tenant and owner provisioning, D1 engine-level acceptance, route-wide authorization, and authenticated browser verification.
-- Checked-in migrations: `0001`–`0027`. Production D1 read-only ledger last confirmed `0001`–`0025`; therefore migrations `0026_project_dependencies.sql` and `0027_organization_tenant_identity.sql` remain unapplied in production.
-- Feature matrix baseline remains **224 total; 163 Partial; 61 Unverified; 0 Verified**. A capability is not Verified merely because its UI, API, schema, or unit tests exist; complete runtime, security, integration, and release evidence is required. Canonical count for regression verification: **163 Partial, 61 Unverified, and 0 Verified rows (224 total)**.
-- Production Worker: `xuq-central-command-center`, latest deployment ID `df2d8062-1c6b-4726-a798-09b3a690e38f`, version `9a1b9fa8-9d6f-4e11-9bf9-671fb66a91a8`, 100% traffic, source commit `5015e7f0f951e4a84d248109242711fb1f370754`. Read-only Cloudflare API inspection confirmed compatibility date `2026-12-02`, `nodejs_compat`, standard usage, D1 binding, and expected secret binding names. This is behind current main. No deployment was performed in this continuation.
-- Production D1: `xuq-central-command-center-db` (UUID `8d5cead5-8016-4aa5-94de-b2d0ec0a75cd`). Fresh read-only Cloudflare inspection confirmed the migration ledger ends at `0025_knowledge_search_tokens.sql`; migrations `0026` and `0027` are pending. `PRAGMA foreign_key_check` returned no rows. `PRAGMA integrity_check` still returns `SQLITE_AUTH`, so full database integrity remains unverified. D1 metadata reports 69 application tables; `sqlite_master` count is 70 including `d1_migrations`.
-- Authenticated Android and desktop owner-session acceptance remains outstanding. Static navigation checks and automated unit tests do not establish real-browser acceptance.
-- Organization is incomplete: canonical tenant ID, trusted dynamic member directory, initial owner membership provisioning, route-wide tenant authorization, legacy data mapping, D1 concurrency/rollback acceptance, and multi-user runtime acceptance remain release gates. PR #90's invitation lifecycle is implementation candidate code only and is not merged or active in production.
-- Provider lifecycle is incomplete: upstream credential revocation, operational key rotation, scope validation, lifecycle recovery, stale-resource reconciliation, and live provider acceptance remain release gates.
-- Agent execution, automation dispatch, paid AI, and external MCP execution remain disabled pending separate security and approval gates.
-- Read-only account inspection confirmed the target Cloudflare account name and ID. Account-level `enforce_twofactor` is currently `false`; Worker observability logs are persisted and query-string redaction is `false`. These are security review items; no setting was changed. No production migration, Worker deployment, production settings/secrets change, staging write, or external execution was performed in this continuation. PRs #85–#87 are already merged in repository history; this assistant did not perform those merges.
+- **Product:** XûQ Central Command Center.
+- **Repository:** `XuQ-Official-Organization/XuQ-Central-Command-Center`.
+- **Verified default-branch head:** `414dbb996b936dd4054bc067f19345651bc24f56` (`build: refresh locked dependencies and Worker modules [skip ci]`). The exact main head has no push CI run because of `[skip ci]`; do not claim exact-head CI.
+- **PR #88:** merged; its fail-closed organization membership resolver foundation is included in main and further consolidated by PR #90.
+- **PR #90:** merged; adds organization invitation creation/list/revoke/acceptance and the membership resolver foundation. It does not provision the canonical XûQ tenant or authorize other modules to share data.
+- **PR #91:** open, ready for review, unmerged. Adds the dashboard/Analytics Bar, Donut, Multi-line, grouped project Bar and 100% stacked provider charts. Application source commit `dab108c0fe9b4d066e9b7a105d5bd6f9c02ace3b` passed 458/458 tests, TypeScript, browser syntax, Worker dry-run build and security checks. Seven follow-up commits to head `cbf03b1f5b85e7c58b5e93120f52799bddf6a412` are documentation-only; no application source or tests changed after the tested commit. Authenticated browser acceptance remains open.
+- **PR #93:** open, ready for review, unmerged. Fixes invalid invitation acceptance expiry SQL and adds real SQLite lookup, full acceptance-batch and rollback tests. Exact head `ea897436f0076b0fc774f46327df43fd8f7f3858` passed 444/444 tests, TypeScript, browser syntax, Worker dry-run build, dependency audit and secret scan.
+- **PR #94:** open, Draft. Adds tenant-scoped member listing, role/status updates, append-only audit retrieval, role restrictions and last-owner protection. Exact head `e0c1df378f35ed2ae4a95e2aae419fb75035192b` passed 447/447 tests, TypeScript, browser syntax, Worker dry-run build, dependency audit and secret scan. Canonical tenant provisioning and trusted owner mapping remain prerequisites.
+- **PR #95:** open, Draft, stacked on PR #91. Adds Organization member-management and audit UI, responsive controls and synchronized Worker assets. Backend endpoints depend on PR #94. Exact head `e0ad5849bbabb57b4e7af9dbea2709fea39cc7d0` passed 461/461 tests, TypeScript, browser syntax, Worker dry-run build, dependency audit and secret scan. After PR #91 merges, the remaining PR #95 diff should reduce to the Organization UI and its tests/assets.
+- **Stale PRs:** PR #69 is 848 commits behind current main; PR #92 is 93 commits behind current main. Do not merge either stale branch without first reconciling it against current main and checking whether its content is already superseded.
+- **Feature matrix:** 224 total; 163 Partial, 61 Unverified, 0 Verified. Source presence, a navigation item, API route, schema, unit tests or successful build alone does not establish a Verified capability.
+- **Source migrations:** 0001–0027 are present in main. Migration 0026 (project dependencies) and 0027 (organization tenant identity) are not present in the last verified production D1 ledger.
+- **Last verified production baseline (read-only audit 2026-12-07; not freshly reverified on 2026-12-08):** Worker `xuq-central-command-center`, version 12, 100% traffic, source commit `5015e7f0f951e4a84d248109242711fb1f370754`; D1 `xuq-central-command-center-db`, ledger 0001–0025. Migrations 0026 and 0027 are pending in that audit. The current Cloudflare connector resolves to a different account from the verified Command Center account; no production Cloudflare actions were attempted. Agent Lee must confirm the correct account and re-run a read-only preflight.
+- **Production security items from the last audit:** account-level 2FA enforcement was reported false and observability query-string redaction was reported false. D1 `PRAGMA integrity_check` returned `SQLITE_AUTH`; therefore full D1 integrity was not verified. Reconfirm these items read-only; do not change settings without separate owner approval.
+- **Organization remains incomplete:** canonical tenant ID, trusted dynamic Cloudflare member directory, initial owner-subject mapping, legacy owner-data mapping, route-wide tenant authorization, cross-tenant adversarial tests, and authenticated multi-user acceptance remain open. PRs #93–#95 improve invitation and member administration but do not close these identity/release gates.
+- **Provider lifecycle remains incomplete:** upstream credential revocation, operational encryption-key rotation, least-privilege scope validation, lifecycle recovery, stale-resource reconciliation and live provider acceptance remain open.
+- **Authenticated Android and desktop owner-session acceptance remains outstanding.** Automated tests and source inspection do not replace real browser interaction checks.
+- Agent execution, automation dispatch, paid AI and external MCP execution remain disabled until their security, budget, approval, recovery and owner-approval gates pass.
 
 ### Release gates — do not mark complete without evidence
 
-- [ ] Reconcile and audit all 224 capability rows against current source, APIs, migrations, authorization, failure handling, tests, documentation, and runtime evidence.
-- [ ] Complete route-wide authorization inventory; verify Cloudflare Access organization-owner policy, stable tenant identity, dynamic membership lifecycle, and adversarial cross-tenant tests.
-- [ ] Run typecheck, full test suite, security/dependency/secret checks, and Worker build on the exact release SHA; retain successful run IDs and artifact digest.
-- [ ] Perform authenticated Android and desktop browser acceptance of every route, sidebar item, button, dialog, form, filter, search action, and API-backed workflow.
-- [ ] Resolve documented Organization and provider lifecycle blockers.
-- [ ] Obtain Agent Lee's Cloudflare preflight and security review: exact target account/Worker/D1, current bindings and secret-name preservation, backup/export evidence, migration ordering, rollback procedure, health checks, account 2FA enforcement, and observability query-string redaction policy.
-- [ ] Obtain explicit owner approval for each specific production D1 migration, production Worker deployment, production settings/secrets change, staging write, paid AI enablement, or external MCP execution immediately before that action.
-- [ ] Deploy only the approved, fully tested commit and migration set; verify exact Worker version, traffic allocation, public app, authenticated owner workflows, API health, D1 migration ledger, and rollback readiness.
-- [ ] Update release records only after post-deployment evidence is captured. Merged PRs, passing source tests, and 100% Worker traffic do not by themselves constitute full production release.
+- [ ] Reconcile all 224 capability rows against current source, API methods, migrations, integrations, authorization, failure handling, tests, documentation and runtime evidence.
+- [ ] Complete route-wide authorization and tenant-isolation review, including nested resource IDs, exports/imports, pagination and audit events.
+- [ ] Resolve canonical organization provisioning, dynamic member discovery, owner mapping and safe legacy-data mapping.
+- [ ] Complete provider credential revocation/rotation, scope validation, sync recovery and live provider acceptance.
+- [ ] Run typecheck, full test suite, security/dependency/secret checks and Worker build on the exact final release SHA; retain run IDs and artifact digest.
+- [ ] Perform authenticated Android and desktop acceptance of every route, sidebar item, button, dialog, form, filter, search action and API-backed workflow; include accessibility and dark/light review.
+- [ ] Obtain Agent Lee's read-only Cloudflare preflight for the exact Command Center account, Worker, D1, bindings, secret-name preservation, backup/restore evidence, migration ordering, rollback, 2FA and observability.
+- [ ] Obtain explicit owner approval for each specific production D1 migration, production Worker deployment, production settings/secrets change, staging write, paid AI enablement or external MCP execution immediately before that action.
+- [ ] Deploy only the approved, fully tested commit and migration set; verify exact Worker version, traffic, public app, authenticated workflows, API health, D1 migration ledger and rollback readiness.
+- [ ] Update the release record only after post-deployment evidence. Merged PRs, passing source tests, uploaded artifacts and 100% traffic do not independently prove production release.
 
 ### Continuation rules
 
 - Resume from the earliest incomplete release gate; do not repeat completed audits without a specific reason.
-- Implement on a dedicated non-production branch with tests and documentation. Do not commit directly to `main`.
-- Keep a single consolidated owner-only action list. User-facing actions should be deferred until unavoidable.
-- Never claim a feature is complete from a navigation item, page, API route, schema, source presence, or unit test alone.
+- Implement on reviewable non-production branches; do not commit directly to main.
+- Keep owner-only actions consolidated and defer user-facing steps until unavoidable.
+- Never merge a PR, deploy production, mutate production D1/settings/secrets, write to staging, enable paid AI or activate external MCP execution without the required exact owner approval.
 - Preserve the separate aûXQént AI Office application and its data boundary.
-- Coordinate Cloudflare infrastructure with Agent Lee.
-- Existing approval boundaries remain active. A general instruction to continue does not replace approval for an exact production mutation.
+- Coordinate Cloudflare infrastructure with Agent Lee. The available Agent Relay roster currently contains no agent matching “Agent Lee”; provide the handoff document through the owner's established Agent Lee channel.
+- Never mark a capability complete from UI, API, schema, source presence or unit tests alone.
 
 ### Canonical references
 
@@ -52,10 +54,11 @@ This is the current source of truth. Older snapshots and historical PR notes bel
 - Frontend completion mandate: [COMPLETE_FRONTEND_AND_FEATURE_COMPLETION_MANDATE.md](COMPLETE_FRONTEND_AND_FEATURE_COMPLETION_MANDATE.md).
 - Cloudflare release handoff: [AGENT_LEE_CLOUDFLARE_RELEASE_HANDOFF.md](AGENT_LEE_CLOUDFLARE_RELEASE_HANDOFF.md).
 - API authorization audit: [API_AUTHORIZATION_AUDIT_2026-12-07.md](API_AUTHORIZATION_AUDIT_2026-12-07.md).
-- Provider integration/credential lifecycle audit: [PROVIDER_INTEGRATION_AND_CREDENTIAL_LIFECYCLE_AUDIT_2026-12-07.md](PROVIDER_INTEGRATION_AND_CREDENTIAL_LIFECYCLE_AUDIT_2026-12-07.md).
-- Organization identity/membership blocker: [ORGANIZATION_IDENTITY_AND_MEMBERSHIP_GAP.md](ORGANIZATION_IDENTITY_AND_MEMBERSHIP_GAP.md).
+- Provider lifecycle audit: [PROVIDER_INTEGRATION_AND_CREDENTIAL_LIFECYCLE_AUDIT_2026-12-07.md](PROVIDER_INTEGRATION_AND_CREDENTIAL_LIFECYCLE_AUDIT_2026-12-07.md).
+- Organization identity/membership gap: [ORGANIZATION_IDENTITY_AND_MEMBERSHIP_GAP.md](ORGANIZATION_IDENTITY_AND_MEMBERSHIP_GAP.md).
+- Organization membership administration: [ORGANIZATION_MEMBERSHIP_ADMINISTRATION.md](ORGANIZATION_MEMBERSHIP_ADMINISTRATION.md).
 
-**Archive note:** The remainder of this document preserves prior implementation inventories and dated audit notes. Any older statement that PR #82 or #84 is open/unmerged, any older matrix count, and any older Worker/D1 baseline is superseded by this snapshot. Do not delete historical evidence; append a dated correction when new verified state is available.
+---
 
 ## Complete product scope and ownership boundaries — release blocker
 
