@@ -94,7 +94,7 @@ test("rejects non-object rows and invalid numeric values", async () => {
   const invalidRows = await makeEnvelope({ projects: ["not-an-object"] });
   assert.ok((await validateBackupV2Envelope(invalidRows)).errors.includes("backup_record_invalid:projects"));
 
-  const invalidNumber = await makeEnvelope({ projects: [{ id: "p-1", score: Number.NaN }] });
+  const invalidNumber = await makeEnvelope({ projects: [{ id: "p-1", name: "Project One", sort_order: Number.NaN }] });
   assert.ok((await validateBackupV2Envelope(invalidNumber)).errors.includes("backup_record_fields_invalid:projects"));
 });
 
