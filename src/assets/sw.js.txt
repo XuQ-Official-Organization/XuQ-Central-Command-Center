@@ -1,4 +1,4 @@
-const CACHE_NAME = "xuq-central-command-center-shell-v2";
+const CACHE_NAME = "xuq-central-command-center-shell-v3";
 const SHELL_URLS = ["/", "/index.html", "/app.js", "/styles.css", "/manifest.webmanifest", "/icon.svg"];
 
 self.addEventListener("install", (event) => {
