@@ -60,6 +60,8 @@ test("Orchestrator API and mobile UI provide owner-scoped plan creation and read
   assert.match(api, /updateOrchestrationPlanStatus\(env, ownerId, ownerId/);
   assert.ok(api.includes('code === "orchestration_status_conflict" ? 409 : 400'));
   assert.match(api, /listOrchestrationEvents\(env, ownerId/);
+  assert.ok(api.includes("simulateOrchestrationPlan(env, ownerId"));
+  assert.ok(api.includes("/simulation"));
   assert.match(html, /data-view="orchestrator"/);
   assert.match(html, /id="orchestrator-section"/);
   assert.match(html, /id="orchestration-dialog"/);
