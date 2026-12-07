@@ -17,6 +17,8 @@ The legacy v1 importer remains separate. The v2 restore engine uses a single bou
 - The restore HTTP route is `POST /api/import/restore` and is disabled unless the Worker environment explicitly sets `BACKUP_V2_RESTORE_ENABLED=true`.
 - Even when the gate is enabled, migration 0024's `backup_restore_receipts` table must exist or the route returns a migration-required response.
 - The preview response includes the exact canonical `source_sha256` fingerprint and whether execution is available. Preview never writes application data.
+- The restore idempotency key is deterministically derived from that fingerprint, so re-uploading the same backup cannot create a second restore under a new client-generated key.
+- The owner-scoped read-only `GET /api/import/restore/status` endpoint checks the immutable receipt for that fingerprint and prevents the UI from requesting a duplicate approval after a successful restore.
 - The UI requires a separate request for a production-risk approval bound to action `backup.restore`, target type `backup`, and that exact fingerprint. The owner must approve it in the Approvals module, check its status, then separately click Restore.
 - The restore engine enforces owner-only actor identity, one-use approval consumption, idempotency, bounded validation, and one atomic D1 batch.
 - The gate remains unset/default-off in repository configuration. No Worker setting has been changed, no migration has been applied to production, and no restore has been executed by this implementation work.
