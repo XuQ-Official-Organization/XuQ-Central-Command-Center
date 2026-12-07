@@ -3,12 +3,12 @@
 ## Current continuation snapshot — 2026-12-07
 
 - Active implementation branch: `work/complete-frontend-and-feature-parity`.
-- Latest verified code-bearing PR #82 candidate: `7a844c53fcdc1278f9bbf88588429785e572a166`; exact-head CI reports **416 passed, 0 failed**, and Repository Security and Production Build Artifact both succeeded. These are automated source/build checks only; they do not establish authenticated runtime acceptance or production release.
-- PR #82 remains open, Draft, and unmerged. The branch may include later documentation-only commits beyond the verified code-bearing candidate; re-read the exact live PR head and rerun required checks before any release action. Base `main` was `5015e7f0f951e4a84d248109242711fb1f370754` at the last audit.
-- Current exact-head test summary is 416/416 passed; do not substitute older test totals from superseded commits.
+- Latest verified PR #82 head: `bf808d22d35bd6af3910601e2b502f5a2376420f`; exact-head CI reports **420 passed, 0 failed**, and Repository Security and Production Build Artifact both succeeded. These are automated source/build checks only; they do not establish authenticated runtime acceptance or production release.
+- PR #82 remains open, Draft, and unmerged; exact head `bf808d22d35bd6af3910601e2b502f5a2376420f`, base `main` at `5015e7f0f951e4a84d248109242711fb1f370754` (checked 2026-12-07).
+- Current exact-head test summary is 420/420 passed; do not substitute older test totals from superseded commits.
 - Current capability matrix: 224 rows; **161 Partial, 63 Unverified, 0 Verified**. This is source/test evidence assessment only; no capability is called fully verified without authenticated runtime and release evidence.
 - Canonical matrix count for regression verification: **161 Partial, 63 Unverified, and 0 Verified rows (224 total)**.
-- PR #84: open, Draft, documentation-only, latest head `f1fda69777b3ce1303ad5b2ab6567f4ee552ed25`; it corrects the README's full product scope and production baseline. Neither PR has been merged.
+- PR #84: open, Draft, documentation-only, latest head `not reverified`; it corrects the README's full product scope and production baseline. Neither PR has been merged.
 - Added Project Analytics: owner-scoped per-project Task Engine workload, blocked/overdue/completed/cancelled counts, completion rate, and last task activity, with API, responsive UI, global search integration, and tests. Cross-provider budgets/resources and historical project trends remain incomplete.
 - Added configured-model discovery controls to AI Providers: search model profiles and filter by provider and capability. The endpoint remains owner-scoped and returns configured profiles/static provider metadata only; live provider discovery and model execution are not performed.
 - Added owner-scoped AI Workforce assignment outcome monitoring: per-agent workload, open/completed/declined/cancelled assignments, resolved-only completion rate, and last assignment activity; API/UI/tests included. This is not model-quality or execution telemetry, and execution remains disabled.
