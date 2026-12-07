@@ -259,3 +259,13 @@ test("resource lifecycle updates are owner-scoped, same-origin guarded and audit
   assert.match(route, /resource\.lifecycle\.updated/);
   assert.match(api, /\["lifecycle", "r\.lifecycle", 24\]/);
 });
+
+test("resource inventory lifecycle controls are connected to the audited update endpoint", async () => {
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  assert.match(app, /data-resource-lifecycle/);
+  assert.match(app, /data-update-lifecycle/);
+  assert.match(app, /api\("\/api\/resources\/".*\/lifecycle/);
+  assert.match(app, /This does not change the resource at its provider/);
+  assert.match(api, /resource\.lifecycle\.updated/);
+});
