@@ -2,6 +2,7 @@ import type { NormalizedResource, ProviderAdapter, ProviderConnectionContext, Pr
 
 const API = "https://api.supabase.com/v1";
 const PAGE_SIZE = 50;
+const MAX_ORGANIZATIONS = 100;
 
 interface SupabaseOrganization {
   id?: string;
@@ -51,6 +52,7 @@ export async function verifySupabaseToken(tokenValue: unknown, fetcher: typeof f
   if (token.length < 20 || token.length > 4096 || /\s/.test(token)) throw new Error("supabase_token_invalid");
   const data = await request<SupabaseOrganization[]>(token, "/organizations", fetcher);
   if (!Array.isArray(data)) throw new Error("supabase_response_invalid");
+  if (data.length > MAX_ORGANIZATIONS) throw new Error("supabase_organization_limit_exceeded");
   const organizations = data.flatMap((org) => {
     if (!org || typeof org.slug !== "string" || !validSlug(org.slug) || typeof org.name !== "string") return [];
     return [{ id: typeof org.id === "string" ? org.id.slice(0, 128) : org.slug, slug: org.slug, name: org.name.slice(0, 120) }];
