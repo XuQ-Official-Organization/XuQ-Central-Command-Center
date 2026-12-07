@@ -7,7 +7,7 @@ const loadService = async (authorized = true, role = "owner") => {
   let source = await readFile(new URL("../src/operations/organization-invitation-service.ts", import.meta.url), "utf8");
   source = source.replace(
     'import { authorizeOrganizationPermission } from "./organization-membership-service";',
-    "const authorizeOrganizationPermission = async () => " + (authorized ? JSON.stringify({ role }) : "null") + ";"
+    "const authorizeOrganizationPermission = async () => (" + (authorized ? JSON.stringify({ role }) : "null") + ");"
   );
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
@@ -86,9 +86,9 @@ test("invitation acceptance binds the token to the signed-in email and subject a
   assert.equal(db.statements.length, 4);
   assert.match(db.statements[0].sql, /status = 'pending'/);
   assert.match(db.statements[0].sql, /organizations o ON o.id = i.organization_id AND o.status = 'active'/);
-  assert.match(db.statements[1].sql, /INSERT INTO organization_memberships/);
+  assert.match(db.statements[2].sql, /INSERT INTO organization_memberships/);
   assert.match(db.statements[1].sql, /changes\(\) = 1/);
-  assert.equal(db.statements[1].values[0], "access-member-sub");
+  assert.equal(db.statements[2].values[0], "access-member-sub");
   assert.match(db.statements[2].sql, /organization\.invitation\.accepted/);
 });
 
