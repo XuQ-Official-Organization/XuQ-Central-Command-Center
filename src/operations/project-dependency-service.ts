@@ -18,6 +18,36 @@ export async function listProjectDependencies(env: Env, ownerId: string, project
   return result.results;
 }
 
+export function projectDependencyGraphHasCycle(
+  existingEdges: readonly { project_id: string; depends_on_project_id: string }[],
+  projectId: string,
+  dependencyIds: readonly string[]
+): boolean {
+  const graph = new Map<string, Set<string>>();
+  const addEdge = (from: string, to: string) => {
+    const edges = graph.get(from) ?? new Set<string>();
+    edges.add(to);
+    graph.set(from, edges);
+  };
+  for (const edge of existingEdges) {
+    if (edge.project_id !== projectId) addEdge(edge.project_id, edge.depends_on_project_id);
+  }
+  for (const dependencyId of dependencyIds) addEdge(projectId, dependencyId);
+  const visiting = new Set<string>();
+  const visited = new Set<string>();
+  const hasCycle = (node: string): boolean => {
+    if (visiting.has(node)) return true;
+    if (visited.has(node)) return false;
+    visiting.add(node);
+    for (const dependency of graph.get(node) ?? []) if (hasCycle(dependency)) return true;
+    visiting.delete(node);
+    visited.add(node);
+    return false;
+  };
+  for (const node of graph.keys()) if (hasCycle(node)) return true;
+  return false;
+}
+
 export async function replaceProjectDependencies(
   env: Env,
   ownerId: string,
@@ -46,29 +76,7 @@ export async function replaceProjectDependencies(
   const existing = await env.DB.prepare(
     "SELECT project_id, depends_on_project_id FROM project_dependencies WHERE owner_id = ?"
   ).bind(ownerId).all<{ project_id: string; depends_on_project_id: string }>();
-  const graph = new Map<string, Set<string>>();
-  const addEdge = (from: string, to: string) => {
-    const edges = graph.get(from) ?? new Set<string>();
-    edges.add(to);
-    graph.set(from, edges);
-  };
-  for (const edge of existing.results) {
-    if (edge.project_id !== projectId) addEdge(edge.project_id, edge.depends_on_project_id);
-  }
-  for (const dependencyId of dependencyIds) addEdge(projectId, dependencyId);
-
-  const visiting = new Set<string>();
-  const visited = new Set<string>();
-  const hasCycle = (node: string): boolean => {
-    if (visiting.has(node)) return true;
-    if (visited.has(node)) return false;
-    visiting.add(node);
-    for (const dependency of graph.get(node) ?? []) if (hasCycle(dependency)) return true;
-    visiting.delete(node);
-    visited.add(node);
-    return false;
-  };
-  for (const node of graph.keys()) if (hasCycle(node)) throw new Error("project_dependency_cycle");
+  if (projectDependencyGraphHasCycle(existing.results, projectId, dependencyIds)) throw new Error("project_dependency_cycle");
 
   const statements = [
     env.DB.prepare("DELETE FROM project_dependencies WHERE owner_id = ? AND project_id = ?").bind(ownerId, projectId),
