@@ -3,9 +3,9 @@
 ## Current continuation snapshot — 2026-12-07
 
 - Active implementation branch: `work/complete-frontend-and-feature-parity`.
-- Current candidate branch head: `5d9514023b9ca9d56783dbb4993955621b89ed79`; CI, production build artifact and repository security checks are running for this exact head. Do not treat the branch as fully verified until all runs complete successfully.
+- Current candidate branch head: `b4c4c7a9f318a72fb8262235678bb56e0fc5f9fa`; CI, production build artifact and repository security checks all pass on this exact head.
 - PR #82: open, Draft, unmerged; latest head `334ca93973d1e11f580ed1f5dd6e09440b61c1df`, base `main` at `5015e7f0f951e4a84d248109242711fb1f370754`.
-- Latest fully passing historical CI evidence is not current-head evidence. A later approval-TTL change initially exposed two stale 24-hour test expectations; the tests were corrected to the intended secure 15-minute default and bounded configurable TTL. Re-run and record CI on the current head before claiming checks pass.
+- Latest verified CI on PR #82 head `b4c4c7a9f318a72fb8262235678bb56e0fc5f9fa`: **395 tests passed, 0 failed**; typecheck, browser JavaScript syntax, whitespace checks, dependency audit, secret scanning, Repository Security and Worker/static-assets build artifact all passed. Approval request expiry now defaults to 15 minutes and is clamped to a 1-minute–24-hour window; tests cover the default and both clamp boundaries.
 - Current capability matrix: 224 rows; **149 Partial, 75 Unverified, 0 Verified**. This is source/test evidence assessment only; no capability is called fully verified without authenticated runtime and release evidence.
 - PR #84: open, Draft, documentation-only, latest head `39249fc6b077bb0378e66f25ac9324aa91724ec1`; it corrects the README's full product scope and production baseline. Neither PR has been merged.
 - Candidate implementation includes early delegated New Task handling, sidebar recovery with module-specific data loaders, Organization and GitHub views, read-only GitHub PR/branch/commit/Actions/artifact/Dependabot insights, provider inventory, resource lifecycle/search, project dependencies, database-level transitive dependency-cycle guards in candidate migration 0026, and a bounded configurable approval-request expiry (15-minute default, 1-minute to 24-hour clamp).
