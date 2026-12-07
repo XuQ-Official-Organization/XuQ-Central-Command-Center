@@ -265,6 +265,8 @@ test("restore HTTP route is default-off and requires exact owner approval", asyn
   assert.match(api, /if \(env\.BACKUP_V2_RESTORE_ENABLED !== "true"\)/);
   assert.match(api, /backupRestoreSchemaReady\(env\)/);
   assert.match(api, /backup_restore_migration_required/);
+  assert.match(api, /path === "\/api\/import\/restore\/status"/);
+  assert.match(api, /WHERE owner_id = \? AND idempotency_key = \? AND source_sha256 = \?/);
   assert.match(api, /path === "\/api\/import\/restore"/);
   assert.match(api, /restoreBackupV2\(\s*env,\s*ownerId,\s*ownerId/);
   assert.match(api, /path === "\/api\/import\/restore" \? 6 \* 1024 \* 1024/);
@@ -288,6 +290,9 @@ test("restore UI requires preview, explicit approval request, approval check, an
   assert.match(app, /source_sha256/);
   assert.match(app, /risk_level: "production"/);
   assert.match(app, /api\("\/api\/import\/restore"/);
+  assert.match(app, /idempotencyKey: "backup-v2-" \+ preview\.source_sha256/);
+  assert.match(app, /api\("\/api\/import\/restore\/status\?source_sha256="/);
+  assert.match(app, /receiptStatus\.restored/);
   assert.match(app, /file\.size > 6 \* 1024 \* 1024/);
   assert.match(app, /Date\.parse\(approval\.expires_at\) > Date\.now\(\)/);
   assert.equal(publicApp, app);
