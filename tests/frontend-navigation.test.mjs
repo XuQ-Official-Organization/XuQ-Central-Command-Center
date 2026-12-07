@@ -97,6 +97,14 @@ test("Knowledge freshness report is visible, owner-scoped and review-only", () =
   assert.ok(js.includes('$("#knowledge-freshness-list").addEventListener("click"'));
 });
 
+test("Security view exposes a safe owner-scoped audit CSV export", () => {
+  assert.match(html, /id="export-audit-events"/);
+  assert.ok(js.includes('fetch("/api/audit-events/export?limit=5000"'));
+  assert.ok(js.includes('credentials: "same-origin"'));
+  assert.ok(js.includes('link.download = "xuq-security-audit-export.csv"'));
+  assert.ok(js.includes("Sensitive metadata fields are excluded"));
+});
+
 test("New Task uses an early delegated handler and does not depend on late feature initialization", () => {
   const earlyHandler = js.indexOf('const addTaskButton = target?.closest("#add-task")');
   const stateDeclaration = js.indexOf("const state = {");
