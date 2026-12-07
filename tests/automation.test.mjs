@@ -122,3 +122,19 @@ test("Automation UI provides bounded workflow definitions and dry-run inspection
   assert.ok(styles.includes(".automation-form"));
   assert.equal(styles, styleSource);
 });
+
+
+test("Automation workflow, trigger, status, and cancellation changes commit audit events atomically", async () => {
+  const source = await readFile(new URL("../src/operations/automation-service.ts", import.meta.url), "utf8");
+  const functionBody = (name) => {
+    const start = source.indexOf(`export async function ${name}`);
+    assert.ok(start >= 0, `missing ${name}`);
+    const next = source.indexOf("\\nexport async function ", start + 1);
+    return source.slice(start, next < 0 ? source.length : next);
+  };
+  for (const name of ["createAutomationWorkflow", "updateAutomationWorkflowStatus", "createAutomationTrigger", "cancelAutomationRun"]) {
+    const body = functionBody(name);
+    assert.ok(body.includes("env.DB.batch(["), `${name} must use an atomic D1 batch`);
+    assert.ok(body.includes("automation_events"), `${name} must write its audit event in the batch`);
+  }
+});
