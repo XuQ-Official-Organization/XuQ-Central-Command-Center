@@ -1219,3 +1219,12 @@ input::placeholder,textarea::placeholder{color:#71819b}
 @media(max-width:700px){.analytics-chart-actions{align-items:flex-end;gap:6px}.chart-range-label select{min-width:72px}.analytics-chart-heading{flex-wrap:wrap}}
 
 .analytics-stacked-svg{max-width:620px}
+
+
+/* Organization membership controls */
+.organization-member-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:min(100%,360px);min-width:0}
+.organization-member-controls label{display:grid;gap:5px;min-width:0;color:var(--muted);font-size:10px}
+.organization-member-controls select{width:100%;min-width:0;min-height:36px;padding:7px 8px;border:1px solid var(--line);border-radius:7px;background:var(--bg-soft);color:var(--text);font:inherit}
+.organization-member-controls button{grid-column:1/-1;justify-self:start}
+.integration-row[data-organization-member]{align-items:flex-start}
+@media(max-width:640px){.integration-row[data-organization-member]{flex-direction:column;align-items:stretch}.organization-member-controls{width:100%;grid-template-columns:repeat(2,minmax(0,1fr))}.organization-member-controls button{width:100%}}
