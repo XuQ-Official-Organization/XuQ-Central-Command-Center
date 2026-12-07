@@ -26,7 +26,7 @@ Do not assume these values remain current. Re-read Cloudflare state before any r
 ## GitHub candidate currently under review
 
 - Main implementation PR: https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/82
-- Latest verified candidate head at handoff update: `6d0c3b29fee8d380b5936b8a3df3fb01e6a8f15a`
+- Latest verified candidate head at handoff update: `978865919ef9ad51892ebfa610f9a27d85cdc6c2`
 - PR #82 is open, Draft, unmerged.
 - Latest candidate checks on the cited head: 395 tests passed, 0 failed; typecheck, browser JavaScript syntax, whitespace checks, dependency audit, secret scanning, Repository Security and Worker/static-assets build artifact passed. Candidate approval requests default to 15 minutes and are clamped to 1 minute–24 hours. The capability matrix currently records 149 Partial, 75 Unverified and 0 Verified; automated checks do not establish complete capability acceptance.
 - Documentation-only README PR: https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/84
