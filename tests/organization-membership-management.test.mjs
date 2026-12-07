@@ -12,7 +12,7 @@ const loadService = async () => {
   return import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
 };
 
-const makeD1 = (db) => ({
+const makeD1 = (db, beforeBatch) => ({
   prepare(sql) {
     const statement = { sql, values: [] };
     statement.bind = (...values) => { statement.values = values; return statement; };
@@ -22,6 +22,7 @@ const makeD1 = (db) => ({
     return statement;
   },
   async batch(statements) {
+    if (beforeBatch) beforeBatch();
     db.exec("BEGIN");
     try {
       const results = statements.map((statement) => ({
@@ -146,6 +147,34 @@ test("revoked memberships are terminal and cannot be silently reactivated", asyn
     });
     assert.equal(result, false);
     assert.equal(db.prepare("SELECT status FROM organization_memberships WHERE organization_id = ? AND subject_id = 'revoked-subject'").get(org).status, "revoked");
+  } finally {
+    db.close();
+  }
+});
+
+
+test("membership mutation revalidates the actor inside the write transaction", async () => {
+  const { updateOrganizationMembership } = await loadService();
+  const db = new DatabaseSync(":memory:");
+  try {
+    const migration = await readFile(new URL("../migrations/0027_organization_tenant_identity.sql", import.meta.url), "utf8");
+    db.exec(migration);
+    const org = setupOrganization(db, "organization-members-race1");
+    db.prepare("INSERT INTO organization_memberships (organization_id, subject_id, role, status, joined_at) VALUES (?, 'admin-race', 'administrator', 'active', CURRENT_TIMESTAMP)").run(org);
+    db.prepare("INSERT INTO organization_memberships (organization_id, subject_id, role, status, joined_at) VALUES (?, 'operator-race', 'operator', 'active', CURRENT_TIMESTAMP)").run(org);
+
+    const DB = makeD1(db, () => {
+      db.prepare("UPDATE organization_memberships SET status = 'suspended' WHERE organization_id = ? AND subject_id = 'admin-race'").run(org);
+    });
+    const changed = await updateOrganizationMembership({ DB }, {
+      organizationId: org, actorSubjectId: "admin-race", targetSubjectId: "operator-race",
+      role: "viewer", status: "suspended"
+    });
+    assert.equal(changed, false);
+    const target = db.prepare("SELECT role, status FROM organization_memberships WHERE organization_id = ? AND subject_id = 'operator-race'").get(org);
+    assert.equal(target.role, "operator");
+    assert.equal(target.status, "active");
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM organization_audit_events WHERE organization_id = ? AND target_subject = 'operator-race'").get(org).count, 0);
   } finally {
     db.close();
   }
