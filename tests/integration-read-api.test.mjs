@@ -190,6 +190,9 @@ test("GitHub pull request review is reachable from repository inventory and rema
   assert.match(html, /id="github-pull-request-state"/);
   assert.match(html, /id="github-pull-requests-load-more"/);
   assert.match(app, /data-github-pulls/);
+  assert.match(app, /data-github-insight="branches"/);
+  assert.match(app, /data-github-insight="commits"/);
+  assert.match(app, /api\("\/api\/github\/repository-insights\?"/);
   assert.match(app, /api\("\/api\/github\/pull-requests\?"/);
   assert.match(app, /state\.githubPullRequests/);
   assert.match(app, /Read-only view; no GitHub changes can be made here/);
