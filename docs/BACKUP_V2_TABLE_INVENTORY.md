@@ -302,3 +302,16 @@ Further source checks:
 - Relationship validation now rejects duplicate IDs, orphaned shortcut/project links, orphaned task/workspace links, self-parenting, and cyclic project hierarchies before a restore preview can be considered.
 
 This is a source-code/schema contract audit, not a claim that restore code is complete. Before restore implementation, add tests against actual D1 column metadata and verify the destination schema version. Export generation, restore preview, new-ID mapping, transaction/rollback, and full round-trip tests remain outstanding.
+
+
+## Migration 0024 — restore idempotency receipts
+
+Migration `0024_backup_restore_receipts.sql` adds `backup_restore_receipts`, an owner-scoped operational table containing only:
+- A receipt ID.
+- Destination owner ID.
+- A bounded idempotency key.
+- The canonical SHA-256 fingerprint of the source backup.
+- A JSON result summary containing counts only.
+- Creation timestamp.
+
+The receipt table is **not part of the portable dataset allowlist**. It is never exported, imported, or copied between owners. Its purpose is to make a future explicitly approved restore retry-safe. The migration must be applied separately before any restore engine can run; this PR does not apply it to staging or production.

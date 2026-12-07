@@ -9,7 +9,7 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
     .filter((name) => /^\d{4}_[a-z0-9_]+\.sql$/.test(name))
     .sort();
 
-  assert.equal(names.length, 23, "migration sequence should include all 23 checked-in migrations");
+  assert.equal(names.length, 24, "migration sequence should include all 23 checked-in migrations");
   assert.deepEqual(names, names.map((name, index) => {
     const expected = String(index + 1).padStart(4, "0");
     assert.equal(name.slice(0, 4), expected, "migration numbering must be contiguous");
@@ -43,6 +43,19 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
     assert.ok(migrationTables.includes("mcp_servers"));
     assert.ok(migrationTables.includes("automation_workflows"));
     assert.ok(migrationTables.includes("api_rate_limit_buckets"));
+    assert.ok(migrationTables.includes("backup_restore_receipts"));
+
+    database.prepare(
+      "INSERT INTO backup_restore_receipts (id, owner_id, idempotency_key, source_sha256, result_json) VALUES (?, ?, ?, ?, ?)"
+    ).run("receipt-test", "owner-test", "restore-idempotency-0001", "a".repeat(64), "{}");
+    assert.throws(
+      () => database.prepare("UPDATE backup_restore_receipts SET result_json = ? WHERE id = ?").run("{}", "receipt-test"),
+      /backup restore receipts are immutable/
+    );
+    assert.throws(
+      () => database.prepare("DELETE FROM backup_restore_receipts WHERE id = ?").run("receipt-test"),
+      /backup restore receipts are immutable/
+    );
   } finally {
     database.close();
   }
