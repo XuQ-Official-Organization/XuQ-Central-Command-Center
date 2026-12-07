@@ -107,6 +107,22 @@ test("rejects oversized aggregate record counts before checksum work", async () 
   assert.ok(result.errors.includes("backup_record_limit_exceeded"));
 });
 
+test("rejects formerly broad datasets and unsafe per-table fields or states", async () => {
+  const workflow = await makeEnvelope({ automation_workflows: [{ id: "w-1", name: "Workflow" }] });
+  assert.ok((await validateBackupV2Envelope(workflow)).errors.some((error) => error.startsWith("backup_dataset_not_allowlisted:")));
+
+  const taskState = await makeEnvelope({ projects: [{ id: "p-1", name: "Project One" }], tasks: [{ id: "t-1", title: "Task", status: "ready" }] });
+  assert.ok((await validateBackupV2Envelope(taskState)).errors.includes("backup_record_state_unsafe:tasks"));
+
+  const unknownColumn = await makeEnvelope({ projects: [{ id: "p-1", name: "Project One", unexpected_column: "value" }] });
+  assert.ok((await validateBackupV2Envelope(unknownColumn)).errors.includes("backup_record_fields_invalid:projects"));
+
+  const activeAgent = await makeEnvelope({ agent_profiles: [{
+    id: "a-1", display_name: "Agent", role: "reviewer", status: "available", operating_mode: "approval_required"
+  }] });
+  assert.ok((await validateBackupV2Envelope(activeAgent)).errors.includes("backup_record_state_unsafe:agent_profiles"));
+});
+
 test("validator source has no database, network, or restore side effects", async () => {
   assert.doesNotMatch(source, /D1Database|\.prepare\(|fetch\(|INSERT INTO|UPDATE |DELETE FROM|wrangler/);
   assert.match(source, /export async function validateBackupV2Envelope/);
