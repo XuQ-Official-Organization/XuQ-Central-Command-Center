@@ -17,7 +17,7 @@ import { assignAgentToTask, createAgent, getAgentPerformanceOverview, listAgentA
 import type { AgentOperatingMode, AgentType, AgentStatus, AssignmentStatus } from "./operations/agent-service";
 import { serializeAuditEventsCsv } from "./operations/audit-export";
 import { backfillKnowledgeSearchIndex, createKnowledgeDocument, getKnowledgeDocument, getKnowledgeFreshnessReport, getKnowledgeSearchIndexStatus, listKnowledgeDocuments, listKnowledgeEvents, listKnowledgeVersions, updateKnowledgeDocument, verifyKnowledgeSearchIndex } from "./operations/knowledge-service";
-import { getAnalyticsOverview } from "./operations/analytics-service";
+import { getAnalyticsOverview, getProjectAnalytics } from "./operations/analytics-service";
 import { captureAnalyticsSnapshot, listAnalyticsSnapshots } from "./operations/analytics-snapshot-service";
 import { getMonitoringOverview } from "./operations/monitoring-service";
 import { evaluateMonitoringIncidents, listMonitoringIncidents, listMonitoringIncidentEvents, updateMonitoringIncident } from "./operations/monitoring-incident-service";
@@ -586,6 +586,10 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         ? "The current analytics report is too large to snapshot."
         : "Analytics snapshot could not be recorded. Confirm migration 0014 is available." }, 503);
     }
+  }
+
+  if (request.method === "GET" && path === "/api/analytics/projects") {
+    return json({ projects: await getProjectAnalytics(env, ownerId) });
   }
 
   if (request.method === "GET" && path === "/api/analytics/overview") {
