@@ -443,7 +443,7 @@ const loadIntegrations = async (append = false) => {
       const githubConnection = item.provider_key === "github" && item.resource_type === "repository" ? state.integrationData.connections.find((connection) => connection.id === item.connection_id && connection.provider_key === "github" && connection.status === "connected") : null;
       const pullRequestAction = githubConnection ? '<div class="provider-discovery-actions"><button class="mini-button" type="button" data-github-pulls data-connection="'+escapeHtml(githubConnection.id)+'" data-repository="'+escapeHtml(githubConnection.external_account_id+"/"+item.display_name)+'">Pull requests</button><button class="mini-button" type="button" data-github-insight="branches" data-connection="'+escapeHtml(githubConnection.id)+'" data-repository="'+escapeHtml(githubConnection.external_account_id+"/"+item.display_name)+'">Branches</button><button class="mini-button" type="button" data-github-insight="commits" data-connection="'+escapeHtml(githubConnection.id)+'" data-repository="'+escapeHtml(githubConnection.external_account_id+"/"+item.display_name)+'">Commits</button><button class="mini-button" type="button" data-github-insight="workflow_runs" data-connection="'+escapeHtml(githubConnection.id)+'" data-repository="'+escapeHtml(githubConnection.external_account_id+"/"+item.display_name)+'">CI runs</button><button class="mini-button" type="button" data-github-insight="dependabot_alerts" data-connection="'+escapeHtml(githubConnection.id)+'" data-repository="'+escapeHtml(githubConnection.external_account_id+"/"+item.display_name)+'">Security alerts</button></div>' : "";
       const workspaceOptions = '<option value="">Unassigned</option>'+state.projects.map((project)=>'<option value="'+escapeHtml(project.id)+'"'+(item.workspace_id===project.id?' selected':'')+'>'+escapeHtml(project.name)+'</option>').join("");
-      const ownershipControl = '<div class="provider-discovery-actions"><select data-resource-workspace aria-label="Assign '+escapeHtml(item.display_name)+' to workspace">'+workspaceOptions+'</select><button class="mini-button" type="button" data-assign-resource="'+escapeHtml(item.id)+'">Assign</button><select data-resource-lifecycle aria-label="Set '+escapeHtml(item.display_name)+' lifecycle"><option value="active"'+(item.lifecycle==="active"?' selected':'')+'>Active</option><option value="paused"'+(item.lifecycle==="paused"?' selected':'')+'>Paused</option><option value="archived"'+(item.lifecycle==="archived"?' selected':'')+'>Archived</option></select><button class="mini-button" type="button" data-save-resource-lifecycle="'+escapeHtml(item.id)+'">Save lifecycle</button></div>';
+      const ownershipControl = '<div class="provider-discovery-actions"><select data-resource-workspace aria-label="Assign '+escapeHtml(item.display_name)+' to workspace">'+workspaceOptions+'</select><button class="mini-button" type="button" data-assign-resource="'+escapeHtml(item.id)+'">Assign</button></div>';
       const lifecycleOptions = ["active", "paused", "archived"].map((value)=>'<option value="'+value+'"'+(item.lifecycle===value?' selected':'')+'>'+value.charAt(0).toUpperCase()+value.slice(1)+'</option>').join("");
       const lifecycleControl = '<div class="provider-discovery-actions"><select data-resource-lifecycle aria-label="Set '+escapeHtml(item.display_name)+' inventory lifecycle">'+lifecycleOptions+'</select><button class="mini-button" type="button" data-update-lifecycle="'+escapeHtml(item.id)+'">Save lifecycle</button></div>';
       return '<tr><td><strong>'+escapeHtml(item.display_name)+'</strong><small>'+escapeHtml(item.workspace_name || "Unassigned")+'</small></td><td>'+escapeHtml(item.provider_key)+'<small>'+escapeHtml(item.resource_type)+'</small></td><td><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(item.status.toUpperCase())+'</span></td><td>'+escapeHtml(item.environment)+'</td><td>'+escapeHtml(item.last_synced_at || "Not synced")+'</td><td>'+link+pullRequestAction+ownershipControl+lifecycleControl+'</td></tr>';
@@ -1882,24 +1882,6 @@ $("#resource-inventory").addEventListener("click", async (event) => {
     try {
       await api("/api/resources/"+encodeURIComponent(resourceId)+"/lifecycle",{method:"PATCH",body:JSON.stringify({lifecycle})});
       $("#integrations-notice").textContent = "Resource inventory lifecycle updated. This does not change the resource at its provider.";
-      await loadIntegrations();
-    } catch(error) {
-      $("#integrations-notice").textContent = error.message;
-    } finally {
-      lifecycleButton.disabled = false;
-    }
-    return;
-  }
-  const lifecycleButton = event.target.closest("[data-save-resource-lifecycle]");
-  if (lifecycleButton) {
-    const resourceId = lifecycleButton.dataset.saveResourceLifecycle;
-    const row = lifecycleButton.closest("tr");
-    const lifecycle = row?.querySelector("[data-resource-lifecycle]")?.value;
-    if (!resourceId || !["active", "paused", "archived"].includes(lifecycle)) return;
-    lifecycleButton.disabled = true;
-    try {
-      await api("/api/resources/"+encodeURIComponent(resourceId)+"/lifecycle",{method:"PATCH",body:JSON.stringify({lifecycle})});
-      $("#integrations-notice").textContent = "Resource lifecycle updated.";
       await loadIntegrations();
     } catch(error) {
       $("#integrations-notice").textContent = error.message;
