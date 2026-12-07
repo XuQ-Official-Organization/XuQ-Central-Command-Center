@@ -2827,6 +2827,10 @@ $("#knowledge-list").addEventListener("click", async (event) => {
     ).join("") : '<div class="integration-empty">No versions are available.</div>';
   } catch (error) { panel.textContent = error.message; }
 });
+$("#knowledge-freshness-list").addEventListener("click", async (event) => {
+  const edit = event.target.closest("[data-knowledge-edit]");
+  if (edit) await openKnowledgeEditor(edit.dataset.knowledgeEdit);
+});
 $("#knowledge-list").addEventListener("change", async (event) => {
   const select = event.target.closest("[data-knowledge-status]");
   if (!select) return;
