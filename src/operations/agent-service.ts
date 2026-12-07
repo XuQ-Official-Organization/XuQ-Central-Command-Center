@@ -262,3 +262,98 @@ export async function getAgentPerformanceOverview(
     };
   });
 }
+
+export interface TaskRoutingCandidate {
+  agent_id: string;
+  agent_name: string;
+  role: string;
+  open_assignments: number;
+  matched_capabilities: string[];
+  match_score: number;
+  recommended: boolean;
+  recommendation_reason: string;
+}
+
+export interface TaskRoutingPreview {
+  task: { id: string; title: string; description: string; priority: string; status: string };
+  candidate_count: number;
+  suggested_agent_id: string | null;
+  candidates: TaskRoutingCandidate[];
+  routing_mode: "preview_only";
+  automatic_assignment: false;
+  execution_allowed: false;
+  generated_at: string;
+}
+
+const normalizeRoutingText = (value: string): string =>
+  value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+export function buildTaskRoutingPreview(
+  task: { id: string; title: string; description: string; priority: string; status: string },
+  agents: readonly { id: string; display_name: string; role: string; capabilities_json: string }[],
+  openAssignmentCounts: ReadonlyMap<string, number>
+): TaskRoutingPreview {
+  const taskText = " " + normalizeRoutingText(task.title + " " + task.description) + " ";
+  const candidates = agents.map((agent) => {
+    let capabilities: unknown = [];
+    try { capabilities = JSON.parse(agent.capabilities_json || "[]"); } catch { capabilities = []; }
+    const declared = Array.isArray(capabilities)
+      ? capabilities.filter((item): item is string => typeof item === "string").slice(0, 20)
+      : [];
+    const matchedCapabilities = declared.filter((capability) => {
+      const normalized = normalizeRoutingText(capability);
+      return normalized.length > 0 && taskText.includes(" " + normalized + " ");
+    });
+    const role = normalizeRoutingText(agent.role);
+    const roleMatch = role.length > 0 && taskText.includes(" " + role + " ");
+    const openAssignments = openAssignmentCounts.get(agent.id) ?? 0;
+    const matchScore = matchedCapabilities.length * 10 + (roleMatch ? 2 : 0);
+    const reason = matchedCapabilities.length
+      ? "Matched declared capabilities: " + matchedCapabilities.join(", ") + (roleMatch ? "; role also matches." : ".")
+      : roleMatch
+        ? "Role text matches the task; no declared capability matched."
+        : "No exact declared capability or role match; workload is only a tie-breaker.";
+    return {
+      agent_id: agent.id,
+      agent_name: agent.display_name,
+      role: agent.role,
+      open_assignments: openAssignments,
+      matched_capabilities: matchedCapabilities,
+      match_score: matchScore,
+      recommended: false,
+      recommendation_reason: reason
+    };
+  }).sort((a, b) => b.match_score - a.match_score || a.open_assignments - b.open_assignments ||
+    a.agent_name.localeCompare(b.agent_name));
+  const recommended = candidates.find((item) => item.match_score > 0);
+  if (recommended) recommended.recommended = true;
+  return {
+    task,
+    candidate_count: candidates.length,
+    suggested_agent_id: recommended?.agent_id ?? null,
+    candidates,
+    routing_mode: "preview_only",
+    automatic_assignment: false,
+    execution_allowed: false,
+    generated_at: new Date().toISOString()
+  };
+}
+
+export async function getTaskRoutingPreview(
+  env: Env, ownerId: string, taskId: string
+): Promise<TaskRoutingPreview> {
+  const task = await env.DB.prepare(
+    "SELECT id, title, description, priority, status FROM tasks WHERE id = ? AND owner_id = ?"
+  ).bind(taskId, ownerId).first<{ id: string; title: string; description: string; priority: string; status: string }>();
+  if (!task) throw new Error("task_not_found");
+  const [agents, assignments] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, display_name, role, capabilities_json FROM agent_profiles WHERE owner_id = ? AND status = 'available' ORDER BY display_name"
+    ).bind(ownerId).all<{ id: string; display_name: string; role: string; capabilities_json: string }>(),
+    env.DB.prepare(
+      "SELECT agent_id, COUNT(*) AS open_assignments FROM agent_assignments WHERE owner_id = ? AND status IN ('proposed','accepted') GROUP BY agent_id"
+    ).bind(ownerId).all<{ agent_id: string; open_assignments: number }>()
+  ]);
+  const load = new Map(assignments.results.map((item) => [item.agent_id, Number(item.open_assignments || 0)]));
+  return buildTaskRoutingPreview(task, agents.results, load);
+}
