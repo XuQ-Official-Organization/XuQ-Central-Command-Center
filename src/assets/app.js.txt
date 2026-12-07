@@ -834,12 +834,13 @@ const renderAgentEvents = () => {
 const loadWorkforce = async () => {
   const notice = $("#workforce-notice");
   try {
-    const [agents, assignments, events, tasks] = await Promise.all([
-      api("/api/agents"), api("/api/agent-assignments"), api("/api/agent-events?limit=50&offset=0"), api("/api/tasks?limit=100")
+    const [agents, assignments, events, performance, tasks] = await Promise.all([
+      api("/api/agents"), api("/api/agent-assignments"), api("/api/agent-events?limit=50&offset=0"), api("/api/agent-performance"), api("/api/tasks?limit=100")
     ]);
     state.agents = agents.agents || [];
     state.agentAssignments = assignments.assignments || [];
     state.agentEvents = events.events || [];
+    const agentPerformance = performance.agents || [];
     state.agentEventOffset = state.agentEvents.length;
     state.agentEventsHasMore = Boolean(events.page?.has_more);
     state.tasks = tasks.tasks || [];
@@ -850,6 +851,10 @@ const loadWorkforce = async () => {
       ["OPEN ASSIGNMENTS", openAssignments],
       ["RECENT EVENTS", state.agentEvents.length]
     ].map(([label, value]) => '<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
+    $("#agent-performance").innerHTML = agentPerformance.length ? agentPerformance.map((item) => {
+      const rate = item.completion_rate === null ? "Not enough resolved assignments" : Number(item.completion_rate).toFixed(1) + "%";
+      return '<article class="integration-row"><div><strong>'+escapeHtml(item.agent_name)+'</strong><small>'+escapeHtml(item.agent_status.toUpperCase())+' · '+escapeHtml(item.total_assignments)+' total · '+escapeHtml(item.open_assignments)+' open · '+escapeHtml(item.completed_assignments)+' completed</small><small>Declined: '+escapeHtml(item.declined_assignments)+' · Cancelled: '+escapeHtml(item.cancelled_assignments)+' · Resolved: '+escapeHtml(item.resolved_assignments)+'</small><small>Last assignment activity: '+escapeHtml(item.last_assignment_activity || "No assignment activity")+'</small></div><span class="integration-state state-catalog">'+escapeHtml(rate)+'</span></article>';
+    }).join("") : '<div class="integration-empty">No agent profiles are available for performance reporting.</div>';
     $("#agent-directory").innerHTML = state.agents.length ? state.agents.map((agent) => {
       let capabilities = [];
       try { capabilities = JSON.parse(agent.capabilities_json || "[]"); } catch { capabilities = []; }
@@ -875,7 +880,7 @@ const loadWorkforce = async () => {
 };
 const filterWorkforce = () => {
   const query = state.query.trim().toLowerCase();
-  for (const selector of ["#agent-directory", "#agent-assignments", "#agent-events"]) {
+  for (const selector of ["#agent-directory", "#agent-performance", "#agent-assignments", "#agent-events"]) {
     const container = $(selector);
     for (const item of container.children) item.hidden = Boolean(query) && !item.textContent.toLowerCase().includes(query);
   }
