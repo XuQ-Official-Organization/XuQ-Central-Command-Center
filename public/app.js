@@ -51,12 +51,8 @@
     if (!button) return;
     const view = button.dataset.view;
     const navigate = window.__xuqNavigateView;
-    if (typeof navigate === "function") {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      navigate(view);
-    } else {
-      // Last-resort visual navigation while the main application is recovering.
+    const showFallbackView = () => {
+      // Keep navigation usable if the main view transition throws during recovery.
       const portfolio = ["all", "favorites", "recent"].includes(view);
       for (const selector of [".hero", "#command-center", ".overview", ".operations-section", ".projects-section"]) {
         const element = document.querySelector(selector);
@@ -66,7 +62,24 @@
         const element = document.querySelector(selector);
         if (element) element.hidden = key !== view;
       }
-      document.querySelectorAll("button[data-view]").forEach((item) => item.classList.toggle("active", item.dataset.view === view));
+      document.querySelectorAll("button[data-view]").forEach((item) => {
+        const active = item.dataset.view === view;
+        item.classList.toggle("active", active);
+        if (active) item.setAttribute("aria-current", "page");
+        else item.removeAttribute("aria-current");
+      });
+    };
+    if (typeof navigate === "function") {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      try {
+        navigate(view);
+      } catch (error) {
+        console.error("Primary navigation failed; using the recovery view.", error);
+        showFallbackView();
+      }
+    } else {
+      showFallbackView();
     }
     const dialog = document.querySelector("#mobile-more-dialog");
     if (dialog?.open) dialog.close();
