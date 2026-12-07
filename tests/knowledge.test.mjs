@@ -196,3 +196,9 @@ test("Knowledge indexed search requires verified owner-wide readiness and keeps 
   assert.match(service, /A missing, rebuilding, or unavailable index must never break the existing search/);
   assert.match(service, /title LIKE \? ESCAPE/);
 });
+
+test("portable Knowledge backup excludes derived search tokens and readiness markers", async () => {
+  const exporter = await readFile(new URL("../src/operations/backup-v2-export.ts", import.meta.url), "utf8");
+  assert.match(exporter, /FROM knowledge_documents WHERE owner_id = \?/);
+  assert.doesNotMatch(exporter, /knowledge_search_tokens|knowledge_search_index_documents/);
+});
