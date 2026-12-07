@@ -70,6 +70,18 @@ test("Natural-language command intent parsing offers deterministic safe command 
   assert.equal(context.matchNaturalLanguageCommands("palitan ang theme")[0].action, "theme");
 });
 
+test("Command home displays backend-backed bar, donut and historical line charts", async () => {
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  for (const id of ["command-analytics-status-bar", "command-analytics-status-donut", "command-analytics-history-line"]) {
+    assert.match(html, new RegExp('id="' + id + '"'));
+  }
+  assert.ok(app.includes('api("/api/analytics/overview")'));
+  assert.ok(app.includes('api("/api/analytics/snapshots")'));
+  assert.ok(app.includes('renderAnalyticsCharts(\n      analyticsResult.value.analytics'));
+  assert.ok(app.includes('const commandChartTargets ='));
+});
+
 test("Emergency Operations consolidates owner-scoped incidents and approvals without automated containment", () => {
   assert.match(html, /data-view="emergency"/);
   assert.match(html, /id="emergency-section"/);
