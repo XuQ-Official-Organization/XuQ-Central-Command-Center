@@ -298,7 +298,35 @@ export async function listKnowledgeDocuments(
   if (status && !KNOWLEDGE_STATUSES.has(status)) throw new Error("knowledge_status_invalid");
   const safeQuery = query.trim().slice(0, 120);
   const safeLimit = Math.max(1, Math.min(100, Number.isFinite(limit) ? Math.trunc(limit) : 100));
-  const pattern = "%" + safeQuery.replace(/[\\%_]/g, "\\$&") + "%";
+  const pattern = "%" + safeQuery.replace(/[\\%_]/g, "\\  const pattern = "%" + safeQuery.replace(/[\\%_]/g, "\\$&") + "%";
+  const sql = status") + "%";
+  if (safeQuery) {
+    try {
+      const indexStatus = await getKnowledgeSearchIndexStatus(env, ownerId);
+      const queryTokens = [...countKnowledgeTokens(safeQuery).keys()].sort();
+      if (indexStatus.ready && queryTokens.length > 0 && queryTokens.length <= 8) {
+        const placeholders = queryTokens.map(() => "?").join(", ");
+        const indexedSql =
+          "SELECT d.id, d.owner_id, d.title, d.description, d.source_type, d.source_url, d.status, d.tags_json, d.current_version, d.created_at, d.updated_at " +
+          "FROM knowledge_documents d JOIN (" +
+          "SELECT owner_id, document_id, SUM(title_hits * 8 + tag_hits * 6 + description_hits * 3 + content_hits) AS relevance " +
+          "FROM knowledge_search_tokens WHERE owner_id = ? AND token IN (" + placeholders + ") " +
+          "GROUP BY owner_id, document_id HAVING COUNT(DISTINCT token) = ?" +
+          ") ranked ON ranked.owner_id = d.owner_id AND ranked.document_id = d.id " +
+          "WHERE d.owner_id = ?" + (status ? " AND d.status = ?" : "") +
+          " ORDER BY ranked.relevance DESC, d.updated_at DESC, d.id ASC LIMIT ?";
+        const bindings: Array<string | number> = [
+          ownerId, ...queryTokens, queryTokens.length, ownerId,
+          ...(status ? [status] : []), safeLimit
+        ];
+        const indexed = await env.DB.prepare(indexedSql).bind(...bindings)
+          .all<Omit<KnowledgeDocument, "content">>();
+        if (indexed.results.length) return indexed.results;
+      }
+    } catch {
+      // A missing, rebuilding, or unavailable index must never break the existing search.
+    }
+  }
   const sql = status
     ? "SELECT id, owner_id, title, description, source_type, source_url, status, tags_json, current_version, created_at, updated_at FROM knowledge_documents WHERE owner_id = ? AND status = ? AND (title LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\' OR tags_json LIKE ? ESCAPE '\\') ORDER BY updated_at DESC LIMIT ?"
     : "SELECT id, owner_id, title, description, source_type, source_url, status, tags_json, current_version, created_at, updated_at FROM knowledge_documents WHERE owner_id = ? AND (? = '' OR title LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\' OR tags_json LIKE ? ESCAPE '\\') ORDER BY updated_at DESC LIMIT ?";
