@@ -1144,3 +1144,4 @@ input::placeholder,textarea::placeholder{color:#71819b}
 #project-dialog #project-dependencies{min-height:116px;max-height:220px}
 #project-dialog #project-dependencies option{padding:5px 7px}
 .resource-inventory-search{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 14px}.resource-inventory-search label{font-size:11px;color:var(--muted)}.resource-inventory-search input{flex:1;min-width:220px;max-width:480px;min-height:36px;padding:8px 10px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--text)}
+.resource-inventory-search select{min-height:36px;max-width:170px;padding:7px 9px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--text);font-size:11px}
