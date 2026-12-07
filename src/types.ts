@@ -15,6 +15,8 @@ export interface Env {
   GITHUB_APP_PRIVATE_KEY?: string;
   /** GitHub App slug used to construct the owner-authorized installation URL. */
   GITHUB_APP_SLUG?: string;
+  /** Default-off gate for owner-approved portable backup restore execution. */
+  BACKUP_V2_RESTORE_ENABLED?: string;
 }
 
 export interface Project {
