@@ -298,7 +298,7 @@ test("GitHub App callback feedback runs only after showNotice is initialized", (
 
 
 test("touch navigation remains visible for narrow and Android desktop-site viewports", () => {
-  assert.match(css, /@media\s*\(max-width:900px\),\s*\(pointer:coarse\)\s*and\s*\(max-width:1100px\)/);
+  assert.match(css, /@media\\s*\\(max-width:900px\\),\\s*\\(pointer:coarse\\)\\s*\\{/);
   assert.match(css, /\.mobile-nav\{[^}]*z-index:1000!important/);
   assert.match(css, /\.mobile-nav-item\{[^}]*min-height:48px/);
   assert.match(css, /\.mobile-module-link\{[^}]*touch-action:manipulation/);
@@ -312,5 +312,5 @@ test("PWA manifest, standalone metadata, icon and service worker are exposed wit
   assert.match(serviceWorker, /url\.pathname\.startsWith\("\/api\/"\)/);
   assert.doesNotMatch(serviceWorker, /cache\.put\([^)]*\/api\//);
   assert.match(js, /serviceWorker\.register\("\/sw\.js"/);
-  assert.match(css, /@media\s*\(max-width:900px\),\s*\(pointer:coarse\)\s*and\s*\(max-width:1100px\)/);
+  assert.match(css, /@media\\s*\\(max-width:900px\\),\\s*\\(pointer:coarse\\)\\s*\\{/);
 });
