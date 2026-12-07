@@ -10,6 +10,7 @@ import { createVercelAdapter, verifyVercelToken } from "./integrations/vercel-ad
 import { createActionApproval, decideActionApproval } from "./operations/approval-service";
 import { authorizeControlPlaneChange } from "./operations/control-plane-authorization";
 import { addTaskDependency, createManualTaskRun, createTask, listTaskDependencies, listTaskEvents, listTaskRunEvents, listTaskRuns, listTasks, updateTask, updateTaskRunStatus } from "./operations/task-service";
+import { listProjectDependencies, replaceProjectDependencies } from "./operations/project-dependency-service";
 import type { TaskPriority, TaskRunStatus, TaskStatus } from "./operations/task-service";
 import { createTaskComment, createTaskFromTemplate, createTaskTemplateFromTask, deleteTaskTemplate, listTaskComments, listTaskTemplates } from "./operations/task-enhancements-service";
 import { assignAgentToTask, createAgent, listAgentAssignments, listAgentEvents, listAgents, updateAgentAssignment, updateAgentStatus } from "./operations/agent-service";
@@ -2195,6 +2196,36 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       },
       integrity: { status: integrityIssues === 0 ? "healthy" : "attention", ownership_violations: ownership?.total ?? 0, hierarchy_cycles: hierarchyCycles?.total ?? 0 }
     });
+  }
+
+
+  const projectDependenciesMatch = path.match(/^\/api\/projects\/([\w-]+)\/dependencies$/);
+  if (projectDependenciesMatch && request.method === "GET") {
+    try {
+      const dependencies = await listProjectDependencies(env, ownerId, projectDependenciesMatch[1]!);
+      return json({ dependencies });
+    } catch (error) {
+      return json({ error: error instanceof Error && error.message === "project_not_found" ? "Project not found." : "Project dependencies are unavailable." }, 404);
+    }
+  }
+  if (projectDependenciesMatch && request.method === "PUT") {
+    if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request, 16_384);
+    if (!body || !Array.isArray(body.dependency_ids)) return json({ error: "Provide a list of project dependency IDs." }, 400);
+    try {
+      const dependencies = await replaceProjectDependencies(env, ownerId, ownerId, projectDependenciesMatch[1]!, body.dependency_ids);
+      return json({ dependencies });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const status = code === "project_not_found" || code === "project_dependency_not_found" ? 404 : code === "project_dependency_cycle" ? 409 : 400;
+      const message = code === "project_not_found" ? "Project not found." :
+        code === "project_dependency_not_found" ? "One or more dependency projects were not found in this workspace." :
+        code === "project_dependency_cycle" ? "These dependencies would create a circular project dependency." :
+        code === "project_dependency_self" ? "A project cannot depend on itself." :
+        code === "project_dependencies_duplicate" ? "Remove duplicate dependency selections." :
+        "Provide up to 100 valid project dependency IDs.";
+      return json({ error: message }, status);
+    }
   }
 
   if (request.method === "GET" && path === "/api/projects") {
