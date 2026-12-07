@@ -523,3 +523,13 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 - [ ] Obtain action-specific approval before PR merge, production mutation, or production deployment.
 
 **Safety:** This audit used read-only Cloudflare API calls and SELECT-only D1 queries. No production resource or data was modified.
+
+
+### Cloudflare inventory metadata hardening — 2026-12-07
+- [x] Extend the read-only Cloudflare Worker inventory with compatibility date/flags, handler names, asset/module indicators, logpush status, deployment source and observability-enabled state.
+- [x] Extend D1 inventory with jurisdiction and database file size metadata.
+- [x] Whitelist and bound every returned field; never serialize Worker bindings, secret values, or raw provider responses into the resource record.
+- [x] Normalize arrays to bounded scalar strings to satisfy the provider-neutral metadata contract.
+- [x] Add regression fixtures containing deliberately sensitive fields and assert they do not appear in normalized output.
+- [x] Pass TypeScript typecheck, full test suite, browser JavaScript syntax, whitespace checks, dependency audit, secret scan and Worker build artifact on branch head `0d64c85e2d56f63b8ba5d4eeb97a1b2231400da6`.
+- [ ] Complete authenticated runtime acceptance for connected Cloudflare accounts; this inventory remains read-only and does not implement provider-side management actions.
