@@ -672,3 +672,13 @@ test("GitHub repository review exposes Dependabot security alerts with explicit 
   assert.match(js, /firstPatchedVersion/);
   assert.match(js, /severity\.toUpperCase\(\)/);
 });
+
+test("Cloudflare storage discovery is reachable from the provider connection UI", () => {
+  assert.match(js, /data-discover="r2_bucket"/);
+  assert.match(js, /data-discover="kv_namespace"/);
+  assert.match(js, /Discover R2 buckets/);
+  assert.match(js, /Discover Workers KV/);
+  assert.match(js, /r2_bucket:"R2 buckets"/);
+  assert.match(js, /kv_namespace:"Workers KV namespaces"/);
+  assert.equal(publicJs, js, "published browser bundle matches the canonical source asset");
+});
