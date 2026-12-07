@@ -2326,14 +2326,17 @@ $("#organization-tenant-members").addEventListener("click", async (event) => {
   const row = button.closest("[data-organization-member]");
   const organizationId = $("#organization-id").value.trim();
   if (!row || organizationId.length < 16 || organizationId.length > 80) return;
+  const nextRole = row.querySelector("[data-organization-member-role]").value;
+  const nextStatus = row.querySelector("[data-organization-member-status]").value;
+  if (nextStatus === "revoked" && !window.confirm("Revoke this organization membership? This cannot be silently reactivated.")) return;
   button.disabled = true;
   try {
     await api("/api/organizations/" + encodeURIComponent(organizationId) + "/members", {
       method: "PATCH",
       body: JSON.stringify({
         subject_id: row.dataset.organizationMember,
-        role: row.querySelector("[data-organization-member-role]").value,
-        status: row.querySelector("[data-organization-member-status]").value
+        role: nextRole,
+        status: nextStatus
       })
     });
     $("#organization-notice").textContent = "Organization membership updated and audit event recorded.";
