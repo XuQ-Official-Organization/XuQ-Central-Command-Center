@@ -185,3 +185,14 @@ test("Knowledge index maintenance controls drive bounded backfill and verificati
   assert.match(app, /limit: 10/);
   assert.equal(publicApp, app, "browser bundle must match the canonical source");
 });
+
+test("Knowledge indexed search requires verified owner-wide readiness and keeps LIKE fallback", async () => {
+  const service = await readFile(new URL("../src/operations/knowledge-service.ts", import.meta.url), "utf8");
+  assert.match(service, /const indexStatus = await getKnowledgeSearchIndexStatus\(env, ownerId\)/);
+  assert.match(service, /if \(indexStatus\.ready && queryTokens\.length > 0 && queryTokens\.length <= 8\)/);
+  assert.match(service, /COUNT\(DISTINCT token\) = \?/);
+  assert.match(service, /title_hits \* 8 \+ tag_hits \* 6 \+ description_hits \* 3 \+ content_hits/);
+  assert.match(service, /ORDER BY ranked\.relevance DESC, d\.updated_at DESC, d\.id ASC/);
+  assert.match(service, /A missing, rebuilding, or unavailable index must never break the existing search/);
+  assert.match(service, /title LIKE \? ESCAPE/);
+});
