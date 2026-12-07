@@ -281,3 +281,10 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Preserve the sidebar's bounded height and contain scroll gestures within the navigation list.
 - [x] Add regression coverage confirming every lower workspace destination remains present alongside the scroll behavior.
 - [ ] Verify navigation scrolling and destination selection in authenticated desktop and Android browser sessions.
+
+ 
+### Navigation accessibility and module route integrity — 2026-12-07
+- [x] Expose the active destination on all desktop, mobile-tab, and mobile-module navigation buttons with `aria-current="page"`.
+- [x] Clear stale active-page semantics when navigating to another module.
+- [x] Add regression coverage requiring every sidebar module to have a content section and data loader.
+- [ ] Verify active navigation announcements with assistive technology in authenticated browser sessions.
