@@ -446,6 +446,15 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [ ] Real authenticated Android and desktop acceptance remains outstanding.
 
 
+### Knowledge documentation freshness monitoring — 2026-12-07
+- [x] Add a read-only freshness report for published Knowledge documents.
+- [x] Classify documents as fresh, review soon (60+ days), or stale (90+ days); future/invalid timestamps are handled safely.
+- [x] Exclude drafts and archived documents from freshness counts.
+- [x] Add an oldest-first review queue capped at 25 items with direct document review links.
+- [x] Add tests for date thresholds and owner-scoped published-only queries.
+- [ ] Verify the report in authenticated Android and desktop sessions and complete a manual document-review workflow.
+- [ ] Automated source validation and background freshness checks remain incomplete.
+
 ### Emergency Operations response visibility — 2026-12-07
 - [x] Add a dedicated Emergency Ops view in the primary navigation.
 - [x] Aggregate owner-scoped Monitoring overview, active incidents and pending approval requests.
