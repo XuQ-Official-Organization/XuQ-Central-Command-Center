@@ -166,7 +166,7 @@ test("Cloudflare D1 discovery normalizes database metadata and rejects unsupport
     assert.equal(result.resources[0].metadata.file_size, 1048576);
     assert.equal(result.complete, true);
     assert.doesNotMatch(JSON.stringify(result), /must-not-leak|api_token/);
-    await assert.rejects(() => adapter.discoverCloudflareResources("D".repeat(32), "account_123", "r2_bucket", null), /cloudflare_resource_type_unsupported/);
+    await assert.rejects(() => adapter.discoverCloudflareResources("D".repeat(32), "account_123", "unknown_resource", null), /cloudflare_resource_type_unsupported/);
     assert.equal(calls, 1);
   } finally { globalThis.fetch = originalFetch; }
 });
