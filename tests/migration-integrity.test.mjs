@@ -49,6 +49,7 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
     database.prepare("INSERT INTO projects (id, owner_id, name) VALUES (?, ?, ?)").run("project-a", "owner-a", "Project A");
     database.prepare("INSERT INTO projects (id, owner_id, name) VALUES (?, ?, ?)").run("project-b", "owner-a", "Project B");
     database.prepare("INSERT INTO projects (id, owner_id, name) VALUES (?, ?, ?)").run("project-foreign", "owner-b", "Foreign Project");
+    database.prepare("INSERT INTO projects (id, owner_id, name) VALUES (?, ?, ?)").run("project-c", "owner-a", "Project C");
     database.prepare("INSERT INTO project_dependencies (id, owner_id, project_id, depends_on_project_id, created_by) VALUES (?, ?, ?, ?, ?)")
       .run("dependency-a-b", "owner-a", "project-a", "project-b", "owner-a");
     assert.throws(
@@ -60,6 +61,14 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
       () => database.prepare("INSERT INTO project_dependencies (id, owner_id, project_id, depends_on_project_id, created_by) VALUES (?, ?, ?, ?, ?)")
         .run("dependency-self", "owner-a", "project-a", "project-a", "owner-a"),
       /CHECK constraint failed/
+    );
+
+    database.prepare("INSERT INTO project_dependencies (id, owner_id, project_id, depends_on_project_id, created_by) VALUES (?, ?, ?, ?, ?)")
+      .run("dependency-b-c", "owner-a", "project-b", "project-c", "owner-a");
+    assert.throws(
+      () => database.prepare("INSERT INTO project_dependencies (id, owner_id, project_id, depends_on_project_id, created_by) VALUES (?, ?, ?, ?, ?)")
+        .run("dependency-c-a", "owner-a", "project-c", "project-a", "owner-a"),
+      /project dependency cycle/
     );
 
     database.prepare(
