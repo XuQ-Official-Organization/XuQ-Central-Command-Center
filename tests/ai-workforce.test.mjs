@@ -68,20 +68,20 @@ test("AI Workforce service stores descriptive agent metadata only and never exec
 
 test("AI Workforce activity history is owner-scoped, append-only, bounded and rendered in the workspace", async () => {
   const service = await readFile(new URL("../src/operations/agent-service.ts", import.meta.url), "utf8");
-  assert.match(service, /FROM agent_events WHERE owner_id = \\? ORDER BY created_at DESC, id DESC LIMIT 100/);
-  assert.match(service, /JSON\\.parse\\(String\\(row\\.details_json/);
-  assert.match(service, /catch \\{ details = \\{\\}; \\}/);
+  assert.match(service, /FROM agent_events WHERE owner_id = \? ORDER BY created_at DESC, id DESC LIMIT 100/);
+  assert.match(service, /JSON\.parse\(String\(row\.details_json/);
+  assert.match(service, /catch \{ details = \{\}; \}/);
 
   const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
-  assert.match(api, /path === "\\/api\\/agent-events"/);
-  assert.match(api, /listAgentEvents\\(env, ownerId\\)/);
+  assert.match(api, /path === "\/api\/agent-events"/);
+  assert.match(api, /listAgentEvents\(env, ownerId\)/);
 
   const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
   const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
   assert.match(html, /id="agent-events"/);
-  assert.match(app, /api\\("\\/api\\/agent-events"\\)/);
-  assert.match(app, /item\\.event_type/);
-  assert.match(app, /item\\.created_at/);
+  assert.match(app, /api\("\/api\/agent-events"\)/);
+  assert.match(app, /item\.event_type/);
+  assert.match(app, /item\.created_at/);
   assert.match(app, /#agent-events/);
 });
 
