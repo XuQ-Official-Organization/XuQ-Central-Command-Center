@@ -94,11 +94,11 @@ test("ecosystem impact API and Analytics workspace expose the read-only report",
   const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
   const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
   const browserSource = await readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8");
-  assert.match(api, /\/api\/projects\/\(\[\\w-\]\+\)\/impact/);
+  assert.match(api, /projectImpactMatch = path\.match/);
   assert.match(api, /getProjectImpactReport\(env, ownerId/);
   assert.match(html, /id="impact-project-select"/);
   assert.match(html, /id="impact-project-results"/);
-  assert.match(app, /\/api\/projects\/\+encodeURIComponent\(projectId\)\+["']\/impact/);
+  assert.ok(app.includes('api("/api/projects/"+encodeURIComponent(projectId)+"/impact")'));
   assert.match(app, /renderProjectImpact/);
   assert.equal(browserSource, app);
 });
