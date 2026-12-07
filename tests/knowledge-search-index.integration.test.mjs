@@ -157,7 +157,8 @@ test("Knowledge create and content update atomically reset exact-index verificat
     assert.equal(nextMarker.verified_at, null);
     assert.equal((await service.getKnowledgeSearchIndexStatus(env, "owner-a")).ready, false);
     const tokens = database.prepare("SELECT token FROM knowledge_search_tokens WHERE owner_id = ? AND document_id = ? ORDER BY token").all("owner-a", created.id);
-    assert.deepEqual(tokens.map((row) => row.token), ["delta", "gamma"]);
+    assert.deepEqual(tokens.map((row) => row.token), ["delta", "gamma", "initial", "operational", "ops", "runbook"]);
+    assert.ok(!tokens.some((row) => ["alpha", "beta"].includes(row.token)), "old content tokens must be removed");
   } finally {
     database.close();
   }
