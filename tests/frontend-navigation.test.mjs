@@ -35,7 +35,9 @@ test("every ID-addressable browser button has a direct or explicitly delegated i
     ["mobile-more-toggle", 'mobileMoreToggle.addEventListener("click"']
   ]);
   const unbound = buttonIds.filter((id) => {
-    const direct = new RegExp('(?:\\\\$\\\\("#' + id + '"\\\\)|getElementById\\\\("' + id + '"\\\\)|querySelector\\\\("#' + id + '"\\\\))\\\\.addEventListener').test(js);
+    const direct = js.includes('$("' + "#" + id + '").addEventListener') ||
+      js.includes('getElementById("' + id + '").addEventListener') ||
+      js.includes('querySelector("' + "#" + id + '").addEventListener');
     return !direct && !js.includes(delegatedBindings.get(id) || "__no_delegated_binding__");
   });
   assert.deepEqual(unbound, [], "Every ID-addressable button must have a click or form-submit binding");
