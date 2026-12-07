@@ -104,3 +104,41 @@ test("GitHub provider catalog reports read-only adapter while live owner authori
   assert.match(adapter, /resolveInstallationToken/);
   assert.match(adapter, /resourceType !== "repository"/);
 });
+
+test("GitHub pull request reader returns safe normalized metadata and pagination without mutating upstream state", async () => {
+  const { listGitHubPullRequests } = await loadAdapter();
+  const requests = [];
+  const result = await listGitHubPullRequests("installation-token", "xuq-official", "Agent-auXQent", "open", 1, async (url, init) => {
+    requests.push({ url: String(url), method: init.method, authorization: init.headers.Authorization });
+    return response([{
+      id: 501, number: 42, title: "Review platform changes", state: "open", draft: true,
+      html_url: "https://github.com/xuq-official/Agent-auXQent/pull/42",
+      user: { login: "reviewer" }, created_at: "2026-12-07T06:00:00Z",
+      updated_at: "2026-12-07T06:10:00Z", head: { ref: "feature/review" }, base: { ref: "main" }
+    }], { Link: '<https://api.github.com/repos/xuq-official/Agent-auXQent/pulls?state=open&per_page=50&page=2>; rel="next"' });
+  });
+  assert.equal(result.pullRequests.length, 1);
+  assert.equal(result.pullRequests[0].number, 42);
+  assert.equal(result.pullRequests[0].draft, true);
+  assert.equal(result.pullRequests[0].author, "reviewer");
+  assert.equal(result.pullRequests[0].htmlUrl, "https://github.com/xuq-official/Agent-auXQent/pull/42");
+  assert.equal(result.nextPage, 2);
+  assert.equal(requests[0].method, "GET");
+  assert.equal(requests[0].authorization, "Bearer installation-token");
+  assert.equal(JSON.stringify(result).includes("installation-token"), false);
+});
+
+test("GitHub pull request reader validates repository, state and page inputs", async () => {
+  const { listGitHubPullRequests } = await loadAdapter();
+  const fetcher = async () => response([]);
+  await assert.rejects(() => listGitHubPullRequests("token", "xuq-official", "../repo", "open", 1, fetcher), /github_repository_invalid/);
+  await assert.rejects(() => listGitHubPullRequests("token", "xuq-official", "repo", "pending", 1, fetcher), /github_pull_request_state_invalid/);
+  await assert.rejects(() => listGitHubPullRequests("token", "xuq-official", "repo", "open", 0, fetcher), /github_cursor_invalid/);
+  await assert.rejects(() => listGitHubPullRequests("", "xuq-official", "repo", "open", 1, fetcher), /github_credential_unavailable/);
+});
+
+test("GitHub pull request reader maps provider authorization and availability failures safely", async () => {
+  const { listGitHubPullRequests } = await loadAdapter();
+  await assert.rejects(() => listGitHubPullRequests("token", "xuq-official", "repo", "open", 1, async () => response({}, {}, 403)), /github_authorization_failed/);
+  await assert.rejects(() => listGitHubPullRequests("token", "xuq-official", "repo", "open", 1, async () => response({}, {}, 503)), /github_provider_unavailable/);
+});
