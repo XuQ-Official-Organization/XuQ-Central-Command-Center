@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
+import ts from "typescript";
 
 test("organization invitation acceptance lookup uses valid SQLite expiry syntax and rejects expired or suspended invitations", async () => {
   const service = await readFile(new URL("../src/operations/organization-invitation-service.ts", import.meta.url), "utf8");
@@ -45,8 +46,8 @@ test("invitation acceptance executes the complete D1 batch against the organizat
     'import { authorizeOrganizationPermission } from "./organization-membership-service";',
     "const authorizeOrganizationPermission = async () => null;"
   );
-  const compiled = (await import("typescript")).default.transpileModule(source, {
-    compilerOptions: { module: (await import("typescript")).default.ModuleKind.ESNext, target: (await import("typescript")).default.ScriptTarget.ES2022 }
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
   }).outputText;
   const { acceptOrganizationInvitation } = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
   const db = new DatabaseSync(":memory:");
