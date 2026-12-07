@@ -17,7 +17,7 @@ const [html, js, publicJs, css, canonicalCss, apiSource, serviceWorker, workerSo
 
 test("Universal Command Interface exposes searchable owner-safe navigation and dialog commands", () => {
   const start = js.indexOf("const universalCommandCatalog = [");
-  const end = js.indexOf("\\n];", start) + 3;
+  const end = js.indexOf("\n];", start) + 3;
   assert.ok(start >= 0 && end > start, "command catalog exists");
   const catalogContext = {};
   const catalogSource = js.slice(start, end).replace("const universalCommandCatalog =", "globalThis.universalCommandCatalog =");
