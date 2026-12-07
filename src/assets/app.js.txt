@@ -441,7 +441,7 @@ const loadIntegrations = async (append = false) => {
       const resourceHref = safeHttpUrl(item.canonical_url);
       const link = resourceHref && new URL(resourceHref).protocol === "https:" ? '<a href="'+escapeHtml(resourceHref)+'" target="_blank" rel="noopener noreferrer">Open provider resource ↗</a>' : "";
       const githubConnection = item.provider_key === "github" && item.resource_type === "repository" ? state.integrationData.connections.find((connection) => connection.id === item.connection_id && connection.provider_key === "github" && connection.status === "connected") : null;
-      const pullRequestAction = githubConnection ? '<div class="provider-discovery-actions"><button class="mini-button" type="button" data-github-pulls data-connection="'+escapeHtml(githubConnection.id)+'" data-repository="'+escapeHtml(githubConnection.external_account_id+"/"+item.display_name)+'">Pull requests</button><button class="mini-button" type="button" data-github-insight="branches" data-connection="'+escapeHtml(githubConnection.id)+'" data-repository="'+escapeHtml(githubConnection.external_account_id+"/"+item.display_name)+'">Branches</button><button class="mini-button" type="button" data-github-insight="commits" data-connection="'+escapeHtml(githubConnection.id)+'" data-repository="'+escapeHtml(githubConnection.external_account_id+"/"+item.display_name)+'">Commits</button><button class="mini-button" type="button" data-github-insight="workflow_runs" data-connection="'+escapeHtml(githubConnection.id)+'" data-repository="'+escapeHtml(githubConnection.external_account_id+"/"+item.display_name)+'">CI runs</button></div>' : "";
+      const pullRequestAction = githubConnection ? '<div class="provider-discovery-actions"><button class="mini-button" type="button" data-github-pulls data-connection="'+escapeHtml(githubConnection.id)+'" data-repository="'+escapeHtml(githubConnection.external_account_id+"/"+item.display_name)+'">Pull requests</button><button class="mini-button" type="button" data-github-insight="branches" data-connection="'+escapeHtml(githubConnection.id)+'" data-repository="'+escapeHtml(githubConnection.external_account_id+"/"+item.display_name)+'">Branches</button><button class="mini-button" type="button" data-github-insight="commits" data-connection="'+escapeHtml(githubConnection.id)+'" data-repository="'+escapeHtml(githubConnection.external_account_id+"/"+item.display_name)+'">Commits</button><button class="mini-button" type="button" data-github-insight="workflow_runs" data-connection="'+escapeHtml(githubConnection.id)+'" data-repository="'+escapeHtml(githubConnection.external_account_id+"/"+item.display_name)+'">CI runs</button><button class="mini-button" type="button" data-github-insight="dependabot_alerts" data-connection="'+escapeHtml(githubConnection.id)+'" data-repository="'+escapeHtml(githubConnection.external_account_id+"/"+item.display_name)+'">Security alerts</button></div>' : "";
       const workspaceOptions = '<option value="">Unassigned</option>'+state.projects.map((project)=>'<option value="'+escapeHtml(project.id)+'"'+(item.workspace_id===project.id?' selected':'')+'>'+escapeHtml(project.name)+'</option>').join("");
       const ownershipControl = '<div class="provider-discovery-actions"><select data-resource-workspace aria-label="Assign '+escapeHtml(item.display_name)+' to workspace">'+workspaceOptions+'</select><button class="mini-button" type="button" data-assign-resource="'+escapeHtml(item.id)+'">Assign</button></div>';
       const lifecycleOptions = ["active", "paused", "archived"].map((value)=>'<option value="'+value+'"'+(item.lifecycle===value?' selected':'')+'>'+value.charAt(0).toUpperCase()+value.slice(1)+'</option>').join("");
@@ -504,6 +504,12 @@ const loadGitHubPullRequests = async (append = false) => {
         const result = String(item.conclusion || item.status || "unknown").toUpperCase();
         const tone = item.conclusion === "success" ? "healthy" : item.conclusion === "failure" || item.conclusion === "cancelled" ? "down" : "attention";
         return '<article class="integration-row"><div><strong>'+escapeHtml(item.name || "Workflow run")+'</strong><small>'+escapeHtml(item.branch || "Branch unavailable")+' · '+escapeHtml(item.event || "Event unavailable")+' · '+escapeHtml(item.actor || "Unknown actor")+' · '+escapeHtml(item.updatedAt || "Date unavailable")+'</small></div><div class="provider-discovery-actions"><span class="integration-state state-'+tone+'">'+escapeHtml(result)+'</span>'+link+'</div></article>';
+      }
+      if (context.kind === "dependabot_alerts") {
+        const severity = String(item.severity || "unknown").toLowerCase();
+        const tone = ["critical","high"].includes(severity) ? "down" : severity === "moderate" ? "attention" : "catalog";
+        const link = typeof item.htmlUrl === "string" && item.htmlUrl.startsWith("https://github.com/") ? '<a href="'+escapeHtml(item.htmlUrl)+'" target="_blank" rel="noopener noreferrer">Open security alert ↗</a>' : "";
+        return '<article class="integration-row"><div><strong>#'+escapeHtml(item.number)+' · '+escapeHtml(item.packageName || "Unknown package")+'</strong><small>'+escapeHtml(item.summary || "Advisory summary unavailable")+' · '+escapeHtml(item.ecosystem || "Unknown ecosystem")+' · '+escapeHtml(item.manifestPath || "Manifest unavailable")+' · Patched: '+escapeHtml(item.firstPatchedVersion || "Not specified")+'</small></div><div class="provider-discovery-actions"><span class="integration-state state-'+tone+'">'+escapeHtml(severity.toUpperCase())+'</span>'+link+'</div></article>';
       }
       const link = typeof item.htmlUrl === "string" && item.htmlUrl.startsWith("https://github.com/") ? '<a href="'+escapeHtml(item.htmlUrl)+'" target="_blank" rel="noopener noreferrer">Open pull request ↗</a>' : "";
       const status = item.mergedAt ? "MERGED" : item.state.toUpperCase();
@@ -1904,7 +1910,7 @@ $("#resource-inventory").addEventListener("click", async (event) => {
   if (!button) return;
   const repository = button.dataset.repository || "";
   const kind = button.dataset.githubInsight || "pull_requests";
-  if (!/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]{1,100}$/.test(repository) || !["pull_requests", "branches", "commits", "workflow_runs"].includes(kind)) {
+  if (!/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]{1,100}$/.test(repository) || !["pull_requests", "branches", "commits", "workflow_runs", "dependabot_alerts"].includes(kind)) {
     $("#integrations-notice").textContent = "This repository reference is invalid. Run GitHub repository discovery again.";
     return;
   }
@@ -1917,7 +1923,7 @@ $("#resource-inventory").addEventListener("click", async (event) => {
     nextPage: 1
   };
   $("#github-pull-requests-panel").hidden = false;
-  $("#github-pull-requests-title").textContent = kind === "pull_requests" ? "GitHub pull request review" : kind === "branches" ? "GitHub branch inventory" : kind === "commits" ? "GitHub commit history" : "GitHub CI/CD workflow runs";
+  $("#github-pull-requests-title").textContent = kind === "pull_requests" ? "GitHub pull request review" : kind === "branches" ? "GitHub branch inventory" : kind === "commits" ? "GitHub commit history" : kind === "workflow_runs" ? "GitHub CI/CD workflow runs" : "GitHub dependency security alerts";
   $("#github-pull-requests-context").textContent = repository+" · Read-only repository intelligence";
   $("#github-pull-request-controls").hidden = kind !== "pull_requests";
   $("#github-pull-requests-list").innerHTML = '<div class="loading">Loading '+kind.replaceAll("_"," ")+'…</div>';
