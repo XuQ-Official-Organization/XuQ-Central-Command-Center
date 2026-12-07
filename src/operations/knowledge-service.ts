@@ -1,4 +1,5 @@
 import type { Env } from "../types";
+import { buildKnowledgeSearchTokenRows, type KnowledgeSearchTokenRow } from "./knowledge-search-index";
 
 export type KnowledgeStatus = "draft" | "published" | "archived";
 export type KnowledgeSourceType = "note" | "link";
@@ -57,6 +58,41 @@ export const KNOWLEDGE_STATUS_TRANSITIONS: Record<KnowledgeStatus, readonly Know
 };
 export const canTransitionKnowledgeStatus = (from: KnowledgeStatus, to: KnowledgeStatus): boolean => from === to || KNOWLEDGE_STATUS_TRANSITIONS[from].includes(to);
 
+const knowledgeSearchIndexStatements = (
+  env: Env, ownerId: string, documentId: string, rows: KnowledgeSearchTokenRow[],
+  expected?: { version: number; title: string; description: string; content: string; tagsJson: string }
+) => {
+  const statements = expected ? [
+    env.DB.prepare(
+      "DELETE FROM knowledge_search_tokens WHERE owner_id = ? AND document_id = ? AND EXISTS (SELECT 1 FROM knowledge_documents WHERE id = ? AND owner_id = ? AND current_version = ? AND title = ? AND description = ? AND content = ? AND tags_json = ?)"
+    ).bind(ownerId, documentId, documentId, ownerId, expected.version, expected.title, expected.description, expected.content, expected.tagsJson)
+  ] : [];
+  for (let offset = 0; offset < rows.length; offset += 70) {
+    const chunk = rows.slice(offset, offset + 70);
+    const values = chunk.map(() => "(?, ?, ?, ?, ?, ?, ?)").join(", ");
+    const bindings = chunk.flatMap((row) => [
+      ownerId, documentId, row.token, row.title_hits, row.description_hits, row.content_hits, row.tag_hits
+    ]);
+    if (expected) {
+      const selects = chunk.map(() =>
+        "SELECT ?, id, ?, ?, ?, ?, ? FROM knowledge_documents WHERE id = ? AND owner_id = ? AND current_version = ? AND title = ? AND description = ? AND content = ? AND tags_json = ?"
+      ).join(" UNION ALL ");
+      const guardedBindings = chunk.flatMap((row) => [
+        ownerId, row.token, row.title_hits, row.description_hits, row.content_hits, row.tag_hits,
+        documentId, ownerId, expected.version, expected.title, expected.description, expected.content, expected.tagsJson
+      ]);
+      statements.push(env.DB.prepare(
+        "INSERT INTO knowledge_search_tokens (owner_id, document_id, token, title_hits, description_hits, content_hits, tag_hits) " + selects
+      ).bind(...guardedBindings));
+    } else {
+      statements.push(env.DB.prepare(
+        "INSERT INTO knowledge_search_tokens (owner_id, document_id, token, title_hits, description_hits, content_hits, tag_hits) VALUES " + values
+      ).bind(...bindings));
+    }
+  }
+  return statements;
+};
+
 export async function listKnowledgeDocuments(
   env: Env, ownerId: string, query = "", status?: KnowledgeStatus | null, limit = 100
 ): Promise<Array<Omit<KnowledgeDocument, "content">>> {
@@ -106,7 +142,10 @@ export async function createKnowledgeDocument(
     ).bind(versionId, actorId, id, ownerId),
     env.DB.prepare(
       "INSERT INTO knowledge_events (id, owner_id, document_id, actor_id, event_type, details_json) SELECT ?, owner_id, id, ?, 'knowledge.created', ? FROM knowledge_documents WHERE id = ? AND owner_id = ? AND current_version = 1 AND changes() > 0"
-    ).bind(eventId, actorId, JSON.stringify({ version: 1, source_type: sourceType }), id, ownerId)
+    ).bind(eventId, actorId, JSON.stringify({ version: 1, source_type: sourceType }), id, ownerId),
+    ...knowledgeSearchIndexStatements(env, ownerId, id, buildKnowledgeSearchTokenRows({
+      title, description, content, tagsJson
+    }))
   ]);
   const document = await getKnowledgeDocument(env, ownerId, id);
   if (!document) throw new Error("knowledge_create_failed");
@@ -155,6 +194,13 @@ export async function updateKnowledgeDocument(
     ).bind(crypto.randomUUID(), actorId,
       JSON.stringify({ version: nextVersion, status: { from: current.status, to: status } }),
       documentId, ownerId, nextVersion, status));
+  }
+  if (versionChanged) {
+    statements.push(...knowledgeSearchIndexStatements(
+      env, ownerId, documentId,
+      buildKnowledgeSearchTokenRows({ title, description, content, tagsJson }),
+      { version: nextVersion, title, description, content, tagsJson }
+    ));
   }
   const results = await env.DB.batch(statements);
   if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("knowledge_update_conflict");
