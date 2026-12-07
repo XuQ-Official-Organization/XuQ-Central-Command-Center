@@ -14,7 +14,7 @@ import type { TaskPriority, TaskRunStatus, TaskStatus } from "./operations/task-
 import { createTaskComment, createTaskFromTemplate, createTaskTemplateFromTask, deleteTaskTemplate, listTaskComments, listTaskTemplates } from "./operations/task-enhancements-service";
 import { assignAgentToTask, createAgent, listAgentAssignments, listAgentEvents, listAgents, updateAgentAssignment, updateAgentStatus } from "./operations/agent-service";
 import type { AgentOperatingMode, AgentType, AgentStatus, AssignmentStatus } from "./operations/agent-service";
-import { createKnowledgeDocument, getKnowledgeDocument, listKnowledgeDocuments, listKnowledgeEvents, listKnowledgeVersions, updateKnowledgeDocument } from "./operations/knowledge-service";
+import { backfillKnowledgeSearchIndex, createKnowledgeDocument, getKnowledgeDocument, getKnowledgeSearchIndexStatus, listKnowledgeDocuments, listKnowledgeEvents, listKnowledgeVersions, updateKnowledgeDocument, verifyKnowledgeSearchIndex } from "./operations/knowledge-service";
 import { getAnalyticsOverview } from "./operations/analytics-service";
 import { captureAnalyticsSnapshot, listAnalyticsSnapshots } from "./operations/analytics-snapshot-service";
 import { getMonitoringOverview } from "./operations/monitoring-service";
@@ -1391,6 +1391,40 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         agent_assignment_conflict: "This assignment changed in another request. Refresh and retry your update."
       };
       return json({ error: messages[code] ?? "The assignment could not be updated." }, code === "agent_assignment_conflict" ? 409 : 400);
+    }
+  }
+
+  if (request.method === "GET" && path === "/api/knowledge/index/status") {
+    try {
+      return json({ index: await getKnowledgeSearchIndexStatus(env, ownerId) });
+    } catch {
+      return json({ error: "The Knowledge search index is not available yet." }, 503);
+    }
+  }
+
+  if (request.method === "POST" && path === "/api/knowledge/index/backfill") {
+    const body = await readSmallJson(request) ?? {};
+    const cursor = cleanText(body.cursor, 128);
+    const limit = Number(body.limit ?? 10);
+    try {
+      const result = await backfillKnowledgeSearchIndex(env, ownerId, cursor, limit);
+      const index = await getKnowledgeSearchIndexStatus(env, ownerId);
+      return json({ ...result, index });
+    } catch {
+      return json({ error: "The Knowledge search index backfill could not be completed." }, 503);
+    }
+  }
+
+  if (request.method === "POST" && path === "/api/knowledge/index/verify") {
+    const body = await readSmallJson(request) ?? {};
+    const cursor = cleanText(body.cursor, 128);
+    const limit = Number(body.limit ?? 10);
+    try {
+      const result = await verifyKnowledgeSearchIndex(env, ownerId, cursor, limit);
+      const index = await getKnowledgeSearchIndexStatus(env, ownerId);
+      return json({ ...result, index });
+    } catch {
+      return json({ error: "The Knowledge search index verification could not be completed." }, 503);
     }
   }
 
