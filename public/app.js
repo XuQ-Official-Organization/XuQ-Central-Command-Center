@@ -1985,6 +1985,10 @@ $("#refresh-ai-offices").addEventListener("click", loadAIOffices);
 $("#refresh-messenger").addEventListener("click", loadMessenger);
 $("#refresh-automation").addEventListener("click", loadAutomation);
 $("#refresh-ai-providers").addEventListener("click", loadAIProviders);
+for (const selector of ["#ai-model-search", "#ai-model-provider-filter", "#ai-model-capability-filter"]) {
+  $(selector).addEventListener("input", filterAIProviders);
+  $(selector).addEventListener("change", filterAIProviders);
+}
 $("#refresh-mcp").addEventListener("click", loadMCPRegistry);
 $("#refresh-admin").addEventListener("click", loadAdmin);
 $("#export-audit-events").addEventListener("click", async (event) => {
