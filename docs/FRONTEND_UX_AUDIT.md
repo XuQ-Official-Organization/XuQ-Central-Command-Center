@@ -24,7 +24,7 @@
 7. Chart cards use the existing design tokens, border language and accent palette; no charting dependency was introduced.
 8. Mobile CSS collapses the chart grid and preserves a scrollable trend viewport on narrow screens.
 9. The primary command-home dashboard now displays the same owner-scoped bar, donut and historical line charts without requiring a separate Analytics navigation step.
-10. Added focused chart-rendering and command-home integration tests; PR #91 passed all 452 automated tests, browser JavaScript syntax validation, Worker dry-run build, dependency audit and secret scanning.
+10. Added focused chart-rendering and command-home integration tests; PR #91 passed all 453 automated tests, browser JavaScript syntax validation, Worker dry-run build, dependency audit and secret scanning.
 
 ## Interaction and trust requirements
 
