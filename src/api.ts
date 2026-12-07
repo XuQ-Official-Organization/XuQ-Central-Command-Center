@@ -1612,7 +1612,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     if (!existing) {
       await env.DB.prepare(
         "INSERT INTO provider_connections (id, owner_id, provider_key, display_name, external_account_id, status, scopes_json) VALUES (?, ?, 'github', ?, ?, 'pending', '[]')"
-      ).bind(connectionId, installation.accountLogin, installation.accountLogin).run();
+      ).bind(connectionId, ownerId, installation.accountLogin, installation.accountLogin).run();
     }
     try {
       await storeProviderCredential(env, ownerId, connectionId, JSON.stringify({ installationId: installation.id }));
