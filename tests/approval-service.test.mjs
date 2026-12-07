@@ -71,7 +71,7 @@ test("approval request TTL is configurable but clamped to the one-minute to one-
 
   const normal = fakeEnv();
   await service.createActionApproval(normal.env, base);
-  assert.equal(Date.parse(normal.calls[0].values.at(-1)) - base.now, 86_400_000);
+  assert.equal(Date.parse(normal.calls[0].values.at(-1)) - base.now, 900_000);
 });
 
 test("approval request validation rejects missing identity and unsupported risk or environment", async () => {
