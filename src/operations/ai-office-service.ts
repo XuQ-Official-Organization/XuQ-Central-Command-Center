@@ -21,14 +21,12 @@ export const canTransitionAIOfficeMembership = (from: AIOfficeMembershipStatus, 
 export const canTransitionAIOfficeHandoff = (from: AIOfficeHandoffStatus, to: AIOfficeHandoffStatus): boolean => from === to || AIOFFICE_HANDOFF_TRANSITIONS[from].includes(to);
 const slugify = (value: string): string => value.toLowerCase().normalize("NFKD")
   .replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80);
-const appendOfficeEvent = async (
+const officeEventStatement = (
   env: Env, ownerId: string, officeId: string, actorId: string,
   eventType: string, details: Record<string, unknown>
-): Promise<void> => {
-  await env.DB.prepare(
-    "INSERT INTO ai_office_events (id, owner_id, office_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?)"
-  ).bind(crypto.randomUUID(), ownerId, officeId, actorId, eventType, JSON.stringify(details)).run();
-};
+) => env.DB.prepare(
+  "INSERT INTO ai_office_events (id, owner_id, office_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+).bind(crypto.randomUUID(), ownerId, officeId, actorId, eventType, JSON.stringify(details));
 
 export async function listAIOffices(env: Env, ownerId: string): Promise<Array<Record<string, unknown>>> {
   const result = await env.DB.prepare(
@@ -49,17 +47,21 @@ export async function createAIOffice(
   if (!slug || slug.length > 80) throw new Error("ai_office_slug_invalid");
   if (description.length > 2000 || responsibilities.length > 4000) throw new Error("ai_office_description_invalid");
   const id = crypto.randomUUID();
+  let results: Awaited<ReturnType<Env["DB"]["batch"]>>;
   try {
-    await env.DB.prepare(
-      "INSERT INTO ai_offices (id, owner_id, name, slug, description, responsibilities, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)"
-    ).bind(id, ownerId, name, slug, description, responsibilities, actorId).run();
+    results = await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO ai_offices (id, owner_id, name, slug, description, responsibilities, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)"
+      ).bind(id, ownerId, name, slug, description, responsibilities, actorId),
+      officeEventStatement(env, ownerId, id, actorId, "ai_office.created", { name, slug })
+    ]);
   } catch {
     const existing = await env.DB.prepare("SELECT id FROM ai_offices WHERE owner_id = ? AND slug = ?")
       .bind(ownerId, slug).first<{ id: string }>();
     if (existing) throw new Error("ai_office_slug_conflict");
     throw new Error("ai_office_create_failed");
   }
-  await appendOfficeEvent(env, ownerId, id, actorId, "ai_office.created", { name, slug });
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("ai_office_create_failed");
   const office = await env.DB.prepare("SELECT * FROM ai_offices WHERE id = ? AND owner_id = ?")
     .bind(id, ownerId).first<Record<string, unknown>>();
   if (!office) throw new Error("ai_office_create_failed");
@@ -75,10 +77,12 @@ export async function updateAIOfficeStatus(
   if (!current) return null;
   if (status !== current.status && !AIOFFICE_STATUS_TRANSITIONS[current.status].includes(status)) throw new Error("ai_office_status_transition_invalid");
   if (status !== current.status) {
-    const changed = await env.DB.prepare("UPDATE ai_offices SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?")
-      .bind(status, officeId, ownerId, current.status).run();
-    if ((changed.meta?.changes ?? 0) !== 1) throw new Error("ai_office_status_conflict");
-    await appendOfficeEvent(env, ownerId, officeId, actorId, "ai_office.status.changed", { from: current.status, to: status });
+    const results = await env.DB.batch([
+      env.DB.prepare("UPDATE ai_offices SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?")
+        .bind(status, officeId, ownerId, current.status),
+      officeEventStatement(env, ownerId, officeId, actorId, "ai_office.status.changed", { from: current.status, to: status })
+    ]);
+    if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("ai_office_status_conflict");
   }
   return await env.DB.prepare("SELECT * FROM ai_offices WHERE id = ? AND owner_id = ?")
     .bind(officeId, ownerId).first<Record<string, unknown>>();
@@ -105,18 +109,19 @@ export async function addAIOfficeMember(
   if (office.status !== "active") throw new Error("ai_office_not_active");
   const existing = await env.DB.prepare("SELECT id, status FROM ai_office_memberships WHERE owner_id = ? AND office_id = ? AND agent_id = ?")
     .bind(ownerId, officeId, agentId).first<{ id: string; status: AIOfficeMembershipStatus }>();
-  let membershipId = existing?.id;
-  if (existing) {
-    if (existing.status !== "removed") throw new Error("ai_office_member_exists");
-    await env.DB.prepare("UPDATE ai_office_memberships SET status = 'invited', membership_role = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?")
-      .bind(role, existing.id, ownerId).run();
-  } else {
-    membershipId = crypto.randomUUID();
-    await env.DB.prepare(
-      "INSERT INTO ai_office_memberships (id, owner_id, office_id, agent_id, membership_role, status, created_by) VALUES (?, ?, ?, ?, ?, 'invited', ?)"
-    ).bind(membershipId, ownerId, officeId, agentId, role, actorId).run();
-  }
-  await appendOfficeEvent(env, ownerId, officeId, actorId, "ai_office.member.invited", { membership_id: membershipId, agent_id: agentId, role });
+  const membershipId = existing?.id ?? crypto.randomUUID();
+  if (existing && existing.status !== "removed") throw new Error("ai_office_member_exists");
+  const mutation = existing
+    ? env.DB.prepare("UPDATE ai_office_memberships SET status = 'invited', membership_role = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = 'removed'")
+        .bind(role, membershipId, ownerId)
+    : env.DB.prepare(
+        "INSERT INTO ai_office_memberships (id, owner_id, office_id, agent_id, membership_role, status, created_by) VALUES (?, ?, ?, ?, ?, 'invited', ?)"
+      ).bind(membershipId, ownerId, officeId, agentId, role, actorId);
+  const results = await env.DB.batch([
+    mutation,
+    officeEventStatement(env, ownerId, officeId, actorId, "ai_office.member.invited", { membership_id: membershipId, agent_id: agentId, role })
+  ]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("ai_office_membership_conflict");
   return await env.DB.prepare("SELECT * FROM ai_office_memberships WHERE id = ? AND owner_id = ?")
     .bind(membershipId, ownerId).first<Record<string, unknown>>() ?? {};
 }
@@ -130,10 +135,12 @@ export async function updateAIOfficeMemberStatus(
   if (!current) return null;
   if (status !== current.status && !AIOFFICE_MEMBERSHIP_TRANSITIONS[current.status].includes(status)) throw new Error("ai_office_membership_transition_invalid");
   if (status !== current.status) {
-    const changed = await env.DB.prepare("UPDATE ai_office_memberships SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?")
-      .bind(status, membershipId, ownerId, current.status).run();
-    if ((changed.meta?.changes ?? 0) !== 1) throw new Error("ai_office_membership_conflict");
-    await appendOfficeEvent(env, ownerId, current.office_id, actorId, "ai_office.member.status.changed", { membership_id: membershipId, agent_id: current.agent_id, from: current.status, to: status });
+    const results = await env.DB.batch([
+      env.DB.prepare("UPDATE ai_office_memberships SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?")
+        .bind(status, membershipId, ownerId, current.status),
+      officeEventStatement(env, ownerId, current.office_id, actorId, "ai_office.member.status.changed", { membership_id: membershipId, agent_id: current.agent_id, from: current.status, to: status })
+    ]);
+    if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("ai_office_membership_conflict");
   }
   return await env.DB.prepare("SELECT * FROM ai_office_memberships WHERE id = ? AND owner_id = ?")
     .bind(membershipId, ownerId).first<Record<string, unknown>>();
@@ -154,15 +161,18 @@ export async function linkAIOfficeResource(
   if (!resource) throw new Error("ai_office_resource_not_found");
   const id = crypto.randomUUID();
   try {
-    await env.DB.prepare("INSERT INTO ai_office_resources (id, owner_id, office_id, resource_type, resource_id, added_by) VALUES (?, ?, ?, ?, ?, ?)")
-      .bind(id, ownerId, officeId, resourceType, resourceId, actorId).run();
+    const results = await env.DB.batch([
+      env.DB.prepare("INSERT INTO ai_office_resources (id, owner_id, office_id, resource_type, resource_id, added_by) VALUES (?, ?, ?, ?, ?, ?)")
+        .bind(id, ownerId, officeId, resourceType, resourceId, actorId),
+      officeEventStatement(env, ownerId, officeId, actorId, "ai_office.resource.linked", { resource_type: resourceType, resource_id: resourceId })
+    ]);
+    if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("ai_office_resource_link_failed");
   } catch {
     const existing = await env.DB.prepare("SELECT id FROM ai_office_resources WHERE owner_id = ? AND office_id = ? AND resource_type = ? AND resource_id = ?")
       .bind(ownerId, officeId, resourceType, resourceId).first<{ id: string }>();
     if (existing) throw new Error("ai_office_resource_already_linked");
     throw new Error("ai_office_resource_link_failed");
   }
-  await appendOfficeEvent(env, ownerId, officeId, actorId, "ai_office.resource.linked", { resource_type: resourceType, resource_id: resourceId });
   return { id, office_id: officeId, resource_type: resourceType, resource_id: resourceId };
 }
 
