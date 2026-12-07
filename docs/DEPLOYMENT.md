@@ -1,5 +1,38 @@
 # Production deployment runbook
 
+## Current authoritative state — 2026-12-07
+
+This runbook records the current verified baseline and release gates. Older dated release records below are historical evidence only and must not be used as current production state.
+
+- Product: **XûQ Central Command Center**.
+- Production Worker: `xuq-central-command-center`, version 12, serving 100% traffic from source commit `5015e7f0f951e4a84d248109242711fb1f370754`.
+- Current GitHub `main`: `6a439f1d04f9f56aa91779a6e35fff8e2a3c0505`; production is behind this commit.
+- PR #82 and #84 are closed and merged. PR #85 is an open, unmerged documentation-only reconciliation PR; its CI passed 427 tests, typecheck, security checks and a no-deploy build artifact.
+- Production D1 database: `xuq-central-command-center-db`, UUID `8d5cead5-8016-4aa5-94de-b2d0ec0a75cd`; migration ledger `0001`–`0025`.
+- Candidate migration `0026_project_dependencies.sql` is not applied. Do not apply it until its exact SQL, D1 compatibility, backup/restore and rollback are independently reviewed and the owner explicitly approves that exact migration.
+- Feature matrix: 224 capabilities; 163 Partial, 61 Unverified, 0 Verified. This is not a completed production release.
+- Outstanding: exact-main release validation, full feature acceptance, authenticated Android/desktop browser acceptance, Organization tenant/membership architecture, full provider lifecycle, Cloudflare backup/rollback preflight and post-deployment smoke tests.
+- Agent execution, automation dispatch, paid AI and external MCP execution remain disabled.
+- No production mutation is authorized by this runbook. No staging writes.
+
+## Release gates
+
+1. Verify the exact source commit, tests, security checks, reproducible build artifact and digest.
+2. Complete the 224-capability audit and resolve or explicitly disposition all blockers.
+3. Complete authenticated browser acceptance for Android and desktop, including every sidebar destination and interactive control.
+4. Obtain Agent Lee's read-only Cloudflare preflight, backup/restore evidence and rollback plan.
+5. Obtain separate explicit owner approval immediately before any production D1 migration, production Worker deployment, settings/secrets change, paid AI enablement or external MCP execution.
+6. Deploy only the exact approved artifact and migration set, then verify Worker version/traffic, Access, API behavior, owner workflows, D1 ledger, logs and rollback readiness.
+
+Do not mark production released until all applicable gates and post-deployment evidence pass.
+
+---
+
+## Historical deployment records
+
+The sections below are retained for audit history; their dated version numbers, commits, migration counts and status statements are not current unless re-verified.
+# Production deployment runbook
+
 **Product:** XûQ Central Command Center  
 **Environment:** Production only. No staging environment is created.
 

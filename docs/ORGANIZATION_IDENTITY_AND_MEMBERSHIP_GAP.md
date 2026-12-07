@@ -34,3 +34,13 @@ The dedicated Organization view now exposes the owner-scoped profile, current me
 ## Current status
 
 Blocked for full implementation by the missing shared-tenant identity contract and Cloudflare member-directory integration. No production settings, secrets, database, or Access policy were changed while documenting this gap.
+
+## Additional read-only Cloudflare membership discovery — 2026-12-07
+
+A read-only query against the verified Command Center Cloudflare account's account-members endpoint succeeded from the connected Cloudflare session and returned two accepted account-member records. Member identities and role details are intentionally not copied into repository documentation.
+
+The Cloudflare API schema lists `GET /accounts/{account_id}/members` as requiring **Account Settings Read** or **SCIM Provisioning** permission. This confirms that a dynamic account-member source is technically available to a suitably authorized server-side integration. It does not establish that the Command Center Worker currently has that permission or a credential to call the endpoint.
+
+The audited Worker binding inventory did not show a Cloudflare account API credential for member discovery. Do not reuse a broad personal API token or add a token to Worker secrets without a separate owner-approved least-privilege credential plan. Agent Lee must confirm the appropriate account scope and permission, token owner/lifecycle, rotation, revocation, and audit requirements.
+
+This discovery narrows the blocker: the membership source exists and is readable from the connected admin session, but the application's stable tenant mapping, Worker-side least-privilege access, invitation/role lifecycle, and route-wide tenant authorization are still unimplemented and unverified.

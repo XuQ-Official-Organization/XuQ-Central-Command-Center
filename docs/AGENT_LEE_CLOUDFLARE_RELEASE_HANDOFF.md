@@ -1,5 +1,50 @@
 # Agent Lee — Cloudflare Production Release Handoff
 
+## Current authoritative release state — 2026-12-07
+
+This section supersedes every older PR, commit, Worker-version, D1-ledger, and artifact reference below. The historical runbook is retained for audit context only. Re-read live Cloudflare state before acting; do not rely on this document as authorization to mutate production.
+
+- Product: **XûQ Central Command Center** only. Do not modify or deploy aûXQént AI Office.
+- Repository: `XuQ-Official-Organization/XuQ-Central-Command-Center`.
+- Current GitHub `main`: `6a439f1d04f9f56aa91779a6e35fff8e2a3c0505`.
+- PR #82: closed and merged; merge commit `d74fa524c42823600ef306f8184259b5f13e31c9`.
+- PR #84: closed and merged; merge commit `1a7f8c5ca923cb6caf52966ca2bb5baa8ac36b91`.
+- PR #85: documentation reconciliation only; open and unmerged; current head `c433512beda5af1ba4f8d69d1426f89900592498`. Its latest CI passed typecheck, 427 tests, Worker build artifact, secret scanning and dependency audit. Do not merge it automatically.
+- PR #85 build artifact is `16064396921`, 350,637 bytes, SHA-256 `a9723bb34095c07e93ce02b8fd74d2f2a81d438949a6bb7bf63412c521aba4ed`. It is a docs-branch artifact, not an approved production artifact.
+- Production Worker: `xuq-central-command-center`, version 12, 100% traffic, source commit `5015e7f0f951e4a84d248109242711fb1f370754`. It is behind current `main`.
+- Production D1: `xuq-central-command-center-db`, database UUID `8d5cead5-8016-4aa5-94de-b2d0ec0a75cd`; ledger `0001`–`0025`. Migration `0026_project_dependencies.sql` is not applied.
+- Feature matrix: 224 total; 163 Partial; 61 Unverified; 0 Verified. The system is not feature-complete or fully production-accepted.
+- Authenticated Android/desktop runtime acceptance remains outstanding. Organization shared-tenant identity/membership and full provider lifecycle remain incomplete. Agent execution, automation dispatch, paid AI and external MCP execution remain disabled.
+- A D1 integrity diagnostic returned `SQLITE_AUTH`; do not claim foreign-key or integrity verification from that failed query.
+
+### Required Agent Lee work — read-only preflight only
+
+1. Reconfirm the exact Cloudflare account, Worker, hostname, active version/source annotation, traffic, compatibility settings, bindings, and observability.
+2. Reconfirm D1 binding/database UUID and migration ledger using read-only queries. Do not apply migration 0026.
+3. Verify whether a production D1 export/backup can be completed and restored; report exact export/restore evidence, retention, and rollback limitations without writing.
+4. Confirm the Worker upload/deployment mechanism can publish the exact approved commit and static assets atomically, preserving every existing binding and secret name.
+5. Prepare a rollback plan for Worker version and database compatibility. Do not execute it.
+6. Return a preflight report with exact account/resource identifiers and evidence. Report secret binding names/presence only; never disclose values.
+
+### Prohibited without separate explicit owner approval
+
+- No production Worker deployment or traffic change.
+- No production D1 migration, write, backup mutation, restore, or deletion.
+- No Worker settings, Access policy, bindings, or secret changes.
+- No staging writes or staging environment creation.
+- No paid AI enablement or external MCP execution.
+- No PR merge.
+
+The owner has said to continue toward release, but each protected production mutation still requires its own exact action approval after readiness is established. **Do not deploy the current main or the PR #85 docs artifact as a shortcut around the incomplete feature and runtime gates.**
+
+---
+
+## Historical runbook and audit archive
+
+The sections below preserve earlier release records. They are not current instructions where they conflict with the authoritative state above.
+
+# Agent Lee — Cloudflare Production Release Handoff
+
 **Product:** XûQ Central Command Center  
 **Scope:** This handoff is only for the Command Center. Do not modify or deploy the separate aûXQént AI Office application.  
 **Mode:** Read-only preflight and release-plan preparation only until the owner explicitly authorizes each production database/deployment action.  
