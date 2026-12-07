@@ -93,7 +93,7 @@ test("builds a valid owner-scoped v2 export and explicitly reports filtered reco
   assert.ok(envelope.excluded.some((item) => item.category === "task_lifecycle" && item.reason.includes("1 record")));
   assert.ok(envelope.excluded.some((item) => item.category === "agent_lifecycle" && item.reason.includes("1 record")));
   assert.ok(envelope.excluded.some((item) => item.category === "knowledge_lifecycle" && item.reason.includes("1 record")));
-  assert.ok(queries.every((sql) => /WHERE (?:[a-z]+\\.)?owner_id = \\?/i.test(sql)));
+  assert.ok(queries.every((sql) => /WHERE (?:[a-z]+\.)?owner_id = \?/i.test(sql)));
   assert.ok(queries.some((sql) => /JOIN projects p ON p.id = s.project_id/i.test(sql)));
 });
 
