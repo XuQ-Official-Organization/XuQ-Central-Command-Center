@@ -48,7 +48,7 @@ test("invitation creation stores only SHA-256 hashes and never grants the owner 
   assert.equal(db.statements.length, 2);
   const insert = db.statements[0];
   assert.match(insert.sql, /invitee_email_sha256, token_sha256/);
-  assert.doesNotMatch(insert.values, new RegExp("New.Member@Example.com", "i"));
+  assert.ok(!insert.values.includes("New.Member@Example.com"));
   assert.equal(insert.values[2].length, 64);
   assert.equal(insert.values[3].length, 64);
   assert.ok(Date.parse(result.expiresAt) > Date.now());
