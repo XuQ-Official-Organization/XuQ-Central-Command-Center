@@ -18,17 +18,109 @@ const MANIFEST_ENTRY_KEYS = new Set(["record_count", "byte_count", "sha256"]);
 const COMPATIBILITY_KEYS = new Set(["minimum_schema_version", "maximum_schema_version"]);
 
 const PORTABLE_DATASETS = new Set([
-  "projects", "shortcuts", "resource_inventory", "provider_connections",
-  "tasks", "task_dependencies", "agent_profiles", "agent_assignments",
-  "knowledge_documents", "knowledge_versions", "orchestration_plans",
-  "orchestration_plan_steps", "task_templates", "task_comments",
-  "central_agent_profiles", "central_agent_intakes", "ai_offices",
-  "ai_office_resources", "ai_office_handoffs", "conversations", "messages",
-  "automation_workflows", "automation_versions", "automation_triggers",
-  "ai_provider_policy", "ai_provider_connections", "ai_model_profiles",
-  "ai_routing_profiles", "mcp_policy", "mcp_servers", "mcp_tools",
+  // Conservative data-only allowlist. Provider connections, executable
+  // definitions, collaboration identities, approvals, histories and policies
+  // remain excluded until they have separately reviewed restore contracts.
+  "projects", "shortcuts", "tasks", "agent_profiles",
+  "knowledge_documents", "task_templates",
   "admin_account_profiles", "admin_preferences", "admin_notification_preferences"
 ]);
+
+const DATASET_FIELDS: Record<string, Set<string>> = {
+  projects: new Set(["id", "name", "description", "notes", "icon", "color", "sort_order", "kind", "parent_id", "status"]),
+  shortcuts: new Set(["id", "project_id", "title", "url", "category", "description", "favorite", "sort_order", "environment", "provider"]),
+  tasks: new Set(["id", "workspace_id", "title", "description", "priority", "due_at", "sort_order", "status"]),
+  agent_profiles: new Set(["id", "display_name", "role", "description", "agent_type", "status", "provider_key", "model_key", "capabilities_json", "operating_mode"]),
+  knowledge_documents: new Set(["id", "title", "description", "content", "source_type", "source_url", "status", "tags_json", "current_version"]),
+  task_templates: new Set(["id", "title", "description", "priority", "due_offset_days"]),
+  admin_account_profiles: new Set(["organization_display_name", "contact_label", "timezone"]),
+  admin_preferences: new Set(["theme", "density", "date_format", "default_landing_view"]),
+  admin_notification_preferences: new Set(["in_app_tasks", "in_app_approvals", "in_app_security", "in_app_automation"])
+};
+
+const DATASET_ENUMS: Record<string, Record<string, Set<string>>> = {
+  projects: { kind: new Set(["business", "project", "system"]), status: new Set(["active", "paused", "archived"]) },
+  shortcuts: { environment: new Set(["production", "staging", "development", "administration", "documentation", "other"]) },
+  tasks: { priority: new Set(["low", "normal", "high", "urgent"]), status: new Set(["inbox"]) },
+  agent_profiles: { agent_type: new Set(["ai", "human", "system"]), status: new Set(["draft"]), operating_mode: new Set(["manual_only"]) },
+  knowledge_documents: { source_type: new Set(["note", "link"]), status: new Set(["draft"]) },
+  task_templates: { priority: new Set(["low", "normal", "high", "urgent"]) },
+  admin_preferences: {
+    theme: new Set(["system", "dark", "light"]),
+    density: new Set(["comfortable", "compact"]),
+    date_format: new Set(["YYYY-MM-DD", "DD/MM/YYYY", "MM/DD/YYYY"]),
+    default_landing_view: new Set(["all", "favorites", "recent"])
+  }
+};
+
+const DATASET_REQUIRED: Record<string, Set<string>> = {
+  projects: new Set(["id", "name"]),
+  shortcuts: new Set(["id", "project_id", "title", "url"]),
+  tasks: new Set(["id", "title", "status"]),
+  agent_profiles: new Set(["id", "display_name", "role", "status", "operating_mode"]),
+  knowledge_documents: new Set(["id", "title", "content", "status", "current_version"]),
+  task_templates: new Set(["id", "title", "priority"]),
+  admin_account_profiles: new Set(["organization_display_name", "contact_label", "timezone"]),
+  admin_preferences: new Set(["theme", "density", "date_format", "default_landing_view"]),
+  admin_notification_preferences: new Set(["in_app_tasks", "in_app_approvals", "in_app_security", "in_app_automation"])
+};
+
+const DATASET_STRING_LIMITS: Record<string, Record<string, number>> = {
+  projects: { id: 128, name: 80, description: 4000, notes: 10000, icon: 32, color: 16, parent_id: 128 },
+  shortcuts: { id: 128, project_id: 128, title: 80, url: 2048, category: 80, description: 2000, provider: 80 },
+  tasks: { id: 128, workspace_id: 128, title: 120, description: 4000, due_at: 40 },
+  agent_profiles: { id: 128, display_name: 100, role: 80, description: 2000, provider_key: 80, model_key: 120, capabilities_json: 4096 },
+  knowledge_documents: { id: 128, title: 160, description: 2000, content: 50000, source_url: 2048, tags_json: 4096 },
+  task_templates: { id: 128, title: 120, description: 4000 },
+  admin_account_profiles: { organization_display_name: 120, contact_label: 120, timezone: 80 }
+};
+
+function validateDatasetRecord(dataset: string, row: Record<string, unknown>): string | null {
+  const fields = DATASET_FIELDS[dataset];
+  const required = DATASET_REQUIRED[dataset];
+  if (!fields || !required || Object.keys(row).some((key) => !fields.has(key)) ||
+      [...required].some((key) => !(key in row))) return "backup_record_fields_invalid";
+
+  for (const [key, value] of Object.entries(row)) {
+    if (FORBIDDEN_KEY.test(key) || key.toLowerCase() === "owner_id") return "backup_forbidden_field";
+    const limit = DATASET_STRING_LIMITS[dataset]?.[key];
+    if (limit !== undefined && value !== null && (typeof value !== "string" || value.length > limit)) return "backup_record_value_invalid";
+    const allowed = DATASET_ENUMS[dataset]?.[key];
+    if (allowed && (typeof value !== "string" || !allowed.has(value))) return "backup_record_state_unsafe";
+    if (["sort_order", "favorite", "current_version", "due_offset_days", "in_app_tasks", "in_app_approvals", "in_app_security", "in_app_automation"].includes(key)) {
+      if (value === null && key === "due_offset_days") continue;
+      if (typeof value !== "number" || !Number.isSafeInteger(value)) return "backup_record_value_invalid";
+    }
+    if (["id", "project_id", "workspace_id", "parent_id"].includes(key) && value !== null &&
+        (typeof value !== "string" || value.length < 1 || value.length > 128)) return "backup_record_value_invalid";
+  }
+
+  if (dataset === "shortcuts") {
+    try {
+      const url = new URL(String(row.url));
+      if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) return "backup_record_value_invalid";
+    } catch { return "backup_record_value_invalid"; }
+    if (typeof row.favorite === "number" && ![0, 1].includes(row.favorite)) return "backup_record_value_invalid";
+  }
+  if (dataset === "tasks" && row.status !== "inbox") return "backup_record_state_unsafe";
+  if (dataset === "agent_profiles" && (row.status !== "draft" || row.operating_mode !== "manual_only")) return "backup_record_state_unsafe";
+  if (dataset === "knowledge_documents" && (row.status !== "draft" || row.current_version !== 1)) return "backup_record_state_unsafe";
+  if (dataset === "task_templates" && row.due_offset_days !== undefined &&
+      row.due_offset_days !== null && (Number(row.due_offset_days) < 0 || Number(row.due_offset_days) > 365)) return "backup_record_value_invalid";
+  if (dataset === "admin_notification_preferences" &&
+      Object.values(row).some((value) => typeof value !== "number" || ![0, 1].includes(value))) return "backup_record_value_invalid";
+  if (dataset === "admin_account_profiles") {
+    try { new Intl.DateTimeFormat("en", { timeZone: String(row.timezone) }); }
+    catch { return "backup_record_value_invalid"; }
+  }
+  if (dataset === "knowledge_documents" && row.source_url !== undefined && row.source_url !== null) {
+    try {
+      const url = new URL(String(row.source_url));
+      if (url.protocol !== "https:" && url.protocol !== "http:") return "backup_record_value_invalid";
+    } catch { return "backup_record_value_invalid"; }
+  }
+  return null;
+}
 
 const FORBIDDEN_KEY = /(?:secret|token|password|passwd|ciphertext|private[_-]?key|credential|session|cookie|authorization|access[_-]?key|refresh[_-]?token|api[_-]?key)/i;
 
@@ -177,6 +269,8 @@ export async function validateBackupV2Envelope(value: unknown): Promise<BackupV2
     try {
       for (const row of rows) {
         if (!isRecord(row)) throw new Error("backup_record_invalid");
+        const recordError = validateDatasetRecord(name, row);
+        if (recordError) throw new Error(recordError);
       }
       const canonical = canonicalize(rows);
       const byteCount = new TextEncoder().encode(canonical).byteLength;
