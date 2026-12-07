@@ -13,6 +13,10 @@ export const BACKUP_V2_MAX_RECORDS = 20_000;
 export const BACKUP_V2_MAX_DEPTH = 16;
 export const BACKUP_V2_MAX_STRING_LENGTH = 100_000;
 
+const ENVELOPE_KEYS = new Set(["format", "version", "created_at", "source_app", "schema_version", "manifest", "datasets", "excluded", "compatibility"]);
+const MANIFEST_ENTRY_KEYS = new Set(["record_count", "byte_count", "sha256"]);
+const COMPATIBILITY_KEYS = new Set(["minimum_schema_version", "maximum_schema_version"]);
+
 const PORTABLE_DATASETS = new Set([
   "projects", "shortcuts", "resource_inventory", "provider_connections",
   "tasks", "task_dependencies", "agent_profiles", "agent_assignments",
@@ -108,6 +112,7 @@ export async function validateBackupV2Envelope(value: unknown): Promise<BackupV2
     return { valid: false, errors: ["backup_envelope_invalid"], recordCount, datasetCount, canonicalByteCount };
   }
 
+  if (Object.keys(value).some((key) => !ENVELOPE_KEYS.has(key)) || Object.keys(value).length !== ENVELOPE_KEYS.size) errors.push("backup_envelope_fields_invalid");
   if (value.format !== BACKUP_V2_FORMAT) errors.push("backup_format_unsupported");
   if (value.version !== BACKUP_V2_VERSION) errors.push("backup_version_unsupported");
   if (value.source_app !== "XûQ Central Command Center") errors.push("backup_source_invalid");
@@ -148,7 +153,7 @@ export async function validateBackupV2Envelope(value: unknown): Promise<BackupV2
       continue;
     }
     recordCount += rows.length;
-    if (!isNonNegativeSafeInteger(manifest.record_count) ||
+    if (Object.keys(manifest).some((key) => !MANIFEST_ENTRY_KEYS.has(key)) || Object.keys(manifest).length !== MANIFEST_ENTRY_KEYS.size ||\n        !isNonNegativeSafeInteger(manifest.record_count) ||
         !isNonNegativeSafeInteger(manifest.byte_count) ||
         typeof manifest.sha256 !== "string" ||
         !/^[a-f0-9]{64}$/.test(manifest.sha256)) {
