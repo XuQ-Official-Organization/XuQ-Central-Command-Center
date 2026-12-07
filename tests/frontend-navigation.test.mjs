@@ -456,3 +456,15 @@ test("project dialog exposes and persists owner-scoped project dependencies", as
   assert.match(js, /dependency_ids:dependencyIds/);
   assert.match(html, /Circular dependencies are blocked/);
 });
+
+test("Organization is a real desktop and mobile view backed by current owner membership data", () => {
+  assert.match(html, /data-view="organization"/);
+  assert.match(html, /id="organization-section"/);
+  assert.match(html, /id="organization-members"/);
+  assert.match(html, /id="organization-roles"/);
+  assert.match(js, /organization: "#organization-section"/);
+  assert.match(js, /const loadOrganization = async/);
+  assert.match(js, /api\("\/api\/admin"\)/);
+  assert.match(js, /result\.membership_management_enabled/);
+  assert.match(js, /shared organization tenant and trusted dynamic member directory are still required/);
+});
