@@ -267,3 +267,10 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Prevent invalid date parsing from returning NaN in the activity comparator.
 - [x] Add regression assertions for finite timestamp handling.
 - [ ] Confirm ordering against real authenticated API responses during runtime verification.
+
+ 
+### Global search destination filtering — 2026-12-07
+- [x] Preserve the selected result title in the workspace search state when opening its destination module.
+- [x] Keep the selected record title in the search input so the destination module can narrow its visible records.
+- [x] Add a regression test for the state transition order.
+- [ ] Verify each result kind against live authenticated module data; direct record deep-linking remains unverified.
