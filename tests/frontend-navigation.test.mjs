@@ -28,7 +28,7 @@ test("New Task uses an early delegated handler and does not depend on late featu
 });
 
 test("every ID-addressable browser button has a direct or explicitly delegated interaction binding", () => {
-  const buttonIds = [...html.matchAll(/<button\\b[^>]*\\bid="([^"]+)"[^>]*>/g)].map((match) => match[1]);
+  const buttonIds = [...html.matchAll(/<button\b[^>]*\bid="([^"]+)"[^>]*>/g)].map((match) => match[1]);
   const delegatedBindings = new Map([
     ["add-task", 'const addTaskButton = target?.closest("#add-task")'],
     ["cloudflare-connect-submit", '$("#cloudflare-connect-form").addEventListener("submit"'],
