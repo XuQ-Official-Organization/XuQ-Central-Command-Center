@@ -50,6 +50,7 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
     database.prepare("INSERT INTO projects (id, owner_id, name) VALUES (?, ?, ?)").run("project-b", "owner-a", "Project B");
     database.prepare("INSERT INTO projects (id, owner_id, name) VALUES (?, ?, ?)").run("project-foreign", "owner-b", "Foreign Project");
     database.prepare("INSERT INTO projects (id, owner_id, name) VALUES (?, ?, ?)").run("project-c", "owner-a", "Project C");
+    database.prepare("INSERT INTO projects (id, owner_id, name) VALUES (?, ?, ?)").run("project-d", "owner-a", "Project D");
     database.prepare("INSERT INTO project_dependencies (id, owner_id, project_id, depends_on_project_id, created_by) VALUES (?, ?, ?, ?, ?)")
       .run("dependency-a-b", "owner-a", "project-a", "project-b", "owner-a");
     assert.throws(
@@ -68,6 +69,14 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
     assert.throws(
       () => database.prepare("INSERT INTO project_dependencies (id, owner_id, project_id, depends_on_project_id, created_by) VALUES (?, ?, ?, ?, ?)")
         .run("dependency-c-a", "owner-a", "project-c", "project-a", "owner-a"),
+      /project dependency cycle/
+    );
+
+    database.prepare("INSERT INTO project_dependencies (id, owner_id, project_id, depends_on_project_id, created_by) VALUES (?, ?, ?, ?, ?)")
+      .run("dependency-c-d", "owner-a", "project-c", "project-d", "owner-a");
+    assert.throws(
+      () => database.prepare("UPDATE project_dependencies SET depends_on_project_id = ? WHERE id = ?")
+        .run("project-a", "dependency-c-d"),
       /project dependency cycle/
     );
 
