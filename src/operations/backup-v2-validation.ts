@@ -153,7 +153,8 @@ export async function validateBackupV2Envelope(value: unknown): Promise<BackupV2
       continue;
     }
     recordCount += rows.length;
-    if (Object.keys(manifest).some((key) => !MANIFEST_ENTRY_KEYS.has(key)) || Object.keys(manifest).length !== MANIFEST_ENTRY_KEYS.size ||\n        !isNonNegativeSafeInteger(manifest.record_count) ||
+    if (Object.keys(manifest).some((key) => !MANIFEST_ENTRY_KEYS.has(key)) || Object.keys(manifest).length !== MANIFEST_ENTRY_KEYS.size ||
+        !isNonNegativeSafeInteger(manifest.record_count) ||
         !isNonNegativeSafeInteger(manifest.byte_count) ||
         typeof manifest.sha256 !== "string" ||
         !/^[a-f0-9]{64}$/.test(manifest.sha256)) {
