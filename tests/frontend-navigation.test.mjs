@@ -47,6 +47,25 @@ test("Universal Command Interface supports keyboard selection without filtering 
   assert.ok(js.includes("loadOperations()"));
 });
 
+test("Natural-language command intent parsing offers deterministic safe command suggestions", () => {
+  const catalogStart = js.indexOf("const universalCommandCatalog = [");
+  const catalogEnd = js.indexOf("\\n];", catalogStart) + 3;
+  const parserStart = js.indexOf("const isNaturalLanguageCommandIntent =", catalogEnd);
+  const parserEnd = js.indexOf("\\nconst renderGlobalSearch", parserStart);
+  assert.ok(catalogStart >= 0 && catalogEnd > catalogStart && parserStart > catalogEnd && parserEnd > parserStart);
+  const catalogSource = js.slice(catalogStart, catalogEnd).replace("const universalCommandCatalog =", "globalThis.universalCommandCatalog =");
+  const parserSource = js.slice(parserStart, parserEnd) + "\\nglobalThis.isNaturalLanguageCommandIntent = isNaturalLanguageCommandIntent; globalThis.matchNaturalLanguageCommands = matchNaturalLanguageCommands;";
+  const context = {};
+  new Script(catalogSource + "\\n" + parserSource, { filename: "natural-language-command-parser.js" }).runInNewContext(context);
+  assert.equal(context.isNaturalLanguageCommandIntent("please open tasks"), true);
+  assert.equal(context.isNaturalLanguageCommandIntent("search tasks"), false);
+  assert.equal(context.matchNaturalLanguageCommands("open task engine")[0].view, "tasks");
+  assert.equal(context.matchNaturalLanguageCommands("create a task")[0].button, "#add-task");
+  assert.equal(context.matchNaturalLanguageCommands("switch to dark theme")[0].action, "theme");
+  assert.equal(context.matchNaturalLanguageCommands("refresh workspace")[0].action, "refresh");
+  assert.equal(context.matchNaturalLanguageCommands("delete project").length, 0);
+});
+
 test("New Task uses an early delegated handler and does not depend on late feature initialization", () => {
   const earlyHandler = js.indexOf('const addTaskButton = target?.closest("#add-task")');
   const stateDeclaration = js.indexOf("const state = {");
