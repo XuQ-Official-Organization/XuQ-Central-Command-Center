@@ -102,7 +102,16 @@ export async function discoverCloudflareResources(
         metadata: {
           ...(typeof row.created_on === "string" ? { created_on: row.created_on.slice(0, 40) } : {}),
           ...(typeof row.modified_on === "string" ? { modified_on: row.modified_on.slice(0, 40) } : {}),
-          ...(typeof row.usage_model === "string" ? { usage_model: row.usage_model.slice(0, 40) } : {})
+          ...(typeof row.usage_model === "string" ? { usage_model: row.usage_model.slice(0, 40) } : {}),
+          ...(typeof row.compatibility_date === "string" ? { compatibility_date: row.compatibility_date.slice(0, 20) } : {}),
+          ...(Array.isArray(row.compatibility_flags) ? { compatibility_flags: row.compatibility_flags.filter((value): value is string => typeof value === "string").slice(0, 16).map((value) => value.slice(0, 60)) } : {}),
+          ...(Array.isArray(row.handlers) ? { handlers: row.handlers.filter((value): value is string => typeof value === "string").slice(0, 12).map((value) => value.slice(0, 40)) } : {}),
+          ...(typeof row.has_assets === "boolean" ? { has_assets: row.has_assets } : {}),
+          ...(typeof row.has_modules === "boolean" ? { has_modules: row.has_modules } : {}),
+          ...(typeof row.logpush === "boolean" ? { logpush: row.logpush } : {}),
+          ...(typeof row.last_deployed_from === "string" ? { last_deployed_from: row.last_deployed_from.slice(0, 40) } : {}),
+          ...(typeof row.observability === "object" && row.observability !== null && typeof (row.observability as Record<string, unknown>).enabled === "boolean"
+            ? { observability_enabled: (row.observability as Record<string, unknown>).enabled } : {})
         }
       }];
     }
@@ -122,7 +131,9 @@ export async function discoverCloudflareResources(
       metadata: {
         ...(typeof row.version === "string" ? { version: row.version.slice(0, 40) } : {}),
         ...(typeof row.created_at === "string" ? { created_at: row.created_at.slice(0, 40) } : {}),
-        ...(typeof row.num_tables === "number" && Number.isFinite(row.num_tables) ? { num_tables: row.num_tables } : {})
+        ...(typeof row.jurisdiction === "string" ? { jurisdiction: row.jurisdiction.slice(0, 40) } : {}),
+        ...(typeof row.num_tables === "number" && Number.isFinite(row.num_tables) ? { num_tables: row.num_tables } : {}),
+        ...(typeof row.file_size === "number" && Number.isFinite(row.file_size) ? { file_size: row.file_size } : {})
       }
     }];
   });
