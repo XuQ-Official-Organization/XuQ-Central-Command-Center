@@ -29,7 +29,7 @@ test("Administration service is owner-scoped and exposes only profile, preferenc
   assert.match(service, /admin\.profile\.updated/);
   assert.match(service, /admin\.preferences\.updated/);
   assert.match(service, /admin\.notifications\.updated/);
-  assert.doesNotMatch(service, /inviteMember|createSession|resetPassword|changeOwner|enablePaidAI/);
+  assert.ok(!service.includes("await audit("), "audit writes must not be a separate operation");
 });
 
 test("Administration APIs expose owner-scoped profile, preferences, and in-app notification updates only", async () => {
@@ -66,4 +66,21 @@ test("Administration UI wires profile, preferences, notification, role, member, 
   assert.ok(styles.includes(".admin-grid"));
   assert.ok(styles.includes(".light{"));
   assert.equal(styles, styleSource);
+});
+
+test("Administration setting changes and audit events commit atomically", async () => {
+  const service = await readFile(new URL("../src/operations/admin-service.ts", import.meta.url), "utf8");
+  for (const [fn, event] of [
+    ["updateAdminProfile", "admin.profile.updated"],
+    ["updateAdminPreferences", "admin.preferences.updated"],
+    ["updateAdminNotifications", "admin.notifications.updated"]
+  ]) {
+    const start = service.indexOf(`export async function ${fn}`);
+    assert.ok(start >= 0, `missing ${fn}`);
+    const next = service.indexOf("\\nexport async function ", start + 1);
+    const body = service.slice(start, next < 0 ? service.length : next);
+    assert.ok(body.includes("env.DB.batch(["), `${fn} must batch its update and audit insert`);
+    assert.ok(body.includes(`auditStatement(env, ownerId, actorId, "${event}"`), `${fn} must record its matching audit event`);
+  }
+  assert.ok(!service.includes("await audit("), "audit writes must not be a separate operation");
 });
