@@ -103,7 +103,7 @@ export async function discoverCloudflareResources(
   const rows: Array<Record<string, unknown>> = isR2
     ? (Array.isArray(r2Result?.buckets) ? r2Result.buckets as Array<Record<string, unknown>> : [])
     : (Array.isArray(envelope.result) ? envelope.result as Array<Record<string, unknown>> : []);
-  const resources: NormalizedResource[] = rows.slice(0, PAGE_SIZE).flatMap((row): NormalizedResource[] => {
+  const resources: NormalizedResource[] = rows.slice(0, PAGE_SIZE).flatMap((row: Record<string, unknown>): NormalizedResource[] => {
     if (resourceType === "worker") {
       const name = typeof row.id === "string" ? row.id.slice(0, 160) : "";
       if (!name) return [];
