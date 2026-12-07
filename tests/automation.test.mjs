@@ -109,7 +109,7 @@ test("Automation audit history is bounded, owner-scoped, and safely parses event
       sql, bindings: [],
       bind(...values) { this.bindings = values; calls.push({ sql, bindings: values }); return this; },
       async all() { return { results: [
-        { id: "event-1", workflow_id: "workflow-1", actor_id: "owner-1", event_type: "automation.workflow.created", details_json: "{\\"version\\":1}", created_at: "2026-12-07T00:00:00.000Z" },
+        { id: "event-1", workflow_id: "workflow-1", actor_id: "owner-1", event_type: "automation.workflow.created", details_json: "{\"version\":1}", created_at: "2026-12-07T00:00:00.000Z" },
         { id: "event-2", workflow_id: "workflow-1", actor_id: "owner-1", event_type: "automation.run.cancelled", details_json: "invalid-json", created_at: "2026-12-06T00:00:00.000Z" }
       ] }; }
     };
