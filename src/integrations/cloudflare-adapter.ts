@@ -77,10 +77,10 @@ export async function discoverCloudflareResources(
   const isR2 = resourceType === "r2_bucket";
   const isKV = resourceType === "kv_namespace";
   if (isR2) {
-    if (cursor !== null && (!cursor.startsWith("r2:") || cursor.length > 2050 || /[\\u0000-\\u001f]/.test(cursor))) {
+    if (cursor !== null && (!cursor.startsWith("r2:") || cursor.length > 2050 || /[\u0000-\u001f]/.test(cursor))) {
       throw new Error("cloudflare_cursor_invalid");
     }
-  } else if (cursor !== null && !/^\\d{1,6}$/.test(cursor)) {
+  } else if (cursor !== null && !/^\d{1,6}$/.test(cursor)) {
     throw new Error("cloudflare_cursor_invalid");
   }
   const page = cursor === null || isR2 ? 1 : Number(cursor);
