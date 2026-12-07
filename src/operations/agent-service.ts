@@ -53,15 +53,6 @@ export const AGENT_STATUS_TRANSITIONS: Record<AgentStatus, readonly AgentStatus[
 export const canTransitionAgentStatus = (from: AgentStatus, to: AgentStatus): boolean => from === to || AGENT_STATUS_TRANSITIONS[from].includes(to);
 export const canTransitionAssignmentStatus = (from: AssignmentStatus, to: AssignmentStatus): boolean => from === to || ASSIGNMENT_TRANSITIONS[from].includes(to);
 
-const appendAgentEvent = async (
-  env: Env, ownerId: string, actorId: string, agentId: string,
-  eventType: string, details: Record<string, unknown>, taskId: string | null = null, assignmentId: string | null = null
-): Promise<void> => {
-  await env.DB.prepare(
-    "INSERT INTO agent_events (id, owner_id, agent_id, task_id, assignment_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
-  ).bind(crypto.randomUUID(), ownerId, agentId, taskId, assignmentId, actorId, eventType, JSON.stringify(details)).run();
-};
-
 export async function listAgents(env: Env, ownerId: string): Promise<AgentRecord[]> {
   const result = await env.DB.prepare(
     "SELECT * FROM agent_profiles WHERE owner_id = ? ORDER BY CASE status WHEN 'available' THEN 0 WHEN 'draft' THEN 1 WHEN 'paused' THEN 2 ELSE 3 END, display_name"
@@ -90,12 +81,15 @@ export async function createAgent(
   if (providerKey && !/^[a-z0-9][a-z0-9_-]{0,39}$/i.test(providerKey)) throw new Error("agent_provider_invalid");
   if (modelKey && !/^[a-z0-9][a-z0-9._:/-]{0,99}$/i.test(modelKey)) throw new Error("agent_model_invalid");
   const id = crypto.randomUUID();
-  await env.DB.prepare(
-    "INSERT INTO agent_profiles (id, owner_id, display_name, role, description, agent_type, provider_key, model_key, capabilities_json, operating_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-  ).bind(id, ownerId, displayName, role, description, agentType, providerKey, modelKey, JSON.stringify(capabilities), operatingMode).run();
-  await appendAgentEvent(env, ownerId, actorId, id, "agent.created", {
-    agent_type: agentType, status: "draft", operating_mode: operatingMode, capabilities
-  });
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO agent_profiles (id, owner_id, display_name, role, description, agent_type, provider_key, model_key, capabilities_json, operating_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    ).bind(id, ownerId, displayName, role, description, agentType, providerKey, modelKey, JSON.stringify(capabilities), operatingMode),
+    env.DB.prepare(
+      "INSERT INTO agent_events (id, owner_id, agent_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, id, actorId, "agent.created",
+      JSON.stringify({ agent_type: agentType, status: "draft", operating_mode: operatingMode, capabilities }))
+  ]);
   const agent = await env.DB.prepare("SELECT * FROM agent_profiles WHERE id = ? AND owner_id = ?")
     .bind(id, ownerId).first<AgentRecord>();
   if (!agent) throw new Error("agent_create_failed");
@@ -111,10 +105,16 @@ export async function updateAgentStatus(
   if (!current) return null;
   if (!canTransitionAgentStatus(current.status, status)) throw new Error("agent_status_transition_invalid");
   if (status !== current.status) {
-    await env.DB.prepare(
-      "UPDATE agent_profiles SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
-    ).bind(status, agentId, ownerId).run();
-    await appendAgentEvent(env, ownerId, actorId, agentId, "agent.status.changed", { from: current.status, to: status });
+    const results = await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE agent_profiles SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?"
+      ).bind(status, agentId, ownerId, current.status),
+      env.DB.prepare(
+        "INSERT INTO agent_events (id, owner_id, agent_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+      ).bind(crypto.randomUUID(), ownerId, agentId, actorId, "agent.status.changed",
+        JSON.stringify({ from: current.status, to: status }))
+    ]);
+    if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("agent_status_conflict");
   }
   return await env.DB.prepare("SELECT * FROM agent_profiles WHERE id = ? AND owner_id = ?")
     .bind(agentId, ownerId).first<AgentRecord>();
@@ -148,9 +148,18 @@ export async function assignAgentToTask(
   ).bind(ownerId, taskId).first<{ id: string }>();
   if (open) throw new Error("task_already_assigned");
   const assignmentId = crypto.randomUUID();
-  await env.DB.prepare(
-    "INSERT INTO agent_assignments (id, owner_id, task_id, agent_id, status, assigned_by, updated_by, notes) VALUES (?, ?, ?, ?, 'proposed', ?, ?, ?)"
-  ).bind(assignmentId, ownerId, taskId, agentId, actorId, actorId, notes.trim().slice(0, 1000)).run();
+  try {
+    // The database trigger records the assignment event in the same transaction as this insert.
+    await env.DB.prepare(
+      "INSERT INTO agent_assignments (id, owner_id, task_id, agent_id, status, assigned_by, updated_by, notes) VALUES (?, ?, ?, ?, 'proposed', ?, ?, ?)"
+    ).bind(assignmentId, ownerId, taskId, agentId, actorId, actorId, notes.trim().slice(0, 1000)).run();
+  } catch (error) {
+    const raced = await env.DB.prepare(
+      "SELECT id FROM agent_assignments WHERE owner_id = ? AND task_id = ? AND status IN ('proposed','accepted')"
+    ).bind(ownerId, taskId).first<{ id: string }>();
+    if (raced) throw new Error("task_already_assigned");
+    throw error;
+  }
   const assignment = await env.DB.prepare(
     "SELECT x.id, x.task_id, x.agent_id, a.display_name AS agent_name, x.status, x.notes, x.assigned_by, x.created_at, x.updated_at FROM agent_assignments x JOIN agent_profiles a ON a.id = x.agent_id WHERE x.id = ? AND x.owner_id = ? AND a.owner_id = ?"
   ).bind(assignmentId, ownerId, ownerId).first<Record<string, unknown>>();
@@ -170,9 +179,11 @@ export async function updateAgentAssignment(
     throw new Error("agent_assignment_transition_invalid");
   }
   if (status !== current.status) {
-    await env.DB.prepare(
-      "UPDATE agent_assignments SET status = ?, updated_at = CURRENT_TIMESTAMP, updated_by = ? WHERE id = ? AND owner_id = ?"
-    ).bind(status, actorId, assignmentId, ownerId).run();
+    // The database status trigger appends the audit event in this same atomic update.
+    const result = await env.DB.prepare(
+      "UPDATE agent_assignments SET status = ?, updated_at = CURRENT_TIMESTAMP, updated_by = ? WHERE id = ? AND owner_id = ? AND status = ?"
+    ).bind(status, actorId, assignmentId, ownerId, current.status).run();
+    if ((result.meta?.changes ?? 0) !== 1) throw new Error("agent_assignment_conflict");
   }
   return await env.DB.prepare(
     "SELECT x.id, x.task_id, x.agent_id, a.display_name AS agent_name, x.status, x.notes, x.assigned_by, x.created_at, x.updated_at FROM agent_assignments x JOIN agent_profiles a ON a.id = x.agent_id WHERE x.id = ? AND x.owner_id = ? AND a.owner_id = ?"

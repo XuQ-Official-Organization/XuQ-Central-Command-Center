@@ -1322,9 +1322,10 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       const code = error instanceof Error ? error.message : "";
       const messages: Record<string, string> = {
         agent_status_invalid: "Choose a valid agent status.",
-        agent_status_transition_invalid: "That agent status transition is not allowed."
+        agent_status_transition_invalid: "That agent status transition is not allowed.",
+        agent_status_conflict: "This agent profile changed in another request. Refresh and retry your update."
       };
-      return json({ error: messages[code] ?? "The agent profile could not be updated." }, 400);
+      return json({ error: messages[code] ?? "The agent profile could not be updated." }, code === "agent_status_conflict" ? 409 : 400);
     }
   }
 
@@ -1345,7 +1346,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         task_already_assigned: "This task already has an open agent assignment.",
         agent_assignment_task_terminal: "Completed or cancelled tasks cannot receive new agent assignments."
       };
-      return json({ error: messages[code] ?? "The task assignment could not be created." }, 400);
+      return json({ error: messages[code] ?? "The task assignment could not be created." }, code === "task_already_assigned" ? 409 : 400);
     }
   }
 
@@ -1360,9 +1361,10 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       const code = error instanceof Error ? error.message : "";
       const messages: Record<string, string> = {
         agent_assignment_status_invalid: "Choose a valid assignment status.",
-        agent_assignment_transition_invalid: "That assignment status transition is not allowed."
+        agent_assignment_transition_invalid: "That assignment status transition is not allowed.",
+        agent_assignment_conflict: "This assignment changed in another request. Refresh and retry your update."
       };
-      return json({ error: messages[code] ?? "The assignment could not be updated." }, 400);
+      return json({ error: messages[code] ?? "The assignment could not be updated." }, code === "agent_assignment_conflict" ? 409 : 400);
     }
   }
 
