@@ -2682,6 +2682,15 @@ $("#import-file").addEventListener("change", async (event) => {
         };
         $("#backup-v2-restore-panel").hidden = false;
         $("#backup-v2-restore-summary").textContent = "Validated " + preview.total_records + " records. " + counts + ". " + capacityMessage + " Request owner approval, approve it in the Approvals module, then check its status before restoring.";
+        const receiptStatus = await api("/api/import/restore/status?source_sha256=" + encodeURIComponent(preview.source_sha256));
+        if (receiptStatus.restored) {
+          $("#request-v2-restore-approval").disabled = true;
+          $("#check-v2-restore-approval").disabled = true;
+          $("#execute-v2-restore").disabled = true;
+          $("#backup-v2-restore-summary").textContent = "This exact backup was already restored on " + receiptStatus.created_at + ". No duplicate restore will be attempted.";
+          showNotice("This backup already has a committed restore receipt. The existing result was found; no new approval or write is needed.");
+          return;
+        }
         const approvals = await api("/api/approvals");
         const existingApproval = (approvals.approvals || []).find((item) =>
           item.action === "backup.restore" &&
