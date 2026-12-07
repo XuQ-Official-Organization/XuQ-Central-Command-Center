@@ -398,3 +398,14 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Add adapter/API/frontend regression tests and pass all four CI checks.
 - [ ] Confirm GitHub App Dependabot alerts read permission on the live installation; no app permissions were changed here.
 - [ ] Add alert lifecycle, fix PR tracking, risk rollups and authenticated runtime verification.
+
+ 
+### Resource inventory search and lifecycle — 2026-12-07
+- [x] Add parameterized server-side search across resource name, description, type and provider.
+- [x] Add an accessible search control to the Unified Resource Inventory; Enter or field change submits a new search and resets pagination.
+- [x] Add owner-scoped lifecycle transitions (active, paused, archived) with same-origin JSON protection and append-only audit events.
+- [x] Keep resource-to-workspace assignment owner-scoped and audited; the database trigger enforces tenant match.
+- [x] Synchronize canonical frontend JavaScript and CSS with public assets.
+- [x] Add regression coverage for search, lifecycle transitions and workspace assignment.
+- [ ] Verify search, lifecycle and workspace assignment in the authenticated production browser after an approved release.
+- [ ] Add external provider lifecycle reconciliation, cross-tenant transfer governance, resource graph and provider-specific management actions.
