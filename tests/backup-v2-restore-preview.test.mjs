@@ -11,7 +11,13 @@ const javascript = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 }
 }).outputText;
 const moduleUrl = "data:text/javascript;base64," + Buffer.from(javascript).toString("base64");
-const { createBackupV2ManifestEntry, createBackupV2RestorePreview, BACKUP_V2_FORMAT } = await import(moduleUrl);
+const { createBackupV2RestorePreview, BACKUP_V2_FORMAT } = await import(moduleUrl);
+
+function canonicalize(value) {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return "[" + value.map(canonicalize).join(",") + "]";
+  return "{" + Object.keys(value).sort().map((key) => JSON.stringify(key) + ":" + canonicalize(value[key])).join(",") + "}";
+}
 
 async function makeEnvelope() {
   const datasets = {
@@ -30,7 +36,13 @@ async function makeEnvelope() {
   };
   const manifest = {};
   for (const [name, rows] of Object.entries(datasets)) {
-    manifest[name] = await createBackupV2ManifestEntry(rows);
+    const canonical = canonicalize(rows);
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
+    manifest[name] = {
+      record_count: rows.length,
+      byte_count: new TextEncoder().encode(canonical).byteLength,
+      sha256: Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")
+    };
   }
   return {
     format: BACKUP_V2_FORMAT,
