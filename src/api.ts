@@ -1417,7 +1417,12 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   }
 
   if (request.method === "GET" && path === "/api/agent-events") {
-    return json({ events: await listAgentEvents(env, ownerId) });
+    const requestedLimit = Number(url.searchParams.get("limit") ?? 50);
+    const requestedOffset = Number(url.searchParams.get("offset") ?? 0);
+    const limit = Number.isSafeInteger(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 100) : 50;
+    const offset = Number.isSafeInteger(requestedOffset) ? Math.min(Math.max(requestedOffset, 0), 1_000_000) : 0;
+    const events = await listAgentEvents(env, ownerId, limit, offset);
+    return json({ events, page: { limit, offset, has_more: events.length === limit } });
   }
 
   const agentMatch = path.match(/^\/api\/agents\/([\w-]+)$/);
