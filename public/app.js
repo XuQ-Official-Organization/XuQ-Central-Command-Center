@@ -332,7 +332,7 @@ const matchNaturalLanguageCommands = (value) => {
   const intent = normalized.match(/^(?:please\s+)?(open|show|view|go\s+to|navigate\s+to|create|new|add|switch|toggle|change|refresh|reload|buksan|ipakita|pumunta|gumawa|magdagdag|palitan|palit|i-refresh|i-reload)\b/);
   if (!intent) return [];
   const verb = intent[1];
-  const action = /^(create|new|add|gumawa|magdagdag)$/.test(verb) ? "dialog" : /^(switch|toggle|change|palitan|palit)$/.test(verb) ? "theme" : /^(refresh|reload|buksan|ipakita|pumunta|gumawa|magdagdag|palitan|palit|i-refresh|i-reload)$/.test(verb) ? "refresh" : "view";
+  const action = /^(create|new|add|gumawa|magdagdag)$/.test(verb) ? "dialog" : /^(switch|toggle|change|palitan|palit)$/.test(verb) ? "theme" : /^(refresh|reload|i-refresh|i-reload)$/.test(verb) ? "refresh" : "view";
   let target = normalized.replace(/^(?:please\s+)?(?:open|show|view|go\s+to|navigate\s+to|create|new|add|switch|toggle|change|refresh|reload|buksan|ipakita|pumunta|gumawa|magdagdag|palitan|palit|i-refresh|i-reload)\b/, "").replace(/\b(a|an|the|my|me|to|please|page|screen|module|ang|ng|sa|mga)\b/g, " ").replace(/\s+/g, " ").trim();
   if (action === "refresh") target = normalized;
   const words = target.split(" ").filter(Boolean);
