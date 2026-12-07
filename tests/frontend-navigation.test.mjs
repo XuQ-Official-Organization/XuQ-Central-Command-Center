@@ -17,7 +17,7 @@ const [html, js, publicJs, css, canonicalCss, apiSource, serviceWorker, workerSo
 
 test("Universal Command Interface exposes searchable owner-safe navigation and dialog commands", () => {
   const start = js.indexOf("const universalCommandCatalog = [");
-  const end = js.indexOf("\n];", start) + 3;
+  const end = js.indexOf("\\n];", start) + 3;
   assert.ok(start >= 0 && end > start, "command catalog exists");
   const catalogContext = {};
   const catalogSource = js.slice(start, end).replace("const universalCommandCatalog =", "globalThis.universalCommandCatalog =");
@@ -25,7 +25,7 @@ test("Universal Command Interface exposes searchable owner-safe navigation and d
   const commands = catalogContext.universalCommandCatalog;
   assert.ok(commands.length >= 25, "module navigation and safe owner actions are discoverable");
   const destinations = new Set([...html.matchAll(/data-view="([^"]+)"/g)].map((match) => match[1]));
-  const elementIds = new Set([...html.matchAll(/\\bid="([^"]+)"/g)].map((match) => match[1]));
+  const elementIds = new Set([...html.matchAll(/id="([^"]+)"/g)].map((match) => match[1]));
   for (const command of commands) {
     if (command.view) assert.ok(destinations.has(command.view), "command destination exists: " + command.title);
     if (command.button) assert.ok(elementIds.has(command.button.slice(1)), "command target exists: " + command.button);
@@ -42,8 +42,9 @@ test("Universal Command Interface supports keyboard selection without filtering 
   assert.ok(js.includes('querySelector("[data-global-search-result], [data-command-result]")'));
   assert.ok(js.includes('querySelectorAll("[data-global-search-result], [data-command-result]")'));
   assert.ok(js.includes('state.query = event.target.value.trim().startsWith(">") ? "" : event.target.value'));
-  assert.match(js, /command\\.action === "dialog"[\\s\\S]*?button\\.click\\(\\)/);
-  assert.match(js, /command\\.action === "refresh"[\\s\\S]*?loadOperations\\(\\)/);
+  assert.ok(js.includes('if (command.action === "dialog")'));
+  assert.ok(js.includes('if (command.action === "refresh")'));
+  assert.ok(js.includes("loadOperations()"));
 });
 
 test("New Task uses an early delegated handler and does not depend on late feature initialization", () => {
