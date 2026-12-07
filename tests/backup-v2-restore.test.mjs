@@ -261,3 +261,17 @@ test("restore engine is not connected to HTTP routes or external execution", asy
   assert.doesNotMatch(api, /restoreBackupV2/);
   assert.doesNotMatch(restoreSource, /fetch\(|providerAdapter|MCP|automation\.run/);
 });
+
+
+test("HTTP backup v2 restore route is default-off, bounded, and exact-target owner-approval gated", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const types = await readFile(new URL("../src/types.ts", import.meta.url), "utf8");
+  assert.match(api, /path === "\/api\/import\/restore"/);
+  assert.match(api, /BACKUP_V2_RESTORE_ENABLED !== "true"/);
+  assert.match(api, /"\/api\/import\/preview", "\/api\/import\/restore"/);
+  assert.match(api, /request.headers.get\("X-Action-Approval-Id"\)/);
+  assert.match(api, /restoreBackupV2\(\s*env, ownerId, ownerId, input\.idempotency_key, approvalId, input\.backup\s*\)/);
+  assert.match(api, /backup_restore_approval_required/);
+  assert.match(api, /backup_idempotency_conflict/);
+  assert.match(types, /BACKUP_V2_RESTORE_ENABLED\?: string/);
+});
