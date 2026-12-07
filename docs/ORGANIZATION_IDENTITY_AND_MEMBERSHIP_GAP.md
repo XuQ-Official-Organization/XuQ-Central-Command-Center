@@ -13,7 +13,7 @@
 
 The current application identity model is per Access subject, not a proven shared organization tenant. Do not combine users' owner-scoped records or treat a matching email domain as proof of organization membership. Do not add a fixed email allowlist as a substitute for dynamic Cloudflare account membership.
 
-The Organization module is therefore not complete. The existing Administration profile, role catalog and owner membership row are foundations only.
+The dedicated Organization view now exposes the owner-scoped profile, current membership records, role catalog and explicit membership-management availability state on desktop and mobile. It is a read-only foundation only; the Organization module is still not complete.
 
 ## Required implementation before Organization can be verified
 
