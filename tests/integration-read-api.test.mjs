@@ -72,7 +72,7 @@ test("global search filters provider, connection, resource, sync, and audit inve
   assert.match(app, /if \(state\.view === "integrations"\) filterIntegrations\(\)/);
   assert.match(app, /#provider-catalog/);
   assert.match(app, /#resource-inventory/);
-  assert.match(html, /Search everything, type >, or try/);
+  assert.match(html, /Search, type >, or try/);
 });
 
 
