@@ -446,6 +446,15 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [ ] Real authenticated Android and desktop acceptance remains outstanding.
 
 
+### Universal Command Interface — 2026-12-07
+- [x] Add a searchable command mode to the existing global search using the `>` prefix; ordinary search behavior remains unchanged.
+- [x] Provide deterministic commands for all current module destinations, portfolio views, supported create-dialog entry points, theme switching and workspace refresh.
+- [x] Restrict commands to an explicit allowlist; create commands only open forms and do not submit records or start execution.
+- [x] Add keyboard result navigation for both search results and command results; command mode does not filter the active module's records.
+- [x] Add regression tests that validate every command destination and button target against the actual HTML and reject non-allowlisted action types.
+- [ ] Verify command discovery and keyboard/touch operation in authenticated Android and desktop sessions.
+- [ ] Add natural-language interpretation only after provider authorization, privacy, cost controls and owner approval; deterministic commands are not represented as AI execution.
+
 ### Static button interaction coverage — 2026-12-07
 - [x] Source audit counted 133 static buttons and 47 unique static button IDs.
 - [x] All 47 IDs are referenced by browser interaction code; none were unreferenced.
