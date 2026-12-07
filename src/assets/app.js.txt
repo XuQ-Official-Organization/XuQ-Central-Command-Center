@@ -1,3 +1,51 @@
+// Capture navigation clicks before feature initialization so a later startup error
+// cannot leave every sidebar and mobile navigation control inert.
+(() => {
+  const sections = {
+    integrations: "#integrations-section",
+    approvals: "#approvals-section",
+    tasks: "#task-section",
+    workforce: "#workforce-section",
+    orchestrator: "#orchestrator-section",
+    analytics: "#analytics-section",
+    monitoring: "#monitoring-section",
+    knowledge: "#knowledge-section",
+    "central-agent": "#central-agent-section",
+    "ai-offices": "#ai-offices-section",
+    messenger: "#messenger-section",
+    automation: "#automation-section",
+    "ai-providers": "#ai-providers-section",
+    mcp: "#mcp-section",
+    admin: "#admin-section",
+    security: "#security-section"
+  };
+  document.addEventListener("click", (event) => {
+    const button = event.target instanceof Element ? event.target.closest("button[data-view]") : null;
+    if (!button) return;
+    const view = button.dataset.view;
+    const navigate = window.__xuqNavigateView;
+    if (typeof navigate === "function") {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      navigate(view);
+    } else {
+      // Last-resort visual navigation while the main application is recovering.
+      const portfolio = ["all", "favorites", "recent"].includes(view);
+      for (const selector of [".hero", "#command-center", ".overview", ".operations-section", ".projects-section"]) {
+        const element = document.querySelector(selector);
+        if (element) element.hidden = !portfolio;
+      }
+      for (const [key, selector] of Object.entries(sections)) {
+        const element = document.querySelector(selector);
+        if (element) element.hidden = key !== view;
+      }
+      document.querySelectorAll("button[data-view]").forEach((item) => item.classList.toggle("active", item.dataset.view === view));
+    }
+    const dialog = document.querySelector("#mobile-more-dialog");
+    if (dialog?.open) dialog.close();
+    document.querySelector("#mobile-more-toggle")?.setAttribute("aria-expanded", "false");
+  }, true);
+})();
 const initialGitHubInstall = new URLSearchParams(window.location.search).get("github_install");
 const readMigratedPreference = (name) => {
   const currentKey = "xuq-central-command-center-" + name;
@@ -1280,6 +1328,7 @@ const setView = (view) => {
   render();
   if (portfolioView) loadCommandOverview();
 };
+window.__xuqNavigateView = setView;
 const render = () => {
   updateOverview();
   const q = state.query.trim().toLowerCase();
