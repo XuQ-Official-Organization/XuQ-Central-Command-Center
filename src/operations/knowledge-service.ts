@@ -335,12 +335,12 @@ export async function getKnowledgeFreshnessReport(
   const nowIso = new Date(nowMs).toISOString();
   const [counts, queue] = await Promise.all([
     env.DB.prepare(
-      "SELECT COUNT(*) AS total_documents, SUM(CASE WHEN julianday(?) - julianday(updated_at) < 60 THEN 1 ELSE 0 END) AS fresh_documents, SUM(CASE WHEN julianday(?) - julianday(updated_at) >= 60 AND julianday(?) - julianday(updated_at) < 90 THEN 1 ELSE 0 END) AS aging_documents, SUM(CASE WHEN julianday(?) - julianday(updated_at) >= 90 THEN 1 ELSE 0 END) AS stale_documents FROM knowledge_documents WHERE owner_id = ?"
+      "SELECT COUNT(*) AS total_documents, SUM(CASE WHEN julianday(?) - julianday(updated_at) < 60 THEN 1 ELSE 0 END) AS fresh_documents, SUM(CASE WHEN julianday(?) - julianday(updated_at) >= 60 AND julianday(?) - julianday(updated_at) < 90 THEN 1 ELSE 0 END) AS aging_documents, SUM(CASE WHEN julianday(?) - julianday(updated_at) >= 90 THEN 1 ELSE 0 END) AS stale_documents FROM knowledge_documents WHERE owner_id = ? AND status = 'published'"
     ).bind(nowIso, nowIso, nowIso, nowIso, ownerId).first<{
       total_documents: number; fresh_documents: number; aging_documents: number; stale_documents: number;
     }>(),
     env.DB.prepare(
-      "SELECT id, title, status, source_type, current_version, updated_at, CAST(julianday(?) - julianday(updated_at) AS INTEGER) AS days_since_update FROM knowledge_documents WHERE owner_id = ? AND julianday(?) - julianday(updated_at) >= 60 ORDER BY updated_at ASC LIMIT 25"
+      "SELECT id, title, status, source_type, current_version, updated_at, CAST(julianday(?) - julianday(updated_at) AS INTEGER) AS days_since_update FROM knowledge_documents WHERE owner_id = ? AND status = 'published' AND julianday(?) - julianday(updated_at) >= 60 ORDER BY updated_at ASC LIMIT 25"
     ).bind(nowIso, ownerId, nowIso).all<{
       id: string; title: string; status: KnowledgeStatus; source_type: KnowledgeSourceType;
       current_version: number; updated_at: string; days_since_update: number;
