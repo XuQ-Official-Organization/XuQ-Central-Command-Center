@@ -322,3 +322,14 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Pass typecheck/tests, dependency audit, secret scanning, and Worker/static-assets build (no deployment).
 - [ ] Verify against the authenticated live GitHub installation and a repository with multiple pull-request pages.
 - [ ] Implement remaining GitHub engineering workflows: branch/commit/change history, CI checks, code ownership, security/dependency alerts, release provenance, and compliance.
+
+ 
+### GitHub branches and commit history — 2026-12-07
+- [x] Add paginated read-only branch discovery with protected status and latest commit SHA.
+- [x] Add paginated read-only commit history with message, author, timestamp and safe GitHub links.
+- [x] Expose both through owner-scoped, connected-organization-bound GET API routes.
+- [x] Add repository inventory controls and a shared review panel for pull requests, branches and commits.
+- [x] Add adapter/API/frontend regression tests; keep the canonical source and public JavaScript bundle synchronized.
+- [x] Pass typecheck/tests, dependency audit, secret scanning, and Worker/static-assets build (no deployment).
+- [ ] Verify branch and commit data using the authenticated live GitHub installation.
+- [ ] Implement code ownership, CI/CD monitoring, artifact verification, code quality, dependency alerts, technical debt, release provenance, engineering risk and compliance workflows.
