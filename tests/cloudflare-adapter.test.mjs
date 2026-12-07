@@ -171,6 +171,64 @@ test("Cloudflare D1 discovery normalizes database metadata and rejects unsupport
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test("Cloudflare R2 bucket discovery follows opaque cursors and returns only safe metadata", async () => {
+  const adapter = await loadAdapter();
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    calls.push(String(url));
+    if (calls.length === 1) return response({
+      success: true,
+      result: {
+        buckets: [{ name: "assets", creation_date: "2026-12-01T00:00:00Z", location: "WNAM", storage_class: "Standard", credentials: "must-not-leak" }],
+        truncated: true,
+        cursor: "opaque-next_cursor"
+      }
+    });
+    return response({ success: true, result: { buckets: [{ name: "archives" }], truncated: false, cursor: null } });
+  };
+  try {
+    const first = await adapter.discoverCloudflareResources("G".repeat(32), "account_123", "r2_bucket", null);
+    assert.equal(first.resources[0].resourceType, "r2_bucket");
+    assert.equal(first.resources[0].displayName, "assets");
+    assert.equal(first.resources[0].metadata.location, "WNAM");
+    assert.equal(first.resources[0].metadata.storage_class, "Standard");
+    assert.equal(first.nextCursor, "r2:opaque-next_cursor");
+    assert.equal(first.complete, false);
+    assert.doesNotMatch(JSON.stringify(first), /must-not-leak|credentials/);
+    const second = await adapter.discoverCloudflareResources("G".repeat(32), "account_123", "r2_bucket", first.nextCursor);
+    assert.equal(second.resources[0].displayName, "archives");
+    assert.equal(second.nextCursor, null);
+    assert.equal(second.complete, true);
+    assert.match(calls[0], /r2\/buckets\?per_page=50/);
+    assert.match(calls[1], /cursor=opaque-next_cursor/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Cloudflare KV namespace discovery normalizes safe metadata and keeps pagination bounded", async () => {
+  const adapter = await loadAdapter();
+  const originalFetch = globalThis.fetch;
+  let requested = "";
+  globalThis.fetch = async (url) => {
+    requested = String(url);
+    return response({
+      success: true,
+      result: [{ id: "namespace-1", title: "cache", supports_url_encoding: true, secret: "must-not-leak" }],
+      result_info: { page: 1, total_pages: 2 }
+    });
+  };
+  try {
+    const result = await adapter.discoverCloudflareResources("H".repeat(32), "account_123", "kv_namespace", null);
+    assert.equal(result.resources[0].resourceType, "kv_namespace");
+    assert.equal(result.resources[0].externalResourceId, "namespace-1");
+    assert.equal(result.resources[0].metadata.supports_url_encoding, true);
+    assert.equal(result.nextCursor, "2");
+    assert.equal(result.complete, false);
+    assert.doesNotMatch(JSON.stringify(result), /must-not-leak|secret/);
+    assert.match(requested, /storage\/kv\/namespaces\?page=1&per_page=50/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("Cloudflare integration routes require same-origin JSON and never expose provider tokens", async () => {
   const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
   const guard = await readFile(new URL("../src/security/request-guards.ts", import.meta.url), "utf8");
