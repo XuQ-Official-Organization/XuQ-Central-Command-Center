@@ -87,7 +87,22 @@ test("Cloudflare Workers discovery normalizes safe fields and returns a bounded 
     requested = String(url);
     return response({
       success: true,
-      result: [{ id: "worker-one", created_on: "2026-12-01T00:00:00Z", modified_on: "2026-12-02T00:00:00Z", secret_token: "must-not-leak" }],
+      result: [{
+        id: "worker-one",
+        created_on: "2026-12-01T00:00:00Z",
+        modified_on: "2026-12-02T00:00:00Z",
+        usage_model: "standard",
+        compatibility_date: "2026-12-02",
+        compatibility_flags: ["nodejs_compat"],
+        handlers: ["fetch"],
+        has_assets: false,
+        has_modules: true,
+        logpush: false,
+        last_deployed_from: "api",
+        observability: { enabled: true },
+        bindings: [{ name: "PRIVATE_SECRET", text: "must-not-leak" }],
+        secret_token: "must-not-leak"
+      }],
       result_info: { page: 1, total_pages: 3 }
     });
   };
@@ -96,6 +111,11 @@ test("Cloudflare Workers discovery normalizes safe fields and returns a bounded 
     assert.equal(result.resources.length, 1);
     assert.equal(result.resources[0].providerKey, "cloudflare");
     assert.equal(result.resources[0].externalResourceId, "worker-one");
+    assert.equal(result.resources[0].metadata.compatibility_date, "2026-12-02");
+    assert.deepEqual(result.resources[0].metadata.compatibility_flags, ["nodejs_compat"]);
+    assert.deepEqual(result.resources[0].metadata.handlers, ["fetch"]);
+    assert.equal(result.resources[0].metadata.has_modules, true);
+    assert.equal(result.resources[0].metadata.observability_enabled, true);
     assert.equal(result.nextCursor, "2");
     assert.equal(result.complete, false);
     assert.doesNotMatch(JSON.stringify(result), /must-not-leak|secret_token/);
@@ -133,7 +153,7 @@ test("Cloudflare D1 discovery normalizes database metadata and rejects unsupport
     calls++;
     return response({
       success: true,
-      result: [{ uuid: "db-uuid", name: "workspace-db", version: "production", num_tables: 12, api_token: "must-not-leak" }],
+      result: [{ uuid: "db-uuid", name: "workspace-db", version: "production", jurisdiction: "global", num_tables: 12, file_size: 1048576, api_token: "must-not-leak" }],
       result_info: { page: 1, total_pages: 1 }
     });
   };
@@ -142,6 +162,8 @@ test("Cloudflare D1 discovery normalizes database metadata and rejects unsupport
     assert.equal(result.resources[0].resourceType, "d1_database");
     assert.equal(result.resources[0].displayName, "workspace-db");
     assert.equal(result.resources[0].metadata.num_tables, 12);
+    assert.equal(result.resources[0].metadata.jurisdiction, "global");
+    assert.equal(result.resources[0].metadata.file_size, 1048576);
     assert.equal(result.complete, true);
     assert.doesNotMatch(JSON.stringify(result), /must-not-leak|api_token/);
     await assert.rejects(() => adapter.discoverCloudflareResources("D".repeat(32), "account_123", "r2_bucket", null), /cloudflare_resource_type_unsupported/);
