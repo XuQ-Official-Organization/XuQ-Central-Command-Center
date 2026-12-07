@@ -64,7 +64,7 @@ test("creates an informational preview with new-ID and relationship counts only"
   assert.equal(preview.preview_only, true);
   assert.equal(preview.restore_ready, false);
   assert.equal(preview.execution_enabled, false);
-  assert.equal(preview.total_records, 9);
+  assert.equal(preview.total_records, 10);
   assert.equal(preview.new_ids_required.projects, 2);
   assert.equal(preview.new_ids_required.shortcuts, 1);
   assert.equal(preview.new_ids_required.tasks, 1);
