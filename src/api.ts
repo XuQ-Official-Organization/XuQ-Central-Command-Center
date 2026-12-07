@@ -1342,7 +1342,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     }
   }
 
-  const orchestrationSimulationMatch = path.match(/^\\/api\\/orchestration-plans\\/([\\w-]+)\\/simulation$/);
+  const orchestrationSimulationMatch = path.match(/^\/api\/orchestration-plans\/([\w-]+)\/simulation$/);
   if (orchestrationSimulationMatch && request.method === "GET") {
     const simulation = await simulateOrchestrationPlan(env, ownerId, orchestrationSimulationMatch[1]);
     return simulation ? json({ simulation }) : json({ error: "Orchestration plan not found." }, 404);
