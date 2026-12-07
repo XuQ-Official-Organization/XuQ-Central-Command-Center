@@ -112,8 +112,8 @@ test("Cloudflare Workers discovery normalizes safe fields and returns a bounded 
     assert.equal(result.resources[0].providerKey, "cloudflare");
     assert.equal(result.resources[0].externalResourceId, "worker-one");
     assert.equal(result.resources[0].metadata.compatibility_date, "2026-12-02");
-    assert.deepEqual(result.resources[0].metadata.compatibility_flags, ["nodejs_compat"]);
-    assert.deepEqual(result.resources[0].metadata.handlers, ["fetch"]);
+    assert.equal(result.resources[0].metadata.compatibility_flags, "nodejs_compat");
+    assert.equal(result.resources[0].metadata.handlers, "fetch");
     assert.equal(result.resources[0].metadata.has_modules, true);
     assert.equal(result.resources[0].metadata.observability_enabled, true);
     assert.equal(result.nextCursor, "2");
