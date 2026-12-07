@@ -10,6 +10,7 @@
 - Title, description, body, and tags are represented by separate hit counters. The index stores tokens and counts only; it does not copy document content or source URLs.
 - Document creation writes index rows in the same D1 batch as the document, immutable version, and audit event.
 - Content-changing updates condition index replacement on the expected post-update document version and exact indexed fields. This avoids replacing the index from a stale concurrent update.
+- Knowledge create/update checks whether both search-index tables exist before writing derived rows. If migration 0025 is absent or rolled back, document CRUD continues and search uses the existing LIKE fallback.
 - Each index insert statement is bounded to at most 70 rows (910 bind parameters in the guarded update path).
 - Indexed search is used only when every document for the authenticated owner has a current marker and successful exact-row verification. Otherwise, or for unsupported query shapes, the existing owner-scoped LIKE search remains the fallback.
 - A companion per-document marker records indexed version and token count, including zero-token documents. New and updated documents reset verification until the exact token rows are checked.
@@ -27,6 +28,12 @@
 
 1. Test backup export exclusion and post-restore rebuild behavior.
 2. Apply migration 0025 only after explicit owner approval; do not change production/staging data or deploy without separate approval.
+
+## Migration rollback behavior
+
+Migration 0025 is additive. To roll it back, first ensure the Worker version with the optional-index guard is deployed, then drop the four search-index owner triggers, the three search-index indexes, and the two derived tables. The Knowledge source documents, versions, and events are not modified. With either index table absent, the application skips derived writes and retains owner-scoped LIKE search. Reapply migration 0025 and rerun bounded backfill plus exact verification to restore indexed search readiness.
+
+The rollback sequence must be approved and executed by the database owner; it is not performed by this PR.
 
 ## Integration coverage
 
