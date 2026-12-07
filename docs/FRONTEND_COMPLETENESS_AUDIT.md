@@ -446,6 +446,15 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [ ] Real authenticated Android and desktop acceptance remains outstanding.
 
 
+### Emergency Operations response visibility — 2026-12-07
+- [x] Add a dedicated Emergency Ops view in the primary navigation.
+- [x] Aggregate owner-scoped Monitoring overview, active incidents and pending approval requests.
+- [x] Show critical signals, failed task runs, overdue tasks and incident/approval context.
+- [x] Add a manual response-review checklist and links to existing Monitoring and Approvals controls.
+- [x] Explicitly state that the view does not stop services, dispatch agents, execute tasks or perform automated containment.
+- [ ] Verify the view in authenticated Android and desktop sessions and exercise it against a controlled test incident.
+- [ ] Multi-operator response coordination and automated containment remain incomplete and disabled.
+
 ### Orchestrator read-only plan simulation — 2026-12-07
 - [x] Add a read-only, owner-scoped simulation endpoint for existing orchestration plans.
 - [x] Calculate ordered, waiting, blocked and completed task states from current task status and dependency edges.
