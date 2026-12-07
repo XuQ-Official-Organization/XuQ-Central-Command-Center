@@ -3,11 +3,11 @@
 ## Current continuation snapshot — 2026-12-07
 
 - Active implementation branch: `work/complete-frontend-and-feature-parity`.
-- Latest verified PR #82 head: `17282c1e72e1b72b69b2f50406253228c3520716` (checked 2026-12-07). Exact-head CI: **414 passed, 0 failed**; Repository Security and Production Build Artifact also succeeded. These are automated source/build checks only; they do not establish authenticated runtime acceptance or production release.
-- PR #82: open, Draft, unmerged; current head `17282c1e72e1b72b69b2f50406253228c3520716`, base `main` at `5015e7f0f951e4a84d248109242711fb1f370754` (checked 2026-12-07).
-- Current exact-head test summary is 414/414 passed; do not substitute older test totals from superseded commits.
-- Current capability matrix: 224 rows; **157 Partial, 67 Unverified, 0 Verified**. This is source/test evidence assessment only; no capability is called fully verified without authenticated runtime and release evidence.
-- Canonical matrix count for regression verification: **157 Partial, 67 Unverified, and 0 Verified rows (224 total)**.
+- Latest verified PR #82 head: `7332063123e6529108ddb199726cd19f9d8d2054` (checked 2026-12-07). Exact-head CI: **416 passed, 0 failed**; Repository Security and Production Build Artifact also succeeded. These are automated source/build checks only; they do not establish authenticated runtime acceptance or production release.
+- PR #82: open, Draft, unmerged; current head `7332063123e6529108ddb199726cd19f9d8d2054`, base `main` at `5015e7f0f951e4a84d248109242711fb1f370754` (checked 2026-12-07).
+- Current exact-head test summary is 416/416 passed; do not substitute older test totals from superseded commits.
+- Current capability matrix: 224 rows; **158 Partial, 66 Unverified, 0 Verified**. This is source/test evidence assessment only; no capability is called fully verified without authenticated runtime and release evidence.
+- Canonical matrix count for regression verification: **158 Partial, 66 Unverified, and 0 Verified rows (224 total)**.
 - PR #84: open, Draft, documentation-only, latest head `f1fda69777b3ce1303ad5b2ab6567f4ee552ed25`; it corrects the README's full product scope and production baseline. Neither PR has been merged.
 - Candidate implementation includes early delegated New Task handling, sidebar recovery with module-specific data loaders, Emergency Operations in desktop/mobile and early fallback navigation, Organization and GitHub views, read-only GitHub PR/branch/commit/Actions/artifact/Dependabot/code-scanning insights, provider inventory including read-only Cloudflare Workers, D1, R2 bucket and Workers KV namespace discovery, resource lifecycle/search, project dependencies, paginated Workforce activity history with exact owner-scoped total/has-more metadata and expandable event details, database-level transitive dependency-cycle guards in candidate migration 0026, a bounded configurable approval-request expiry (15-minute default, 1-minute to 24-hour clamp), and Knowledge documentation-freshness monitoring UI. These features remain candidate-branch work until runtime acceptance and release.
 - Production audit dated 2026-12-07: Worker `xuq-central-command-center`, version 12, serves 100% traffic from source commit `5015e7f0f951e4a84d248109242711fb1f370754`; D1 binding is `xuq-central-command-center-db`; production migration ledger is 0001–0025. Candidate migration 0026 is **not applied**. Production still serves the older `main` assets and does not include the PR #82 fixes/features.
@@ -630,6 +630,7 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 ### Automation capability evidence audit — 2026-12-07
 
 - [x] Audited capabilities 97–104 against Automation service, migration 0019, API routes, workflow UI and automated tests; recorded registry, builder, trigger configuration, canonical-reference validation, dry-run preview, immutable versions and approval-aware planning as Partial.
+- [x] Added capability 108's bounded per-workflow audit history: owner-scoped `GET /api/automations/:workflowId/events`, newest 100 append-only events, safe details parsing, visible actor/time/event/run metadata, and API/UI regression tests. Capability remains Partial because global search, pagination, filters, export, retention, and authenticated runtime acceptance are outstanding.
 - [x] Confirmed manual/schedule/event triggers are created disabled, and database guards prevent enabling them while execution is disabled.
 - [x] Confirmed automation preview is dry-run only: read steps may be planned, while write/provider/MCP/paid-AI steps are blocked; no workflow execution route or scheduler is active.
 - [x] Kept execution recovery unverified because retry limits in definitions do not constitute a retry worker or recovery engine.
