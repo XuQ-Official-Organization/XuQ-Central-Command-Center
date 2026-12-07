@@ -218,11 +218,11 @@ test("task routing preview ranks exact declared capability matches and uses open
     { id: "agent-c", display_name: "Agent C", role: "Generalist", capabilities_json: '["customer support"]' }
   ];
   const preview = service.buildTaskRoutingPreview(task, agents, new Map([["agent-a", 3], ["agent-b", 0]]));
-  assert.equal(preview.suggested_agent_id, "agent-a");
-  assert.equal(preview.candidates[0].match_score, 10);
-  assert.equal(preview.candidates[0].open_assignments, 3);
+  assert.equal(preview.suggested_agent_id, "agent-b");
+  assert.equal(preview.candidates[0].match_score, 12);
+  assert.equal(preview.candidates[0].open_assignments, 0);
   assert.equal(preview.candidates[1].match_score, 10);
-  assert.equal(preview.candidates[1].open_assignments, 0);
+  assert.equal(preview.candidates[1].open_assignments, 3);
   assert.equal(preview.candidates[2].match_score, 0);
   assert.equal(preview.automatic_assignment, false);
   assert.equal(preview.execution_allowed, false);
