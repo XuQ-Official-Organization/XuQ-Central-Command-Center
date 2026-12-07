@@ -409,3 +409,9 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Add regression coverage for search, lifecycle transitions and workspace assignment.
 - [ ] Verify search, lifecycle and workspace assignment in the authenticated production browser after an approved release.
 - [ ] Add external provider lifecycle reconciliation, cross-tenant transfer governance, resource graph and provider-specific management actions.
+### Resource inventory filters — 2026-12-07
+- [x] Add provider, status, lifecycle and environment filters to the inventory search controls.
+- [x] Bind filter values to the owner-scoped resource API query parameters; reset pagination when filters change.
+- [x] Keep all filter inputs parameterized and bounded by the API allowlisted filter columns.
+- [x] Add regression coverage for the supported filters and public controls.
+- [ ] Verify combined search/filter/pagination behavior in the authenticated production browser after an approved release.
