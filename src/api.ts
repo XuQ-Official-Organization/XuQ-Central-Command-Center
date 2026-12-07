@@ -1421,8 +1421,13 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     const requestedOffset = Number(url.searchParams.get("offset") ?? 0);
     const limit = Number.isSafeInteger(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 100) : 50;
     const offset = Number.isSafeInteger(requestedOffset) ? Math.min(Math.max(requestedOffset, 0), 1_000_000) : 0;
-    const events = await listAgentEvents(env, ownerId, limit, offset);
-    return json({ events, page: { limit, offset, has_more: events.length === limit } });
+    const [events, total] = await Promise.all([
+      listAgentEvents(env, ownerId, limit, offset),
+      env.DB.prepare("SELECT COUNT(*) AS total FROM agent_events WHERE owner_id = ?")
+        .bind(ownerId).first<{ total: number }>()
+    ]);
+    const totalCount = Number(total?.total ?? 0);
+    return json({ events, page: { limit, offset, total: totalCount, has_more: offset + events.length < totalCount } });
   }
 
   const agentMatch = path.match(/^\/api\/agents\/([\w-]+)$/);
