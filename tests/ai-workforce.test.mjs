@@ -155,3 +155,52 @@ test("AI Workforce API exposes owner-scoped registry and task assignment without
   assert.match(browserSource, /No agent execution was started/);
   assert.doesNotMatch(api, /executeAgent|dispatchAgent|invokeModel|runInference/);
 });
+
+test("AI Workforce performance reports owner-scoped assignment outcomes without implying agent execution quality", async () => {
+  const source = await readFile(new URL("../src/operations/agent-service.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const service = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+  const calls = [];
+  const env = {
+    DB: {
+      prepare(sql) {
+        return {
+          sql, values: [],
+          bind(...values) { this.values = values; return this; },
+          async all() {
+            calls.push({ sql: this.sql, values: this.values });
+            return { results: [
+              { agent_id: "agent-a", agent_name: "Agent A", agent_status: "available", total_assignments: 5, open_assignments: 1, completed_assignments: 3, declined_assignments: 1, cancelled_assignments: 0, last_assignment_activity: "2026-12-07 10:00:00" },
+              { agent_id: "agent-b", agent_name: "Agent B", agent_status: "draft", total_assignments: 0, open_assignments: 0, completed_assignments: 0, declined_assignments: 0, cancelled_assignments: 0, last_assignment_activity: null }
+            ] };
+          }
+        };
+      }
+    }
+  };
+  const rows = await service.getAgentPerformanceOverview(env, "owner-a");
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].values, ["owner-a"]);
+  assert.match(calls[0].sql, /LEFT JOIN agent_assignments/);
+  assert.match(calls[0].sql, /x\.owner_id = a\.owner_id/);
+  assert.equal(rows[0].resolved_assignments, 4);
+  assert.equal(rows[0].completion_rate, 75);
+  assert.equal(rows[0].open_assignments, 1);
+  assert.equal(rows[1].completion_rate, null);
+  assert.equal(rows[1].total_assignments, 0);
+});
+
+test("AI Workforce performance API and browser panel are connected and bundles stay identical", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  const browserSource = await readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8");
+  assert.match(api, /path === "\/api\/agent-performance"/);
+  assert.match(api, /getAgentPerformanceOverview\(env, ownerId\)/);
+  assert.match(html, /id="agent-performance"/);
+  assert.match(app, /api\("\/api\/agent-performance"\)/);
+  assert.match(app, /item\.completion_rate/);
+  assert.equal(browserSource, app);
+});
