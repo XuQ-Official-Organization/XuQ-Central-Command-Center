@@ -13,7 +13,7 @@ import { addTaskDependency, createManualTaskRun, createTask, listTaskDependencie
 import { listProjectDependencies, replaceProjectDependencies } from "./operations/project-dependency-service";
 import type { TaskPriority, TaskRunStatus, TaskStatus } from "./operations/task-service";
 import { createTaskComment, createTaskFromTemplate, createTaskTemplateFromTask, deleteTaskTemplate, listTaskComments, listTaskTemplates } from "./operations/task-enhancements-service";
-import { assignAgentToTask, createAgent, listAgentAssignments, listAgentEvents, listAgents, updateAgentAssignment, updateAgentStatus } from "./operations/agent-service";
+import { assignAgentToTask, createAgent, getAgentPerformanceOverview, listAgentAssignments, listAgentEvents, listAgents, updateAgentAssignment, updateAgentStatus } from "./operations/agent-service";
 import type { AgentOperatingMode, AgentType, AgentStatus, AssignmentStatus } from "./operations/agent-service";
 import { serializeAuditEventsCsv } from "./operations/audit-export";
 import { backfillKnowledgeSearchIndex, createKnowledgeDocument, getKnowledgeDocument, getKnowledgeFreshnessReport, getKnowledgeSearchIndexStatus, listKnowledgeDocuments, listKnowledgeEvents, listKnowledgeVersions, updateKnowledgeDocument, verifyKnowledgeSearchIndex } from "./operations/knowledge-service";
@@ -1424,6 +1424,10 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       };
       return json({ error: messages[code] ?? "The agent profile could not be created." }, 400);
     }
+  }
+
+  if (request.method === "GET" && path === "/api/agent-performance") {
+    return json({ agents: await getAgentPerformanceOverview(env, ownerId), scope: "assignment_outcomes_only" });
   }
 
   if (request.method === "GET" && path === "/api/agent-assignments") {
