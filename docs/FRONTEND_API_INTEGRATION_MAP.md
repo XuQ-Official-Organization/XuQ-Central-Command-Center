@@ -14,6 +14,7 @@
 | Task status donut | GET `/api/analytics/overview` | `analytics.tasksByStatus[]` | Same owner-scoped grouped result | Part-to-whole view of current tasks |
 | Historical trend line | GET `/api/analytics/snapshots` | `snapshots[].captured_at`, `snapshots[].metrics.totals` | `analytics_snapshots`, maximum 90 snapshots | Client-side 7/30/90-day filter; only captured points, no interpolation or fabricated values |
 | Snapshot capture | POST `/api/analytics/snapshots` | `snapshot` | Inserts immutable owner-scoped metrics JSON | Existing button; explicit owner action |
+| Provider connection 100% stacked chart | GET `/api/analytics/overview` | `connectionsByProvider[]` grouped by provider and status | Existing owner-scoped provider connection records | Connected versus all other states shown as a 100% composition; no mutation |
 | Project performance list and grouped bar chart | GET `/api/analytics/projects` | `projects[]` including total, open, completed, cancelled, blocked and overdue task counts | Owner-scoped project/task aggregate | Grouped bar compares disjoint open/completed/cancelled counts for up to six highest-workload projects |
 | Project performance | GET `/api/analytics/projects` | `projects[]` | Owner-scoped project/task aggregate | Completion, blocked, overdue, open, cancelled and latest activity |
 | Project selector | GET `/api/projects` | `projects[].id`, `projects[].name` | Existing owner-scoped project API | Used by read-only ecosystem impact workflow |
