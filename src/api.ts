@@ -39,6 +39,7 @@ import type { MCPServerStatus, MCPToolRisk, MCPTransport, MCPTrustLevel } from "
 import { getAdminControlPlane, updateAdminNotifications, updateAdminPreferences, updateAdminProfile } from "./operations/admin-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
 import { enforceApiRateLimit } from "./security/rate-limit";
+import { buildBackupV2Envelope } from "./operations/backup-v2-export";
 
 const json = (data: unknown, status = 200): Response =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -2037,6 +2038,16 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   }
 
   if (request.method === "GET" && path === "/api/export") {
+    if (url.searchParams.get("version") === "2") {
+      try {
+        return json(await buildBackupV2Envelope(env, ownerId));
+      } catch {
+        return json({
+          error: "The v2 backup could not be generated because data did not satisfy the portable export safety contract.",
+          code: "backup_export_not_ready"
+        }, 422);
+      }
+    }
     return json({ version: 1, exported_at: new Date().toISOString(), projects: await listProjects(env, ownerId) });
   }
 
