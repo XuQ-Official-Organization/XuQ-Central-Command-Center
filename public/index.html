@@ -589,6 +589,23 @@
         <div class="admin-grid">
           <section class="integration-block admin-card" aria-labelledby="organization-profile-title"><div class="integration-block-heading"><div><h3 id="organization-profile-title">Organization profile</h3><p>Current owner-scoped workspace identity.</p></div></div><div id="organization-profile" class="integration-list"><div class="loading">Loading profile…</div></div></section>
           <section class="integration-block admin-card" aria-labelledby="organization-members-title"><div class="integration-block-heading"><div><h3 id="organization-members-title">Membership</h3><p>Verified membership records currently available to the application.</p></div></div><div id="organization-members" class="integration-list"><div class="loading">Loading membership…</div></div><div id="organization-membership-status" class="integration-empty"></div></section>
+          <section class="integration-block admin-card" aria-labelledby="organization-invitations-title">
+            <div class="integration-block-heading"><div><h3 id="organization-invitations-title">Member invitations</h3><p>Issue single-use, expiring invitations. The canonical organization ID and an active owner membership must already exist.</p></div><button id="load-organization-invitations" class="secondary-button" type="button">Load invitations</button></div>
+            <form id="organization-invitation-form" class="admin-form">
+              <label>Canonical organization ID<input id="organization-id" name="organization_id" maxlength="80" minlength="16" required autocomplete="off" placeholder="Owner-provisioned organization ID"></label>
+              <label>Invitee email<input name="email" type="email" maxlength="254" required autocomplete="email"></label>
+              <label>Role<select name="role"><option value="viewer">Viewer</option><option value="operator">Operator</option><option value="administrator">Administrator (owner only)</option></select></label>
+              <label>Expires in<select name="expires_in_hours"><option value="24">24 hours</option><option value="72" selected>72 hours</option><option value="168">7 days</option></select></label>
+              <button class="primary-button" type="submit">Create invitation</button>
+            </form>
+            <p id="organization-invitation-token" class="notice" role="status" aria-live="polite" hidden></p>
+            <div id="organization-invitations" class="integration-list"><div class="integration-empty">Enter the canonical organization ID to load invitations.</div></div>
+            <form id="organization-invitation-accept-form" class="admin-form">
+              <label>One-time invitation token<input name="token" type="text" minlength="64" maxlength="64" pattern="[a-f0-9]{64}" required autocomplete="off"></label>
+              <button class="secondary-button" type="submit">Accept invitation for signed-in account</button>
+            </form>
+            <p id="organization-invitation-accept-notice" class="integration-empty" role="status" aria-live="polite">Acceptance uses the email claim from the signed-in Cloudflare Access identity.</p>
+          </section>
           <section class="integration-block admin-card" aria-labelledby="organization-roles-title"><div class="integration-block-heading"><div><h3 id="organization-roles-title">Role and permission catalog</h3><p>Defined role permissions; enforcement and delegation are not implied by catalog visibility.</p></div></div><div id="organization-roles" class="integration-list"><div class="loading">Loading roles…</div></div></section>
         </div>
       </section>
