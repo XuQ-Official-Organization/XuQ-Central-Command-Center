@@ -19,12 +19,12 @@
 2. Added a horizontal SVG bar chart for task counts by status.
 3. Added an SVG donut chart for the proportional task-status mix, including a readable legend and total.
 4. Added a historical multi-line SVG trend chart for total tasks, open tasks and seven-day activity, plus a grouped project-workload bar chart comparing open, completed and cancelled tasks.
-5. The trend chart uses only saved snapshots. It shows a clear empty state until at least two snapshots exist.
+5. The trend chart uses only saved snapshots, with a 7/30/90-day range selector and a clear insufficient-data state when fewer than two points exist.
 6. Charts include SVG titles/descriptions and textual labels rather than relying on color alone.
 7. Chart cards use the existing design tokens, border language and accent palette; no charting dependency was introduced.
 8. Mobile CSS collapses the chart grid and preserves a scrollable trend viewport on narrow screens.
 9. The primary command-home dashboard now displays the same owner-scoped bar, donut and historical line charts without requiring a separate Analytics navigation step.
-10. Added focused chart-rendering and command-home integration tests; PR #91 passed all 453 automated tests, browser JavaScript syntax validation, Worker dry-run build, dependency audit and secret scanning.
+10. Added focused chart-rendering and command-home integration tests; PR #91 passed all 455 automated tests, browser JavaScript syntax validation, Worker dry-run build, dependency audit and secret scanning.
 
 ## Interaction and trust requirements
 
