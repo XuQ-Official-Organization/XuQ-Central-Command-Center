@@ -67,8 +67,8 @@ const knowledgeSearchIndexStatements = (
       "DELETE FROM knowledge_search_tokens WHERE owner_id = ? AND document_id = ? AND EXISTS (SELECT 1 FROM knowledge_documents WHERE id = ? AND owner_id = ? AND current_version = ? AND title = ? AND description = ? AND content = ? AND tags_json = ?)"
     ).bind(ownerId, documentId, documentId, ownerId, expected.version, expected.title, expected.description, expected.content, expected.tagsJson)
   ] : [];
-  for (let offset = 0; offset < rows.length; offset += 100) {
-    const chunk = rows.slice(offset, offset + 100);
+  for (let offset = 0; offset < rows.length; offset += 70) {
+    const chunk = rows.slice(offset, offset + 70);
     const values = chunk.map(() => "(?, ?, ?, ?, ?, ?, ?)").join(", ");
     const bindings = chunk.flatMap((row) => [
       ownerId, documentId, row.token, row.title_hits, row.description_hits, row.content_hits, row.tag_hits
