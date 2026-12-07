@@ -119,7 +119,10 @@ function validateDatasetRecord(dataset: string, row: Record<string, unknown>): s
       if (typeof row[key] !== "string") return "backup_record_value_invalid";
       try {
         const parsed: unknown = JSON.parse(row[key] as string);
-        if (!Array.isArray(parsed) || parsed.some((item) => typeof item !== "string" || item.length > 120 || FORBIDDEN_VALUE.test(item))) {
+        const maxItems = key === "capabilities_json" ? 20 : 20;
+        const maxItemLength = key === "capabilities_json" ? 120 : 40;
+        if (!Array.isArray(parsed) || parsed.length > maxItems ||
+            parsed.some((item) => typeof item !== "string" || item.length > maxItemLength || FORBIDDEN_VALUE.test(item))) {
           return "backup_record_value_invalid";
         }
       } catch { return "backup_record_value_invalid"; }
@@ -128,10 +131,70 @@ function validateDatasetRecord(dataset: string, row: Record<string, unknown>): s
   if (dataset === "knowledge_documents" && row.source_url !== undefined && row.source_url !== null) {
     try {
       const url = new URL(String(row.source_url));
-      if (url.protocol !== "https:" && url.protocol !== "http:") return "backup_record_value_invalid";
+      if (url.protocol !== "https:" || !url.hostname || url.username || url.password) return "backup_record_value_invalid";
     } catch { return "backup_record_value_invalid"; }
   }
+  if (dataset === "knowledge_documents" && row.source_type === "link" &&
+      (typeof row.source_url !== "string" || row.source_url.length === 0)) return "backup_record_value_invalid";
   return null;
+}
+
+function validateDatasetRelationships(datasets: Record<string, Record<string, unknown>[]>): string[] {
+  const errors: string[] = [];
+  const projects = datasets.projects ?? [];
+  const projectIds = new Set<string>();
+  for (const row of projects) {
+    const id = String(row.id);
+    if (projectIds.has(id)) errors.push("backup_duplicate_id:projects");
+    projectIds.add(id);
+  }
+
+  const parentMap = new Map<string, string>();
+  for (const row of projects) {
+    if (typeof row.parent_id !== "string" || row.parent_id.length === 0) continue;
+    if (!projectIds.has(row.parent_id)) errors.push("backup_reference_missing:projects.parent_id");
+    else if (row.parent_id === row.id) errors.push("backup_hierarchy_cycle:projects");
+    else parentMap.set(String(row.id), row.parent_id);
+  }
+  for (const start of parentMap.keys()) {
+    const seen = new Set<string>();
+    let current: string | undefined = start;
+    while (current && parentMap.has(current)) {
+      if (seen.has(current)) {
+        errors.push("backup_hierarchy_cycle:projects");
+        break;
+      }
+      seen.add(current);
+      current = parentMap.get(current);
+    }
+  }
+
+  const shortcutIds = new Set<string>();
+  for (const row of datasets.shortcuts ?? []) {
+    const id = String(row.id);
+    if (shortcutIds.has(id)) errors.push("backup_duplicate_id:shortcuts");
+    shortcutIds.add(id);
+    if (!projectIds.has(String(row.project_id))) errors.push("backup_reference_missing:shortcuts.project_id");
+  }
+
+  const taskIds = new Set<string>();
+  for (const row of datasets.tasks ?? []) {
+    const id = String(row.id);
+    if (taskIds.has(id)) errors.push("backup_duplicate_id:tasks");
+    taskIds.add(id);
+    if (row.workspace_id !== null && row.workspace_id !== undefined &&
+        !projectIds.has(String(row.workspace_id))) errors.push("backup_reference_missing:tasks.workspace_id");
+  }
+
+  for (const dataset of ["agent_profiles", "knowledge_documents", "task_templates", "admin_account_profiles", "admin_preferences", "admin_notification_preferences"]) {
+    const ids = new Set<string>();
+    for (const row of datasets[dataset] ?? []) {
+      const key = typeof row.id === "string" ? row.id : JSON.stringify(row);
+      if (ids.has(key)) errors.push("backup_duplicate_id:" + dataset);
+      ids.add(key);
+    }
+  }
+  return [...new Set(errors)];
 }
 
 const FORBIDDEN_KEY = /(?:secret|token|password|passwd|ciphertext|private[_-]?key|credential|session|cookie|authorization|access[_-]?key|refresh[_-]?token|api[_-]?key)/i;
@@ -297,6 +360,9 @@ export async function validateBackupV2Envelope(value: unknown): Promise<BackupV2
   }
 
   if (recordCount > BACKUP_V2_MAX_RECORDS) errors.push("backup_record_limit_exceeded");
+  for (const relationshipError of validateDatasetRelationships(
+    Object.fromEntries(Object.entries(value.datasets).filter((entry): entry is [string, Record<string, unknown>[]] => Array.isArray(entry[1])))
+  )) errors.push(relationshipError);
   if (!Array.isArray(value.excluded) || value.excluded.some((entry) =>
     !isRecord(entry) || Object.keys(entry).some((key) => key !== "category" && key !== "reason") || Object.keys(entry).length !== 2 ||
     typeof entry.category !== "string" || typeof entry.reason !== "string" ||
