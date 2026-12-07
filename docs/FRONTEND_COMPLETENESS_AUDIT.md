@@ -238,3 +238,11 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 
 **Latest control-audit CI run:** https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/actions/runs/47759562927  
 **No merge or production deployment performed.**
+
+
+### Owner action queue coverage — 2026-12-07
+- [x] Surface active monitoring incidents (`open` and `acknowledged`) as actionable owner review items, distinguishing critical incidents.
+- [x] Surface accepted Central Agent intakes for owner review and explicitly disclose that autonomous execution is disabled.
+- [x] Include Central Agent and incident source failures in the action-queue completeness count; do not show a clean action state when these sources are unavailable.
+- [x] Add source-level regression coverage for both new action categories and incomplete-source reporting.
+- [ ] Run branch CI and verify the rendered queue in an authenticated owner browser session.
