@@ -446,6 +446,15 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [ ] Real authenticated Android and desktop acceptance remains outstanding.
 
 
+### Orchestrator read-only plan simulation — 2026-12-07
+- [x] Add a read-only, owner-scoped simulation endpoint for existing orchestration plans.
+- [x] Calculate ordered, waiting, blocked and completed task states from current task status and dependency edges.
+- [x] Detect cancelled tasks, invalid in-plan dependency order and unresolved external dependencies.
+- [x] Add a Simulate action and accessible dry-run results panel to the Orchestrator view.
+- [x] Add tests for dependency ordering, blockers, empty/completed plans and owner-scoped reads; assert that simulation performs no writes.
+- [ ] Verify the simulation panel in authenticated Android and desktop sessions.
+- [ ] Cross-project/provider simulation, resource estimates and governed execution remain incomplete; no work is dispatched.
+
 ### Deterministic natural-language command matching — 2026-12-07
 - [x] Recognize safe command-intent prefixes including open, show, view, create, new, add, switch, toggle, change, refresh and reload.
 - [x] Map supported phrases to existing navigation, create-dialog entry points, theme switching or read-only refresh; suggestions require an explicit user selection.
