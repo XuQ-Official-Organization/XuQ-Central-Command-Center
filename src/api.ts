@@ -55,6 +55,17 @@ const validUrl = (value: string): boolean => {
     return parsed.protocol === "https:" || parsed.protocol === "http:";
   } catch { return false; }
 };
+
+const backupRestoreSchemaReady = async (env: Env): Promise<boolean> => {
+  try {
+    const row = await env.DB.prepare(
+      "SELECT COUNT(*) AS table_count FROM sqlite_master WHERE type = 'table' AND name = 'backup_restore_receipts'"
+    ).first<{ table_count: number }>();
+    return Number(row?.table_count ?? 0) === 1;
+  } catch {
+    return false;
+  }
+};
 const safeProviderUrl = (value: unknown): string | null => {
   const raw = cleanText(value, 2048);
   try {
@@ -175,6 +186,9 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     if (env.BACKUP_V2_RESTORE_ENABLED !== "true") {
       return json({ error: "Backup v2 restore execution is disabled by the workspace owner.", code: "backup_restore_disabled" }, 404);
     }
+    if (!(await backupRestoreSchemaReady(env))) {
+      return json({ error: "Backup restore migration 0024 is not applied.", code: "backup_restore_migration_required" }, 503);
+    }
     let body: { backup?: unknown; idempotency_key?: unknown; approval_id?: unknown };
     try {
       body = await request.json() as typeof body;
@@ -226,7 +240,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         errors: preview.errors.slice(0, 50)
       }, 400);
     }
-    return json({ ...preview, execution_available: env.BACKUP_V2_RESTORE_ENABLED === "true" });
+    return json({ ...preview, execution_available: env.BACKUP_V2_RESTORE_ENABLED === "true" && await backupRestoreSchemaReady(env) });
   }
 
   // Apply the mutation budget before owner bootstrap can perform additional D1 work.
