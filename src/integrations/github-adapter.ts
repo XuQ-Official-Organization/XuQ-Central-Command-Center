@@ -222,3 +222,64 @@ export async function listGitHubPullRequests(
   const nextPage = result.nextPage && result.nextPage > page && result.nextPage <= 10000 ? result.nextPage : null;
   return { pullRequests, nextPage };
 }
+
+export interface GitHubBranch {
+  name: string;
+  protected: boolean;
+  commitSha: string;
+  htmlUrl: string;
+}
+export interface GitHubCommit {
+  sha: string;
+  message: string;
+  authorName: string | null;
+  authorLogin: string | null;
+  committedAt: string | null;
+  htmlUrl: string | null;
+}
+export async function listGitHubBranches(
+  token: string, owner: string, repository: string, page: number, fetcher: typeof fetch = fetch
+): Promise<{ branches: GitHubBranch[]; nextPage: number | null }> {
+  if (!token) throw new Error("github_credential_unavailable");
+  if (!validOwner(owner) || !/^[A-Za-z0-9_.-]{1,100}$/.test(repository) || repository === "." || repository === "..") throw new Error("github_repository_invalid");
+  if (!Number.isSafeInteger(page) || page < 1 || page > 10000) throw new Error("github_cursor_invalid");
+  const result = await githubRequest<Array<{ name: string; protected?: boolean; commit?: { sha?: string } }>(
+    token, "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/branches?per_page=" + PAGE_SIZE + "&page=" + page, fetcher
+  );
+  if (!Array.isArray(result.data)) throw new Error("github_response_invalid");
+  const branches = result.data.slice(0, PAGE_SIZE).flatMap((item): GitHubBranch[] => {
+    if (typeof item.name !== "string" || !item.name || typeof item.commit?.sha !== "string" || !/^[a-f0-9]{7,64}$/i.test(item.commit.sha)) return [];
+    return [{ name: item.name.slice(0, 200), protected: Boolean(item.protected), commitSha: item.commit.sha, htmlUrl: "https://github.com/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/tree/" + item.name.split("/").map(encodeURIComponent).join("/") }];
+  });
+  const nextPage = result.nextPage && result.nextPage > page && result.nextPage <= 10000 ? result.nextPage : null;
+  return { branches, nextPage };
+}
+
+export async function listGitHubCommits(
+  token: string, owner: string, repository: string, page: number, fetcher: typeof fetch = fetch
+): Promise<{ commits: GitHubCommit[]; nextPage: number | null }> {
+  if (!token) throw new Error("github_credential_unavailable");
+  if (!validOwner(owner) || !/^[A-Za-z0-9_.-]{1,100}$/.test(repository) || repository === "." || repository === "..") throw new Error("github_repository_invalid");
+  if (!Number.isSafeInteger(page) || page < 1 || page > 10000) throw new Error("github_cursor_invalid");
+  const result = await githubRequest<Array<{
+    sha: string; html_url?: string; commit?: { message?: string; author?: { name?: string; date?: string } };
+    author?: { login?: string | null } | null;
+  }>>(
+    token, "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/commits?per_page=" + PAGE_SIZE + "&page=" + page, fetcher
+  );
+  if (!Array.isArray(result.data)) throw new Error("github_response_invalid");
+  const commits = result.data.slice(0, PAGE_SIZE).flatMap((item): GitHubCommit[] => {
+    if (typeof item.sha !== "string" || !/^[a-f0-9]{7,64}$/i.test(item.sha)) return [];
+    const htmlUrl = typeof item.html_url === "string" && item.html_url.startsWith("https://github.com/") ? item.html_url : null;
+    return [{
+      sha: item.sha,
+      message: typeof item.commit?.message === "string" ? item.commit.message.slice(0, 1000) : "",
+      authorName: typeof item.commit?.author?.name === "string" ? item.commit.author.name.slice(0, 120) : null,
+      authorLogin: typeof item.author?.login === "string" ? item.author.login.slice(0, 80) : null,
+      committedAt: typeof item.commit?.author?.date === "string" ? item.commit.author.date.slice(0, 40) : null,
+      htmlUrl
+    }];
+  });
+  const nextPage = result.nextPage && result.nextPage > page && result.nextPage <= 10000 ? result.nextPage : null;
+  return { commits, nextPage };
+}
