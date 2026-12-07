@@ -708,3 +708,9 @@ test("Cloudflare storage discovery is reachable from the provider connection UI"
   assert.match(js, /kv_namespace:"Workers KV namespaces"/);
   assert.equal(publicJs, js, "published browser bundle matches the canonical source asset");
 });
+
+test("Analytics page exposes the provider connection stacked chart from its existing overview contract", () => {
+  assert.match(html, /id="analytics-provider-stacked-bar"/);
+  assert.ok(js.includes("renderProviderConnectionStackedChart(state.analytics);"));
+  assert.ok(js.includes("connectionsByProvider"));
+});
