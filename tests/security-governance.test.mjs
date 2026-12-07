@@ -57,3 +57,10 @@ test("Security-sensitive API surfaces remain owner-derived and no provider or MC
   assert.ok(api.includes("planAutomationRun(env, ownerId, ownerId"));
   assert.doesNotMatch(api, /runInference|invokeModel|executeMCPTool|dispatchAutonomousAgent/);
 });
+
+
+test("GitHub installation callback inserts provider connection under authenticated owner", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  assert.ok(api.includes("INSERT INTO provider_connections (id, owner_id, provider_key, display_name, external_account_id, status, scopes_json) VALUES (?, ?, 'github', ?, ?, 'pending', '[]')"));
+  assert.ok(api.includes(".bind(connectionId, ownerId, installation.accountLogin, installation.accountLogin).run()"));
+});
