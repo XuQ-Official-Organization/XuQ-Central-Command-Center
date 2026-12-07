@@ -1,16 +1,27 @@
 # Full-Platform Backup and Restore Contract
 
-**Status:** Design contract; implementation not yet complete  
+**Status:** v2 export, preview, and atomic restore engine implemented; gated HTTP/UI integration in PR #74 pending review and CI  
 **Scope:** Owner-scoped XûQ Central Command Center data  
-**Current format:** v1 project/shortcut export only  
-**Target format:** v2 manifest-based full-platform backup  
+**Current format:** v1 and v2 manifest-based portable export; v1 import and v2 preview  
+**Target format:** v2 manifest-based portable backup with default-off, owner-approved restore  
 **Safety:** No secrets, credential ciphertext, encryption keys, sessions, or executable external configuration are portable.
 
 ## 1. Current verified limitation
 
-The current `GET /api/export` returns `version: 1`, `exported_at`, and `projects`. The current `POST /api/import` accepts at most 100 projects and their nested shortcuts. It does not cover the broader platform state represented by migrations 0004–0023, including provider/resource inventory, tasks and runs, AI workforce, knowledge, orchestration, monitoring, analytics, AI Offices, Messenger, Automation, AI provider control-plane metadata, MCP registry metadata, Administration preferences, approvals, and audit history.
+`GET /api/export` now supports v1 and v2. The v2 export is a portable allowlisted dataset snapshot; `POST /api/import/preview` validates it without writes. The legacy `POST /api/import` remains limited to v1 project/shortcut imports. PR #57 added migration 0024 and the atomic additive v2 restore engine; PR #70 integrated migration 0025 for Knowledge derived indexing. The engine is wired through a default-off HTTP gate and explicit owner approval in PR #74, but that integration is not yet merged or deployed. The last audited production D1 ledger remains 0001–0023; migrations 0024 and 0025 require separate owner approval before production application. The restore engine never restores credentials, approvals, memberships, audit history, automation execution, or external MCP execution.
 
-The current importer has historically used multiple D1 batches for project rows and parent links. A failure after an earlier batch can leave a partial import. PR #39 contains a proposed atomic-import correction for the existing project/shortcut importer; it remains a separate, unmerged change and must not be assumed to be in production.
+The legacy v1 importer remains separate. The v2 restore engine uses a single bounded D1 batch with an owner-scoped idempotency receipt and is not allowed to split a restore into partially committed batches.
+
+## 1.1 Current gated execution state
+
+- The restore HTTP route is `POST /api/import/restore` and is disabled unless the Worker environment explicitly sets `BACKUP_V2_RESTORE_ENABLED=true`.
+- Even when the gate is enabled, migration 0024's `backup_restore_receipts` table must exist or the route returns a migration-required response.
+- The preview response includes the exact canonical `source_sha256` fingerprint and whether execution is available. Preview never writes application data.
+- The restore idempotency key is deterministically derived from that fingerprint, so re-uploading the same backup cannot create a second restore under a new client-generated key.
+- The owner-scoped read-only `GET /api/import/restore/status` endpoint checks the immutable receipt for that fingerprint and prevents the UI from requesting a duplicate approval after a successful restore.
+- The UI requires a separate request for a production-risk approval bound to action `backup.restore`, target type `backup`, and that exact fingerprint. The owner must approve it in the Approvals module, check its status, then separately click Restore.
+- The restore engine enforces owner-only actor identity, one-use approval consumption, idempotency, bounded validation, and one atomic D1 batch.
+- The gate remains unset/default-off in repository configuration. No Worker setting has been changed, no migration has been applied to production, and no restore has been executed by this implementation work.
 
 ## 2. Goals and non-goals
 

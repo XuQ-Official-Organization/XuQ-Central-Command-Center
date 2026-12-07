@@ -41,6 +41,7 @@ import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from
 import { enforceApiRateLimit } from "./security/rate-limit";
 import { buildBackupV2Envelope } from "./operations/backup-v2-export";
 import { createBackupV2RestorePreview } from "./operations/backup-v2-validation";
+import { restoreBackupV2 } from "./operations/backup-v2-restore";
 
 const json = (data: unknown, status = 200): Response =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -53,6 +54,17 @@ const validUrl = (value: string): boolean => {
     const parsed = new URL(value);
     return parsed.protocol === "https:" || parsed.protocol === "http:";
   } catch { return false; }
+};
+
+const backupRestoreSchemaReady = async (env: Env): Promise<boolean> => {
+  try {
+    const row = await env.DB.prepare(
+      "SELECT COUNT(*) AS table_count FROM sqlite_master WHERE type = 'table' AND name = 'backup_restore_receipts'"
+    ).first<{ table_count: number }>();
+    return Number(row?.table_count ?? 0) === 1;
+  } catch {
+    return false;
+  }
 };
 const safeProviderUrl = (value: unknown): string | null => {
   const raw = cleanText(value, 2048);
@@ -150,7 +162,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   // Apply one CSRF boundary to every state-changing API route, including workspace and backup operations.
   if (!["GET", "HEAD", "OPTIONS"].includes(request.method)) {
     if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
-    const bodyLimit = path === "/api/import/preview" ? 5 * 1024 * 1024 : 1_048_576;
+    const bodyLimit = path === "/api/import/preview" ? 5 * 1024 * 1024 : path === "/api/import/restore" ? 6 * 1024 * 1024 : 1_048_576;
     if (!(await hasBoundedJsonBody(request, bodyLimit))) {
       return json({ error: `The request body is invalid or exceeds the ${Math.floor(bodyLimit / 1_048_576)} MiB limit.` }, 413);
     }
@@ -170,6 +182,76 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   }
   // Restore preview is handled before owner bootstrap so it cannot create
   // workspace records or perform restore-side application data writes.
+  if (request.method === "POST" && path === "/api/import/restore") {
+    if (env.BACKUP_V2_RESTORE_ENABLED !== "true") {
+      return json({ error: "Backup v2 restore execution is disabled by the workspace owner.", code: "backup_restore_disabled" }, 404);
+    }
+    if (!(await backupRestoreSchemaReady(env))) {
+      return json({ error: "Backup restore migration 0024 is not applied.", code: "backup_restore_migration_required" }, 503);
+    }
+    let body: { backup?: unknown; idempotency_key?: unknown; approval_id?: unknown };
+    try {
+      body = await request.json() as typeof body;
+    } catch {
+      return json({ error: "Restore requires a valid JSON request.", code: "backup_json_invalid" }, 400);
+    }
+    if (!body || !body.backup || typeof body.backup !== "object" || Array.isArray(body.backup)) {
+      return json({ error: "A validated backup envelope is required.", code: "backup_envelope_invalid" }, 400);
+    }
+    try {
+      const result = await restoreBackupV2(
+        env,
+        ownerId,
+        ownerId,
+        cleanText(body.idempotency_key, 128),
+        cleanText(body.approval_id, 128),
+        body.backup
+      );
+      return json({ result });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "backup_restore_unavailable";
+      if (code === "backup_restore_approval_required" || code === "backup_restore_approval_consumed" || code === "backup_restore_owner_only") {
+        return json({ error: "A valid one-use owner approval for this exact backup is required.", code }, 403);
+      }
+      if (code === "backup_idempotency_conflict") return json({ error: "This idempotency key was already used for a different backup.", code }, 409);
+      if (code === "backup_restore_record_limit_exceeded" || code === "backup_restore_statement_limit_exceeded") {
+        return json({ error: "The backup exceeds the safe restore capacity.", code }, 413);
+      }
+      if (code.startsWith("backup_validation_failed:") || code === "backup_restore_schema_incompatible" ||
+          code === "backup_idempotency_key_invalid" || code === "backup_restore_identity_invalid" || code === "backup_receipt_invalid") {
+        return json({ error: "The backup or restore request is invalid.", code }, 400);
+      }
+      return json({ error: "The backup restore service is unavailable. No successful restore was confirmed.", code: "backup_restore_unavailable" }, 503);
+    }
+  }
+
+  if (request.method === "GET" && path === "/api/import/restore/status") {
+    const fingerprint = url.searchParams.get("source_sha256") ?? "";
+    if (!/^[a-f0-9]{64}$/.test(fingerprint)) {
+      return json({ error: "A valid backup fingerprint is required.", code: "backup_fingerprint_invalid" }, 400);
+    }
+    if (!(await backupRestoreSchemaReady(env))) {
+      return json({ available: false, restored: false });
+    }
+    try {
+      const idempotencyKey = "backup-v2-" + fingerprint;
+      const receipt = await env.DB.prepare(
+        "SELECT result_json, created_at FROM backup_restore_receipts WHERE owner_id = ? AND idempotency_key = ? AND source_sha256 = ?"
+      ).bind(ownerId, idempotencyKey, fingerprint).first<{ result_json: string; created_at: string }>();
+      if (!receipt) return json({ available: true, restored: false });
+      const result = JSON.parse(receipt.result_json) as { total_records?: number; restored?: Record<string, number> };
+      return json({
+        available: true,
+        restored: true,
+        created_at: receipt.created_at,
+        total_records: Number(result.total_records ?? 0),
+        restored_counts: result.restored ?? {}
+      });
+    } catch {
+      return json({ error: "The restore receipt could not be read.", code: "backup_restore_status_unavailable" }, 503);
+    }
+  }
+
   if (request.method === "POST" && path === "/api/import/preview") {
     let backup: unknown;
     try {
@@ -185,7 +267,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         errors: preview.errors.slice(0, 50)
       }, 400);
     }
-    return json(preview);
+    return json({ ...preview, execution_available: env.BACKUP_V2_RESTORE_ENABLED === "true" && await backupRestoreSchemaReady(env) });
   }
 
   // Apply the mutation budget before owner bootstrap can perform additional D1 work.
