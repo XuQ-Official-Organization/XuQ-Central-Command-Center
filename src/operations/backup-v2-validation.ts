@@ -393,3 +393,101 @@ export async function validateBackupV2Envelope(value: unknown): Promise<BackupV2
     canonicalByteCount
   };
 }
+
+
+export interface BackupV2RestorePreview {
+  valid: boolean;
+  preview_only: true;
+  restore_ready: false;
+  execution_enabled: false;
+  target_schema_version: number;
+  source_schema_version: number | null;
+  total_records: number;
+  dataset_counts: Record<string, number>;
+  new_ids_required: Record<string, number>;
+  owner_bound_records: Record<string, number>;
+  relationships: {
+    project_parent_links: number;
+    shortcut_project_links: number;
+    task_workspace_links: number;
+  };
+  excluded: Array<{ category: string; reason: string }>;
+  transformations: string[];
+  errors: string[];
+}
+
+/**
+ * Produces a read-only restore assessment. It never allocates IDs, queries D1,
+ * writes data, activates providers, or executes imported automation/MCP tools.
+ */
+export async function createBackupV2RestorePreview(
+  value: unknown,
+  targetSchemaVersion = 23
+): Promise<BackupV2RestorePreview> {
+  const validation = await validateBackupV2Envelope(value);
+  const empty: BackupV2RestorePreview = {
+    valid: false,
+    preview_only: true,
+    restore_ready: false,
+    execution_enabled: false,
+    target_schema_version: targetSchemaVersion,
+    source_schema_version: null,
+    total_records: validation.recordCount,
+    dataset_counts: {},
+    new_ids_required: {},
+    owner_bound_records: {},
+    relationships: { project_parent_links: 0, shortcut_project_links: 0, task_workspace_links: 0 },
+    excluded: [],
+    transformations: [],
+    errors: [...validation.errors]
+  };
+  if (!validation.valid || !isRecord(value) || !isRecord(value.datasets)) return empty;
+
+  const compatibility = value.compatibility;
+  if (!isRecord(compatibility) ||
+      !isNonNegativeSafeInteger(compatibility.minimum_schema_version) ||
+      !isNonNegativeSafeInteger(compatibility.maximum_schema_version) ||
+      targetSchemaVersion < compatibility.minimum_schema_version ||
+      targetSchemaVersion > compatibility.maximum_schema_version) {
+    return { ...empty, errors: ["backup_target_schema_incompatible"] };
+  }
+
+  const datasets = value.datasets as Record<string, Record<string, unknown>[]>;
+  const datasetCounts: Record<string, number> = {};
+  for (const [name, rows] of Object.entries(datasets)) datasetCounts[name] = rows.length;
+
+  const idDatasets = ["projects", "shortcuts", "tasks", "agent_profiles", "knowledge_documents", "task_templates"];
+  const newIdsRequired: Record<string, number> = {};
+  for (const name of idDatasets) newIdsRequired[name] = (datasets[name] ?? []).length;
+
+  const ownerBoundRecords = {
+    admin_account_profiles: (datasets.admin_account_profiles ?? []).length,
+    admin_preferences: (datasets.admin_preferences ?? []).length,
+    admin_notification_preferences: (datasets.admin_notification_preferences ?? []).length
+  };
+
+  const preview: BackupV2RestorePreview = {
+    ...empty,
+    valid: true,
+    source_schema_version: value.schema_version as number,
+    total_records: validation.recordCount,
+    dataset_counts: datasetCounts,
+    new_ids_required: newIdsRequired,
+    owner_bound_records: ownerBoundRecords,
+    relationships: {
+      project_parent_links: (datasets.projects ?? []).filter((row) => typeof row.parent_id === "string" && row.parent_id.length > 0).length,
+      shortcut_project_links: (datasets.shortcuts ?? []).length,
+      task_workspace_links: (datasets.tasks ?? []).filter((row) => typeof row.workspace_id === "string" && row.workspace_id.length > 0).length
+    },
+    excluded: Array.isArray(value.excluded) ? value.excluded as Array<{ category: string; reason: string }> : [],
+    transformations: [
+      "Generate fresh destination IDs for every imported record with an ID.",
+      "Bind owner-scoped rows to the authenticated destination owner; never trust owner identifiers from the backup.",
+      "Remap project parent, shortcut project, and task workspace relationships through the generated ID map.",
+      "Keep tasks in inbox, agents in draft/manual-only, and knowledge documents in draft/version 1.",
+      "Keep credentials, provider connections, approvals, memberships, audit history, automation execution, and external MCP execution excluded."
+    ],
+    errors: []
+  };
+  return preview;
+}
