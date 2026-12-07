@@ -2664,6 +2664,7 @@ const resetBackupV2RestorePanel = () => {
 $("#import-file").addEventListener("change", async (event) => {
   const file=event.target.files[0]; if (!file) return;
   resetBackupV2RestorePanel();
+  if (file.size > 6 * 1024 * 1024) { showNotice("Backup file exceeds the 6 MiB upload limit."); event.target.value=""; return; }
   try {
     const data=JSON.parse(await file.text());
     if (data && (data.version===2 || data.format==="xuq-central-command-center-backup")) {
@@ -2687,7 +2688,8 @@ $("#import-file").addEventListener("change", async (event) => {
           item.target_type === "backup" &&
           item.target_id === preview.source_sha256 &&
           ["pending", "approved"].includes(item.status) &&
-          !item.consumed_at
+          !item.consumed_at &&
+          Date.parse(item.expires_at) > Date.now()
         );
         if (existingApproval) {
           state.pendingBackupV2Restore.approvalId = existingApproval.id;
@@ -2740,7 +2742,7 @@ $("#check-v2-restore-approval").addEventListener("click", async () => {
   try {
     const data = await api("/api/approvals");
     const approval = (data.approvals || []).find((item) => item.id === pending.approvalId);
-    if (approval && approval.status === "approved" && !approval.consumed_at) {
+    if (approval && approval.status === "approved" && !approval.consumed_at && Date.parse(approval.expires_at) > Date.now()) {
       $("#execute-v2-restore").disabled = false;
       $("#backup-v2-restore-summary").textContent = "Exact backup approval is approved and unused. You may now execute the restore.";
       showNotice("Owner approval verified. Restore remains a separate explicit action.");
