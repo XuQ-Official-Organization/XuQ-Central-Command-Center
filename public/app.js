@@ -2591,7 +2591,10 @@ $("#import-file").addEventListener("change", async (event) => {
     if (data && (data.version===2 || data.format==="xuq-central-command-center-backup")) {
       const preview=await api("/api/import/preview",{method:"POST",body:JSON.stringify(data)});
       const counts=Object.entries(preview.dataset_counts).map(([name,count])=>name+": "+count).join(", ");
-      showNotice("V2 backup validated for preview ("+preview.total_records+" records). "+counts+". Restore writes are not enabled; no workspace data was changed.");
+      const capacityMessage=preview.restore_capacity.within_limit
+        ? "Within the current restore size limit."
+        : "Exceeds the current restore size limit of "+preview.restore_capacity.max_records+" records.";
+      showNotice("V2 backup validated for preview ("+preview.total_records+" records). "+counts+". "+capacityMessage+" Restore writes are not enabled; no workspace data was changed.");
       return;
     }
     if (!Array.isArray(data.projects)) throw new Error("This backup file is not valid.");
