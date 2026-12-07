@@ -1,51 +1,55 @@
 # Implementation checklist
 
-## Current continuation snapshot — 2026-12-07
+## Authoritative continuation snapshot — 2026-12-07
 
-- Active implementation branch: `work/complete-frontend-and-feature-parity`.
-- Latest verified PR #82 head: `a793779b32a3c16432fc33f62021ef3ae662c312`; exact-head CI reports **427 passed, 0 failed**, and Repository Security and Production Build Artifact both succeeded. These are automated source/build checks only; they do not establish authenticated runtime acceptance or production release.
-- PR #82 remains open, Draft, and unmerged; exact head `a793779b32a3c16432fc33f62021ef3ae662c312`, base `main` at `5015e7f0f951e4a84d248109242711fb1f370754` (checked 2026-12-07).
-- Current exact-head test summary is 427/427 passed; do not substitute older test totals from superseded commits.
-- Verified artifact for this exact head: build run `47824801718`, artifact `16062320744`, SHA-256 `d982841e92f2be46b8bf5c8652823f68095a8d6c15e6e21470365929472c3955` (350,637 bytes); artifact-only, not deployed.
-- Current capability matrix: 224 rows; **163 Partial, 61 Unverified, 0 Verified**. This is source/test evidence assessment only; no capability is called fully verified without authenticated runtime and release evidence.
-- Canonical matrix count for regression verification: **163 Partial, 61 Unverified, and 0 Verified rows (224 total)**.
-- PR #84: open, Draft, documentation-only, latest head `811479796be4599cffcf28da5adcf036ea52d0d9`; it corrects the README's full product scope and production baseline. Neither PR has been merged.
-- Added Project Analytics: owner-scoped per-project Task Engine workload, blocked/overdue/completed/cancelled counts, completion rate, and last task activity, with API, responsive UI, global search integration, and tests. Cross-provider budgets/resources and historical project trends remain incomplete.
-- Added configured-model discovery controls to AI Providers: search model profiles and filter by provider and capability. The endpoint remains owner-scoped and returns configured profiles/static provider metadata only; live provider discovery and model execution are not performed.
-- Added capability 67 Intelligent Task Routing as a deterministic, owner-scoped recommendation preview using declared capability/role matches and current open-assignment workload. API, Workforce UI and regression tests are included; automatic assignment, dispatch and model execution remain disabled.
-- Added owner-scoped, read-only Ecosystem Impact Analysis: direct and transitive dependent projects, dependency depth, owner-scoped queries, API, Analytics UI and regression tests. No workspace data is changed.
-- Added owner-scoped AI Workforce assignment outcome monitoring: per-agent workload, open/completed/declined/cancelled assignments, resolved-only completion rate, and last assignment activity; API/UI/tests included. This is not model-quality or execution telemetry, and execution remains disabled.
-- Candidate implementation includes early delegated New Task handling, sidebar recovery with module-specific data loaders, Emergency Operations in desktop/mobile and early fallback navigation, Organization and GitHub views, read-only GitHub PR/branch/commit/Actions/artifact/Dependabot/code-scanning insights, provider inventory including read-only Cloudflare Workers, D1, R2 bucket and Workers KV namespace discovery, resource lifecycle/search, project dependencies, paginated Workforce activity history with exact owner-scoped total/has-more metadata and expandable event details, database-level transitive dependency-cycle guards in candidate migration 0026, a bounded configurable approval-request expiry (15-minute default, 1-minute to 24-hour clamp), and Knowledge documentation-freshness monitoring UI. These features remain candidate-branch work until runtime acceptance and release.
-- Production audit dated 2026-12-07: Worker `xuq-central-command-center`, version 12, serves 100% traffic from source commit `5015e7f0f951e4a84d248109242711fb1f370754`; D1 binding is `xuq-central-command-center-db`; production migration ledger is 0001–0025. Candidate migration 0026 is **not applied**. Production still serves the older `main` assets and does not include the PR #82 fixes/features.
-- Authenticated Android/desktop owner-session acceptance remains outstanding. The precise live New Task/sidebar failure still requires reproduction against the authenticated production session; source comparison proves the deployed bundle lacks candidate fixes but does not replace runtime testing.
-- Organization membership remains blocked by the missing stable tenant identity, trusted dynamic member directory, invitation lifecycle and multi-user authorization design. The Organization view is currently a read-only foundation.
-- Agent execution, automation dispatch, paid AI and external MCP tool execution remain disabled. No production/staging database, settings, secrets, Worker version, Access policy, or infrastructure changes were made by this continuation.
-- No PR merge or production deployment has been performed. Resume from this exact branch head and the first incomplete checklist item; do not revert to older PR/commit references without checking current GitHub state.
+This section is the current source of truth. Older dated snapshots and PR notes below are historical records only and must not be used to infer current GitHub, CI, or production state.
 
-## Active owner mandate — read before every continuation
+- Product: **XûQ Central Command Center**.
+- Repository: `XuQ-Official-Organization/XuQ-Central-Command-Center`.
+- Current default-branch commit verified during this audit: `6a439f1d04f9f56aa91779a6e35fff8e2a3c0505`.
+- PR #82: **closed and merged**; merge commit `d74fa524c42823600ef306f8184259b5f13e31c9`.
+- PR #84: **closed and merged**; merge commit `1a7f8c5ca923cb6caf52966ca2bb5baa8ac36b91`.
+- The latest default-branch commit is later than both merge commits. It updates generated Worker/static assets and is marked `[skip ci]`. No GitHub Actions push workflow run was returned for this exact SHA. Therefore, do not claim that the exact current `main` commit has passed CI.
+- Current feature matrix: **224 total; 163 Partial; 61 Unverified; 0 Verified**. The matrix's 224 named capabilities remain the baseline; 0 Verified means no capability currently meets the complete source, test, security, runtime, and release evidence standard.
+- Production Worker: `xuq-central-command-center`, version 12, 100% traffic, source commit `5015e7f0f951e4a84d248109242711fb1f370754`. This is behind current `main`.
+- Production D1: `xuq-central-command-center-db`; read-only migration ledger confirms migrations `0001`–`0025`. Migration `0026_project_dependencies.sql` is not applied.
+- A D1 integrity diagnostic returned `SQLITE_AUTH`; database integrity and foreign-key checks are therefore **not verified** by that diagnostic.
+- Authenticated Android and desktop owner-session acceptance remains outstanding. Source-level tests do not establish that all controls work in a real authenticated browser session.
+- Organization membership remains blocked on stable tenant identity, a trusted dynamic member directory, invitation lifecycle, and tenant-wide authorization.
+- Provider inventory remains read-only. Full provider lifecycle operations are not complete. Agent execution, automation dispatch, paid AI, and external MCP execution remain disabled pending their separate security and approval gates.
+- No production database migration, Worker deployment, production settings/secrets change, staging write, PR merge, or external execution was performed in this audit.
 
-- **Primary continuation contract:** [COMPLETE_FRONTEND_AND_FEATURE_COMPLETION_MANDATE.md](COMPLETE_FRONTEND_AND_FEATURE_COMPLETION_MANDATE.md).
-- The owner will send only **“Continue”**. Resume from the first incomplete verified item; do not restart completed work or repeatedly ask the owner to restate the goal.
-- Target is the highest-quality complete frontend and end-to-end implementation of the full 224-capability baseline and any justified additions—not an MVP, frontend-only shell, or New Task-only patch.
-- The New Task issue is one reported symptom, not a confirmed complete defect list. Audit every route, sidebar, button, form, dialog, filter, search control, mobile interaction, API workflow, and failure state.
-- Keep a single owner-only action list and defer unavoidable user actions to the final handoff. Never claim completion without source, test, runtime, security, and release evidence.
-- Existing approval boundaries remain active: no PR merge, production deployment/mutation, staging write, paid AI enablement, or external MCP activation without the required explicit approval. Coordinate Cloudflare work with Agent Lee.
+### Release gates — do not mark complete without evidence
 
-## Canonical scope and final implementation specification
+- [ ] Reconcile and audit all 224 capability rows against current source, APIs, migrations, authorization, failure handling, tests, documentation, and runtime evidence.
+- [ ] Run typecheck, full test suite, security/dependency/secret checks, and Worker build on the exact release SHA; retain successful run IDs and artifact digest.
+- [ ] Perform browser-level Android and desktop acceptance of every route, sidebar item, button, dialog, form, filter, search action, and API-backed workflow.
+- [ ] Resolve or explicitly approve documented blockers, including Organization tenant/membership architecture and provider lifecycle scope.
+- [ ] Obtain Agent Lee's Cloudflare preflight: exact target account/Worker/D1, current bindings and secret-name preservation, backup/export evidence, migration ordering, rollback procedure, and health checks.
+- [ ] Obtain explicit owner approval for any production D1 migration, production Worker deployment, settings/secrets change, staging write, paid AI enablement, or external MCP execution immediately before that specific action.
+- [ ] Deploy only the approved, fully tested commit and migration set; verify the exact Worker version, traffic allocation, public app, authenticated owner workflows, API health, D1 migration ledger, and rollback readiness.
+- [ ] Update all release records only after post-deployment evidence is captured. Do not equate merged PRs, passing source tests, or 100% Worker traffic with full production release.
 
-- Canonical 224-capability scope: [MASTER_FEATURE_CATALOG.md](MASTER_FEATURE_CATALOG.md).
-- Cloudflare release handoff for Agent Lee: [AGENT_LEE_CLOUDFLARE_RELEASE_HANDOFF.md](AGENT_LEE_CLOUDFLARE_RELEASE_HANDOFF.md).
-- Organization tenant/membership blockers: [ORGANIZATION_IDENTITY_AND_MEMBERSHIP_GAP.md](ORGANIZATION_IDENTITY_AND_MEMBERSHIP_GAP.md).
-- Per-capability evidence tracking for all 224 baseline entries: [FEATURE_IMPLEMENTATION_MATRIX.md](FEATURE_IMPLEMENTATION_MATRIX.md). Current evidence audit: 157 Partial, 67 Unverified, and 0 Verified. Update status only when evidence changes; source presence alone never means Verified.
-- Full implementation, UI/UX, provider-independence, resilience, security, testing, and release specification: [PLATFORM_IMPLEMENTATION_BLUEPRINT.md](PLATFORM_IMPLEMENTATION_BLUEPRINT.md).
-- Scope finalization does not change implementation status. Continue to mark each capability only from source, test, runtime, and release evidence. Do not infer completion from the existence of the catalog or blueprint.
-- The complete implementation matrix must retain the exact feature IDs/names and record owner, acceptance criteria, frontend, backend, database, integrations, authorization, security, tests, recovery, monitoring, documentation, status, blockers, and evidence for every capability.
+### Continuation rules
 
-Status key: [x] implemented and verified in source, automated checks, or Cloudflare configuration; [~] deployed/configured but owner-session runtime verification remains; [ ] not yet verified.
+- Resume from the earliest incomplete release gate; do not repeat completed audits without a specific reason.
+- Implement on a dedicated non-production branch with tests and documentation. Do not commit directly to `main`.
+- Keep a single consolidated owner-only action list. User-facing actions should be deferred until unavoidable.
+- Never claim a feature is complete from a navigation item, page, API route, schema, source presence, or unit test alone.
+- Preserve the separate aûXQént AI Office application and its data boundary.
+- Coordinate Cloudflare infrastructure with Agent Lee.
+- Existing approval boundaries remain active. A general instruction to continue does not replace approval for an exact production mutation.
 
-**Historical production snapshot — 2026-12-06 (superseded by the 2026-12-07 audit at the top of this document):** migrations 0004–0023 were applied sequentially under explicit owner approval after a completed D1 export. A read-only production query confirms ledger entries 0001–0023, zero foreign-key violations, 17 existing projects, and 0 shortcuts. The current Worker release is version 10 (`add3f84a-6c26-4e2e-a681-9a3b37d881f9`) at 100% traffic under deployment `d1c7a0f2-6685-4e47-932a-f83053e843aa`, built from PR #25 source commit `460347a952edb848a66a6ec574a70b004cd5116a`; it includes PR #23 mobile navigation. The D1 binding and all four existing `secret_text` bindings were preserved. Runtime compatibility and observability settings were unchanged. No production database writes or schema changes were made for this frontend release.
+### Canonical references
 
-**Historical branch verification — 2026-12-07 (superseded by the current PR #82 head and production audit above; not merged or released):** PR #57 (backup v2 restore engine) remains the prerequisite branch for PR #63 (Knowledge portable token index). PR #63 is draft and targets PR #57's branch so migration 0024 precedes 0025. At head `b93bf6e1affa4793a0be89ee16922fe8b1094efb`, CI, Repository Security, and Production build artifact all passed. At head `4bf6d7fb0697d85184008af3980a72b773932f2d`, the expanded suite including `tests/knowledge-search-index.integration.test.mjs` passed in CI. It applies migrations 0001–0025 to in-memory SQLite and exercises bounded backfill, zero-token docs, owner isolation, exact verification, relevance ranking, LIKE fallback, atomic create/update indexing, foreign-key cascades, and post-restore rebuild. A separate regression test confirms portable backup export excludes derived token and readiness tables. The Knowledge branch now includes bounded tokenization, atomic index maintenance, resumable owner-scoped backfill, exact token-row verification, per-owner readiness, Knowledge UI maintenance controls, and verified-index multi-term search with LIKE fallback. These are branch-level implementation and automated-check results only: no D1 integration/runtime verification, no migration 0025 application, no staging/production writes, and no deployment. Production remains at the previously audited Worker version 10 and migration ledger 0001–0023 until separately approved release actions are completed.
+- Full product scope: [MASTER_FEATURE_CATALOG.md](MASTER_FEATURE_CATALOG.md).
+- Evidence per capability: [FEATURE_IMPLEMENTATION_MATRIX.md](FEATURE_IMPLEMENTATION_MATRIX.md).
+- End-to-end specification: [PLATFORM_IMPLEMENTATION_BLUEPRINT.md](PLATFORM_IMPLEMENTATION_BLUEPRINT.md).
+- Frontend completion mandate: [COMPLETE_FRONTEND_AND_FEATURE_COMPLETION_MANDATE.md](COMPLETE_FRONTEND_AND_FEATURE_COMPLETION_MANDATE.md).
+- Cloudflare release handoff: [AGENT_LEE_CLOUDFLARE_RELEASE_HANDOFF.md](AGENT_LEE_CLOUDFLARE_RELEASE_HANDOFF.md).
+- Organization identity/membership blocker: [ORGANIZATION_IDENTITY_AND_MEMBERSHIP_GAP.md](ORGANIZATION_IDENTITY_AND_MEMBERSHIP_GAP.md).
+
+**Archive note:** The remainder of this document preserves prior implementation inventories and dated audit notes. Any older statement that PR #82 or #84 is open/unmerged, any older matrix count, and any older Worker/D1 baseline is superseded by this snapshot. Do not delete historical evidence; append a dated correction when new verified state is available.
 
 ## Complete product scope and ownership boundaries — release blocker
 
