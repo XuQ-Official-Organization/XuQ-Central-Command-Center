@@ -10,6 +10,7 @@ import { createVercelAdapter, verifyVercelToken } from "./integrations/vercel-ad
 import { createActionApproval, decideActionApproval } from "./operations/approval-service";
 import { authorizeControlPlaneChange } from "./operations/control-plane-authorization";
 import { acceptOrganizationInvitation, createOrganizationInvitation, listOrganizationInvitations, revokeOrganizationInvitation } from "./operations/organization-invitation-service";
+import { listOrganizationAuditEvents, listOrganizationMembers, updateOrganizationMembership } from "./operations/organization-membership-service";
 import { addTaskDependency, createManualTaskRun, createTask, listTaskDependencies, listTaskEvents, listTaskRunEvents, listTaskRuns, listTasks, updateTask, updateTaskRunStatus } from "./operations/task-service";
 import { getProjectImpactReport, listProjectDependencies, replaceProjectDependencies } from "./operations/project-dependency-service";
 import type { TaskPriority, TaskRunStatus, TaskStatus } from "./operations/task-service";
@@ -327,6 +328,53 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       return json({ accepted: true, membership });
     } catch {
       return json({ error: "The invitation is invalid, expired, already used, or does not match this signed-in email." }, 400);
+    }
+  }
+
+  const organizationMembersMatch = path.match(/^\\/api\\/organizations\\/([^/]{16,80})\\/members$/);
+  if (organizationMembersMatch && request.method === "GET") {
+    try {
+      return json({ members: await listOrganizationMembers(env, organizationMembersMatch[1]!, ownerId) });
+    } catch (error) {
+      const denied = error instanceof Error && error.message === "organization_permission_denied";
+      return json({ error: denied ? "Organization administrator permission is required." : "Organization members could not be loaded." }, denied ? 403 : 503);
+    }
+  }
+  if (organizationMembersMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid organization membership update is required." }, 400);
+    try {
+      const updated = await updateOrganizationMembership(env, {
+        organizationId: organizationMembersMatch[1]!,
+        actorSubjectId: ownerId,
+        targetSubjectId: cleanText(body.subject_id, 255),
+        role: cleanText(body.role, 20) as "owner" | "administrator" | "operator" | "viewer",
+        status: cleanText(body.status, 20) as "active" | "suspended" | "revoked"
+      });
+      return updated ? json({ updated: true }) : json({ error: "The membership is no longer active or does not exist." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const status = code === "organization_permission_denied" || code === "organization_membership_role_forbidden" ||
+        code === "organization_membership_self_change_forbidden" ? 403 :
+        code === "organization_last_owner_required" ? 409 :
+        code === "organization_membership_update_invalid" ? 400 : 503;
+      const messages: Record<string, string> = {
+        organization_permission_denied: "Organization administrator permission is required.",
+        organization_membership_role_forbidden: "Only an organization owner may manage owner or administrator memberships.",
+        organization_membership_self_change_forbidden: "Administrators cannot change their own membership.",
+        organization_last_owner_required: "The organization must retain at least one active owner.",
+        organization_membership_update_invalid: "Choose a valid member, role, and membership status."
+      };
+      return json({ error: messages[code] ?? "The organization membership could not be updated." }, status);
+    }
+  }
+  const organizationAuditMatch = path.match(/^\\/api\\/organizations\\/([^/]{16,80})\\/audit-events$/);
+  if (organizationAuditMatch && request.method === "GET") {
+    try {
+      return json({ events: await listOrganizationAuditEvents(env, organizationAuditMatch[1]!, ownerId) });
+    } catch (error) {
+      const denied = error instanceof Error && error.message === "organization_permission_denied";
+      return json({ error: denied ? "Organization administrator permission is required." : "Organization audit events could not be loaded." }, denied ? 403 : 503);
     }
   }
 
