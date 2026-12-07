@@ -128,4 +128,6 @@ test("invitation API uses the verified Access email claim and never accepts a br
   assert.match(api, /token: typeof body\.token === "string" \? body\.token : ""/);
   assert.doesNotMatch(api, /token: cleanText\(body\.token/);
   assert.match(api, /organization-invitations\/accept/);
+  assert.match(api, /organization_invitation_role_forbidden/);
+  assert.match(api, /Only an organization owner may invite administrators/);
 });
