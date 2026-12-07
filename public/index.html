@@ -123,6 +123,20 @@
           <section class="command-panel" aria-labelledby="command-pulse-title"><div class="command-panel-heading"><div><span class="section-kicker">LIVE WORKSPACE SIGNALS</span><h3 id="command-pulse-title">Ecosystem pulse</h3></div><span class="command-panel-index">02</span></div><div id="command-platform-pulse" class="command-platform-pulse" aria-live="polite"><div class="command-loading">Checking connected systems…</div></div></section>
           <section class="command-panel command-activity-panel" aria-labelledby="command-activity-title"><div class="command-panel-heading"><div><span class="section-kicker">CROSS-MODULE ACTIVITY</span><h3 id="command-activity-title">Recent workspace activity</h3></div><button type="button" class="command-text-link" data-command-view="integrations">View integrations ↗</button></div><div id="command-recent-activity" class="command-recent-activity" aria-live="polite"><div class="command-loading">Loading recent activity…</div></div></section>
         </div>
+        <section class="analytics-chart-grid command-chart-grid" aria-label="Operational dashboard charts">
+          <article class="analytics-chart-card">
+            <div class="analytics-chart-heading"><div><span class="section-kicker">TASK ENGINE</span><h3>Workload by status</h3></div><span class="chart-source">LIVE COUNTS</span></div>
+            <div id="command-analytics-status-bar" class="analytics-chart" aria-label="Bar chart showing the current task workload by status"><div class="command-loading">Loading task distribution…</div></div>
+          </article>
+          <article class="analytics-chart-card">
+            <div class="analytics-chart-heading"><div><span class="section-kicker">WORK MIX</span><h3>Task status composition</h3></div><span class="chart-source">LIVE COUNTS</span></div>
+            <div id="command-analytics-status-donut" class="analytics-chart" aria-label="Donut chart showing task status proportions"><div class="command-loading">Loading task composition…</div></div>
+          </article>
+          <article class="analytics-chart-card analytics-chart-wide">
+            <div class="analytics-chart-heading"><div><span class="section-kicker">HISTORICAL SNAPSHOTS</span><h3>Workload trend</h3><p>Historical points only; capture snapshots in Analytics to extend the trend.</p></div><button class="command-text-link" type="button" data-command-view="analytics">Open Analytics ↗</button></div>
+            <div id="command-analytics-history-line" class="analytics-chart" aria-label="Line chart showing task and activity trends from saved analytics snapshots"><div class="command-loading">Loading historical trend…</div></div>
+          </article>
+        </section>
       </section>
 
       <section class="overview" aria-label="Workspace overview">
