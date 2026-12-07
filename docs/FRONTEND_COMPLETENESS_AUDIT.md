@@ -377,3 +377,14 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Clearly disclose that current data scope is per Cloudflare Access subject and does not represent a shared organization tenant.
 - [x] Add frontend regression coverage and pass all four CI checks.
 - [ ] Complete shared tenant identity, dynamic Cloudflare account membership integration, invitation/lifecycle workflows and API-enforced delegated roles before marking Organization complete.
+
+ 
+### Dedicated GitHub workspace — 2026-12-07
+- [x] Add desktop sidebar and mobile module navigation for GitHub.
+- [x] Add a focused GitHub view showing connected organizations, repository inventory and sync summary.
+- [x] Add paginated repository inventory loading with explicit partial/capped state.
+- [x] Add repository discovery action using the existing owner-scoped GitHub App installation API.
+- [x] Route users to the existing detailed read-only pull request, branch, commit and CI workflow review surface in Integrations.
+- [x] Add frontend regression coverage and pass all four CI checks.
+- [ ] Verify discovery and inventory using the authenticated live GitHub App installation.
+- [ ] Complete repository settings, branch protection, code ownership, CI artifacts, security alerts, release lifecycle and write actions under explicit approval gates.
