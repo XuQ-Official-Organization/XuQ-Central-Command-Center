@@ -81,6 +81,7 @@ test("rejects malformed envelope metadata and unsupported schema compatibility",
   assert.ok((await validateBackupV2Envelope(extra)).errors.includes("backup_envelope_fields_invalid"));
 
   const incompatible = await makeEnvelope();
+  incompatible.compatibility.minimum_schema_version = 0;
   incompatible.compatibility.maximum_schema_version = 22;
   assert.ok((await validateBackupV2Envelope(incompatible)).errors.includes("backup_schema_outside_compatibility"));
 
