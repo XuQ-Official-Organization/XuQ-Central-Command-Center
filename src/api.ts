@@ -2079,6 +2079,29 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     }
   }
 
+
+  const resourceWorkspaceMatch = path.match(/^\/api\/resources\/([\w-]+)\/workspace$/);
+  if (resourceWorkspaceMatch && request.method === "PATCH") {
+    if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request);
+    if (!body || !(body.workspace_id === null || typeof body.workspace_id === "string")) return json({ error: "Choose a valid workspace or unassign this resource." }, 400);
+    const resourceId = resourceWorkspaceMatch[1]!;
+    const existing = await env.DB.prepare(
+      "SELECT id, workspace_id FROM resource_inventory WHERE id = ? AND owner_id = ?"
+    ).bind(resourceId, ownerId).first<{ id: string; workspace_id: string | null }>();
+    if (!existing) return json({ error: "Resource not found." }, 404);
+    const workspaceId = typeof body.workspace_id === "string" ? cleanText(body.workspace_id, 80) : null;
+    if (workspaceId && !(await ownsProject(env, ownerId, workspaceId))) return json({ error: "Choose a workspace in your own portfolio." }, 400);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE resource_inventory SET workspace_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?").bind(workspaceId, resourceId, ownerId),
+      env.DB.prepare("INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(
+        crypto.randomUUID(), ownerId, ownerId, "resource.workspace.assigned", "resource_inventory", resourceId, "succeeded",
+        JSON.stringify({ previous_workspace_id: existing.workspace_id, workspace_id: workspaceId })
+      )
+    ]);
+    return json({ resource_id: resourceId, workspace_id: workspaceId });
+  }
+
   if (request.method === "GET" && path === "/api/resources") {
     const limitValue = Number(url.searchParams.get("limit") ?? 50);
     const offsetValue = Number(url.searchParams.get("offset") ?? 0);
