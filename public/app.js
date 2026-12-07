@@ -199,14 +199,28 @@ const mapWithConcurrency = async (items, limit, mapper) => {
 const safeGlobalSearchText = (record) => Object.entries(record || {})
   .filter(([key,value]) => !/(credential|secret|token|password|private|encrypted|details_json)/i.test(key) && ["string","number","boolean"].includes(typeof value))
   .map(([key,value]) => key + " " + String(value)).join(" ").toLowerCase();
+const loadAllGlobalSearchResources = async () => {
+  const resources = [];
+  let offset = 0;
+  for (let page = 0; page < 101; page += 1) {
+    const result = await api("/api/resources?limit=100&offset=" + offset);
+    const rows = Array.isArray(result.resources) ? result.resources : [];
+    resources.push(...rows);
+    if (result.next_offset === null || result.next_offset === undefined) return { resources, incomplete: false };
+    const next = Number(result.next_offset);
+    if (!Number.isSafeInteger(next) || next <= offset || next > 10000) return { resources, incomplete: true };
+    offset = next;
+  }
+  return { resources, incomplete: true };
+};
 const buildGlobalSearchIndex = async () => {
   if (state.globalSearchIndex && Date.now() - state.globalSearchFetchedAt < 60000) return state.globalSearchIndex;
   if (state.globalSearchPromise) return state.globalSearchPromise;
   const uniquePaths=[...new Set(globalSearchSources.map((source)=>source.path))];
-  state.globalSearchPromise = Promise.allSettled(uniquePaths.map((path)=>api(path))).then((results)=>{
+  state.globalSearchPromise = Promise.allSettled(uniquePaths.map((path)=>path.startsWith("/api/resources?")?loadAllGlobalSearchResources():api(path))).then((results)=>{
     const responseByPath=new Map(uniquePaths.map((path,index)=>[path,results[index]]));
     const items=[];
-    const unavailable=results.filter((result)=>result.status==="rejected").length;
+    const unavailable=results.filter((result)=>result.status==="rejected"||(result.status==="fulfilled"&&result.value?.incomplete===true)).length;
     for(const source of globalSearchSources){
       const result=responseByPath.get(source.path);
       if(!result||result.status!=="fulfilled")continue;
