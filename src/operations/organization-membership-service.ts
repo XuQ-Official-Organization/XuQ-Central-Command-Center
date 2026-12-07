@@ -142,7 +142,7 @@ export async function updateOrganizationMembership(
     const results = await env.DB.batch([
       env.DB.prepare(
         "UPDATE organization_memberships SET role = ?, status = ?, updated_at = CURRENT_TIMESTAMP WHERE organization_id = ? AND subject_id = ? AND status IN ('active','suspended') AND role = ? AND status = ? AND EXISTS (SELECT 1 FROM organization_memberships actor JOIN organizations org ON org.id = actor.organization_id WHERE actor.organization_id = ? AND actor.subject_id = ? AND actor.status = 'active' AND org.status = 'active' AND (actor.role = 'owner' OR (actor.role = 'administrator' AND actor.subject_id <> ? AND organization_memberships.role NOT IN ('owner','administrator') AND ? NOT IN ('owner','administrator'))))"
-      ).bind(input.role, input.status, input.organizationId, input.targetSubjectId, target.role, target.status, input.organizationId, input.actorSubjectId, input.actorSubjectId, input.role),
+      ).bind(input.role, input.status, input.organizationId, input.targetSubjectId, target.role, target.status, input.organizationId, input.actorSubjectId, input.targetSubjectId, input.role),
       env.DB.prepare(
         "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, target_subject, details_json) SELECT ?, ?, ?, 'organization.membership.updated', ?, ? WHERE changes() = 1"
       ).bind(
