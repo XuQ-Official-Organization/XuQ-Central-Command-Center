@@ -88,7 +88,7 @@ test("Automation steps validate owner-scoped canonical Task, Agent, and Orchestr
 
 test("Automation APIs expose workflow definition, disabled triggers, dry-run plans, and cancellation only", async () => {
   const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
-  for (const route of ["/api/automations", "automationRunsMatch", "automationStatusMatch", "automationTriggersMatch", "automationRunStepsMatch", "automationRunCancelMatch"]) {
+  for (const route of ["/api/automations", "automationRunsMatch", "automationStatusMatch", "automationTriggersMatch", "automationRunStepsMatch", "automationRunCancelMatch", "automationEventsMatch"]) {
     assert.ok(api.includes(route), "Missing Automation API route: " + route);
   }
   assert.ok(api.includes("createAutomationWorkflow(env, ownerId, ownerId"));
@@ -99,6 +99,28 @@ test("Automation APIs expose workflow definition, disabled triggers, dry-run pla
   assert.ok(api.includes("cancelAutomationRun(env, ownerId, ownerId"));
   assert.ok(!api.includes("executeAutomation"));
   assert.ok(api.includes('code === "automation_status_conflict" ? 409 : 400'));
+});
+
+test("Automation audit history is bounded, owner-scoped, and safely parses event details", async () => {
+  const service = await loadService();
+  const calls = [];
+  const env = { DB: { prepare(sql) {
+    return {
+      sql, bindings: [],
+      bind(...values) { this.bindings = values; calls.push({ sql, bindings: values }); return this; },
+      async all() { return { results: [
+        { id: "event-1", workflow_id: "workflow-1", actor_id: "owner-1", event_type: "automation.workflow.created", details_json: "{\\"version\\":1}", created_at: "2026-12-07T00:00:00.000Z" },
+        { id: "event-2", workflow_id: "workflow-1", actor_id: "owner-1", event_type: "automation.run.cancelled", details_json: "invalid-json", created_at: "2026-12-06T00:00:00.000Z" }
+      ] }; }
+    };
+  } } };
+  const events = await service.listAutomationEvents(env, "owner-1", "workflow-1");
+  assert.equal(events.length, 2);
+  assert.deepEqual(events[0].details, { version: 1 });
+  assert.deepEqual(events[1].details, {});
+  assert.ok(calls[0].sql.includes("WHERE owner_id = ? AND workflow_id = ?"));
+  assert.ok(calls[0].sql.includes("ORDER BY created_at DESC, id DESC LIMIT 100"));
+  assert.deepEqual(calls[0].bindings, ["owner-1", "workflow-1"]);
 });
 
 test("Automation UI provides bounded workflow definitions and dry-run inspection without execution controls", async () => {
@@ -116,6 +138,9 @@ test("Automation UI provides bounded workflow definitions and dry-run inspection
   assert.ok(app.includes("Create immutable next version"));
   assert.ok(app.includes("/versions"));
   assert.ok(app.includes("loadAutomation"));
+  assert.ok(app.includes('"/events"'));
+  assert.ok(app.includes("Audit history"));
+  assert.ok(app.includes("state.automationEvents"));
   assert.ok(app.includes("Create dry-run plan"));
   assert.ok(app.includes("No workflow step was executed"));
   assert.equal(app, appSource);
