@@ -82,7 +82,8 @@ test("administrators can manage operators and viewers but cannot grant or alter 
       role: "viewer", status: "suspended"
     }), true);
     const changed = db.prepare("SELECT role, status FROM organization_memberships WHERE organization_id = ? AND subject_id = 'operator-subject'").get(org);
-    assert.deepEqual(changed, { role: "viewer", status: "suspended" });
+    assert.equal(changed.role, "viewer");
+    assert.equal(changed.status, "suspended");
 
     await assert.rejects(() => updateOrganizationMembership({ DB }, {
       organizationId: org, actorSubjectId: "admin-subject", targetSubjectId: "viewer-subject",
@@ -123,7 +124,8 @@ test("only owners can grant administrator roles and last active owner cannot be 
       role: "viewer", status: "suspended"
     }), /organization_last_owner_required/);
     const owner = db.prepare("SELECT role, status FROM organization_memberships WHERE organization_id = ? AND subject_id = 'owner-subject'").get(org);
-    assert.deepEqual(owner, { role: "owner", status: "active" });
+    assert.equal(owner.role, "owner");
+    assert.equal(owner.status, "active");
     assert.equal(db.prepare("SELECT COUNT(*) AS count FROM organization_audit_events WHERE organization_id = ? AND target_subject = 'owner-subject'").get(org).count, 0);
   } finally {
     db.close();
