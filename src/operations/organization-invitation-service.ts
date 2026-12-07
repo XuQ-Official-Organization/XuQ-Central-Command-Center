@@ -100,8 +100,8 @@ export async function acceptOrganizationInvitation(
       "UPDATE organization_invitations SET status = 'accepted', accepted_by_subject = ?, accepted_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND token_sha256 = ? AND invitee_email_sha256 = ? AND status = 'pending' AND julianday(expires_at) > julianday('now') AND EXISTS (SELECT 1 FROM organizations WHERE id = organization_invitations.organization_id AND status = 'active')"
     ).bind(input.authenticatedSubject, acceptedAt, invitation.id, tokenHash, emailHash),
     env.DB.prepare(
-      "INSERT INTO organization_memberships (organization_id, subject_id, role, status, invited_by_subject, joined_at) SELECT i.organization_id, ?, i.role, 'active', i.invited_by_subject, ? FROM organization_invitations i JOIN organizations o ON o.id = i.organization_id WHERE i.id = ? AND i.status = 'accepted' AND i.accepted_by_subject = ? AND i.accepted_at = ? AND o.status = 'active' AND changes() = 1"
-    ).bind(input.authenticatedSubject, acceptedAt, invitation.id, input.authenticatedSubject, acceptedAt),
+            "INSERT INTO organization_memberships (organization_id, subject_id, role, status, invited_by_subject, joined_at) SELECT CASE WHEN i.status = 'accepted' AND i.accepted_by_subject = ? AND i.accepted_at = ? AND o.status = 'active' THEN i.organization_id ELSE NULL END, ?, CASE WHEN i.status = 'accepted' AND i.accepted_by_subject = ? AND i.accepted_at = ? AND o.status = 'active' THEN i.role ELSE NULL END, 'active', i.invited_by_subject, ? FROM organization_invitations i JOIN organizations o ON o.id = i.organization_id WHERE i.id = ?" 
+    ).bind(input.authenticatedSubject, acceptedAt, input.authenticatedSubject, input.authenticatedSubject, acceptedAt, acceptedAt, invitation.id),
     env.DB.prepare(
       "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, details_json) VALUES (?, ?, ?, 'organization.invitation.accepted', ?)"
     ).bind(crypto.randomUUID(), invitation.organization_id, input.authenticatedSubject, JSON.stringify({ invitation_id: invitation.id, role: invitation.role }))
