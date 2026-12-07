@@ -71,7 +71,7 @@ export default {
       }}));
       const identity = await authenticate(request, env);
       if (!identity) return secure(Response.json({ error: "Authentication required." }, { status: 401, headers: { "Cache-Control": "no-store" } }));
-      return secure(await handleApi(request, env, identity.sub));
+      return secure(await handleApi(request, env, identity.sub, identity.email));
     }
     return secure(staticAsset(url.pathname));
   }
