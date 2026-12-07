@@ -1,6 +1,6 @@
 # Knowledge search index implementation notes
 
-**Status:** schema, write-path indexing, bounded resumable backfill, and exact token-row verification are implemented in PR #63; indexed search cutover remains disabled.
+**Status:** schema, write-path indexing, bounded resumable backfill, exact token-row verification, and verified-index search with LIKE fallback are implemented in PR #63. The index remains opt-in until migration 0025 is applied and owner-wide verification is completed.
 
 ## Current behavior
 
@@ -11,7 +11,7 @@
 - Document creation writes index rows in the same D1 batch as the document, immutable version, and audit event.
 - Content-changing updates condition index replacement on the expected post-update document version and exact indexed fields. This avoids replacing the index from a stale concurrent update.
 - Each index insert statement is bounded to at most 70 rows (910 bind parameters in the guarded update path).
-- The existing LIKE search remains the active search implementation. It is intentionally not switched to the new table until legacy records are backfilled and readiness is verified.
+- Indexed search is used only when every document for the authenticated owner has a current marker and successful exact-row verification. Otherwise, or for unsupported query shapes, the existing owner-scoped LIKE search remains the fallback.
 - A companion per-document marker records indexed version and token count, including zero-token documents. New and updated documents reset verification until the exact token rows are checked.
 - Owner-scoped API operations expose bounded keyset backfill, exact row verification, and readiness status. Each request processes at most 10 documents; the Knowledge UI provides a maintenance control that continues using the returned cursor.
 - Verification compares normalized token rows and field hit counts, not only row counts. The readiness status becomes true only when every owner document has a matching version marker and a successful verification timestamp.
@@ -25,7 +25,6 @@
 
 ## Remaining acceptance criteria
 
-1. Integrate multi-term indexed search with deterministic ranking and status filters, while using LIKE fallback for any unindexed/rebuilding owner or document.
-2. Test owner isolation, foreign-key cascade, token replacement, concurrent update behavior, query ranking, and fallback against a real SQLite/D1-compatible integration database.
-3. Test backup export exclusion and post-restore rebuild behavior.
-4. Apply migration 0025 only after explicit owner approval; do not change production/staging data or deploy without separate approval.
+1. Test owner isolation, foreign-key cascade, token replacement, concurrent update behavior, query ranking, and fallback against a real SQLite/D1-compatible integration database.
+2. Test backup export exclusion and post-restore rebuild behavior.
+3. Apply migration 0025 only after explicit owner approval; do not change production/staging data or deploy without separate approval.
