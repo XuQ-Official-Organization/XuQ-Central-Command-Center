@@ -411,6 +411,7 @@ export async function validateBackupV2Envelope(value: unknown): Promise<BackupV2
 
 export interface BackupV2RestorePreview {
   valid: boolean;
+  source_sha256: string | null;
   preview_only: true;
   restore_ready: false;
   execution_enabled: false;
@@ -446,6 +447,7 @@ export async function createBackupV2RestorePreview(
   const validation = await validateBackupV2Envelope(value);
   const empty: BackupV2RestorePreview = {
     valid: false,
+    source_sha256: null,
     preview_only: true,
     restore_ready: false,
     execution_enabled: false,
@@ -491,6 +493,7 @@ export async function createBackupV2RestorePreview(
   const preview: BackupV2RestorePreview = {
     ...empty,
     valid: true,
+    source_sha256: await fingerprintBackupV2Envelope(value),
     source_schema_version: value.schema_version as number,
     total_records: validation.recordCount,
     restore_capacity: {
