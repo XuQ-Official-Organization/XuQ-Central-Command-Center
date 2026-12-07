@@ -65,7 +65,7 @@ export async function revokeOrganizationInvitation(
   const revokedAt = new Date().toISOString();
   const results = await env.DB.batch([
     env.DB.prepare(
-      "UPDATE organization_invitations SET status = 'revoked', updated_at = ? WHERE id = ? AND organization_id = ? AND status = 'pending' AND expires_at > CURRENT_TIMESTAMP"
+      "UPDATE organization_invitations SET status = 'revoked', updated_at = ? WHERE id = ? AND organization_id = ? AND status = 'pending' AND julianday(expires_at) > julianday('now')"
     ).bind(revokedAt, input.invitationId, input.organizationId),
     env.DB.prepare(
       "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, details_json) SELECT ?, ?, ?, 'organization.invitation.revoked', ? WHERE EXISTS (SELECT 1 FROM organization_invitations WHERE id = ? AND organization_id = ? AND status = 'revoked' AND updated_at = ?)"
@@ -90,14 +90,14 @@ export async function acceptOrganizationInvitation(
   if (!validEmail(email)) throw new Error("organization_invitation_email_mismatch");
   const [tokenHash, emailHash] = await Promise.all([sha256Hex(input.token), sha256Hex(email)]);
   const invitation = await env.DB.prepare(
-    "SELECT i.id, i.organization_id, i.role FROM organization_invitations i JOIN organizations o ON o.id = i.organization_id AND o.status = 'active' WHERE i.token_sha256 = ? AND i.invitee_email_sha256 = ? AND i.status = 'pending' AND i.expires_at > CURRENT_TIMESTAMP LIMIT 1"
+    "SELECT i.id, i.organization_id, i.role FROM organization_invitations i JOIN organizations o ON o.id = i.organization_id AND o.status = 'active' WHERE i.token_sha256 = ? AND i.invitee_email_sha256 = ? AND i.status = 'pending' AND i.julianday(expires_at) > julianday('now') LIMIT 1"
   ).bind(tokenHash, emailHash).first<{ id: string; organization_id: string; role: OrganizationInviteRole }>();
   if (!invitation) throw new Error("organization_invitation_invalid_or_expired");
 
   const acceptedAt = new Date().toISOString();
   const results = await env.DB.batch([
     env.DB.prepare(
-      "UPDATE organization_invitations SET status = 'accepted', accepted_by_subject = ?, accepted_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND token_sha256 = ? AND invitee_email_sha256 = ? AND status = 'pending' AND expires_at > CURRENT_TIMESTAMP AND EXISTS (SELECT 1 FROM organizations WHERE id = organization_invitations.organization_id AND status = 'active')"
+      "UPDATE organization_invitations SET status = 'accepted', accepted_by_subject = ?, accepted_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND token_sha256 = ? AND invitee_email_sha256 = ? AND status = 'pending' AND julianday(expires_at) > julianday('now') AND EXISTS (SELECT 1 FROM organizations WHERE id = organization_invitations.organization_id AND status = 'active')"
     ).bind(input.authenticatedSubject, acceptedAt, invitation.id, tokenHash, emailHash),
     env.DB.prepare(
       "INSERT INTO organization_memberships (organization_id, subject_id, role, status, invited_by_subject, joined_at) SELECT i.organization_id, ?, i.role, 'active', i.invited_by_subject, ? FROM organization_invitations i JOIN organizations o ON o.id = i.organization_id WHERE i.id = ? AND i.status = 'accepted' AND i.accepted_by_subject = ? AND i.accepted_at = ? AND o.status = 'active' AND changes() = 1"
