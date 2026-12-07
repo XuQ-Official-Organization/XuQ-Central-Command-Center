@@ -1120,12 +1120,18 @@ const renderAnalyticsSnapshots = (snapshots) => {
 const loadAnalytics = async () => {
   const notice = $("#analytics-notice");
   try {
-    const [result, history] = await Promise.all([
+    const [result, history, projectAnalytics] = await Promise.all([
       api("/api/analytics/overview"),
-      api("/api/analytics/snapshots")
+      api("/api/analytics/snapshots"),
+      api("/api/analytics/projects")
     ]);
     state.analytics = result.analytics;
     renderAnalyticsSnapshots(history.snapshots || []);
+    const projects = projectAnalytics.projects || [];
+    $("#project-analytics").innerHTML = projects.length ? projects.map((project) => {
+      const rate = project.completion_rate === null ? "No eligible tasks" : Number(project.completion_rate).toFixed(1) + "% complete";
+      return '<article class="project-analytics-row"><div class="project-analytics-heading"><strong>'+escapeHtml(project.project_name)+'</strong><span class="integration-state state-'+escapeHtml(project.project_status)+'">'+escapeHtml(project.project_status.toUpperCase())+'</span></div><div class="project-analytics-metrics"><span>'+escapeHtml(project.total_tasks)+' tasks</span><span>'+escapeHtml(project.open_tasks)+' open</span><span>'+escapeHtml(project.blocked_tasks)+' blocked</span><span>'+escapeHtml(project.overdue_tasks)+' overdue</span><span>'+escapeHtml(project.completed_tasks)+' completed</span><span>'+escapeHtml(project.cancelled_tasks)+' cancelled</span></div><div class="project-analytics-foot"><strong>'+escapeHtml(rate)+'</strong><small>Last task activity: '+escapeHtml(project.last_task_activity || "No task activity")+'</small></div></article>';
+    }).join("") : '<div class="integration-empty">No projects are available for analytics.</div>';
     const totals = state.analytics.totals;
     $("#analytics-summary").innerHTML = [
       ["TASKS", totals.tasks], ["OPEN TASKS", totals.openTasks],
