@@ -31,7 +31,7 @@ The first deployment returned by Cloudflare's Worker Deployments API is the acti
 - Repository annotation: `https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center`
 - Active deployment creation time: `2026-12-07T05:32:48.737043Z`
 
-This confirms that production currently serves the `main` baseline commit, not the newer open PR #82 head (`6e4e1b7ba55997ffcecda90753e61bb5dc7d40f1`), whose latest code-bearing candidate (`7a844c53fcdc1278f9bbf88588429785e572a166`) has 416/416 automated tests passing. The branch-level navigation recovery change is therefore not yet in production.
+This confirms that production currently serves the `main` baseline commit, not the newer open PR #82 head (`84ee62e46569215d3e78349ef4ef7a7e70ae11c3`). The current candidate has 427/427 automated tests passing, with CI, Repository Security and Worker/static-assets build artifact successful. Its artifact is `16061547539` (SHA-256 `645734b62bb287621e5b5f3aa8408618e96a110dbe7e0d928fa6a1df4697142f`) and has not been deployed. The branch-level navigation recovery and other candidate functionality are therefore not yet in production.
 
 ## Production D1 migration state
 
