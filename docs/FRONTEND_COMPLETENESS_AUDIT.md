@@ -260,3 +260,10 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Handle absent and invalid timestamps explicitly instead of presenting them as current.
 - [x] Add regression assertions for minute/hour age and unknown timestamps.
 - [ ] Await CI and validate timestamps against authenticated production API records before claiming feed freshness.
+
+ 
+### Activity feed ordering resilience — 2026-12-07
+- [x] Normalize invalid/missing activity timestamps to a deterministic oldest sort key.
+- [x] Prevent invalid date parsing from returning NaN in the activity comparator.
+- [x] Add regression assertions for finite timestamp handling.
+- [ ] Confirm ordering against real authenticated API responses during runtime verification.
