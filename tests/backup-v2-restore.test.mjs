@@ -226,6 +226,23 @@ test("resolves a concurrent same-key batch race by returning the committed recei
   void originalBatch;
 });
 
+test("requires a valid owner-approved production approval bound to the exact fingerprint", async () => {
+  const backup = await makeEnvelope(1);
+  const noApprovalEnv = createEnv({ approval: false });
+  await assert.rejects(
+    () => restoreBackupV2(noApprovalEnv, "destination-owner", "destination-owner", "restore-request-0008", "approval-request-0008", backup),
+    /backup_restore_approval_required/
+  );
+  assert.equal(noApprovalEnv.batchCalls, 0);
+
+  const wrongActorEnv = createEnv();
+  await assert.rejects(
+    () => restoreBackupV2(wrongActorEnv, "destination-owner", "other-actor", "restore-request-0009", "approval-request-0009", backup),
+    /backup_restore_owner_only/
+  );
+  assert.equal(wrongActorEnv.batchCalls, 0);
+});
+
 test("restore engine is not connected to HTTP routes or external execution", async () => {
   const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
   assert.doesNotMatch(api, /restoreBackupV2/);
