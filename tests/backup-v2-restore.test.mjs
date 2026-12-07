@@ -256,9 +256,10 @@ test("requires a valid owner-approved production approval bound to the exact fin
   assert.equal(wrongActorEnv.batchCalls, 0);
 });
 
-test("restore engine is not connected to HTTP routes or external execution", async () => {
+test("restore engine has no external execution and its HTTP route remains default-off", async () => {
   const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
-  assert.doesNotMatch(api, /restoreBackupV2/);
+  assert.match(api, /restoreBackupV2/);
+  assert.match(api, /BACKUP_V2_RESTORE_ENABLED !== "true"/);
   assert.doesNotMatch(restoreSource, /fetch\(|providerAdapter|MCP|automation\.run/);
 });
 
