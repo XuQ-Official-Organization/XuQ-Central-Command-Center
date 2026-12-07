@@ -299,7 +299,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
       const status = code === "organization_permission_denied" || code === "organization_invitation_role_forbidden" ? 403 : code.startsWith("organization_invitation_") ? 400 : 503;
-      return json({ error: status === 403 ? "Organization administrator permission is required." : status === 400 ? "The invitation details are invalid." : "The invitation could not be created." }, status);
+      return json({ error: code === "organization_invitation_role_forbidden" ? "Only an organization owner may invite administrators." : status === 403 ? "Organization administrator permission is required." : status === 400 ? "The invitation details are invalid." : "The invitation could not be created." }, status);
     }
   }
   const invitationRevoke = path.match(/^\/api\/organizations\/([^/]{16,80})\/invitations\/([^/]{1,80})$/);
