@@ -732,9 +732,10 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 ### AI Workforce capability 64 evidence audit — 2026-12-07
 
 - [x] Confirmed migration 0009 creates owner-scoped `agent_events` with immutable identity and append-only protections; agent/assignment lifecycle triggers append events.
-- [x] Confirmed `listAgentEvents` filters by server-derived owner ID, orders newest-first, limits the response to 100, and safely parses event details.
+- [x] Extended `listAgentEvents` with owner-scoped, bounded pagination (page size 1–100; offset capped at 1,000,000), newest-first ordering and safe event-detail parsing.
+- [x] Added `limit`/`offset` API metadata with `has_more`, a Load older activity control, actor/task/assignment metadata and an expandable event-details view; canonical and public browser bundles remain synchronized.
 - [x] Confirmed `GET /api/agent-events` exposes the owner-scoped service and the Workforce view renders event type, agent ID and timestamp; the shared search filters rendered activity.
 - [x] Added regression assertions for the API, query bounds, safe parsing and UI contract in `tests/ai-workforce.test.mjs`.
-- [ ] Pagination, date/type filtering, detailed event inspection, export/retention controls and authenticated multi-user runtime acceptance remain incomplete. Capability 64 is **Partial**, not Verified.
+- [ ] Date/type filters, export/retention controls, deeper audit search and authenticated multi-user runtime acceptance remain incomplete. Capability 64 is **Partial**, not Verified.
 - [x] Updated the canonical matrix and integrity-test expectations: **150 Partial, 74 Unverified, 0 Verified**.
 
