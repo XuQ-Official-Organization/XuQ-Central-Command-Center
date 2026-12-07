@@ -3,9 +3,10 @@
 ## Current continuation snapshot — 2026-12-07
 
 - Active implementation branch: `work/complete-frontend-and-feature-parity`.
-- Latest verified PR #82 head: `bf808d22d35bd6af3910601e2b502f5a2376420f`; exact-head CI reports **420 passed, 0 failed**, and Repository Security and Production Build Artifact both succeeded. These are automated source/build checks only; they do not establish authenticated runtime acceptance or production release.
-- PR #82 remains open, Draft, and unmerged; exact head `bf808d22d35bd6af3910601e2b502f5a2376420f`, base `main` at `5015e7f0f951e4a84d248109242711fb1f370754` (checked 2026-12-07).
-- Current exact-head test summary is 420/420 passed; do not substitute older test totals from superseded commits.
+- Latest verified PR #82 head: `84ee62e46569215d3e78349ef4ef7a7e70ae11c3`; exact-head CI reports **427 passed, 0 failed**, and Repository Security and Production Build Artifact both succeeded. These are automated source/build checks only; they do not establish authenticated runtime acceptance or production release.
+- PR #82 remains open, Draft, and unmerged; exact head `84ee62e46569215d3e78349ef4ef7a7e70ae11c3`, base `main` at `5015e7f0f951e4a84d248109242711fb1f370754` (checked 2026-12-07).
+- Current exact-head test summary is 427/427 passed; do not substitute older test totals from superseded commits.
+- Verified artifact for this exact head: build run `47824262717`, artifact `16061547539`, SHA-256 `645734b62bb287621e5b5f3aa8408618e96a110dbe7e0d928fa6a1df4697142f` (350,637 bytes); artifact-only, not deployed.
 - Current capability matrix: 224 rows; **163 Partial, 61 Unverified, 0 Verified**. This is source/test evidence assessment only; no capability is called fully verified without authenticated runtime and release evidence.
 - Canonical matrix count for regression verification: **163 Partial, 61 Unverified, and 0 Verified rows (224 total)**.
 - PR #84: open, Draft, documentation-only, latest head `811479796be4599cffcf28da5adcf036ea52d0d9`; it corrects the README's full product scope and production baseline. Neither PR has been merged.
