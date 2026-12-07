@@ -2168,13 +2168,14 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         try {
           const parsed = JSON.parse(String(row.metadata_json ?? "{}")) as unknown;
           if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-          return Object.fromEntries(Object.entries(parsed as Record<string, unknown>).slice(0, 24).flatMap(([key, value]) => {
-            if (!/^[a-z][a-z0-9_]{0,63}$/.test(key)) return [];
-            if (typeof value === "string") return [[key, value.slice(0, 240)]];
-            if (typeof value === "number" && Number.isFinite(value)) return [[key, value]];
-            if (typeof value === "boolean" || value === null) return [[key, value]];
-            return [];
-          }));
+          const safe: Record<string, string | number | boolean | null> = {};
+          for (const [key, value] of Object.entries(parsed as Record<string, unknown>).slice(0, 24)) {
+            if (!/^[a-z][a-z0-9_]{0,63}$/.test(key)) continue;
+            if (typeof value === "string") safe[key] = value.slice(0, 240);
+            else if (typeof value === "number" && Number.isFinite(value)) safe[key] = value;
+            else if (typeof value === "boolean" || value === null) safe[key] = value;
+          }
+          return safe;
         } catch { return {}; }
       })()
     }));
