@@ -14,7 +14,7 @@ The application is currently a vanilla browser application. This inventory recor
 | Analytics KPI summary | `#analytics-summary` | Core operational totals | `GET /api/analytics/overview` |
 | Analytics status bar chart | `#analytics-status-bar`, `#command-analytics-status-bar` | Task counts by status on Analytics and command home | `analytics.tasksByStatus` |
 | Analytics status donut | `#analytics-status-donut`, `#command-analytics-status-donut` | Task-status composition on Analytics and command home | `analytics.tasksByStatus` |
-| Analytics history line chart | `#analytics-history-line`, `#command-analytics-history-line` | Tasks, open tasks and 7-day activity over captured snapshots | `GET /api/analytics/snapshots` |
+| Analytics history line chart | `#analytics-history-line`, `#command-analytics-history-line`, `#analytics-trend-range` | Tasks, open tasks and 7-day activity over captured snapshots; selectable 7/30/90-day window | `GET /api/analytics/snapshots` |
 | Project workload grouped bar chart | `#analytics-project-grouped-bar` | Open, completed and cancelled task counts across the six busiest projects | `GET /api/analytics/projects` |
 | Analytics breakdown meters | `#analytics-breakdowns` | Existing cross-domain category counts | Analytics overview arrays |
 | Project analytics list | `#project-analytics` | Project task workload and completion | `GET /api/analytics/projects` |
@@ -34,6 +34,6 @@ The application is currently a vanilla browser application. This inventory recor
 ## Known follow-up inventory
 
 - Extract shared chart primitives only if additional chart families are implemented and reuse is justified.
-- Added `tests/analytics-charts.test.mjs` covering zero-task, zero-count categories, one-snapshot, multi-snapshot, chronological trend, escaped-label and command-home target states; PR #91 CI passed (453/453 tests).
+- Added `tests/analytics-charts.test.mjs` covering zero-task, zero-count categories, one-snapshot, multi-snapshot, chronological trend, escaped-label and command-home target states; PR #91 CI passed (455/455 tests).
 - Complete visual checks for dark and light themes.
 - Complete accessibility review with keyboard and assistive technology.
