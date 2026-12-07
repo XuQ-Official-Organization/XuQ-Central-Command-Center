@@ -1088,6 +1088,37 @@ const ORCHESTRATION_NEXT_STATUSES = {
   completed: ["completed"],
   cancelled: ["cancelled"]
 };
+const renderOrchestrationSimulation = (simulation) => {
+  const panel = $("#orchestration-simulation-panel");
+  const target = $("#orchestration-simulation");
+  if (!panel || !target) return;
+  panel.hidden = false;
+  const summary = [
+    ["ORDERED", simulation.ordered_count],
+    ["WAITING", simulation.waiting_count],
+    ["BLOCKED", simulation.blocked_count],
+    ["COMPLETED", simulation.completed_count]
+  ];
+  const summaryHtml = '<div class="integration-summary">'+summary.map(([label,value]) =>
+    '<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>'
+  ).join("")+'</div>';
+  const readiness = '<div class="workforce-boundary"><strong>'+ (simulation.can_mark_ready ? "Readiness checks pass" : "Readiness blocked") +'</strong><span>'+
+    (simulation.can_mark_ready ? "The plan satisfies current readiness checks. This preview does not change its status." : "Resolve the listed blockers before the plan can be marked ready.")+
+    (simulation.can_complete ? " All plan tasks are already completed." : "")+'</span></div>';
+  const issues = simulation.issues.length
+    ? '<ul class="orchestration-simulation-issues">'+simulation.issues.map((issue) =>
+        '<li><strong>'+escapeHtml(issue.code.replaceAll("_"," "))+'</strong><span>'+escapeHtml(issue.message)+'</span></li>'
+      ).join("")+'</ul>'
+    : '<p class="field-help">No readiness blockers were detected.</p>';
+  const steps = simulation.steps.length
+    ? '<ol class="orchestration-steps">'+simulation.steps.map((step) =>
+        '<li><span class="orchestration-position">'+(Number(step.position)+1)+'</span><div><strong>'+escapeHtml(step.task_title)+'</strong><small>'+escapeHtml(step.task_status.replaceAll("_"," "))+' · '+escapeHtml(step.state)+'</small>'+
+        (step.waiting_for.length ? '<small>Waiting for: '+escapeHtml(step.waiting_for.join(", "))+'</small>' : '')+
+        (step.blockers.length ? '<small>'+escapeHtml(step.blockers.join(" "))+'</small>' : '')+'</div></li>'
+      ).join("")+'</ol>'
+    : '<div class="integration-empty">This plan has no tasks to simulate.</div>';
+  target.innerHTML = '<p class="field-help">Plan: '+escapeHtml(simulation.plan_title)+' · Simulated '+escapeHtml(simulation.simulated_at)+'</p>'+summaryHtml+readiness+issues+steps;
+};
 const loadOrchestrator = async () => {
   const notice = $("#orchestrator-notice");
   try {
@@ -1110,7 +1141,7 @@ const loadOrchestrator = async () => {
       const steps = (plan.steps || []).map((step) =>
         '<li><span class="orchestration-position">'+(Number(step.position)+1)+'</span><div><strong>'+escapeHtml(step.task_title)+'</strong><small>'+escapeHtml(step.task_status.replaceAll("_"," "))+'</small></div></li>'
       ).join("");
-      return '<article class="orchestration-card"><div class="agent-card-top"><span class="agent-type">'+(plan.step_count || 0)+' TASKS</span><span class="integration-state state-'+escapeHtml(plan.status)+'">'+escapeHtml(plan.status.toUpperCase())+'</span></div><h3>'+escapeHtml(plan.title)+'</h3>'+(plan.description?'<p>'+escapeHtml(plan.description)+'</p>':'')+'<ol class="orchestration-steps">'+steps+'</ol><div class="orchestration-actions"><label><span>PLAN STATUS</span><select data-orchestration-status="'+escapeHtml(plan.id)+'">'+options+'</select></label></div></article>';
+      return '<article class="orchestration-card"><div class="agent-card-top"><span class="agent-type">'+(plan.step_count || 0)+' TASKS</span><span class="integration-state state-'+escapeHtml(plan.status)+'">'+escapeHtml(plan.status.toUpperCase())+'</span></div><h3>'+escapeHtml(plan.title)+'</h3>'+(plan.description?'<p>'+escapeHtml(plan.description)+'</p>':'')+'<ol class="orchestration-steps">'+steps+'</ol><div class="orchestration-actions"><button type="button" class="secondary-button" data-simulate-orchestration="'+escapeHtml(plan.id)+'">Simulate</button><label><span>PLAN STATUS</span><select data-orchestration-status="'+escapeHtml(plan.id)+'">'+options+'</select></label></div></article>';
     }).join("") : '<div class="integration-empty">No orchestration plans yet. Create a plan from existing Task Engine records.</div>';
     filterOrchestrator();
     notice.textContent = "";
@@ -2836,6 +2867,20 @@ $("#orchestration-form").addEventListener("submit", async (event) => {
     state.orchestrationTaskOrder = [];
     await loadOrchestrator();
   } catch (error) { $("#orchestrator-notice").textContent = error.message; }
+});
+$("#orchestration-plans").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-simulate-orchestration]");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    const result = await api("/api/orchestration-plans/" + encodeURIComponent(button.dataset.simulateOrchestration) + "/simulation");
+    renderOrchestrationSimulation(result.simulation);
+    $("#orchestrator-notice").textContent = "Read-only simulation complete. No tasks or external systems were executed.";
+  } catch (error) {
+    $("#orchestrator-notice").textContent = "Simulation failed: " + error.message;
+  } finally {
+    button.disabled = false;
+  }
 });
 $("#orchestration-plans").addEventListener("change", async (event) => {
   const select = event.target.closest("[data-orchestration-status]");
