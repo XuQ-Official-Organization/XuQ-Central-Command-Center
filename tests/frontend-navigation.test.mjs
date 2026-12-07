@@ -253,6 +253,15 @@ test("owner command center exposes live, actionable cross-module signals", () =>
   assert.match(js, /operational source\(s\) could not be checked/);
 });
 
+test("owner action queue surfaces active incidents and accepted Central Agent intakes", () => {
+  assert.ok(js.includes('const activeIncidents = incidentsResult.status === "fulfilled"'));
+  assert.ok(js.includes('["open", "acknowledged"].includes(item.status)'));
+  assert.ok(js.includes('criticalIncidents ? "CRITICAL INCIDENT" : "OPEN INCIDENT"'));
+  assert.ok(js.includes('const centralAgentIntakes = centralAgentResult.status === "fulfilled"'));
+  assert.ok(js.includes('item.status === "accepted"'));
+  assert.ok(js.includes("No autonomous execution is enabled"));
+  assert.ok(js.includes("centralAgentResult,incidentsResult"));
+});
 test("owner command center is the first operational section after the hero", () => {
   const heroIndex = html.indexOf('<section class="hero"');
   const commandIndex = html.indexOf('<section id="command-center"');
