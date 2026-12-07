@@ -44,6 +44,14 @@ test("analytics charts render an explicit empty state for a zero-task workspace"
   assert.match(elements["#analytics-status-donut"].innerHTML, /No task records/);
 });
 
+test("zero-count categories retain a true zero-width bar", () => {
+  render({ tasksByStatus: [
+    { status: "active", count: 4 },
+    { status: "blocked", count: 0 }
+  ] }, []);
+  assert.match(elements["#analytics-status-bar"].innerHTML, /width="0\.00"/);
+});
+
 test("analytics line chart requires at least two persisted snapshots", () => {
   render({ tasksByStatus: [] }, [{
     captured_at: "2026-12-07 10:00:00",
