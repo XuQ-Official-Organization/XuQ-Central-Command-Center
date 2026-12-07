@@ -247,3 +247,31 @@ Inspected the migration SQL on `main` for credential, approval, GitHub callback 
 - Migration 0023: rate-limit buckets are transient and automatically cleaned after 24 hours.
 
 **Audit conclusion:** this pass closes source inspection for migrations 0001–0023 at the table/relationship/trigger level, but it does not authorize a restore implementation. The allowlist remains intentionally conservative. Before writing restore code, validate every candidate column's exact SQL type, CHECK constraint, nullability, and runtime API shape; then add tests for remapped references, owner isolation, forced safe states, trigger side effects, size bounds, and atomic rollback. No DB writes are authorized by this documentation.
+
+
+## Validator allowlist correction — strict v2 contract
+
+The initial candidate analysis above is broader than the first implemented validator contract. The validator PR now deliberately accepts only these nine datasets:
+
+1. `projects`
+2. `shortcuts`
+3. `tasks`
+4. `agent_profiles`
+5. `knowledge_documents`
+6. `task_templates`
+7. `admin_account_profiles`
+8. `admin_preferences`
+9. `admin_notification_preferences`
+
+All other datasets are rejected, including resource inventory, provider connections, AI Offices, conversations/messages, orchestration, automation, AI provider configuration, MCP, approvals, memberships, monitoring, analytics and event/history tables. This is a conservative initial contract, not a claim that the excluded data is permanently non-portable.
+
+The validator also applies exact per-dataset field allowlists, required-field checks, enum checks, scalar length/type checks, URL/timezone checks, and safe-state restrictions:
+- Tasks must arrive with `status='inbox'`; assigned-agent identity is not accepted.
+- Agent profiles must arrive with `status='draft'` and `operating_mode='manual_only'`.
+- Knowledge documents must arrive with `status='draft'` and `current_version=1`; version history is excluded.
+- Project parent references remain subject to future ID remapping and cycle validation before restore.
+- Shortcut URLs are limited to HTTP/HTTPS and reject embedded URL credentials.
+- Notification preferences are restricted to boolean 0/1 values; account timezone must be recognized by the runtime.
+- Credential-like values are rejected in portable text, in addition to secret-like field names.
+
+**Important implementation boundary:** the validator currently checks an envelope only. It does not transform records, generate new IDs, establish owner scope, query D1, or perform restore writes. Export generation, preview, relationship validation, safe transformation, atomic restore, rollback and end-to-end tests remain unimplemented. Do not treat a validator-pass as restore authorization.
