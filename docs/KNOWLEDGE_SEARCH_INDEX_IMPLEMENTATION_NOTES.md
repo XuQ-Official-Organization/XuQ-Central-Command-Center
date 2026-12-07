@@ -13,7 +13,7 @@
 - Each index insert statement is bounded to at most 70 rows (910 bind parameters in the guarded update path).
 - The existing LIKE search remains the active search implementation. It is intentionally not switched to the new table until legacy records are backfilled and readiness is verified.
 - A companion per-document marker records indexed version and token count, including zero-token documents. New and updated documents reset verification until the exact token rows are checked.
-- Owner-scoped API operations expose bounded keyset backfill, exact row verification, and readiness status. Each request processes at most 10 documents; callers continue using the returned cursor.
+- Owner-scoped API operations expose bounded keyset backfill, exact row verification, and readiness status. Each request processes at most 10 documents; the Knowledge UI provides a maintenance control that continues using the returned cursor.
 - Verification compares normalized token rows and field hit counts, not only row counts. The readiness status becomes true only when every owner document has a matching version marker and a successful verification timestamp.
 
 ## Migration and release ordering
