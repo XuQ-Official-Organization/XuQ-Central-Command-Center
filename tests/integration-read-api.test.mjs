@@ -230,7 +230,7 @@ test("GitHub branch and commit insight API is read-only and bound to the connect
   assert.match(route, /"codeowners"/);
   assert.doesNotMatch(route, /POST|PUT|PATCH|DELETE/);
   assert.match(route, /listGitHubWorkflowRuns\(installation\.token/);
-  assert.match(route, /\["branches", "commits", "workflow_runs", "workflows", "branch_protection", "artifacts", "dependabot_alerts", "codeowners"\]/);
+  assert.match(route, /\["branches", "commits", "workflow_runs", "workflows", "branch_protection", "artifacts", "dependabot_alerts", "code_scanning_alerts", "codeowners"\]/);
   assert.match(route, /listGitHubActionsArtifacts\(installation\.token/);
   assert.match(route, /getGitHubDefaultBranchProtection\(installation\.token/);
   assert.match(route, /listGitHubWorkflows\(installation\.token/);
