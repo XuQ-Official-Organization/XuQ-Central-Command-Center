@@ -283,3 +283,49 @@ export async function listGitHubCommits(
   const nextPage = result.nextPage && result.nextPage > page && result.nextPage <= 10000 ? result.nextPage : null;
   return { commits, nextPage };
 }
+
+export interface GitHubWorkflowRun {
+  id: number;
+  name: string;
+  status: string;
+  conclusion: string | null;
+  branch: string | null;
+  event: string | null;
+  actor: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+  htmlUrl: string | null;
+}
+export async function listGitHubWorkflowRuns(
+  token: string, owner: string, repository: string, page: number, fetcher: typeof fetch = fetch
+): Promise<{ workflowRuns: GitHubWorkflowRun[]; nextPage: number | null }> {
+  if (!token) throw new Error("github_credential_unavailable");
+  if (!validOwner(owner) || !/^[A-Za-z0-9_.-]{1,100}$/.test(repository) || repository === "." || repository === "..") throw new Error("github_repository_invalid");
+  if (!Number.isSafeInteger(page) || page < 1 || page > 10000) throw new Error("github_cursor_invalid");
+  const result = await githubRequest<{ workflow_runs?: Array<{
+    id: number; name?: string; display_title?: string; status?: string; conclusion?: string | null;
+    head_branch?: string | null; event?: string; actor?: { login?: string | null } | null;
+    created_at?: string; updated_at?: string; html_url?: string;
+  }> }>(
+    token, "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/actions/runs?per_page=" + PAGE_SIZE + "&page=" + page, fetcher
+  );
+  if (!Array.isArray(result.data?.workflow_runs)) throw new Error("github_response_invalid");
+  const workflowRuns = result.data.workflow_runs.slice(0, PAGE_SIZE).flatMap((item): GitHubWorkflowRun[] => {
+    if (!Number.isSafeInteger(item.id) || !item.id) return [];
+    const htmlUrl = typeof item.html_url === "string" && item.html_url.startsWith("https://github.com/") ? item.html_url : null;
+    return [{
+      id: item.id,
+      name: (item.display_title || item.name || "Workflow run").slice(0, 200),
+      status: typeof item.status === "string" ? item.status.slice(0, 40) : "unknown",
+      conclusion: typeof item.conclusion === "string" ? item.conclusion.slice(0, 40) : null,
+      branch: typeof item.head_branch === "string" ? item.head_branch.slice(0, 160) : null,
+      event: typeof item.event === "string" ? item.event.slice(0, 80) : null,
+      actor: typeof item.actor?.login === "string" ? item.actor.login.slice(0, 80) : null,
+      createdAt: typeof item.created_at === "string" ? item.created_at.slice(0, 40) : null,
+      updatedAt: typeof item.updated_at === "string" ? item.updated_at.slice(0, 40) : null,
+      htmlUrl
+    }];
+  });
+  const nextPage = result.nextPage && result.nextPage > page && result.nextPage <= 10000 ? result.nextPage : null;
+  return { workflowRuns, nextPage };
+}
