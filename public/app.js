@@ -1139,6 +1139,79 @@ const analyticsGroups = [
   ["Provider connections", "connectionsByProvider", "provider_key"],
   ["Discovered resources", "resourcesByProvider", "provider_key"]
 ];
+const analyticsChartPalette = ["#c9f06a", "#79b8ff", "#e6a66a", "#c29bff", "#78d5c2", "#f08e9a"];
+const renderAnalyticsCharts = (analytics, snapshots) => {
+  const statusRows = (analytics?.tasksByStatus || []).map((row) => ({
+    label: String(row.status || "unknown").replaceAll("_", " "),
+    value: Math.max(0, Number(row.count || 0))
+  })).sort((a, b) => b.value - a.value);
+  const barTarget = $("#analytics-status-bar");
+  const donutTarget = $("#analytics-status-donut");
+  const trendTarget = $("#analytics-history-line");
+  if (barTarget) {
+    if (!statusRows.length || statusRows.every((row) => row.value === 0)) {
+      barTarget.innerHTML = '<div class="integration-empty">No task status records are available yet.</div>';
+    } else {
+      const max = Math.max(1, ...statusRows.map((row) => row.value));
+      const height = Math.max(120, statusRows.length * 38 + 18);
+      const bars = statusRows.map((row, index) => {
+        const y = 12 + index * 38;
+        const width = Math.max(2, row.value / max * 280);
+        return '<text x="0" y="'+(y+15)+'" class="chart-label">'+escapeHtml(row.label)+'</text>' +
+          '<rect x="142" y="'+y+'" width="280" height="18" rx="4" class="chart-track"></rect>' +
+          '<rect x="142" y="'+y+'" width="'+width.toFixed(2)+'" height="18" rx="4" fill="'+analyticsChartPalette[index % analyticsChartPalette.length]+'"></rect>' +
+          '<text x="438" y="'+(y+15)+'" class="chart-value">'+escapeHtml(row.value)+'</text>';
+      }).join("");
+      barTarget.innerHTML = '<svg class="analytics-svg analytics-bar-svg" viewBox="0 0 480 '+height+'" role="img" aria-labelledby="task-status-bar-title task-status-bar-desc"><title id="task-status-bar-title">Tasks by status</title><desc id="task-status-bar-desc">Owner-scoped task counts grouped by current status.</desc>'+bars+'</svg>';
+    }
+  }
+  if (donutTarget) {
+    const total = statusRows.reduce((sum, row) => sum + row.value, 0);
+    if (!total) {
+      donutTarget.innerHTML = '<div class="integration-empty">No task records are available for a status breakdown.</div>';
+    } else {
+      const radius = 58, circumference = 2 * Math.PI * radius;
+      let offset = 0;
+      const segments = statusRows.map((row, index) => {
+        const length = row.value / total * circumference;
+        const circle = '<circle cx="88" cy="88" r="'+radius+'" fill="none" stroke="'+analyticsChartPalette[index % analyticsChartPalette.length]+'" stroke-width="18" stroke-dasharray="'+length.toFixed(2)+' '+(circumference-length).toFixed(2)+'" stroke-dashoffset="'+(-offset).toFixed(2)+'"></circle>';
+        offset += length;
+        return circle;
+      }).join("");
+      const legend = statusRows.map((row, index) => '<div class="chart-legend-item"><span style="--legend-color:'+analyticsChartPalette[index % analyticsChartPalette.length]+'"></span><span>'+escapeHtml(row.label)+'</span><strong>'+escapeHtml(row.value)+'</strong></div>').join("");
+      donutTarget.innerHTML = '<div class="analytics-donut-layout"><svg class="analytics-svg analytics-donut-svg" viewBox="0 0 176 176" role="img" aria-labelledby="task-status-donut-title task-status-donut-desc"><title id="task-status-donut-title">Task status mix</title><desc id="task-status-donut-desc">The '+total+' tasks are distributed across '+statusRows.length+' statuses.</desc><circle cx="88" cy="88" r="'+radius+'" class="chart-donut-track"></circle><g transform="rotate(-90 88 88)">'+segments+'</g><text x="88" y="84" text-anchor="middle" class="chart-donut-total">'+escapeHtml(total)+'</text><text x="88" y="102" text-anchor="middle" class="chart-donut-caption">TASKS</text></svg><div class="chart-legend">'+legend+'</div></div>';
+    }
+  }
+  if (trendTarget) {
+    const ordered = [...(snapshots || [])].sort((a, b) => String(a.captured_at).localeCompare(String(b.captured_at)));
+    if (ordered.length < 2) {
+      trendTarget.innerHTML = '<div class="chart-empty"><strong>Trend history is not ready yet.</strong><span>Capture at least two analytics snapshots at different times to display real historical movement.</span></div>';
+    } else {
+      const series = [
+        { key: "tasks", label: "Total tasks", color: analyticsChartPalette[0] },
+        { key: "openTasks", label: "Open tasks", color: analyticsChartPalette[1] },
+        { key: "activityEvents7d", label: "Activity · 7 days", color: analyticsChartPalette[2] }
+      ];
+      const values = ordered.flatMap((item) => series.map((line) => Math.max(0, Number(item.metrics?.totals?.[line.key] || 0))));
+      const max = Math.max(1, ...values);
+      const xAt = (index) => 44 + (index / (ordered.length - 1)) * 480;
+      const yAt = (value) => 150 - (value / max) * 116;
+      const grid = [0, 0.5, 1].map((ratio) => {
+        const y = 150 - ratio * 116;
+        return '<line x1="44" y1="'+y+'" x2="524" y2="'+y+'" class="chart-grid-line"></line><text x="34" y="'+(y+4)+'" text-anchor="end" class="chart-axis-label">'+Math.round(max*ratio)+'</text>';
+      }).join("");
+      const lines = series.map((line) => {
+        const points = ordered.map((item, index) => xAt(index)+","+yAt(Math.max(0,Number(item.metrics?.totals?.[line.key]||0))).toFixed(2)).join(" ");
+        const dots = ordered.map((item, index) => '<circle cx="'+xAt(index)+'" cy="'+yAt(Math.max(0,Number(item.metrics?.totals?.[line.key]||0))).toFixed(2)+'" r="3" fill="'+line.color+'"></circle>').join("");
+        return '<polyline points="'+points+'" fill="none" stroke="'+line.color+'" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></polyline>'+dots;
+      }).join("");
+      const first = ordered[0].captured_at, last = ordered[ordered.length-1].captured_at;
+      const formatDate = (value) => { const date = new Date(String(value).includes("T") ? value : String(value).replace(" ","T")+"Z"); return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString(undefined,{month:"short",day:"numeric"}); };
+      const legend = series.map((line) => '<div class="chart-legend-item"><span style="--legend-color:'+line.color+'"></span><span>'+line.label+'</span></div>').join("");
+      trendTarget.innerHTML = '<svg class="analytics-svg analytics-line-svg" viewBox="0 0 550 180" role="img" aria-labelledby="workspace-trend-title workspace-trend-desc"><title id="workspace-trend-title">Workspace historical trends</title><desc id="workspace-trend-desc">Historical owner-scoped snapshots showing total tasks, open tasks and activity events over seven days.</desc>'+grid+lines+'<text x="44" y="174" class="chart-axis-label">'+escapeHtml(formatDate(first))+'</text><text x="524" y="174" text-anchor="end" class="chart-axis-label">'+escapeHtml(formatDate(last))+'</text></svg><div class="chart-legend chart-line-legend">'+legend+'</div>';
+    }
+  }
+};
 const renderAnalyticsSnapshots = (snapshots) => {
   const items = snapshots || [];
   $("#analytics-history").innerHTML = items.length ? items.map((item,index) => {
@@ -1166,6 +1239,7 @@ const loadAnalytics = async () => {
     $("#impact-project-run").disabled = availableProjects.length === 0;
     state.analytics = result.analytics;
     renderAnalyticsSnapshots(history.snapshots || []);
+    renderAnalyticsCharts(state.analytics, history.snapshots || []);
     const projects = projectAnalytics.projects || [];
     $("#project-analytics").innerHTML = projects.length ? projects.map((project) => {
       const rate = project.completion_rate === null ? "No eligible tasks" : Number(project.completion_rate).toFixed(1) + "% complete";
