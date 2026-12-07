@@ -26,14 +26,14 @@ Do not assume these values remain current. Re-read Cloudflare state before any r
 ## GitHub candidate currently under review
 
 - Main implementation PR: https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/82
-- Latest verified candidate head at handoff creation: `b2fc39e4e58611710d80c5be56599bca078486b7`
+- Latest verified candidate head at handoff update: `b4c4c7a9f318a72fb8262235678bb56e0fc5f9fa`
 - PR #82 is open, Draft, unmerged.
-- Latest candidate checks: 391 tests passed, 0 failed; typecheck, dependency audit, secret scanning, Repository Security and Worker/static-assets build artifact passed.
+- Latest candidate checks on the cited head: 395 tests passed, 0 failed; typecheck, browser JavaScript syntax, whitespace checks, dependency audit, secret scanning, Repository Security and Worker/static-assets build artifact passed. Candidate approval requests default to 15 minutes and are clamped to 1 minute–24 hours. The capability matrix currently records 149 Partial, 75 Unverified and 0 Verified; automated checks do not establish complete capability acceptance.
 - Documentation-only README PR: https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/84
 - PR #84 is open, Draft, unmerged.
 - The candidate build workflow creates a Worker/static-assets artifact; it does **not** deploy to Cloudflare.
 
-The candidate contains new frontend navigation recovery, module-specific fallback data loaders, Organization/GitHub workspace views, read-only provider insights, resource lifecycle/search controls, project dependencies and migration 0026 database-level cycle-prevention triggers. The production Worker still serves the older `main` assets and does not contain these candidate changes.
+The candidate contains new frontend navigation recovery, module-specific fallback data loaders, Organization/GitHub workspace views, read-only provider insights, resource lifecycle/search controls, project dependencies and migration 0026 database-level cycle-prevention triggers. The Organization module remains blocked on a stable shared-tenant identity contract and trusted dynamic Cloudflare member-directory integration; its current view is read-only. The production Worker still serves the older `main` assets and does not contain these candidate changes.
 
 ## Mandatory read-only preflight
 
