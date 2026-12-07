@@ -286,11 +286,36 @@ const loadCommandOverview = async () => {
   const monitoringChecks=monitoring?.checks||{};
   if(Number(monitoringChecks.failedProviderSyncs)>0)actions.push({view:"integrations",title:monitoringChecks.failedProviderSyncs+" provider sync job(s) failed",detail:"Review synchronization state and provider account health.",state:"SYNC FAILED"});
   if(Number(monitoringChecks.failedTaskRuns24h)>0)actions.push({view:"tasks",title:monitoringChecks.failedTaskRuns24h+" task run(s) failed in the last 24 hours",detail:"Inspect task run events and decide whether a safe retry is appropriate.",state:"RUN FAILED"});
+  const activeIncidents = incidentsResult.status === "fulfilled"
+    ? (incidentsResult.value.incidents || []).filter((item) => ["open", "acknowledged"].includes(item.status))
+    : [];
+  if (activeIncidents.length) {
+    const criticalIncidents = activeIncidents.filter((item) => item.severity === "critical").length;
+    actions.push({
+      view: "monitoring",
+      title: activeIncidents.length + " active monitoring incident" + (activeIncidents.length === 1 ? "" : "s"),
+      detail: criticalIncidents
+        ? criticalIncidents + " critical incident(s) require review; inspect incident history and status."
+        : "Review open and acknowledged incidents and their latest health signals.",
+      state: criticalIncidents ? "CRITICAL INCIDENT" : "OPEN INCIDENT"
+    });
+  }
+  const centralAgentIntakes = centralAgentResult.status === "fulfilled"
+    ? (centralAgentResult.value.intakes || []).filter((item) => item.status === "accepted")
+    : [];
+  if (centralAgentIntakes.length) {
+    actions.push({
+      view: "central-agent",
+      title: centralAgentIntakes.length + " Central Agent intake" + (centralAgentIntakes.length === 1 ? "" : "s") + " awaiting owner review",
+      detail: "Review accepted requests and their linked Task Engine records. No autonomous execution is enabled.",
+      state: "OWNER REVIEW"
+    });
+  }
   const connectionIssues = connections.filter((item) => item.status !== "connected");
   if (connectionsResult.status==="fulfilled" && connections.length===0) actions.push({ view:"integrations", title:"Connect your first platform", detail:"Connect GitHub, Cloudflare, Supabase, or Vercel to begin owner-scoped resource discovery.", state:"SETUP" });
   else if (connectionIssues.length) actions.push({ view:"integrations", title:connectionIssues.length+" provider connection"+(connectionIssues.length===1?"":"s")+" need attention", detail:"Check disconnected or unverified accounts before relying on resource discovery.", state:"CHECK CONNECTION" });
   if (!state.projects.length) actions.push({ view:"all", action:"new-project", title:"Create your first workspace", detail:"Add a business, project, website, or system to build your ecosystem portfolio.", state:"GET STARTED" });
-  const actionFailures = [monitoringResult,approvalsResult,tasksResult,connectionsResult].filter((item)=>item.status==="rejected").length;
+  const actionFailures = [monitoringResult,approvalsResult,tasksResult,connectionsResult,centralAgentResult,incidentsResult].filter((item)=>item.status==="rejected").length;
   const activityFailures = [auditResult,approvalEventsResult,agentEventsResult,centralAgentResult,incidentsResult].filter((item)=>item.status==="rejected").length;
   if (!actions.length && actionFailures === 0) {
     queue.innerHTML = '<div class="command-clear"><span class="command-clear-mark">✓</span><div><strong>No outstanding owner actions detected</strong><p>The available approval, task, monitoring, and connection checks returned no current attention items.</p></div></div>';
