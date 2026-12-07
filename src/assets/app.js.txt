@@ -1156,7 +1156,7 @@ const renderAnalyticsCharts = (analytics, snapshots) => {
       const height = Math.max(120, statusRows.length * 38 + 18);
       const bars = statusRows.map((row, index) => {
         const y = 12 + index * 38;
-        const width = Math.max(2, row.value / max * 280);
+        const width = row.value / max * 280;
         return '<text x="0" y="'+(y+15)+'" class="chart-label">'+escapeHtml(row.label)+'</text>' +
           '<rect x="142" y="'+y+'" width="280" height="18" rx="4" class="chart-track"></rect>' +
           '<rect x="142" y="'+y+'" width="'+width.toFixed(2)+'" height="18" rx="4" fill="'+analyticsChartPalette[index % analyticsChartPalette.length]+'"></rect>' +
