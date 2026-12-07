@@ -21,8 +21,8 @@ test("the canonical capability matrix has contiguous IDs and a complete status c
   }
   assert.equal(Object.values(counts).reduce((sum, count) => sum + count, 0), rows.length);
   assert.deepEqual(counts, {
-    Partial: 156,
-    Unverified: 68,
+    Partial: 155,
+    Unverified: 69,
     Blocked: 0,
     Verified: 0,
     "Not applicable": 0
