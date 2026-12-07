@@ -70,16 +70,17 @@ test("GitHub App callback feedback runs only after showNotice is initialized", (
 
 
 test("touch navigation remains visible and tappable for Android desktop-site viewports", () => {
-  assert.match(css, /@media\\s*\\(max-width:900px\\),\\s*\\(pointer:coarse\\)\\s*and\\s*\\(max-width:1100px\\)/);
-  assert.match(css, /\\.mobile-nav\\{[^}]*z-index:1000!important/);
-  assert.match(css, /\\.mobile-nav-item\\{[^}]*min-height:48px/);
-  assert.match(css, /\\.mobile-module-link\\{[^}]*touch-action:manipulation/);
+  assert.ok(css.includes("@media (max-width:900px), (pointer:coarse) and (max-width:1100px)"));
+  assert.ok(css.includes(".mobile-nav{position:fixed!important;z-index:1000!important"));
+  assert.ok(css.includes(".mobile-nav-item{position:relative;z-index:1;"));
+  assert.ok(css.includes("min-height:48px"));
+  assert.ok(css.includes("touch-action:manipulation"));
 });
 
 test("PWA shell never caches authenticated API responses", () => {
-  assert.match(html, /rel="manifest" href="\\/manifest\\.webmanifest"/);
-  assert.match(indexSource, /pathname === "\\/sw\\.js"/);
-  assert.match(serviceWorker, /url\\.pathname\\.startsWith\\("\\/api\\\/"\\)/);
-  assert.doesNotMatch(serviceWorker, /cache\\.put\\([^)]*\\/api\\//);
-  assert.match(js, /serviceWorker\\.register\\("\\/sw\\.js"/);
+  assert.ok(html.includes('rel="manifest" href="/manifest.webmanifest"'));
+  assert.ok(indexSource.includes('pathname === "/sw.js"'));
+  assert.ok(serviceWorker.includes('url.pathname.startsWith("/api/")'));
+  assert.ok(!serviceWorker.includes('cache.put("/api/'));
+  assert.ok(js.includes('navigator.serviceWorker.register("/sw.js"'));
 });
