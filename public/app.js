@@ -82,6 +82,9 @@
           const notice = document.querySelector("#notice");
           if (notice) notice.textContent = "The module opened, but its data could not be loaded. Refresh the workspace and try again.";
         }
+      } else {
+        const notice = document.querySelector("#notice");
+        if (notice) notice.textContent = "The module view is visible, but its data loader did not initialize. Reload the workspace to restore module data and actions.";
       }
     };
     if (typeof navigate === "function") {
