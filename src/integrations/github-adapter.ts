@@ -528,3 +528,86 @@ export async function listGitHubDependabotAlerts(
   const nextPage = result.nextPage && result.nextPage > page && result.nextPage <= 10000 ? result.nextPage : null;
   return { alerts, nextPage };
 }
+
+
+export interface GitHubCodeOwnerRule {
+  pattern: string;
+  owners: string[];
+  line: number;
+}
+
+export function parseGitHubCodeOwners(content: string): GitHubCodeOwnerRule[] {
+  if (typeof content !== "string" || content.length > 100_000) throw new Error("github_codeowners_content_invalid");
+  const rules: GitHubCodeOwnerRule[] = [];
+  const ownerPattern = /^@[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)?$/;
+  for (const [index, rawLine] of content.split(/\r?\n/).entries()) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#") || line.length > 512) continue;
+    const tokens = line.split(/\s+/);
+    const pattern = tokens.shift() ?? "";
+    const owners = [...new Set(tokens.filter((value) => ownerPattern.test(value)))].slice(0, 20);
+    if (!pattern || pattern.startsWith("#") || !owners.length) continue;
+    rules.push({ pattern: pattern.slice(0, 240), owners, line: index + 1 });
+    if (rules.length >= 200) break;
+  }
+  return rules;
+}
+
+export async function getGitHubCodeOwners(
+  token: string,
+  owner: string,
+  repository: string,
+  fetcher: typeof fetch = fetch
+): Promise<{ defaultBranch: string; path: string | null; rules: GitHubCodeOwnerRule[]; message: string }> {
+  if (!token) throw new Error("github_credential_unavailable");
+  if (!validOwner(owner) || !/^[A-Za-z0-9_.-]{1,100}$/.test(repository) || repository === "." || repository === "..") {
+    throw new Error("github_repository_invalid");
+  }
+  const repoResult = await githubRequest<{ default_branch?: string }>(
+    token,
+    "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository),
+    fetcher
+  );
+  const defaultBranch = typeof repoResult.data?.default_branch === "string" ? repoResult.data.default_branch.slice(0, 200) : "";
+  if (!defaultBranch) throw new Error("github_response_invalid");
+  const candidates = [".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS"];
+  for (const candidate of candidates) {
+    try {
+      const encodedPath = candidate.split("/").map(encodeURIComponent).join("/");
+      const result = await githubRequest<{
+        type?: string; encoding?: string; size?: number; content?: string; path?: string;
+      }>(
+        token,
+        "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) +
+          "/contents/" + encodedPath + "?ref=" + encodeURIComponent(defaultBranch),
+        fetcher
+      );
+      const file = result.data;
+      if (file.type !== "file" || file.encoding !== "base64" || typeof file.content !== "string") {
+        throw new Error("github_codeowners_content_invalid");
+      }
+      if (Number.isSafeInteger(file.size) && file.size! > 100_000) throw new Error("github_codeowners_too_large");
+      const encoded = file.content.replace(/\s/g, "");
+      if (encoded.length > 140_000 || encoded.length % 4 !== 0) throw new Error("github_codeowners_content_invalid");
+      const binary = atob(encoded);
+      if (binary.length > 100_000) throw new Error("github_codeowners_too_large");
+      const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+      const decoded = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      return {
+        defaultBranch,
+        path: candidate,
+        rules: parseGitHubCodeOwners(decoded),
+        message: "CODEOWNERS loaded from the repository default branch using read-only GitHub contents access."
+      };
+    } catch (error) {
+      if (error instanceof Error && error.message === "github_resource_not_found") continue;
+      throw error;
+    }
+  }
+  return {
+    defaultBranch,
+    path: null,
+    rules: [],
+    message: "No CODEOWNERS file was found in .github/CODEOWNERS, CODEOWNERS, or docs/CODEOWNERS on the default branch."
+  };
+}
