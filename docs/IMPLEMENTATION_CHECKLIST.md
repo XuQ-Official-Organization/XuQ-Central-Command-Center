@@ -545,3 +545,12 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 - [ ] Authenticated production Android/desktop acceptance remains open; no production deployment was performed.
 
 - [ ] **Cloudflare management:** Worker and D1 account inventory, safe technical metadata and read-only resource discovery exist. **Still incomplete:** provider-side Worker configuration/deployment, D1 lifecycle and migration operations, storage/queue inventory, configuration drift, cost/capacity intelligence and approval-gated remote control.
+
+
+### Static button interaction audit — 2026-12-07
+- [x] Inspected the current public HTML bundle: 133 static buttons and 47 unique static button IDs.
+- [x] Confirmed all 47 IDs are referenced by the browser interaction bundle; no unreferenced static button IDs were found.
+- [x] Added a regression assertion that fails when a static button ID is not referenced by the browser interaction code.
+- [x] Confirmed all static buttons without IDs must declare a registered view route, form submission or dialog-close workflow.
+- [x] Latest code head `2266d7e908a64362335f027c27e602ba470d4ab8`: CI, typecheck, 383-test suite, browser syntax, whitespace, dependency audit, secret scan and Worker build artifact passed.
+- [ ] Authenticated Android/desktop click-through remains required; static source coverage does not prove live touch behavior or Access-session runtime behavior.
