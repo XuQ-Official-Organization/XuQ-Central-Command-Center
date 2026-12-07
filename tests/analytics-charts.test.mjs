@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 
 const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
 const start = app.indexOf("const analyticsChartPalette = [");
 const end = app.indexOf("\nconst renderAnalyticsSnapshots", start);
 assert.ok(start >= 0 && end > start, "analytics chart renderer exists");
@@ -115,4 +116,10 @@ test("project analytics renders a grouped bar comparison for open, completed and
 test("project analytics grouped bar shows a real empty state when no projects exist", () => {
   context.renderProjectAnalyticsChart([]);
   assert.match(elements["#analytics-project-grouped-bar"].innerHTML, /No project task records/);
+});
+
+test("Analytics page exposes the grouped project chart and connects its existing project API data", () => {
+  assert.match(html, /id="analytics-project-grouped-bar"/);
+  assert.ok(app.includes("renderProjectAnalyticsChart(projects);"));
+  assert.ok(app.includes('api("/api/analytics/projects")'));
 });
