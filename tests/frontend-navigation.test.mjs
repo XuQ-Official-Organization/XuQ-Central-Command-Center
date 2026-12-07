@@ -434,16 +434,16 @@ test("global search traverses every resource inventory page and reports capped o
 });
 
 test("every static browser button belongs to a registered interaction workflow", () => {
-  const buttons = [...html.matchAll(/<button\\b([^>]*)>/g)].map((match) => match[1]);
+  const buttons = [...html.matchAll(/<button\b([^>]*)>/g)].map((match) => match[1]);
   const unclassified = buttons.filter((attributes) => {
-    const hasId = /\\bid=/.test(attributes);
-    const hasViewRoute = /\\bdata-view=|\\bdata-command-view=/.test(attributes);
-    const submitsForm = /\\btype="submit"/.test(attributes);
-    const closesDialog = /\\bclose-dialog\\b/.test(attributes);
+    const hasId = /\bid=/.test(attributes);
+    const hasViewRoute = /\bdata-view=|\bdata-command-view=/.test(attributes);
+    const submitsForm = /\btype="submit"/.test(attributes);
+    const closesDialog = /\bclose-dialog\b/.test(attributes);
     return !hasId && !hasViewRoute && !submitsForm && !closesDialog;
   });
   assert.deepEqual(unclassified, [], "Static buttons without IDs must declare a route, form submission, or dialog-close workflow");
-  assert.match(js, /document\\.querySelectorAll\\("\\.close-dialog"\\)/);
-  assert.match(js, /document\\.addEventListener\\("click"[\\s\\S]*?target\\.dataset\\.commandView/);
-  assert.match(js, /document\\.addEventListener\\("click"[\\s\\S]*?new-project/);
+  assert.match(js, /document\.querySelectorAll\("\.close-dialog"\)/);
+  assert.match(js, /document\.addEventListener\("click"[\s\S]*?target\.dataset\.commandView/);
+  assert.match(js, /document\.addEventListener\("click"[\s\S]*?new-project/);
 });
