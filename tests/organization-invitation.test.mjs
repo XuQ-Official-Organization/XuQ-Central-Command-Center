@@ -90,6 +90,9 @@ test("invitation acceptance rejects missing, malformed, or nonmatching identity 
   await assert.rejects(() => acceptOrganizationInvitation(db, {
     token: "a".repeat(64), authenticatedSubject: "sub", authenticatedEmail: "not-an-email"
   }), /organization_invitation_email_mismatch/);
+  await assert.rejects(() => acceptOrganizationInvitation(db, {
+    token: "a".repeat(65), authenticatedSubject: "sub", authenticatedEmail: "member@example.com"
+  }), /organization_invitation_invalid/);
   assert.equal(db.statements.length, 0);
 });
 
@@ -111,5 +114,7 @@ test("invitation API uses the verified Access email claim and never accepts a br
   assert.match(worker, /handleApi\(request, env, identity\.sub, identity\.email\)/);
   assert.match(api, /authenticatedSubject: ownerId/);
   assert.match(api, /authenticatedEmail/);
+  assert.match(api, /token: typeof body\.token === "string" \? body\.token : ""/);
+  assert.doesNotMatch(api, /token: cleanText\(body\.token/);
   assert.match(api, /organization-invitations\/accept/);
 });
