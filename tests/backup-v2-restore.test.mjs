@@ -256,8 +256,34 @@ test("requires a valid owner-approved production approval bound to the exact fin
   assert.equal(wrongActorEnv.batchCalls, 0);
 });
 
-test("restore engine is not connected to HTTP routes or external execution", async () => {
-  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
-  assert.doesNotMatch(api, /restoreBackupV2/);
+test("restore HTTP route is default-off and requires exact owner approval", async () => {
+  const [api, types] = await Promise.all([
+    readFile(new URL("../src/api.ts", import.meta.url), "utf8"),
+    readFile(new URL("../src/types.ts", import.meta.url), "utf8")
+  ]);
+  assert.match(types, /BACKUP_V2_RESTORE_ENABLED\?: string/);
+  assert.match(api, /if \(env\.BACKUP_V2_RESTORE_ENABLED !== "true"\)/);
+  assert.match(api, /path === "\/api\/import\/restore"/);
+  assert.match(api, /restoreBackupV2\(\s*env,\s*ownerId,\s*ownerId/);
+  assert.match(api, /path === "\/api\/import\/restore" \? 6 \* 1024 \* 1024/);
+  assert.match(api, /execution_available: env\.BACKUP_V2_RESTORE_ENABLED === "true"/);
+  assert.match(api, /backup\.restore/);
+  assert.match(api, /target_id: preview\.source_sha256|source_sha256/);
   assert.doesNotMatch(restoreSource, /fetch\(|providerAdapter|MCP|automation\.run/);
+});
+
+test("restore UI requires preview, explicit approval request, approval check, and separate execution click", async () => {
+  const [html, app, publicApp] = await Promise.all([
+    readFile(new URL("../public/index.html", import.meta.url), "utf8"),
+    readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8"),
+    readFile(new URL("../public/app.js", import.meta.url), "utf8")
+  ]);
+  assert.match(html, /id="request-v2-restore-approval"/);
+  assert.match(html, /id="check-v2-restore-approval"/);
+  assert.match(html, /id="execute-v2-restore"/);
+  assert.match(app, /execution_available === true/);
+  assert.match(app, /action: "backup\.restore"/);
+  assert.match(app, /risk_level: "production"/);
+  assert.match(app, /api\("\/api\/import\/restore"/);
+  assert.equal(publicApp, app);
 });
