@@ -305,3 +305,9 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Verify global search now traverses resource inventory pages and signals capped/incomplete coverage.
 - [ ] Complete authenticated browser testing for every desktop/mobile navigation destination and New Task interaction.
 - [ ] Continue the 224-capability assessment; current matrix has 9 Partial and 215 Unverified rows.
+
+ 
+### Static button interaction inventory — 2026-12-07
+- [x] Audit all 125 static button elements in the HTML shell by ID, route, command action, form submission, or dialog-close behavior.
+- [x] Add a regression guard that rejects unclassified static buttons and requires handlers for command navigation and dialog close actions.
+- [ ] Continue verifying dynamically rendered buttons against their owning module workflows and authenticated runtime behavior.
