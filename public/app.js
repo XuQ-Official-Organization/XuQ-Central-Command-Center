@@ -1270,6 +1270,10 @@ const loadAnalytics = async () => {
     notice.textContent = "";
   } catch (error) {
     notice.textContent = error.message + " Required domain migrations must be applied before Analytics can aggregate every module.";
+    for (const selector of ["#analytics-status-bar", "#analytics-status-donut", "#analytics-history-line"]) {
+      const target = $(selector);
+      if (target) target.innerHTML = '<div class="chart-empty"><strong>Chart data unavailable.</strong><span>'+escapeHtml(error.message)+'</span><span>Use Refresh to retry after the Analytics service is available.</span></div>';
+    }
   }
 };
 const renderProjectImpact = (impact) => {
