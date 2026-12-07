@@ -227,6 +227,36 @@ test("GitHub workflow catalog reader returns bounded read-only workflow metadata
   assert.equal(requests[0].authorization, "Bearer token");
 });
 
+test("GitHub Actions artifact reader returns safe metadata and pagination", async () => {
+  const { listGitHubActionsArtifacts } = await loadAdapter();
+  const requests = [];
+  const result = await listGitHubActionsArtifacts("token", "xuq-official", "Agent-auXQent", 1, async (url, init) => {
+    requests.push({ url: String(url), method: init.method });
+    return response({ artifacts: [{
+      id: 9001, name: "worker-build", size_in_bytes: 5242880, expired: false,
+      created_at: "2026-12-07T09:00:00Z", expires_at: "2026-12-14T09:00:00Z",
+      workflow_run: { id: 812 }
+    }] }, {
+      Link: '<https://api.github.com/repos/xuq-official/Agent-auXQent/actions/artifacts?per_page=50&page=2>; rel="next"'
+    });
+  });
+  assert.equal(result.artifacts.length, 1);
+  assert.equal(result.artifacts[0].id, 9001);
+  assert.equal(result.artifacts[0].name, "worker-build");
+  assert.equal(result.artifacts[0].sizeInBytes, 5242880);
+  assert.equal(result.artifacts[0].workflowRunId, 812);
+  assert.equal(result.artifacts[0].htmlUrl, "https://github.com/xuq-official/Agent-auXQent/actions/runs/812");
+  assert.equal(result.nextPage, 2);
+  assert.equal(requests[0].method, "GET");
+  assert.match(requests[0].url, /\/actions\/artifacts\?/);
+});
+
+test("GitHub Actions artifact reader rejects invalid repository and page cursor", async () => {
+  const { listGitHubActionsArtifacts } = await loadAdapter();
+  await assert.rejects(() => listGitHubActionsArtifacts("token", "bad owner", "repo", 1, async () => response({ artifacts: [] })), /github_repository_invalid/);
+  await assert.rejects(() => listGitHubActionsArtifacts("token", "xuq-official", "repo", 0, async () => response({ artifacts: [] })), /github_cursor_invalid/);
+});
+
 test("GitHub default branch protection reader returns normalized read-only controls", async () => {
   const { getGitHubDefaultBranchProtection } = await loadAdapter();
   const requests = [];
