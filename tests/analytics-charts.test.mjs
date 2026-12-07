@@ -123,3 +123,11 @@ test("Analytics page exposes the grouped project chart and connects its existing
   assert.ok(app.includes("renderProjectAnalyticsChart(projects);"));
   assert.ok(app.includes('api("/api/analytics/projects")'));
 });
+
+test("chart legends remain accessible outside image semantics while SVGs expose titles and descriptions", () => {
+  assert.doesNotMatch(html, /id="analytics-status-donut"[^>]*role="img"/);
+  assert.doesNotMatch(html, /id="analytics-history-line"[^>]*role="img"/);
+  assert.ok(app.includes('role="img" aria-labelledby="task-status-donut-title task-status-donut-desc"'));
+  assert.ok(app.includes('role="img" aria-labelledby="workspace-trend-title workspace-trend-desc"'));
+  assert.ok(app.includes('class="chart-legend"'));
+});
