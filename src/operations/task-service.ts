@@ -85,15 +85,6 @@ export const TASK_RUN_TRANSITIONS: Record<TaskRunStatus, readonly TaskRunStatus[
 export const canTransitionTaskRunStatus = (from: TaskRunStatus, to: TaskRunStatus): boolean =>
   from === to || TASK_RUN_TRANSITIONS[from].includes(to);
 
-const appendTaskRunEvent = async (
-  env: Env, ownerId: string, taskId: string, runId: string, actorId: string,
-  eventType: string, details: Record<string, unknown>
-): Promise<void> => {
-  await env.DB.prepare(
-    "INSERT INTO task_run_events (id, owner_id, task_id, run_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?, ?)"
-  ).bind(crypto.randomUUID(), ownerId, taskId, runId, actorId, eventType, JSON.stringify(details)).run();
-};
-
 export async function listTaskRuns(
   env: Env, ownerId: string, taskId: string
 ): Promise<TaskRunRecord[]> {
@@ -125,19 +116,27 @@ export async function createManualTaskRun(
   const key = suppliedKey || crypto.randomUUID();
   const id = crypto.randomUUID();
   try {
-    await env.DB.prepare(
-      "INSERT INTO task_runs (id, owner_id, task_id, execution_mode, status, idempotency_key) VALUES (?, ?, ?, 'manual', 'queued', ?)"
-    ).bind(id, ownerId, taskId, key).run();
-  } catch {
+    const statements = [
+      env.DB.prepare(
+        "INSERT INTO task_runs (id, owner_id, task_id, execution_mode, status, idempotency_key) VALUES (?, ?, ?, 'manual', 'queued', ?)"
+      ).bind(id, ownerId, taskId, key),
+      env.DB.prepare(
+        "INSERT INTO task_run_events (id, owner_id, task_id, run_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+      ).bind(crypto.randomUUID(), ownerId, taskId, id, actorId, "task_run.created",
+        JSON.stringify({ execution_mode: "manual", status: "queued" }))
+    ];
+    const results = await env.DB.batch(statements);
+    if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("task_run_create_failed");
+  } catch (error) {
     const existing = await env.DB.prepare(
       "SELECT * FROM task_runs WHERE owner_id = ? AND idempotency_key = ?"
     ).bind(ownerId, key).first<TaskRunRecord>();
-    if (existing && existing.task_id === taskId && existing.execution_mode === "manual") return existing;
-    throw new Error("task_run_idempotency_conflict");
+    if (existing) {
+      if (existing.task_id === taskId && existing.execution_mode === "manual") return existing;
+      throw new Error("task_run_idempotency_conflict");
+    }
+    throw error;
   }
-  await appendTaskRunEvent(env, ownerId, taskId, id, actorId, "task_run.created", {
-    execution_mode: "manual", status: "queued"
-  });
   const run = await env.DB.prepare(
     "SELECT * FROM task_runs WHERE id = ? AND owner_id = ? AND task_id = ?"
   ).bind(id, ownerId, taskId).first<TaskRunRecord>();
@@ -161,12 +160,18 @@ export async function updateTaskRunStatus(
   if (status !== current.status) {
     const started = status === "running" ? "started_at = COALESCE(started_at, CURRENT_TIMESTAMP)," : "";
     const finished = ["succeeded", "failed", "cancelled"].includes(status) ? "finished_at = CURRENT_TIMESTAMP," : "";
-    await env.DB.prepare(
-      "UPDATE task_runs SET status = ?, result_summary = ?, error_code = ?, " + started + " " + finished + " updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
-    ).bind(status, resultSummary.trim(), errorCode, runId, ownerId).run();
-    await appendTaskRunEvent(env, ownerId, current.task_id, runId, actorId, "task_run.status.changed", {
-      from: current.status, to: status, error_code: errorCode
-    });
+    const update = env.DB.prepare(
+      "UPDATE task_runs SET status = ?, result_summary = ?, error_code = ?, " + started + " " + finished + " updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ? AND execution_mode = 'manual'"
+    ).bind(status, resultSummary.trim(), errorCode, runId, ownerId, current.status);
+    const event = env.DB.prepare(
+      "INSERT INTO task_run_events (id, owner_id, task_id, run_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+    ).bind(
+      crypto.randomUUID(), ownerId, current.task_id, runId, actorId, "task_run.status.changed",
+      JSON.stringify({ from: current.status, to: status, error_code: errorCode })
+    );
+    // D1 batch is transactional: the status update and its audit event commit or roll back together.
+    const results = await env.DB.batch([update, event]);
+    if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("task_run_status_conflict");
   }
   return await env.DB.prepare(
     "SELECT * FROM task_runs WHERE id = ? AND owner_id = ?"
