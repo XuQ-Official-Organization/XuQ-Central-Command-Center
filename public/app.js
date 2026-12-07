@@ -986,6 +986,47 @@ const renderMonitoringIncidents = (incidents) => {
     return '<article class="monitoring-incident"><div class="monitoring-incident-top"><span class="monitoring-severity severity-'+escapeHtml(incident.severity)+'">'+escapeHtml(incident.severity.toUpperCase())+'</span><span class="integration-state state-'+escapeHtml(incident.status)+'">'+escapeHtml(incident.status.toUpperCase())+'</span></div><h4>'+escapeHtml(incident.issue_code.replaceAll("_"," "))+'</h4><p>'+escapeHtml(incident.summary)+'</p><small>First seen '+escapeHtml(new Date(incident.first_seen_at+"Z").toLocaleString())+' · Last seen '+escapeHtml(new Date(incident.last_seen_at+"Z").toLocaleString())+' · Count '+escapeHtml(incident.occurrence_count)+'</small><div class="monitoring-incident-actions">'+actions+'<button class="secondary-button" type="button" data-incident-events="'+escapeHtml(incident.id)+'">Event history</button></div><div id="incident-events-'+escapeHtml(incident.id)+'" class="monitoring-incident-events" hidden></div></article>';
   }).join("") : '<div class="integration-empty">No incidents recorded yet. Use “Evaluate & record incidents” to persist the current health signals.</div>';
 };
+const loadEmergencyOperations = async () => {
+  const notice = $("#emergency-notice");
+  notice.textContent = "Loading owner-scoped incident and approval signals…";
+  try {
+    const [monitoringResult, incidentResult, approvalResult] = await Promise.all([
+      api("/api/monitoring/overview"),
+      api("/api/monitoring/incidents"),
+      api("/api/approvals")
+    ]);
+    const monitoring = monitoringResult.monitoring;
+    const incidents = (incidentResult.incidents || []).filter((incident) => incident.status === "open" || incident.status === "acknowledged");
+    const now = Date.now();
+    const pendingApprovals = (approvalResult.approvals || []).filter((approval) =>
+      approval.status === "pending" && Date.parse(approval.expires_at) > now
+    );
+    const criticalSignals = (monitoring.issues || []).filter((issue) => issue.severity === "critical").reduce((sum, issue) => sum + Number(issue.count || 0), 0);
+    const summary = [
+      ["MONITORING STATUS", String(monitoring.status || "unknown").toUpperCase()],
+      ["ACTIVE INCIDENTS", incidents.length],
+      ["CRITICAL SIGNALS", criticalSignals],
+      ["PENDING APPROVALS", pendingApprovals.length],
+      ["FAILED TASK RUNS · 24H", monitoring.checks.failedTaskRuns24h],
+      ["OVERDUE TASKS", monitoring.checks.overdueTasks]
+    ];
+    $("#emergency-summary").innerHTML = summary.map(([label, value]) =>
+      '<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>'
+    ).join("");
+    $("#emergency-incidents").innerHTML = incidents.length ? incidents.map((incident) =>
+      '<article class="monitoring-incident"><div class="monitoring-incident-top"><span class="monitoring-severity severity-'+escapeHtml(incident.severity)+'">'+escapeHtml(String(incident.severity).toUpperCase())+'</span><span class="integration-state state-'+escapeHtml(incident.status)+'">'+escapeHtml(String(incident.status).toUpperCase())+'</span></div><h4>'+escapeHtml(incident.issue_code.replaceAll("_"," "))+'</h4><p>'+escapeHtml(incident.summary)+'</p><small>Occurrences: '+escapeHtml(incident.occurrence_count)+' · Last seen '+escapeHtml(new Date(incident.last_seen_at+"Z").toLocaleString())+'</small><div class="monitoring-incident-actions"><button class="secondary-button" type="button" data-view="monitoring">Open incident controls</button></div></article>'
+    ).join("") : '<div class="integration-empty">No open or acknowledged incidents.</div>';
+    $("#emergency-approvals").innerHTML = pendingApprovals.length ? pendingApprovals.map((approval) =>
+      '<article class="integration-row"><div><strong>'+escapeHtml(approval.action.replaceAll("_"," "))+'</strong><small>'+escapeHtml(approval.target_type)+' · '+escapeHtml(approval.target_id)+' · '+escapeHtml(approval.environment)+'</small><small>Risk: '+escapeHtml(approval.risk_level)+' · Expires '+escapeHtml(new Date(approval.expires_at).toLocaleString())+'</small></div><span class="integration-state state-pending">PENDING</span></article>'
+    ).join("") : '<div class="integration-empty">No unexpired pending approvals.</div>';
+    notice.textContent = "Signals refreshed at "+new Date(monitoring.generatedAt).toLocaleString()+". All actions remain manual and owner-controlled.";
+  } catch (error) {
+    notice.textContent = "Emergency operations data is unavailable: "+error.message+". Open Monitoring or Approvals to inspect each source directly.";
+    $("#emergency-summary").innerHTML = '<div class="integration-empty">Operational signals could not be loaded.</div>';
+    $("#emergency-incidents").innerHTML = '<div class="integration-empty">Incident data unavailable.</div>';
+    $("#emergency-approvals").innerHTML = '<div class="integration-empty">Approval data unavailable.</div>';
+  }
+};
 const loadMonitoring = async () => {
   const notice = $("#monitoring-notice");
   try {
@@ -1707,6 +1748,7 @@ const setView = (view) => {
   const orchestrator = view === "orchestrator";
   const analytics = view === "analytics";
   const monitoring = view === "monitoring";
+  const emergency = view === "emergency";
   const knowledge = view === "knowledge";
   const centralAgent = view === "central-agent";
   const aiOffices = view === "ai-offices";
@@ -1731,6 +1773,7 @@ const setView = (view) => {
   $("#orchestrator-section").hidden = !orchestrator;
   $("#analytics-section").hidden = !analytics;
   $("#monitoring-section").hidden = !monitoring;
+  $("#emergency-section").hidden = !emergency;
   $("#knowledge-section").hidden = !knowledge;
   $("#central-agent-section").hidden = !centralAgent;
   $("#ai-offices-section").hidden = !aiOffices;
@@ -1740,7 +1783,7 @@ const setView = (view) => {
   $("#mcp-section").hidden = !mcp;
   $("#admin-section").hidden = !admin;
   $("#security-section").hidden = !security;
-  $("#add-project").hidden = organization || github || integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger || automation || aiProviders || mcp || admin || security;
+  $("#add-project").hidden = organization || github || integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || emergency || knowledge || centralAgent || aiOffices || messenger || automation || aiProviders || mcp || admin || security;
   $("#add-task").hidden = !tasks;
   $("#add-agent").hidden = !workforce;
   $("#add-orchestration-plan").hidden = !orchestrator;
@@ -1760,6 +1803,7 @@ const setView = (view) => {
   if (orchestrator) { loadOrchestrator(); return; }
   if (analytics) { loadAnalytics(); return; }
   if (monitoring) { loadMonitoring(); return; }
+  if (emergency) { loadEmergencyOperations(); return; }
   if (knowledge) { loadKnowledge(); return; }
   if (centralAgent) { loadCentralAgent(); return; }
   if (aiOffices) { loadAIOffices(); return; }
@@ -1848,7 +1892,7 @@ window.__xuqLoadView = (view) => {
   const loaders = {
     organization: loadOrganization, github: loadGitHubWorkspace, integrations: loadIntegrations,
     approvals: loadApprovals, tasks: loadTasks, workforce: loadWorkforce, orchestrator: loadOrchestrator,
-    analytics: loadAnalytics, monitoring: loadMonitoring, knowledge: loadKnowledge,
+    analytics: loadAnalytics, monitoring: loadMonitoring, emergency: loadEmergencyOperations, knowledge: loadKnowledge,
     "central-agent": loadCentralAgent, "ai-offices": loadAIOffices, messenger: loadMessenger,
     automation: loadAutomation, "ai-providers": loadAIProviders, mcp: loadMCPRegistry,
     admin: loadAdmin, security: loadSecurity
