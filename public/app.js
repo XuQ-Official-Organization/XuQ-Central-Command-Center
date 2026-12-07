@@ -3,6 +3,7 @@
 (() => {
   const sections = {
     organization: "#organization-section",
+    github: "#github-section",
     integrations: "#integrations-section",
     approvals: "#approvals-section",
     tasks: "#task-section",
@@ -1289,6 +1290,48 @@ const loadMCPRegistry = async () => {
     notice.textContent = error.message + " Confirm migration 0021 is available before using MCP.";
   }
 };
+const loadGitHubWorkspace = async () => {
+  const notice = $("#github-workspace-notice");
+  try {
+    const [connectionsResult, syncResult] = await Promise.all([
+      api("/api/provider-connections"),
+      api("/api/provider-sync-state")
+    ]);
+    const connections = (connectionsResult.connections || []).filter((item)=>item.provider_key==="github");
+    const repositories = [];
+    let offset = 0, total = 0, inventoryComplete = false;
+    for (let page = 0; page < 100; page++) {
+      const result = await api("/api/resources?provider=github&limit=100&offset="+offset);
+      total = Number(result.total || 0);
+      repositories.push(...(result.resources || []).filter((item)=>item.resource_type==="repository"));
+      if (result.next_offset === null || result.next_offset === undefined) { inventoryComplete = true; break; }
+      const next = Number(result.next_offset);
+      if (!Number.isSafeInteger(next) || next <= offset || next > 10000) break;
+      offset = next;
+    }
+    const sync = (syncResult.sync || []).filter((item)=>item.provider_key==="github");
+    state.githubWorkspaceData = { connections, repositories, sync, inventoryComplete };
+    $("#github-workspace-summary").innerHTML = [
+      ["CONNECTED ORGANIZATIONS",connections.filter((item)=>item.status==="connected").length],
+      ["DISCOVERED REPOSITORIES",total],
+      ["SYNC RECORDS",sync.length]
+    ].map(([label,value])=>'<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
+    $("#github-connections").innerHTML = connections.length ? connections.map((item)=>
+      '<article class="integration-row"><div><strong>'+escapeHtml(item.display_name)+'</strong><small>'+escapeHtml(item.external_account_id)+' · GitHub App installation</small></div><div class="provider-discovery-actions"><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(String(item.status).replaceAll("_"," ").toUpperCase())+'</span>'+(item.status==="connected"?'<button class="mini-button" type="button" data-github-discover="repository" data-connection="'+escapeHtml(item.id)+'">Discover repositories</button>':'')+'<button class="mini-button" type="button" data-view="integrations">Manage connection</button></div></article>'
+    ).join("") : '<div class="integration-empty">No GitHub organization is connected. Open Integrations to install or reconnect the GitHub App.</div>';
+    $("#github-repository-count").textContent = total+" repositories";
+    $("#github-repositories").innerHTML = repositories.length ? repositories.map((item)=>{
+      const href = safeHttpUrl(item.canonical_url);
+      const link = href && new URL(href).protocol === "https:" ? '<a href="'+escapeHtml(href)+'" target="_blank" rel="noopener noreferrer">Open repository ↗</a>' : "";
+      return '<article class="integration-row"><div><strong>'+escapeHtml(item.display_name)+'</strong><small>'+escapeHtml(item.workspace_name || "Unassigned workspace")+' · '+escapeHtml(item.environment)+' · Updated '+escapeHtml(item.last_synced_at || "not synced")+'</small></div><div class="provider-discovery-actions"><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(item.status.toUpperCase())+'</span>'+link+'<button class="mini-button" type="button" data-view="integrations">Open engineering review</button></div></article>';
+    }).join("") : '<div class="integration-empty">No repositories have been discovered yet. Connect a GitHub organization and run repository discovery.</div>';
+    notice.textContent = (inventoryComplete ? "Complete" : "Partial, capped") + " read-only GitHub inventory loaded. Pull requests, branches, commits and workflow runs are available in Integrations; write operations are not enabled.";
+  } catch (error) {
+    notice.textContent = error.message + " GitHub organization inventory could not be loaded.";
+    $("#github-connections").textContent = "GitHub connections unavailable.";
+    $("#github-repositories").textContent = "Repository inventory unavailable.";
+  }
+};
 const loadOrganization = async () => {
   const notice = $("#organization-notice");
   try {
@@ -1464,6 +1507,7 @@ const setView = (view) => {
   });
   $("#mobile-more-toggle").classList.toggle("active", !["all", "favorites", "recent", "integrations", "approvals"].includes(view));
   const organization = view === "organization";
+  const github = view === "github";
   const integrations = view === "integrations";
   const approvals = view === "approvals";
   const tasks = view === "tasks";
@@ -1487,6 +1531,7 @@ const setView = (view) => {
   $(".operations-section").hidden = !portfolioView;
   $(".projects-section").hidden = !portfolioView;
   $("#organization-section").hidden = !organization;
+  $("#github-section").hidden = !github;
   $("#integrations-section").hidden = !integrations;
   $("#approvals-section").hidden = !approvals;
   $("#task-section").hidden = !tasks;
@@ -1503,7 +1548,7 @@ const setView = (view) => {
   $("#mcp-section").hidden = !mcp;
   $("#admin-section").hidden = !admin;
   $("#security-section").hidden = !security;
-  $("#add-project").hidden = organization || integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger || automation || aiProviders || mcp || admin || security;
+  $("#add-project").hidden = organization || github || integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger || automation || aiProviders || mcp || admin || security;
   $("#add-task").hidden = !tasks;
   $("#add-agent").hidden = !workforce;
   $("#add-orchestration-plan").hidden = !orchestrator;
@@ -1515,6 +1560,7 @@ const setView = (view) => {
   $("#add-ai-provider").hidden = !aiProviders;
   $("#add-mcp-server").hidden = !mcp;
   if (organization) { loadOrganization(); return; }
+  if (github) { loadGitHubWorkspace(); return; }
   if (integrations) { loadIntegrations(); return; }
   if (approvals) { loadApprovals(); return; }
   if (tasks) { loadTasks(); return; }
@@ -1744,6 +1790,33 @@ providerDialog.addEventListener("close", () => {
   $("#cloudflare-account").innerHTML="";
   $("#cloudflare-account-field").hidden=true;
   $("#cloudflare-connect-submit").disabled=true;
+});
+$("#github-connections").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-github-discover]");
+  if (!button) return;
+  const connectionId = button.dataset.connection;
+  button.disabled = true;
+  const original = button.textContent;
+  button.textContent = "Discovering…";
+  try {
+    let cursor = null, discovered = 0, complete = false, pages = 0;
+    while (!complete && pages < 10) {
+      const result = await api("/api/provider-connections/"+encodeURIComponent(connectionId)+"/discover",{
+        method:"POST",body:JSON.stringify({resource_type:"repository",cursor})
+      });
+      discovered += result.discovered || 0;
+      cursor = result.next_cursor;
+      complete = Boolean(result.complete);
+      pages++;
+    }
+    $("#github-workspace-notice").textContent = (complete ? "Repository discovery completed: " : "Repository discovery paused at the safe page limit: ")+discovered+" repositories across "+pages+" page(s).";
+    await loadGitHubWorkspace();
+  } catch (error) {
+    $("#github-workspace-notice").textContent = error.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = original;
+  }
 });
 $("#provider-connections").addEventListener("click", async (event) => {
   const disconnectButton=event.target.closest("[data-disconnect-connection]");
