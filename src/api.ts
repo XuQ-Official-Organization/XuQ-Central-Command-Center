@@ -298,7 +298,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       return json({ invitation, delivery: "manual", token_notice: "Copy this one-time token now. It is not stored in plaintext and cannot be retrieved later." }, 201);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
-      const status = code === "organization_permission_denied" ? 403 : code.startsWith("organization_invitation_") ? 400 : 503;
+      const status = code === "organization_permission_denied" || code === "organization_invitation_role_forbidden" ? 403 : code.startsWith("organization_invitation_") ? 400 : 503;
       return json({ error: status === 403 ? "Organization administrator permission is required." : status === 400 ? "The invitation details are invalid." : "The invitation could not be created." }, status);
     }
   }
