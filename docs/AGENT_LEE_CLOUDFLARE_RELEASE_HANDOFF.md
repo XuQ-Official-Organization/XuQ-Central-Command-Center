@@ -26,7 +26,7 @@ Do not assume these values remain current. Re-read Cloudflare state before any r
 ## GitHub candidate currently under review
 
 - Main implementation PR: https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/82
-- Latest verified candidate head at handoff update: `f89b47e14cbf31f92189ee67c5cb619da85575e2` (implementation changes through `d8029fa63823a71eb11b1b8b651529f36e469a5c`)
+- Latest verified candidate build head: `4d18ef98401167434a2ea354e9979ab4c8b98066` (implementation changes through `d8029fa63823a71eb11b1b8b651529f36e469a5c`)
 - PR #82 is open, Draft, unmerged.
 - Latest candidate checks on the cited head: 402 tests passed, 0 failed; typecheck, browser JavaScript syntax, whitespace checks, dependency audit, secret scanning, Repository Security and Worker/static-assets build artifact passed. Candidate approval requests default to 15 minutes and are clamped to 1 minute–24 hours. The capability matrix currently records 153 Partial, 71 Unverified and 0 Verified; automated checks do not establish complete capability acceptance.
 - Documentation-only README PR: https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/84
@@ -34,6 +34,17 @@ Do not assume these values remain current. Re-read Cloudflare state before any r
 - The candidate build workflow creates a Worker/static-assets artifact; it does **not** deploy to Cloudflare.
 
 The candidate contains new frontend navigation recovery, module-specific fallback data loaders, Organization/GitHub workspace views, read-only provider insights, resource lifecycle/search controls, project dependencies, paginated Workforce activity history with exact total/has-more metadata and expandable event details and migration 0026 database-level cycle-prevention triggers. It now also includes a deterministic 29-command launcher with English/Filipino intent phrases, plus a read-only Orchestrator plan-simulation endpoint and UI that classifies ordered, waiting, blocked and completed tasks without dispatching work. The Organization module remains blocked on a stable shared-tenant identity contract and trusted dynamic Cloudflare member-directory integration; its current view is read-only. The production Worker still serves the older `main` assets and does not contain these candidate changes.
+
+### Candidate build artifact — verified, not deployed
+
+- GitHub Actions build run: `47809063345`
+- Artifact ID: `16053598915` (`xuq-central-command-center-production-build`)
+- Source head: `4d18ef98401167434a2ea354e9979ab4c8b98066`
+- Archive size: `332,439 bytes`
+- SHA-256: `a54c4ae339fb1399404e6e6b239349bc994649e8624a4e0ae903c517d4a3f7b4`
+- Created: `2026-12-07T11:20:45Z`; expires: `2026-12-14T11:20:43Z`.
+- Independently downloaded the ZIP, verified its SHA-256 against GitHub's artifact digest, and inspected its contents: Worker bundle, index HTML, app JS, CSS, service-worker text asset and lockfile are present. The compiled Worker contains `simulateOrchestrationPlan`; the packaged app JS contains the command catalog and Filipino `buksan` intent alias.
+- This is a temporary build artifact only. It has **not** been deployed, and it does not change the production Worker or D1 migration ledger. Rebuild after expiry or any further code change.
 
 ## Mandatory read-only preflight
 
