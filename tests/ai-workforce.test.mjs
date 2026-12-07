@@ -87,7 +87,7 @@ test("AI Workforce activity history is owner-scoped, append-only, paginated and 
   assert.match(html, /id="agent-events"/);
   assert.match(html, /id="load-more-agent-events"/);
   assert.match(app, /api\("\/api\/agent-events\?limit=50&offset=0"\)/);
-  assert.match(app, /datail/); // replaced below by explicit details contract assertion
+  assert.match(app, /JSON\.stringify\(item\.details \|\| \{\}\)/);
   assert.match(app, /item\.event_type/);
   assert.match(app, /item\.actor_id/);
   assert.match(app, /Event details/);
