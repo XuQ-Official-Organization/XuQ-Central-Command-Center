@@ -1,0 +1,43 @@
+# Frontend runtime acceptance record
+
+**Product:** XûQ Central Command Center  
+**Production Worker:** `xuq-central-command-center`  
+**Repository base:** `main` at `414dbb996b936dd4054bc067f19345651bc24f56`  
+**Implementation branch:** `frontend/analytics-dashboard-experience-2026-12-07`
+
+## Acceptance status
+
+| Check | Status | Evidence / limitation |
+|---|---|---|
+| Repository source audit | TESTED | Main files and analytics service/API contracts inspected |
+| Analytics chart source changes | IMPLEMENTED | `public/index.html`, `public/app.js`, `public/styles.css` on the implementation branch |
+| Branch CI | NOT STARTED | CI workflow triggers for pull requests targeting main; no run exists yet |
+| TypeScript check | NOT STARTED | Must be run by PR CI |
+| Automated tests | NOT STARTED | Must be run by PR CI |
+| Browser JavaScript syntax | NOT STARTED | Must be run by PR CI |
+| Worker dry-run build | NOT STARTED | Production build workflow runs on PR; it does not deploy |
+| Dependency/security audit | NOT STARTED | Must be run by PR CI/build workflow |
+| Android authenticated runtime | BLOCKED | Requires owner signed-in browser acceptance after approved deployment |
+| Desktop authenticated runtime | BLOCKED | Requires owner signed-in browser acceptance after approved deployment |
+| Production deployment of this branch | BLOCKED | Not authorized by this implementation branch; separate approval required |
+| Post-deployment acceptance | BLOCKED | Depends on approved deployment and authenticated runtime checks |
+
+## Existing production baseline
+
+The preceding production release action created Worker version 13 from main commit `414dbb996b936dd4054bc067f19345651bc24f56`, with 100% traffic assigned to the new deployment. This establishes that the Worker version was deployed; it does not establish authenticated end-to-end acceptance of the entire application.
+
+The analytics chart changes in this branch are not part of that production version.
+
+## Required runtime procedure
+
+1. After the PR checks pass and the change is reviewed, obtain explicit authorization before merging.
+2. Obtain separate explicit authorization before any production deployment.
+3. After deployment, sign in through the normal Cloudflare Access flow.
+4. Open Analytics and verify summary, status bar, status donut, project analytics and impact panel.
+5. Capture at least two snapshots at different times and verify the trend line uses those persisted values.
+6. Verify empty task data, zero counts, one snapshot, API 401, API 503 and refresh failure states.
+7. Repeat on Android at 320, 360, 390 and 430 CSS-pixel widths, then tablet and desktop.
+8. Verify keyboard navigation, visible focus, screen-reader labels, reduced motion and both dark/light themes.
+9. Record the exact production Worker version, deployment ID, source commit and observed results.
+
+**Current conclusion:** Analytics chart source changes are implemented on a non-production branch. Runtime acceptance and production release remain outstanding.
