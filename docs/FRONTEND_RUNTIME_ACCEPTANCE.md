@@ -11,12 +11,12 @@
 |---|---|---|
 | Repository source audit | TESTED | Main files and analytics service/API contracts inspected |
 | Analytics chart source changes | TESTED | `public/index.html`, `public/app.js`, `public/styles.css` on the implementation branch |
-| Branch CI | TESTED | PR #91 CI run `47855957933` passed at commit `5565afd45d253cd1a585fc1f74071b667ba9aff3` |
+| Branch CI | TESTED | PR #91 CI run `47857538394` passed at commit `dab108c0fe9b4d066e9b7a105d5bd6f9c02ace3b` |
 | TypeScript check | TESTED | PR #91 CI Typecheck step passed |
-| Automated tests | TESTED | 455/455 tests passed, 0 failed; includes grouped project comparison chart tests; includes dashboard chart renderer and command-home integration coverage in `tests/analytics-charts.test.mjs` and `tests/frontend-navigation.test.mjs` |
+| Automated tests | TESTED | 458/458 tests passed, 0 failed; includes grouped project comparison chart tests; includes dashboard chart renderer and command-home integration coverage in `tests/analytics-charts.test.mjs` and `tests/frontend-navigation.test.mjs` |
 | Browser JavaScript syntax | TESTED | PR #91 CI `node --check public/app.js` passed |
-| Worker dry-run build | TESTED | PR #91 build run `47855958055` passed; `wrangler deploy --dry-run --outdir dist` completed, bundle 997.10 KiB / gzip 188.87 KiB; no deployment |
-| Dependency/security audit | TESTED | Dependency audit and Gitleaks secret scanning passed in PR #91 Repository Security run `47855957801` |
+| Worker dry-run build | TESTED | PR #91 build run `47857538586` passed; `wrangler deploy --dry-run --outdir dist` completed, bundle 1000.17 KiB / gzip 189.45 KiB; no deployment |
+| Dependency/security audit | TESTED | Dependency audit and Gitleaks secret scanning passed in PR #91 Repository Security run `47857538373` |
 | Android authenticated runtime | BLOCKED | Requires owner signed-in browser acceptance after approved deployment |
 | Desktop authenticated runtime | BLOCKED | Requires owner signed-in browser acceptance after approved deployment |
 | Production deployment of this branch | BLOCKED | Not authorized by this implementation branch; separate approval required |
