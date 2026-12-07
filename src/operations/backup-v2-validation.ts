@@ -85,6 +85,7 @@ function validateDatasetRecord(dataset: string, row: Record<string, unknown>): s
   for (const [key, value] of Object.entries(row)) {
     const limit = DATASET_STRING_LIMITS[dataset]?.[key];
     if (limit !== undefined && value !== null && (typeof value !== "string" || value.length > limit)) return "backup_record_value_invalid";
+    if (typeof value === "string" && FORBIDDEN_VALUE.test(value)) return "backup_forbidden_value";
     const allowed = DATASET_ENUMS[dataset]?.[key];
     if (allowed && (typeof value !== "string" || !allowed.has(value))) return "backup_record_state_unsafe";
     if (["sort_order", "favorite", "current_version", "due_offset_days", "in_app_tasks", "in_app_approvals", "in_app_security", "in_app_automation"].includes(key)) {
@@ -113,6 +114,17 @@ function validateDatasetRecord(dataset: string, row: Record<string, unknown>): s
     try { new Intl.DateTimeFormat("en", { timeZone: String(row.timezone) }); }
     catch { return "backup_record_value_invalid"; }
   }
+  for (const key of ["capabilities_json", "tags_json"]) {
+    if (row[key] !== undefined) {
+      if (typeof row[key] !== "string") return "backup_record_value_invalid";
+      try {
+        const parsed: unknown = JSON.parse(row[key] as string);
+        if (!Array.isArray(parsed) || parsed.some((item) => typeof item !== "string" || item.length > 120 || FORBIDDEN_VALUE.test(item))) {
+          return "backup_record_value_invalid";
+        }
+      } catch { return "backup_record_value_invalid"; }
+    }
+  }
   if (dataset === "knowledge_documents" && row.source_url !== undefined && row.source_url !== null) {
     try {
       const url = new URL(String(row.source_url));
@@ -123,6 +135,7 @@ function validateDatasetRecord(dataset: string, row: Record<string, unknown>): s
 }
 
 const FORBIDDEN_KEY = /(?:secret|token|password|passwd|ciphertext|private[_-]?key|credential|session|cookie|authorization|access[_-]?key|refresh[_-]?token|api[_-]?key)/i;
+const FORBIDDEN_VALUE = /(?:-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|\\bgh[pousr]_[A-Za-z0-9]{20,}\\b|\\bgithub_pat_[A-Za-z0-9_]{20,}\\b|\\bxox[baprs]-[A-Za-z0-9-]{10,}\\b|\\bAKIA[0-9A-Z]{16}\\b|\\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}\\b|\\bBearer\\s+[A-Za-z0-9._~+/-]{16,}|\\b(?:api[_-]?key|access[_-]?token|client[_-]?secret)\\s*[:=]\\s*[^\\s,;]{8,})/i;
 
 export interface BackupV2ManifestEntry {
   record_count: number;
