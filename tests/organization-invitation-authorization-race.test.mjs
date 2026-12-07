@@ -4,11 +4,11 @@ import { readFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 import ts from "typescript";
 
-const loadService = async () => {
+const loadService = async (actorRole = "administrator") => {
   const source = await readFile(new URL("../src/operations/organization-invitation-service.ts", import.meta.url), "utf8");
   const injected = source.replace(
     'import { authorizeOrganizationPermission } from "./organization-membership-service";',
-    'const authorizeOrganizationPermission = async () => ({ role: "administrator" });'
+    'const authorizeOrganizationPermission = async () => ({ role: "' + actorRole + '" });'
   );
   const compiled = ts.transpileModule(injected, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
@@ -68,8 +68,10 @@ test("invitation creation revalidates active administrator membership inside the
 });
 
 test("invitation creation revalidates owner privilege before granting administrator access", async () => {
-  const { createOrganizationInvitation } = await loadService();
-  const { db, org, DB } = await setup();
+  const { createOrganizationInvitation } = await loadService("owner");
+  const { db, org, DB } = await setup((database, organizationId) => {
+    database.prepare("UPDATE organization_memberships SET role = 'administrator' WHERE organization_id = ? AND subject_id = 'admin-subject'").run(organizationId);
+  });
   try {
     await assert.rejects(() => createOrganizationInvitation({ DB }, {
       organizationId: org, actorSubject: "admin-subject", inviteeEmail: "new.admin@example.com", role: "administrator"
