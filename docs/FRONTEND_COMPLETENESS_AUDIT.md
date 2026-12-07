@@ -435,3 +435,12 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Typecheck, complete tests, browser syntax, whitespace, dependency audit, secret scan and Worker build passed at `0d64c85e2d56f63b8ba5d4eeb97a1b2231400da6`.
 - [ ] Authenticated Android/desktop runtime verification remains open.
 - [ ] Worker/D1 operations beyond read-only inventory remain unimplemented; no management capability is implied by this metadata enrichment.
+
+
+### Resource inventory technical details disclosure — 2026-12-07
+- [x] The owner-scoped resource inventory now parses only bounded scalar metadata from `metadata_json`; raw JSON is not returned.
+- [x] Sensitive metadata keys are excluded before serialization.
+- [x] The resource table now offers an escaped, per-resource “Technical details” disclosure.
+- [x] Regression tests cover API projection, sensitive-key filtering, and the UI disclosure.
+- [x] Typecheck, full test suite, browser JavaScript syntax, whitespace, dependency audit, secret scan and Worker build passed on `7ad4120b58b3df9bd0508cd708fd81b0c7611d69`.
+- [ ] Real authenticated Android and desktop acceptance remains outstanding.
