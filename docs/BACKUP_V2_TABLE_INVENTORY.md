@@ -188,3 +188,62 @@ This tranche was checked directly against the SQL definitions in migrations 0001
 - `knowledge_versions.document_id` and `knowledge_events.document_id` reference knowledge documents with owner-match triggers; versions/events are append-only. Version inserts must match the document's current version.
 
 **Audit boundary:** this tranche covers only migrations 0001–0004 and 0008–0010. Migrations 0005–0007 and 0011–0023 still require equivalent column, FK, CHECK, trigger, and owner-scope inspection. Do not implement database restore writes from this partial allowlist.
+
+
+## Source-verified column and relationship audit — migration tranche 0005–0007 and 0011–0023
+
+Inspected the migration SQL on `main` for credential, approval, GitHub callback state, task-run lifecycle, orchestration, monitoring, analytics, templates/comments, Central Agent, AI Offices, Messenger, automation, AI provider control plane, MCP, administration, and rate limiting.
+
+### Explicitly excluded: credentials, authority, and transient execution state
+
+- `provider_credentials` (0005): exclude the entire table, including `ciphertext_b64, iv_b64, algorithm, key_version`; credentials are encrypted using a Worker-only key. Never export or restore encrypted blobs.
+- `action_approvals` and `action_approval_events` (0006): exclude all rows and approval authority/state. Approval identity, requester/approver, status, expiry, consumption and event history must never be replayed from a backup.
+- `github_installation_states` (0007): exclude one-time `state_hash`, owner, expiry and consumed state.
+- `task_run_events` (0011): exclude append-only execution history. `task_runs` remain excluded as execution/idempotency state.
+- `monitoring_incidents` and `monitoring_incident_events` (0013): exclude operational incidents, acknowledgement/resolution state and event history; regenerate from live signals.
+- `analytics_snapshots` (0014): exclude immutable derived metrics snapshots.
+- `admin_memberships` and `admin_role_permissions` (0022): exclude all membership, role, subject and permission authority. Re-establish access through the live authenticated owner/admin process.
+- `admin_audit_events` (0022): exclude append-only audit history.
+- `api_rate_limit_buckets` (0023): exclude transient rate-limit counters/windows.
+- `ai_provider_credentials` (0020): exclude the entire table, including encrypted credential material; reconnect providers separately.
+- `mcp_server_credentials` (0021): exclude the entire table, including encrypted credential material.
+- `mcp_policy`, `ai_provider_policy`, `ai_model_profiles`, `ai_routing_profiles`, and `mcp_tools`: do not restore execution authority or definitions in the initial allowlist. Their schema explicitly guards execution as disabled; preserve this fail-closed behavior. Any future import must force all execution flags off and require a separate owner configuration flow.
+
+### Candidate portable data — only after implementation adds validation and safe-state transformation
+
+- `task_templates` (0015): candidate columns `id, title, description, priority, due_offset_days`. Exclude `owner_id, created_from_task_id, created_at, updated_at`; reassign owner and timestamps. Validate priority and due-offset range. `created_from_task_id` is a task FK and should not be carried over.
+- `central_agent_profiles` (0016): candidate `display_name` only. Set `operating_mode='manual_only'`; do not import system boundary/policy JSON as trusted policy. Owner-scoped singleton profile and timestamps are regenerated.
+- `ai_offices` (0017): candidate descriptive fields `name, slug, description, responsibilities`; force `status='draft'` and `operating_mode='manual_only'`. Exclude owner, creator, IDs and timestamps; remap IDs. Do not restore office memberships, resources, handoffs, or events because they carry agent/resource membership and operational authority.
+- `admin_account_profiles` (0022): candidate `organization_display_name, contact_label, timezone`, after strict length/timezone validation. Rebind owner and regenerate timestamps.
+- `admin_preferences` (0022): candidate `theme, density, date_format, default_landing_view`, validated against the exact CHECK enums.
+- `admin_notification_preferences` (0022): candidate four in-app boolean preferences, validated as 0/1. Do not import delivery endpoints or external notification credentials (none are represented by this table).
+
+### Excluded until a separate data portability and privacy design exists
+
+- `task_comments` (0015): exclude user-authored collaboration content from initial portable set; it references tasks and has append-only update/delete guards.
+- `orchestration_plans`, `orchestration_plan_steps`, and `orchestration_events` (0012): exclude plans/steps/events from initial allowlist. Steps bind plans to task IDs; plan state transitions and draft-only step insertion must be preserved. A future implementation needs ID maps, dependency checks, and forced draft status.
+- `conversations`, `conversation_participants`, `messages`, and `conversation_events` (0018): exclude from initial portable set due participant identity/access state and private message content. Messages and events are immutable/append-only; message triggers update conversation activity and generate events. Do not replay these triggers from imported history.
+- `automation_workflows`, `automation_versions`, `automation_triggers`, `automation_runs`, `automation_run_steps`, and `automation_events` (0019): exclude from initial allowlist. Workflow definitions and step payloads are untrusted executable intent; triggers are guarded disabled and runs/steps represent execution state. A future safe import must strip all triggers, force draft/manual-only state, and independently validate every action against a reviewed allowlist.
+- `ai_provider_connections`: exclude from initial allowlist; base URLs and credential references require a fresh owner-authorized connection flow. Provider events are append-only.
+- `mcp_servers`, `mcp_tools`, and `mcp_events`: exclude from initial allowlist. Endpoints, tool schemas, scopes and risk labels are untrusted metadata; no DNS lookup, network request, discovery, credential restoration, or tool execution may occur during import. MCP execution remains disabled.
+
+### Relationship and trigger constraints verified
+
+- Migration 0005: provider credential rows are owner-bound to provider connections; deleting a credential clears its connection reference. This reinforces full-table exclusion.
+- Migration 0006: approval events are generated by insert/status-update triggers and are append-only; approval state transitions are constrained. Never restore approval records.
+- Migration 0007: GitHub installation state hash/owner/expiry/creation identity is immutable; consumed state is one-time callback state.
+- Migration 0011: run events bind a task and run to the same owner; run identity is immutable and run statuses have constrained transitions; run events are append-only.
+- Migration 0012: plan steps reference plans and tasks; insertion requires a draft plan and same-owner task. Steps are immutable; plan status transitions are constrained; plan events are append-only.
+- Migration 0013: active incidents are unique per owner/issue; status transitions are constrained; incident events are same-owner and append-only.
+- Migration 0014: analytics snapshots are immutable and append-only.
+- Migration 0015: task comments reference tasks and enforce owner match; comments are append-only. Task templates may reference a source task and enforce owner consistency.
+- Migration 0016: Central Agent profile mode is guarded; intake rows and events are owner-scoped; events are append-only.
+- Migration 0017: office memberships/resources/handoffs are owner-scoped and constrained by lifecycle transitions. Handoff triggers generate events; office events are append-only.
+- Migration 0018: conversation context, participants, messages and replies are owner-scoped. Messages cannot be updated/deleted; message triggers update activity and create events; conversation events are append-only.
+- Migration 0019: workflow/version/trigger/run/step/event records have owner guards and state transitions. Workflow versions and run steps are immutable/append-only; trigger enabled state is guarded disabled.
+- Migration 0020: AI provider policy and model/routing execution are guarded disabled; model/routing identity is immutable; provider connections enforce HTTPS base URLs without embedded credentials; fallback profiles must be same-owner; provider events are append-only.
+- Migration 0021: MCP policy/tool/server execution is guarded disabled; server endpoints are HTTPS-only and immutable; credential/tool metadata is owner-bound; tool metadata is immutable; MCP events are append-only.
+- Migration 0022: owner membership cannot be changed or deleted; role-permission definitions are immutable; admin audit events are append-only and require an active owner-scoped actor.
+- Migration 0023: rate-limit buckets are transient and automatically cleaned after 24 hours.
+
+**Audit conclusion:** this pass closes source inspection for migrations 0001–0023 at the table/relationship/trigger level, but it does not authorize a restore implementation. The allowlist remains intentionally conservative. Before writing restore code, validate every candidate column's exact SQL type, CHECK constraint, nullability, and runtime API shape; then add tests for remapped references, owner isolation, forced safe states, trigger side effects, size bounds, and atomic rollback. No DB writes are authorized by this documentation.
