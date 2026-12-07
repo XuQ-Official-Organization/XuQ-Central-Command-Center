@@ -276,11 +276,73 @@ const buildGlobalSearchIndex = async () => {
   }).catch((error)=>{state.globalSearchPromise=null;throw error;});
   return state.globalSearchPromise;
 };
+const universalCommandCatalog = [
+  { title: "Open all projects", detail: "Show the complete ecosystem portfolio", terms: "home portfolio workspaces projects", action: "view", view: "all" },
+  { title: "Open favorites", detail: "Show pinned and favorite resources", terms: "favorite pinned shortcuts", action: "view", view: "favorites" },
+  { title: "Open recently opened", detail: "Return to recently visited resources", terms: "recent history last opened", action: "view", view: "recent" },
+  { title: "Open Organization", detail: "Organization profile and membership visibility", terms: "organization members roles", action: "view", view: "organization" },
+  { title: "Open GitHub", detail: "Repositories and engineering insights", terms: "github repositories pull requests branches commits", action: "view", view: "github" },
+  { title: "Open Task Engine", detail: "Tasks, templates and run history", terms: "tasks task engine work", action: "view", view: "tasks" },
+  { title: "Open AI Workforce", detail: "Agent profiles, assignments and activity", terms: "agents workforce assignments", action: "view", view: "workforce" },
+  { title: "Open Central Agent", detail: "Central Agent intake and coordination", terms: "central agent intake", action: "view", view: "central-agent" },
+  { title: "Open Orchestrator", detail: "Orchestration plans and coordination history", terms: "orchestrator plans orchestration", action: "view", view: "orchestrator" },
+  { title: "Open Automation", detail: "Workflow definitions and dry-run history", terms: "automation workflows triggers", action: "view", view: "automation" },
+  { title: "Open AI Offices", detail: "Office directory, resources and handoffs", terms: "ai offices collaboration", action: "view", view: "ai-offices" },
+  { title: "Open Messenger", detail: "Conversations and messages", terms: "messenger conversations messages", action: "view", view: "messenger" },
+  { title: "Open Knowledge", detail: "Knowledge library and documents", terms: "knowledge documents search", action: "view", view: "knowledge" },
+  { title: "Open Integrations", detail: "Connected provider inventory and sync status", terms: "integrations providers connections resources", action: "view", view: "integrations" },
+  { title: "Open AI Providers", detail: "Provider configuration and routing metadata", terms: "ai providers models routing", action: "view", view: "ai-providers" },
+  { title: "Open MCP", detail: "MCP server registry and tool metadata", terms: "mcp servers tools", action: "view", view: "mcp" },
+  { title: "Open Security", detail: "Security posture and governance visibility", terms: "security governance access", action: "view", view: "security" },
+  { title: "Open Monitoring", detail: "Health signals and incident history", terms: "monitoring health incidents", action: "view", view: "monitoring" },
+  { title: "Open Analytics", detail: "Operational and ecosystem analytics", terms: "analytics metrics reports", action: "view", view: "analytics" },
+  { title: "Open Approvals", detail: "Review pending owner approvals", terms: "approvals requests decisions", action: "view", view: "approvals" },
+  { title: "Open Administration", detail: "Workspace profile and preferences", terms: "administration admin settings preferences", action: "view", view: "admin" },
+  { title: "Create a project", detail: "Open the project creation form", terms: "new project create workspace", action: "dialog", view: "all", button: "#add-project" },
+  { title: "Create a task", detail: "Open the Task Engine creation form; does not start execution", terms: "new task create task", action: "dialog", view: "tasks", button: "#add-task" },
+  { title: "Create an agent profile", detail: "Open the AI Workforce profile form; does not run an agent", terms: "new agent create workforce profile", action: "dialog", view: "workforce", button: "#add-agent" },
+  { title: "Create a Central Agent intake", detail: "Open the intake form; does not dispatch work", terms: "new intake central agent", action: "dialog", view: "central-agent", button: "#add-central-agent-intake" },
+  { title: "Create an AI Office", detail: "Open the AI Office form", terms: "new office create ai office", action: "dialog", view: "ai-offices", button: "#add-ai-office" },
+  { title: "Create a conversation", detail: "Open the Messenger conversation form", terms: "new conversation message", action: "dialog", view: "messenger", button: "#add-conversation" },
+  { title: "Switch color theme", detail: "Toggle the workspace light or dark theme", terms: "theme appearance light dark", action: "theme" },
+  { title: "Refresh workspace data", detail: "Reload the portfolio and operational overview", terms: "refresh reload sync", action: "refresh" }
+];
+const runUniversalCommand = (command) => {
+  const panel = $("#global-search-results");
+  const input = $("#search");
+  if (panel) panel.hidden = true;
+  if (input) { input.value = ""; input.setAttribute("aria-expanded", "false"); }
+  state.query = "";
+  state._visibleCommandResults = [];
+  if (command.action === "view") { setView(command.view); return; }
+  if (command.action === "dialog") {
+    setView(command.view);
+    const button = $(command.button);
+    if (!button) { showNotice("This command is unavailable because its form control is missing."); return; }
+    button.click();
+    return;
+  }
+  if (command.action === "theme") { $("#theme-toggle")?.click(); return; }
+  if (command.action === "refresh") { void load(); void loadOperations(); showNotice("Workspace refresh started."); }
+};
+
 const renderGlobalSearch = async (value) => {
   const panel=$("#global-search-results");
   const input=$("#search");
   if(!panel||!input)return;
-  const query=String(value||"").trim().toLowerCase();
+  const rawQuery=String(value||"").trim();
+  const query=rawQuery.toLowerCase();
+  if(rawQuery.startsWith(">")){
+    const commandQuery=rawQuery.slice(1).trim().toLowerCase();
+    const matches=universalCommandCatalog.filter((item)=>(item.title+" "+item.detail+" "+item.terms).toLowerCase().includes(commandQuery)).slice(0,30);
+    panel.hidden=false;
+    input.setAttribute("aria-expanded","true");
+    panel.innerHTML=(matches.length?matches.map((item,i)=>'<button class="global-search-result" type="button" role="option" aria-selected="false" data-command-result="'+i+'"><span class="global-search-type">COMMAND</span><span class="global-search-copy"><strong>'+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.detail)+'</small></span><span class="global-search-arrow" aria-hidden="true">↵</span></button>').join(""):'<div class="global-search-empty">No matching safe workspace commands. Try “> tasks” or “> new project”.</div>');
+    state._visibleCommandResults=matches;
+    state._visibleGlobalSearch=[];
+    return;
+  }
+  state._visibleCommandResults=[];
   if(query.length<2){panel.hidden=true;input.setAttribute("aria-expanded","false");return;}
   panel.hidden=false;
   input.setAttribute("aria-expanded","true");
@@ -1748,7 +1810,7 @@ const reorder = async (items, currentId, direction, endpoint) => {
   await Promise.all(ordered.map((item,order)=>api(endpoint(item.id),{method:"PATCH",body:JSON.stringify({sort_order:order})})));
   await load();
 };
-$("#search").addEventListener("input", (event) => { state.query = event.target.value; renderGlobalSearch(event.target.value); if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else if (state.view === "orchestrator") filterOrchestrator(); else if (state.view === "analytics") filterAnalytics(); else if (state.view === "monitoring") filterMonitoring(); else if (state.view === "knowledge") renderKnowledge(); else if (state.view === "central-agent") loadCentralAgent(); else if (state.view === "ai-offices") filterAIOffices(); else if (state.view === "messenger") filterMessenger(); else if (state.view === "automation") filterAutomation(); else if (state.view === "ai-providers") filterAIProviders(); else if (state.view === "mcp") filterMCP(); else if (state.view === "admin") filterAdmin(); else if (state.view === "security") filterSecurity(); else render(); });
+$("#search").addEventListener("input", (event) => { state.query = event.target.value.trim().startsWith(">") ? "" : event.target.value; renderGlobalSearch(event.target.value); if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else if (state.view === "orchestrator") filterOrchestrator(); else if (state.view === "analytics") filterAnalytics(); else if (state.view === "monitoring") filterMonitoring(); else if (state.view === "knowledge") renderKnowledge(); else if (state.view === "central-agent") loadCentralAgent(); else if (state.view === "ai-offices") filterAIOffices(); else if (state.view === "messenger") filterMessenger(); else if (state.view === "automation") filterAutomation(); else if (state.view === "ai-providers") filterAIProviders(); else if (state.view === "mcp") filterMCP(); else if (state.view === "admin") filterAdmin(); else if (state.view === "security") filterSecurity(); else render(); });
 $("#category-filter").addEventListener("change", (event) => { state.category = event.target.value; render(); });
 $("#environment-filter").addEventListener("change", (event) => { state.environment = event.target.value; render(); });
 $("#refresh-operations").addEventListener("click", loadOperations);
@@ -3332,17 +3394,17 @@ $("#search").addEventListener("keydown", (event) => {
     return;
   }
   if(event.key==="Enter"&&!$("#global-search-results").hidden){
-    const first=$("#global-search-results").querySelector("[data-global-search-result]");
+    const first=$("#global-search-results").querySelector("[data-global-search-result], [data-command-result]");
     if(first){event.preventDefault();first.click();}
   }
   if(event.key==="ArrowDown"&&!$("#global-search-results").hidden){
-    const first=$("#global-search-results").querySelector("[data-global-search-result]");
+    const first=$("#global-search-results").querySelector("[data-global-search-result], [data-command-result]");
     if(first){event.preventDefault();first.focus();}
   }
 });
 $("#global-search-results").addEventListener("keydown", (event) => {
   if(!["ArrowDown","ArrowUp"].includes(event.key))return;
-  const results=[...$("#global-search-results").querySelectorAll("[data-global-search-result]")];
+  const results=[...$("#global-search-results").querySelectorAll("[data-global-search-result], [data-command-result]")];
   const current=results.indexOf(document.activeElement);
   if(event.key==="ArrowUp"&&current===0){event.preventDefault();$("#search").focus();return;}
   const next=event.key==="ArrowDown"?Math.min(results.length-1,current+1):Math.max(0,current-1);
@@ -3353,6 +3415,12 @@ $("#security-section").addEventListener("click", (event) => {
   if(target)setView(target.dataset.securityView);
 });
 $("#global-search-results").addEventListener("click", (event) => {
+  const commandResult=event.target.closest("[data-command-result]");
+  if(commandResult){
+    const command=state._visibleCommandResults?.[Number(commandResult.dataset.commandResult)];
+    if(command)runUniversalCommand(command);
+    return;
+  }
   const result=event.target.closest("[data-global-search-result]");
   if(!result)return;
   const item=state._visibleGlobalSearch?.[Number(result.dataset.globalSearchResult)];
