@@ -308,7 +308,7 @@ test("resource lifecycle transitions are owner-scoped, same-origin guarded and a
   assert.match(route, /WHERE id = \? AND owner_id = \?/);
   assert.match(route, /UPDATE resource_inventory SET lifecycle = \?/);
   assert.match(route, /INSERT INTO audit_events/);
-  assert.match(route, /resource\.lifecycle\.changed/);
+  assert.match(route, /resource\.lifecycle\.updated/);
   const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
   assert.match(app, /data-resource-lifecycle/);
   assert.match(app, /data-save-resource-lifecycle/);
