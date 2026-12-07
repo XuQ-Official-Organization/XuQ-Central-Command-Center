@@ -27,6 +27,20 @@ test("New Task uses an early delegated handler and does not depend on late featu
   assert.doesNotMatch(js, /\$\("#add-task"\)\.addEventListener\("click"/);
 });
 
+test("every ID-addressable browser button has a direct or explicitly delegated interaction binding", () => {
+  const buttonIds = [...html.matchAll(/<button\\b[^>]*\\bid="([^"]+)"[^>]*>/g)].map((match) => match[1]);
+  const delegatedBindings = new Map([
+    ["add-task", 'const addTaskButton = target?.closest("#add-task")'],
+    ["cloudflare-connect-submit", '$("#cloudflare-connect-form").addEventListener("submit"'],
+    ["mobile-more-toggle", 'mobileMoreToggle.addEventListener("click"']
+  ]);
+  const unbound = buttonIds.filter((id) => {
+    const direct = new RegExp('(?:\\\\$\\\\("#' + id + '"\\\\)|getElementById\\\\("' + id + '"\\\\)|querySelector\\\\("#' + id + '"\\\\))\\\\.addEventListener').test(js);
+    return !direct && !js.includes(delegatedBindings.get(id) || "__no_delegated_binding__");
+  });
+  assert.deepEqual(unbound, [], "Every ID-addressable button must have a click or form-submit binding");
+});
+
 test("mobile More menu exposes every desktop destination outside the primary tabs", () => {
   const desktopViews = new Set(
     [...html.matchAll(/<button class="nav-item(?: active)?" data-view="([^"]+)"/g)].map((match) => match[1])
