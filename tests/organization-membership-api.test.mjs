@@ -11,7 +11,7 @@ test("organization membership APIs use the authenticated Access subject and serv
 
   assert.match(worker, /authenticate\(request, env\)/);
   assert.match(worker, /handleApi\(request, env, identity\.sub, identity\.email\)/);
-  assert.match(api, /path\.match\(\/\^\\\\\/api\\\\\/organizations\\\\\/\(\[\^\/\]\{16,80\}\)\\\\\/members\$\//);
+  assert.ok(api.includes("const organizationMembersMatch = path.match(/^\\/api\\/organizations\\/([^/]{16,80})\\/members$/);"));
   assert.match(api, /listOrganizationMembers\(env, organizationMembersMatch\[1\]!, ownerId\)/);
   assert.match(api, /actorSubjectId: ownerId/);
   assert.match(api, /targetSubjectId: cleanText\(body\.subject_id, 255\)/);
