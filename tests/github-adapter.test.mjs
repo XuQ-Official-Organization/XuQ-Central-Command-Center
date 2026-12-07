@@ -183,3 +183,23 @@ test("GitHub branch and commit readers reject invalid repositories and page curs
   await assert.rejects(() => listGitHubBranches("token", "xuq-official", "repo", 0, fetcher), /github_cursor_invalid/);
   await assert.rejects(() => listGitHubCommits("token", "xuq-official", "repo", 10001, fetcher), /github_cursor_invalid/);
 });
+
+test("GitHub workflow run reader returns safe CI status metadata with pagination", async () => {
+  const { listGitHubWorkflowRuns } = await loadAdapter();
+  const requests = [];
+  const result = await listGitHubWorkflowRuns("token", "xuq-official", "Agent-auXQent", 1, async (url, init) => {
+    requests.push({ url: String(url), method: init.method });
+    return response({ workflow_runs: [{
+      id: 7001, name: "CI", display_title: "Validate pull request", status: "completed", conclusion: "success",
+      head_branch: "feature/review", event: "pull_request", actor: { login: "reviewer" },
+      created_at: "2026-12-07T06:00:00Z", updated_at: "2026-12-07T06:05:00Z",
+      html_url: "https://github.com/xuq-official/Agent-auXQent/actions/runs/7001"
+    }] }, { Link: '<https://api.github.com/repos/xuq-official/Agent-auXQent/actions/runs?per_page=50&page=2>; rel="next"' });
+  });
+  assert.equal(result.workflowRuns[0].id, 7001);
+  assert.equal(result.workflowRuns[0].conclusion, "success");
+  assert.equal(result.workflowRuns[0].branch, "feature/review");
+  assert.equal(result.workflowRuns[0].actor, "reviewer");
+  assert.equal(result.nextPage, 2);
+  assert.equal(requests[0].method, "GET");
+});
