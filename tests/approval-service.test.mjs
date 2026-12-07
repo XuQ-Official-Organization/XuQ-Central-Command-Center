@@ -54,6 +54,26 @@ test("approval requests are owner-scoped, bounded, pending by default, and expir
   assert.equal(Date.parse(calls[0].values.at(-1)) - Date.parse(calls[0].values.at(-2)), 86_400_000);
 });
 
+test("approval request TTL is configurable but clamped to the one-minute to one-day safety window", async () => {
+  const service = await loadService();
+  const base = {
+    ownerId: "owner-1", requesterId: "owner-1", action: "worker.deploy",
+    targetType: "worker", targetId: "worker-1", riskLevel: "production", environment: "production",
+    now: 1_800_000_000_000
+  };
+  const short = fakeEnv();
+  await service.createActionApproval(short.env, { ...base, ttlMs: 1 });
+  assert.equal(Date.parse(short.calls[0].values.at(-1)) - base.now, 60_000);
+
+  const long = fakeEnv();
+  await service.createActionApproval(long.env, { ...base, ttlMs: 999_999_999 });
+  assert.equal(Date.parse(long.calls[0].values.at(-1)) - base.now, 86_400_000);
+
+  const normal = fakeEnv();
+  await service.createActionApproval(normal.env, base);
+  assert.equal(Date.parse(normal.calls[0].values.at(-1)) - base.now, 86_400_000);
+});
+
 test("approval request validation rejects missing identity and unsupported risk or environment", async () => {
   const service = await loadService();
   const { env, calls } = fakeEnv();
