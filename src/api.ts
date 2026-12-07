@@ -15,6 +15,7 @@ import type { TaskPriority, TaskRunStatus, TaskStatus } from "./operations/task-
 import { createTaskComment, createTaskFromTemplate, createTaskTemplateFromTask, deleteTaskTemplate, listTaskComments, listTaskTemplates } from "./operations/task-enhancements-service";
 import { assignAgentToTask, createAgent, listAgentAssignments, listAgentEvents, listAgents, updateAgentAssignment, updateAgentStatus } from "./operations/agent-service";
 import type { AgentOperatingMode, AgentType, AgentStatus, AssignmentStatus } from "./operations/agent-service";
+import { serializeAuditEventsCsv } from "./operations/audit-export";
 import { backfillKnowledgeSearchIndex, createKnowledgeDocument, getKnowledgeDocument, getKnowledgeFreshnessReport, getKnowledgeSearchIndexStatus, listKnowledgeDocuments, listKnowledgeEvents, listKnowledgeVersions, updateKnowledgeDocument, verifyKnowledgeSearchIndex } from "./operations/knowledge-service";
 import { getAnalyticsOverview } from "./operations/analytics-service";
 import { captureAnalyticsSnapshot, listAnalyticsSnapshots } from "./operations/analytics-snapshot-service";
@@ -2227,6 +2228,25 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       "SELECT s.id, s.connection_id, c.provider_key, c.display_name AS connection_name, s.resource_type, s.status, s.last_attempt_at, s.last_success_at, s.last_error_code, s.updated_at FROM provider_sync_state s JOIN provider_connections c ON c.id = s.connection_id AND c.owner_id = s.owner_id WHERE s.owner_id = ? ORDER BY s.updated_at DESC LIMIT 100"
     ).bind(ownerId).all<Record<string, unknown>>();
     return json({ sync: result.results });
+  }
+
+  if (request.method === "GET" && path === "/api/audit-events/export") {
+    const requestUrl = new URL(request.url);
+    const requestedLimit = Number(requestUrl.searchParams.get("limit") || 1000);
+    const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(Math.trunc(requestedLimit), 1), 5000) : 1000;
+    const result = await env.DB.prepare(
+      "SELECT created_at, action, target_type, target_id, provider_key, result, correlation_id FROM audit_events WHERE owner_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+    ).bind(ownerId, limit).all<{
+      created_at: string; action: string; target_type: string; target_id: string;
+      provider_key: string | null; result: string; correlation_id: string | null;
+    }>();
+    return new Response(serializeAuditEventsCsv(result.results), {
+      headers: {
+        "content-type": "text/csv; charset=utf-8",
+        "content-disposition": 'attachment; filename="xuq-security-audit-export.csv"',
+        "cache-control": "no-store"
+      }
+    });
   }
 
   if (request.method === "GET" && path === "/api/audit-events") {
