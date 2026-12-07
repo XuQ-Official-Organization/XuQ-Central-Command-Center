@@ -2872,11 +2872,9 @@ var AIOFFICE_HANDOFF_TRANSITIONS = {
   completed: []
 };
 var slugify = /* @__PURE__ */ __name((value) => value.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80), "slugify");
-var appendOfficeEvent = /* @__PURE__ */ __name(async (env, ownerId, officeId, actorId, eventType, details) => {
-  await env.DB.prepare(
-    "INSERT INTO ai_office_events (id, owner_id, office_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?)"
-  ).bind(crypto.randomUUID(), ownerId, officeId, actorId, eventType, JSON.stringify(details)).run();
-}, "appendOfficeEvent");
+var officeEventStatement = /* @__PURE__ */ __name((env, ownerId, officeId, actorId, eventType, details) => env.DB.prepare(
+  "INSERT INTO ai_office_events (id, owner_id, office_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+).bind(crypto.randomUUID(), ownerId, officeId, actorId, eventType, JSON.stringify(details)), "officeEventStatement");
 async function listAIOffices(env, ownerId) {
   const result = await env.DB.prepare(
     "SELECT o.*, (SELECT COUNT(*) FROM ai_office_memberships m WHERE m.owner_id = o.owner_id AND m.office_id = o.id AND m.status = 'active') AS active_member_count, (SELECT COUNT(*) FROM ai_office_resources r WHERE r.owner_id = o.owner_id AND r.office_id = o.id) AS resource_count, (SELECT COUNT(*) FROM ai_office_handoffs h WHERE h.owner_id = o.owner_id AND (h.source_office_id = o.id OR h.target_office_id = o.id) AND h.status IN ('proposed','accepted')) AS open_handoff_count FROM ai_offices o WHERE o.owner_id = ? ORDER BY CASE o.status WHEN 'active' THEN 0 WHEN 'paused' THEN 1 ELSE 2 END, o.name LIMIT 100"
@@ -2893,16 +2891,20 @@ async function createAIOffice(env, ownerId, actorId, input) {
   if (!slug || slug.length > 80) throw new Error("ai_office_slug_invalid");
   if (description.length > 2e3 || responsibilities.length > 4e3) throw new Error("ai_office_description_invalid");
   const id = crypto.randomUUID();
+  let results;
   try {
-    await env.DB.prepare(
-      "INSERT INTO ai_offices (id, owner_id, name, slug, description, responsibilities, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)"
-    ).bind(id, ownerId, name, slug, description, responsibilities, actorId).run();
+    results = await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO ai_offices (id, owner_id, name, slug, description, responsibilities, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)"
+      ).bind(id, ownerId, name, slug, description, responsibilities, actorId),
+      officeEventStatement(env, ownerId, id, actorId, "ai_office.created", { name, slug })
+    ]);
   } catch {
     const existing = await env.DB.prepare("SELECT id FROM ai_offices WHERE owner_id = ? AND slug = ?").bind(ownerId, slug).first();
     if (existing) throw new Error("ai_office_slug_conflict");
     throw new Error("ai_office_create_failed");
   }
-  await appendOfficeEvent(env, ownerId, id, actorId, "ai_office.created", { name, slug });
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("ai_office_create_failed");
   const office = await env.DB.prepare("SELECT * FROM ai_offices WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
   if (!office) throw new Error("ai_office_create_failed");
   return office;
@@ -2914,9 +2916,11 @@ async function updateAIOfficeStatus(env, ownerId, actorId, officeId, status) {
   if (!current) return null;
   if (status !== current.status && !AIOFFICE_STATUS_TRANSITIONS[current.status].includes(status)) throw new Error("ai_office_status_transition_invalid");
   if (status !== current.status) {
-    const changed = await env.DB.prepare("UPDATE ai_offices SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?").bind(status, officeId, ownerId, current.status).run();
-    if ((changed.meta?.changes ?? 0) !== 1) throw new Error("ai_office_status_conflict");
-    await appendOfficeEvent(env, ownerId, officeId, actorId, "ai_office.status.changed", { from: current.status, to: status });
+    const results = await env.DB.batch([
+      env.DB.prepare("UPDATE ai_offices SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?").bind(status, officeId, ownerId, current.status),
+      officeEventStatement(env, ownerId, officeId, actorId, "ai_office.status.changed", { from: current.status, to: status })
+    ]);
+    if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("ai_office_status_conflict");
   }
   return await env.DB.prepare("SELECT * FROM ai_offices WHERE id = ? AND owner_id = ?").bind(officeId, ownerId).first();
 }
@@ -2937,17 +2941,16 @@ async function addAIOfficeMember(env, ownerId, actorId, officeId, agentId, role)
   if (!office || !agent) throw new Error("ai_office_member_target_not_found");
   if (office.status !== "active") throw new Error("ai_office_not_active");
   const existing = await env.DB.prepare("SELECT id, status FROM ai_office_memberships WHERE owner_id = ? AND office_id = ? AND agent_id = ?").bind(ownerId, officeId, agentId).first();
-  let membershipId = existing?.id;
-  if (existing) {
-    if (existing.status !== "removed") throw new Error("ai_office_member_exists");
-    await env.DB.prepare("UPDATE ai_office_memberships SET status = 'invited', membership_role = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?").bind(role, existing.id, ownerId).run();
-  } else {
-    membershipId = crypto.randomUUID();
-    await env.DB.prepare(
-      "INSERT INTO ai_office_memberships (id, owner_id, office_id, agent_id, membership_role, status, created_by) VALUES (?, ?, ?, ?, ?, 'invited', ?)"
-    ).bind(membershipId, ownerId, officeId, agentId, role, actorId).run();
-  }
-  await appendOfficeEvent(env, ownerId, officeId, actorId, "ai_office.member.invited", { membership_id: membershipId, agent_id: agentId, role });
+  const membershipId = existing?.id ?? crypto.randomUUID();
+  if (existing && existing.status !== "removed") throw new Error("ai_office_member_exists");
+  const mutation = existing ? env.DB.prepare("UPDATE ai_office_memberships SET status = 'invited', membership_role = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = 'removed'").bind(role, membershipId, ownerId) : env.DB.prepare(
+    "INSERT INTO ai_office_memberships (id, owner_id, office_id, agent_id, membership_role, status, created_by) VALUES (?, ?, ?, ?, ?, 'invited', ?)"
+  ).bind(membershipId, ownerId, officeId, agentId, role, actorId);
+  const results = await env.DB.batch([
+    mutation,
+    officeEventStatement(env, ownerId, officeId, actorId, "ai_office.member.invited", { membership_id: membershipId, agent_id: agentId, role })
+  ]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("ai_office_membership_conflict");
   return await env.DB.prepare("SELECT * FROM ai_office_memberships WHERE id = ? AND owner_id = ?").bind(membershipId, ownerId).first() ?? {};
 }
 __name(addAIOfficeMember, "addAIOfficeMember");
@@ -2957,9 +2960,11 @@ async function updateAIOfficeMemberStatus(env, ownerId, actorId, membershipId, s
   if (!current) return null;
   if (status !== current.status && !AIOFFICE_MEMBERSHIP_TRANSITIONS[current.status].includes(status)) throw new Error("ai_office_membership_transition_invalid");
   if (status !== current.status) {
-    const changed = await env.DB.prepare("UPDATE ai_office_memberships SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?").bind(status, membershipId, ownerId, current.status).run();
-    if ((changed.meta?.changes ?? 0) !== 1) throw new Error("ai_office_membership_conflict");
-    await appendOfficeEvent(env, ownerId, current.office_id, actorId, "ai_office.member.status.changed", { membership_id: membershipId, agent_id: current.agent_id, from: current.status, to: status });
+    const results = await env.DB.batch([
+      env.DB.prepare("UPDATE ai_office_memberships SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?").bind(status, membershipId, ownerId, current.status),
+      officeEventStatement(env, ownerId, current.office_id, actorId, "ai_office.member.status.changed", { membership_id: membershipId, agent_id: current.agent_id, from: current.status, to: status })
+    ]);
+    if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("ai_office_membership_conflict");
   }
   return await env.DB.prepare("SELECT * FROM ai_office_memberships WHERE id = ? AND owner_id = ?").bind(membershipId, ownerId).first();
 }
@@ -2974,13 +2979,16 @@ async function linkAIOfficeResource(env, ownerId, actorId, officeId, resourceTyp
   if (!resource) throw new Error("ai_office_resource_not_found");
   const id = crypto.randomUUID();
   try {
-    await env.DB.prepare("INSERT INTO ai_office_resources (id, owner_id, office_id, resource_type, resource_id, added_by) VALUES (?, ?, ?, ?, ?, ?)").bind(id, ownerId, officeId, resourceType, resourceId, actorId).run();
+    const results = await env.DB.batch([
+      env.DB.prepare("INSERT INTO ai_office_resources (id, owner_id, office_id, resource_type, resource_id, added_by) VALUES (?, ?, ?, ?, ?, ?)").bind(id, ownerId, officeId, resourceType, resourceId, actorId),
+      officeEventStatement(env, ownerId, officeId, actorId, "ai_office.resource.linked", { resource_type: resourceType, resource_id: resourceId })
+    ]);
+    if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("ai_office_resource_link_failed");
   } catch {
     const existing = await env.DB.prepare("SELECT id FROM ai_office_resources WHERE owner_id = ? AND office_id = ? AND resource_type = ? AND resource_id = ?").bind(ownerId, officeId, resourceType, resourceId).first();
     if (existing) throw new Error("ai_office_resource_already_linked");
     throw new Error("ai_office_resource_link_failed");
   }
-  await appendOfficeEvent(env, ownerId, officeId, actorId, "ai_office.resource.linked", { resource_type: resourceType, resource_id: resourceId });
   return { id, office_id: officeId, resource_type: resourceType, resource_id: resourceId };
 }
 __name(linkAIOfficeResource, "linkAIOfficeResource");
@@ -4355,6 +4363,10 @@ async function sha256Hex(value) {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 __name(sha256Hex, "sha256Hex");
+async function fingerprintBackupV2Envelope(value) {
+  return await sha256Hex(canonicalize(value));
+}
+__name(fingerprintBackupV2Envelope, "fingerprintBackupV2Envelope");
 async function createBackupV2ManifestEntry(rows) {
   const canonical = canonicalize(rows);
   return {
@@ -4467,6 +4479,7 @@ async function createBackupV2RestorePreview(value, targetSchemaVersion = 23) {
   const validation = await validateBackupV2Envelope(value);
   const empty = {
     valid: false,
+    source_sha256: null,
     preview_only: true,
     restore_ready: false,
     execution_enabled: false,
@@ -4502,6 +4515,7 @@ async function createBackupV2RestorePreview(value, targetSchemaVersion = 23) {
   const preview = {
     ...empty,
     valid: true,
+    source_sha256: await fingerprintBackupV2Envelope(value),
     source_schema_version: value.schema_version,
     total_records: validation.recordCount,
     restore_capacity: {
@@ -4611,6 +4625,291 @@ async function buildBackupV2Envelope(env, ownerId) {
 }
 __name(buildBackupV2Envelope, "buildBackupV2Envelope");
 
+// src/operations/backup-v2-restore.ts
+var rowsFor = /* @__PURE__ */ __name((datasets, name) => datasets[name] ?? [], "rowsFor");
+var stringValue = /* @__PURE__ */ __name((row, key, fallback = "") => typeof row[key] === "string" ? row[key] : fallback, "stringValue");
+var nullableStringValue = /* @__PURE__ */ __name((row, key) => typeof row[key] === "string" ? row[key] : null, "nullableStringValue");
+var numberValue = /* @__PURE__ */ __name((row, key, fallback = 0) => typeof row[key] === "number" && Number.isSafeInteger(row[key]) ? row[key] : fallback, "numberValue");
+function appendInsertStatements(env, statements, table, columns, rows, valuesForRow, ignoreConflicts = false) {
+  for (let offset = 0; offset < rows.length; offset += BACKUP_V2_RESTORE_INSERT_CHUNK_SIZE) {
+    const chunk = rows.slice(offset, offset + BACKUP_V2_RESTORE_INSERT_CHUNK_SIZE);
+    const rowPlaceholder = "(" + columns.map(() => "?").join(", ") + ")";
+    const placeholders = chunk.map(() => rowPlaceholder).join(", ");
+    const sql = `INSERT ${ignoreConflicts ? "OR IGNORE " : ""}INTO ${table} (${columns.join(", ")}) VALUES ${placeholders}`;
+    statements.push(env.DB.prepare(sql).bind(...chunk.flatMap(valuesForRow)));
+  }
+}
+__name(appendInsertStatements, "appendInsertStatements");
+function makeIdMaps(datasets) {
+  const maps = {};
+  for (const name of ["projects", "shortcuts", "tasks", "agent_profiles", "knowledge_documents", "task_templates"]) {
+    const map = /* @__PURE__ */ new Map();
+    for (const row of rowsFor(datasets, name)) map.set(String(row.id), crypto.randomUUID());
+    maps[name] = map;
+  }
+  return maps;
+}
+__name(makeIdMaps, "makeIdMaps");
+function remapRequired(map, sourceId, relation) {
+  const mapped = typeof sourceId === "string" ? map.get(sourceId) : void 0;
+  if (!mapped) throw new Error("backup_restore_reference_missing:" + relation);
+  return mapped;
+}
+__name(remapRequired, "remapRequired");
+function buildRestoreStatements(env, ownerId, actorId, idempotencyKey, sourceSha256, datasets, idMaps, result) {
+  const statements = [];
+  const projects = idMaps.projects;
+  const shortcuts = idMaps.shortcuts;
+  const tasks = idMaps.tasks;
+  const agents = idMaps.agent_profiles;
+  const knowledge = idMaps.knowledge_documents;
+  const templates = idMaps.task_templates;
+  appendInsertStatements(
+    env,
+    statements,
+    "projects",
+    ["id", "owner_id", "name", "description", "notes", "icon", "color", "sort_order", "kind", "parent_id", "status"],
+    rowsFor(datasets, "projects"),
+    (row) => [
+      remapRequired(projects, row.id, "projects.id"),
+      ownerId,
+      stringValue(row, "name"),
+      stringValue(row, "description"),
+      stringValue(row, "notes"),
+      stringValue(row, "icon", "\u25C7"),
+      stringValue(row, "color", "#8b7cf6"),
+      numberValue(row, "sort_order"),
+      stringValue(row, "kind", "project"),
+      row.parent_id === null || row.parent_id === void 0 ? null : remapRequired(projects, row.parent_id, "projects.parent_id"),
+      stringValue(row, "status", "active")
+    ]
+  );
+  appendInsertStatements(
+    env,
+    statements,
+    "shortcuts",
+    ["id", "project_id", "title", "url", "category", "description", "favorite", "sort_order", "environment", "provider"],
+    rowsFor(datasets, "shortcuts"),
+    (row) => [
+      remapRequired(shortcuts, row.id, "shortcuts.id"),
+      remapRequired(projects, row.project_id, "shortcuts.project_id"),
+      stringValue(row, "title"),
+      stringValue(row, "url"),
+      stringValue(row, "category", "Other"),
+      stringValue(row, "description"),
+      numberValue(row, "favorite"),
+      numberValue(row, "sort_order"),
+      stringValue(row, "environment", "other"),
+      stringValue(row, "provider")
+    ]
+  );
+  appendInsertStatements(
+    env,
+    statements,
+    "tasks",
+    ["id", "owner_id", "workspace_id", "title", "description", "status", "priority", "due_at", "sort_order"],
+    rowsFor(datasets, "tasks"),
+    (row) => [
+      remapRequired(tasks, row.id, "tasks.id"),
+      ownerId,
+      row.workspace_id === null || row.workspace_id === void 0 ? null : remapRequired(projects, row.workspace_id, "tasks.workspace_id"),
+      stringValue(row, "title"),
+      stringValue(row, "description"),
+      "inbox",
+      stringValue(row, "priority", "normal"),
+      nullableStringValue(row, "due_at"),
+      numberValue(row, "sort_order")
+    ]
+  );
+  appendInsertStatements(
+    env,
+    statements,
+    "agent_profiles",
+    ["id", "owner_id", "display_name", "role", "description", "agent_type", "status", "provider_key", "model_key", "capabilities_json", "operating_mode"],
+    rowsFor(datasets, "agent_profiles"),
+    (row) => [
+      remapRequired(agents, row.id, "agent_profiles.id"),
+      ownerId,
+      stringValue(row, "display_name"),
+      stringValue(row, "role"),
+      stringValue(row, "description"),
+      stringValue(row, "agent_type", "ai"),
+      "draft",
+      nullableStringValue(row, "provider_key"),
+      nullableStringValue(row, "model_key"),
+      stringValue(row, "capabilities_json", "[]"),
+      "manual_only"
+    ]
+  );
+  appendInsertStatements(
+    env,
+    statements,
+    "knowledge_documents",
+    ["id", "owner_id", "title", "description", "content", "source_type", "source_url", "status", "tags_json", "current_version"],
+    rowsFor(datasets, "knowledge_documents"),
+    (row) => [
+      remapRequired(knowledge, row.id, "knowledge_documents.id"),
+      ownerId,
+      stringValue(row, "title"),
+      stringValue(row, "description"),
+      stringValue(row, "content"),
+      stringValue(row, "source_type", "note"),
+      nullableStringValue(row, "source_url"),
+      "draft",
+      stringValue(row, "tags_json", "[]"),
+      1
+    ]
+  );
+  appendInsertStatements(
+    env,
+    statements,
+    "task_templates",
+    ["id", "owner_id", "title", "description", "priority", "due_offset_days", "created_from_task_id"],
+    rowsFor(datasets, "task_templates"),
+    (row) => [
+      remapRequired(templates, row.id, "task_templates.id"),
+      ownerId,
+      stringValue(row, "title"),
+      stringValue(row, "description"),
+      stringValue(row, "priority", "normal"),
+      typeof row.due_offset_days === "number" ? row.due_offset_days : null,
+      null
+    ]
+  );
+  appendInsertStatements(
+    env,
+    statements,
+    "admin_account_profiles",
+    ["owner_id", "organization_display_name", "contact_label", "timezone"],
+    rowsFor(datasets, "admin_account_profiles"),
+    (row) => [ownerId, stringValue(row, "organization_display_name"), stringValue(row, "contact_label"), stringValue(row, "timezone")],
+    true
+  );
+  appendInsertStatements(
+    env,
+    statements,
+    "admin_preferences",
+    ["owner_id", "theme", "density", "date_format", "default_landing_view"],
+    rowsFor(datasets, "admin_preferences"),
+    (row) => [ownerId, stringValue(row, "theme"), stringValue(row, "density"), stringValue(row, "date_format"), stringValue(row, "default_landing_view")],
+    true
+  );
+  appendInsertStatements(
+    env,
+    statements,
+    "admin_notification_preferences",
+    ["owner_id", "in_app_tasks", "in_app_approvals", "in_app_security", "in_app_automation"],
+    rowsFor(datasets, "admin_notification_preferences"),
+    (row) => [
+      ownerId,
+      numberValue(row, "in_app_tasks"),
+      numberValue(row, "in_app_approvals"),
+      numberValue(row, "in_app_security"),
+      numberValue(row, "in_app_automation")
+    ],
+    true
+  );
+  const receipt = {
+    id: crypto.randomUUID(),
+    owner_id: ownerId,
+    idempotency_key: idempotencyKey,
+    source_sha256: sourceSha256,
+    result_json: JSON.stringify({ ...result, replayed: false })
+  };
+  statements.unshift(env.DB.prepare(
+    "INSERT INTO backup_restore_receipts (id, owner_id, idempotency_key, source_sha256, result_json) VALUES (?, ?, ?, ?, ?)"
+  ).bind(receipt.id, receipt.owner_id, receipt.idempotency_key, receipt.source_sha256, receipt.result_json));
+  statements.push(env.DB.prepare(
+    "INSERT OR IGNORE INTO admin_memberships (owner_id, subject_id, role, status, created_by) VALUES (?, ?, 'owner', 'active', ?)"
+  ).bind(ownerId, actorId, actorId));
+  statements.push(env.DB.prepare(
+    "INSERT INTO admin_audit_events (id, owner_id, actor_id, event_type, target_type, target_id, details_json) VALUES (?, ?, ?, 'backup.v2.restored', 'backup', ?, ?)"
+  ).bind(crypto.randomUUID(), ownerId, actorId, sourceSha256, JSON.stringify({
+    idempotency_key: idempotencyKey,
+    total_records: result.total_records,
+    restored: result.restored,
+    new_ids_generated: result.new_ids_generated
+  })));
+  return statements;
+}
+__name(buildRestoreStatements, "buildRestoreStatements");
+async function findReceipt(env, ownerId, idempotencyKey) {
+  return await env.DB.prepare(
+    "SELECT source_sha256, result_json FROM backup_restore_receipts WHERE owner_id = ? AND idempotency_key = ?"
+  ).bind(ownerId, idempotencyKey).first();
+}
+__name(findReceipt, "findReceipt");
+function replayResult(receipt, sourceSha256) {
+  if (receipt.source_sha256 !== sourceSha256) throw new Error("backup_idempotency_conflict");
+  let parsed;
+  try {
+    parsed = JSON.parse(receipt.result_json);
+  } catch {
+    throw new Error("backup_receipt_invalid");
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("backup_receipt_invalid");
+  return { ...parsed, replayed: true };
+}
+__name(replayResult, "replayResult");
+async function restoreBackupV2(env, ownerId, actorId, idempotencyKey, approvalId, backup) {
+  if (!/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) throw new Error("backup_idempotency_key_invalid");
+  if (!approvalId || approvalId.length > 128) throw new Error("backup_restore_approval_required");
+  if (!ownerId || ownerId.length > 255 || !actorId || actorId.length > 255) throw new Error("backup_restore_identity_invalid");
+  if (actorId !== ownerId) throw new Error("backup_restore_owner_only");
+  const validation = await validateBackupV2Envelope(backup);
+  if (!validation.valid) throw new Error("backup_validation_failed:" + validation.errors.join(","));
+  if (validation.recordCount > BACKUP_V2_MAX_RESTORE_RECORDS) throw new Error("backup_restore_record_limit_exceeded");
+  const envelope = backup;
+  if (envelope.schema_version !== 23 || envelope.compatibility.minimum_schema_version > 23 || envelope.compatibility.maximum_schema_version < 23) throw new Error("backup_restore_schema_incompatible");
+  const sourceSha256 = await fingerprintBackupV2Envelope(backup);
+  const existing = await findReceipt(env, ownerId, idempotencyKey);
+  if (existing) return replayResult(existing, sourceSha256);
+  const approvalInput = {
+    ownerId,
+    actorId,
+    approverId: ownerId,
+    approvalId,
+    action: "backup.restore",
+    targetType: "backup",
+    targetId: sourceSha256,
+    riskLevel: "production",
+    environment: "production"
+  };
+  const approval = await getUsableActionApproval(env, approvalInput);
+  if (!approval) throw new Error("backup_restore_approval_required");
+  const consumed = await consumeActionApproval(env, approvalInput);
+  if (!consumed) throw new Error("backup_restore_approval_consumed");
+  const datasets = envelope.datasets;
+  const idMaps = makeIdMaps(datasets);
+  const restored = Object.fromEntries(
+    ["projects", "shortcuts", "tasks", "agent_profiles", "knowledge_documents", "task_templates"].map((name) => [name, rowsFor(datasets, name).length])
+  );
+  const result = {
+    source_sha256: sourceSha256,
+    idempotency_key: idempotencyKey,
+    total_records: validation.recordCount,
+    restored,
+    owner_settings_considered: {
+      admin_account_profiles: rowsFor(datasets, "admin_account_profiles").length,
+      admin_preferences: rowsFor(datasets, "admin_preferences").length,
+      admin_notification_preferences: rowsFor(datasets, "admin_notification_preferences").length
+    },
+    new_ids_generated: Object.values(idMaps).reduce((total, map) => total + map.size, 0),
+    replayed: false
+  };
+  const statements = buildRestoreStatements(env, ownerId, actorId, idempotencyKey, sourceSha256, datasets, idMaps, result);
+  if (statements.length > 100) throw new Error("backup_restore_statement_limit_exceeded");
+  try {
+    await env.DB.batch(statements);
+    return result;
+  } catch (error) {
+    const racedReceipt = await findReceipt(env, ownerId, idempotencyKey);
+    if (racedReceipt) return replayResult(racedReceipt, sourceSha256);
+    throw error;
+  }
+}
+__name(restoreBackupV2, "restoreBackupV2");
+
 // src/api.ts
 var json = /* @__PURE__ */ __name((data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } }), "json");
 var cleanText = /* @__PURE__ */ __name((value, max) => typeof value === "string" ? value.trim().slice(0, max) : "", "cleanText");
@@ -4622,6 +4921,16 @@ var validUrl = /* @__PURE__ */ __name((value) => {
     return false;
   }
 }, "validUrl");
+var backupRestoreSchemaReady = /* @__PURE__ */ __name(async (env) => {
+  try {
+    const row = await env.DB.prepare(
+      "SELECT COUNT(*) AS table_count FROM sqlite_master WHERE type = 'table' AND name = 'backup_restore_receipts'"
+    ).first();
+    return Number(row?.table_count ?? 0) === 1;
+  } catch {
+    return false;
+  }
+}, "backupRestoreSchemaReady");
 var safeProviderUrl = /* @__PURE__ */ __name((value) => {
   const raw = cleanText(value, 2048);
   try {
@@ -4715,7 +5024,7 @@ async function handleApi(request4, env, ownerId) {
   }, "authorizeCredentialChange");
   if (!["GET", "HEAD", "OPTIONS"].includes(request4.method)) {
     if (!isSameOriginJson(request4, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
-    const bodyLimit = path === "/api/import/preview" ? 5 * 1024 * 1024 : 1048576;
+    const bodyLimit = path === "/api/import/preview" ? 5 * 1024 * 1024 : path === "/api/import/restore" ? 6 * 1024 * 1024 : 1048576;
     if (!await hasBoundedJsonBody(request4, bodyLimit)) {
       return json({ error: `The request body is invalid or exceeds the ${Math.floor(bodyLimit / 1048576)} MiB limit.` }, 413);
     }
@@ -4733,6 +5042,73 @@ async function handleApi(request4, env, ownerId) {
       return json({ error: "The mutation rate-limit service is unavailable until migration 0023 is applied." }, 503);
     }
   }
+  if (request4.method === "POST" && path === "/api/import/restore") {
+    if (env.BACKUP_V2_RESTORE_ENABLED !== "true") {
+      return json({ error: "Backup v2 restore execution is disabled by the workspace owner.", code: "backup_restore_disabled" }, 404);
+    }
+    if (!await backupRestoreSchemaReady(env)) {
+      return json({ error: "Backup restore migration 0024 is not applied.", code: "backup_restore_migration_required" }, 503);
+    }
+    let body;
+    try {
+      body = await request4.json();
+    } catch {
+      return json({ error: "Restore requires a valid JSON request.", code: "backup_json_invalid" }, 400);
+    }
+    if (!body || !body.backup || typeof body.backup !== "object" || Array.isArray(body.backup)) {
+      return json({ error: "A validated backup envelope is required.", code: "backup_envelope_invalid" }, 400);
+    }
+    try {
+      const result = await restoreBackupV2(
+        env,
+        ownerId,
+        ownerId,
+        cleanText(body.idempotency_key, 128),
+        cleanText(body.approval_id, 128),
+        body.backup
+      );
+      return json({ result });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "backup_restore_unavailable";
+      if (code === "backup_restore_approval_required" || code === "backup_restore_approval_consumed" || code === "backup_restore_owner_only") {
+        return json({ error: "A valid one-use owner approval for this exact backup is required.", code }, 403);
+      }
+      if (code === "backup_idempotency_conflict") return json({ error: "This idempotency key was already used for a different backup.", code }, 409);
+      if (code === "backup_restore_record_limit_exceeded" || code === "backup_restore_statement_limit_exceeded") {
+        return json({ error: "The backup exceeds the safe restore capacity.", code }, 413);
+      }
+      if (code.startsWith("backup_validation_failed:") || code === "backup_restore_schema_incompatible" || code === "backup_idempotency_key_invalid" || code === "backup_restore_identity_invalid" || code === "backup_receipt_invalid") {
+        return json({ error: "The backup or restore request is invalid.", code }, 400);
+      }
+      return json({ error: "The backup restore service is unavailable. No successful restore was confirmed.", code: "backup_restore_unavailable" }, 503);
+    }
+  }
+  if (request4.method === "GET" && path === "/api/import/restore/status") {
+    const fingerprint = url.searchParams.get("source_sha256") ?? "";
+    if (!/^[a-f0-9]{64}$/.test(fingerprint)) {
+      return json({ error: "A valid backup fingerprint is required.", code: "backup_fingerprint_invalid" }, 400);
+    }
+    if (!await backupRestoreSchemaReady(env)) {
+      return json({ available: false, restored: false });
+    }
+    try {
+      const idempotencyKey = "backup-v2-" + fingerprint;
+      const receipt = await env.DB.prepare(
+        "SELECT result_json, created_at FROM backup_restore_receipts WHERE owner_id = ? AND idempotency_key = ? AND source_sha256 = ?"
+      ).bind(ownerId, idempotencyKey, fingerprint).first();
+      if (!receipt) return json({ available: true, restored: false });
+      const result = JSON.parse(receipt.result_json);
+      return json({
+        available: true,
+        restored: true,
+        created_at: receipt.created_at,
+        total_records: Number(result.total_records ?? 0),
+        restored_counts: result.restored ?? {}
+      });
+    } catch {
+      return json({ error: "The restore receipt could not be read.", code: "backup_restore_status_unavailable" }, 503);
+    }
+  }
   if (request4.method === "POST" && path === "/api/import/preview") {
     let backup;
     try {
@@ -4748,7 +5124,7 @@ async function handleApi(request4, env, ownerId) {
         errors: preview.errors.slice(0, 50)
       }, 400);
     }
-    return json(preview);
+    return json({ ...preview, execution_available: env.BACKUP_V2_RESTORE_ENABLED === "true" && await backupRestoreSchemaReady(env) });
   }
   await ensureOwnerData(env, ownerId);
   if (path === "/api/tasks" && request4.method === "GET") {
@@ -6817,9 +7193,9 @@ async function handleApi(request4, env, ownerId) {
 __name(handleApi, "handleApi");
 
 // src/index.ts
-import indexHtml from "./23fa2a0b0cd7bfb816e72bace40f6fd377ecb1ec-index.html";
-import appJs from "./9878c707a16632b894f5c03019367c0e12bbbd05-app.js.txt";
-import stylesCss from "./0cf7e3b1d1866b1f67fdfdbfef6b1c60e4c6c35c-styles.css.txt";
+import indexHtml from "./27aa9baf23283eec74eb9e74f4b91f57545df6aa-index.html";
+import appJs from "./223fdcc186e5f10c119d1b865809d0189d8f8008-app.js.txt";
+import stylesCss from "./2456999f06bc47eb5068d485231e2f5861e00eb7-styles.css.txt";
 import serviceWorker from "./eeba727db4ce5e2d2cc0a4e59eb707a03b55bd02-sw.js.txt";
 var securityHeaders = {
   "X-Content-Type-Options": "nosniff",

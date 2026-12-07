@@ -17,7 +17,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, mcpRegistry: null, adminData: null, agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare", commandOverview: null, globalSearchIndex: null, globalSearchPromise: null, globalSearchFetchedAt: 0 };
+const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, mcpRegistry: null, adminData: null, agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare", commandOverview: null, globalSearchIndex: null, globalSearchPromise: null, globalSearchFetchedAt: 0, pendingBackupV2Restore: null };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -522,7 +522,7 @@ const loadKnowledgeIndexStatus = async () => {
     const result = await api("/api/knowledge/index/status");
     const index = result.index;
     panel.textContent = index.ready
-      ? "Search index verified: " + index.verified_documents + " of " + index.total_documents + " documents. Indexed search remains disabled until its separate search integration is released."
+      ? "Search index verified: " + index.verified_documents + " of " + index.total_documents + " documents. Verified indexed search is active for this owner; if the index is not ready, search safely falls back to the existing database search."
       : index.pending_documents + " documents still need indexing or verification. The existing safe search remains active.";
     button.disabled = false;
   } catch {
@@ -558,7 +558,7 @@ const maintainKnowledgeIndex = async () => {
     const status = await api("/api/knowledge/index/status");
     const index = status.index;
     panel.textContent = index.ready
-      ? "Search index verified: " + index.verified_documents + " of " + index.total_documents + " documents. Indexed search remains disabled until its separate search integration is released."
+      ? "Search index verified: " + index.verified_documents + " of " + index.total_documents + " documents. Verified indexed search is active for this owner; if the index is not ready, search safely falls back to the existing database search."
       : index.pending_documents + " documents remain unverified. Run maintenance again after resolving any concurrent document changes.";
   } catch (error) {
     panel.textContent = error.message + " Existing Knowledge search remains active.";
@@ -2654,8 +2654,17 @@ $("#export-data-v2").addEventListener("click", async () => {
     showNotice("Portable v2 backup exported. Review the exclusions list before storing it.");
   } catch(error) { showNotice(error.message); }
 });
+const resetBackupV2RestorePanel = () => {
+  state.pendingBackupV2Restore = null;
+  $("#backup-v2-restore-panel").hidden = true;
+  $("#request-v2-restore-approval").disabled = true;
+  $("#check-v2-restore-approval").disabled = true;
+  $("#execute-v2-restore").disabled = true;
+};
 $("#import-file").addEventListener("change", async (event) => {
   const file=event.target.files[0]; if (!file) return;
+  resetBackupV2RestorePanel();
+  if (file.size > 5 * 1024 * 1024) { showNotice("Backup file exceeds the 5 MiB preview upload limit."); event.target.value=""; return; }
   try {
     const data=JSON.parse(await file.text());
     if (data && (data.version===2 || data.format==="xuq-central-command-center-backup")) {
@@ -2664,13 +2673,115 @@ $("#import-file").addEventListener("change", async (event) => {
       const capacityMessage=preview.restore_capacity.within_limit
         ? "Within the current restore size limit."
         : "Exceeds the current restore size limit of "+preview.restore_capacity.max_records+" records.";
-      showNotice("V2 backup validated for preview ("+preview.total_records+" records). "+counts+". "+capacityMessage+" Restore writes are not enabled; no workspace data was changed.");
+      if (preview.valid && preview.restore_capacity.within_limit && preview.execution_available === true && preview.source_sha256) {
+        state.pendingBackupV2Restore = {
+          backup: data,
+          sourceSha256: preview.source_sha256,
+          approvalId: null,
+          idempotencyKey: "backup-v2-" + preview.source_sha256
+        };
+        $("#backup-v2-restore-panel").hidden = false;
+        $("#backup-v2-restore-summary").textContent = "Validated " + preview.total_records + " records. " + counts + ". " + capacityMessage + " Request owner approval, approve it in the Approvals module, then check its status before restoring.";
+        const receiptStatus = await api("/api/import/restore/status?source_sha256=" + encodeURIComponent(preview.source_sha256));
+        if (receiptStatus.restored) {
+          $("#request-v2-restore-approval").disabled = true;
+          $("#check-v2-restore-approval").disabled = true;
+          $("#execute-v2-restore").disabled = true;
+          $("#backup-v2-restore-summary").textContent = "This exact backup was already restored on " + receiptStatus.created_at + ". No duplicate restore will be attempted.";
+          showNotice("This backup already has a committed restore receipt. The existing result was found; no new approval or write is needed.");
+          return;
+        }
+        const approvals = await api("/api/approvals");
+        const existingApproval = (approvals.approvals || []).find((item) =>
+          item.action === "backup.restore" &&
+          item.target_type === "backup" &&
+          item.target_id === preview.source_sha256 &&
+          ["pending", "approved"].includes(item.status) &&
+          !item.consumed_at &&
+          Date.parse(item.expires_at) > Date.now()
+        );
+        if (existingApproval) {
+          state.pendingBackupV2Restore.approvalId = existingApproval.id;
+          $("#request-v2-restore-approval").disabled = true;
+          $("#check-v2-restore-approval").disabled = false;
+          $("#backup-v2-restore-summary").textContent = "An existing owner approval request was found for this exact backup. Check its status after approving it in the Approvals module.";
+        } else {
+          $("#request-v2-restore-approval").disabled = false;
+        }
+        showNotice("V2 backup preview passed. Restore is enabled only behind the owner-controlled execution gate and an exact one-use production approval.");
+      } else {
+        showNotice("V2 backup validated for preview ("+preview.total_records+" records). "+counts+". "+capacityMessage+" Restore execution remains disabled; no workspace data was changed.");
+      }
       return;
     }
     if (!Array.isArray(data.projects)) throw new Error("This backup file is not valid.");
     if (!confirm("Import these legacy projects and shortcuts? Existing projects will be kept.")) return;
     await api("/api/import",{method:"POST",body:JSON.stringify(data)}); await load(); showNotice("Legacy backup imported.");
   } catch(error) { showNotice(error.message); } finally { event.target.value=""; }
+});
+$("#request-v2-restore-approval").addEventListener("click", async () => {
+  const pending = state.pendingBackupV2Restore;
+  if (!pending) return;
+  const button = $("#request-v2-restore-approval");
+  button.disabled = true;
+  try {
+    const approval = await api("/api/approvals", {
+      method: "POST",
+      body: JSON.stringify({
+        action: "backup.restore",
+        target_type: "backup",
+        target_id: pending.sourceSha256,
+        risk_level: "production",
+        environment: "production",
+        justification: "Owner-requested restore of the validated portable backup."
+      })
+    });
+    pending.approvalId = approval.id;
+    $("#check-v2-restore-approval").disabled = false;
+    $("#backup-v2-restore-summary").textContent = "Approval request " + approval.id + " created for this exact backup. Approve it in the Approvals module, then return here and check approval.";
+    showNotice("Owner approval requested. No backup data has been restored.");
+  } catch(error) {
+    button.disabled = false;
+    showNotice(error.message);
+  }
+});
+$("#check-v2-restore-approval").addEventListener("click", async () => {
+  const pending = state.pendingBackupV2Restore;
+  if (!pending || !pending.approvalId) return;
+  try {
+    const data = await api("/api/approvals");
+    const approval = (data.approvals || []).find((item) => item.id === pending.approvalId);
+    if (approval && approval.status === "approved" && !approval.consumed_at && Date.parse(approval.expires_at) > Date.now()) {
+      $("#execute-v2-restore").disabled = false;
+      $("#backup-v2-restore-summary").textContent = "Exact backup approval is approved and unused. You may now execute the restore.";
+      showNotice("Owner approval verified. Restore remains a separate explicit action.");
+    } else {
+      $("#execute-v2-restore").disabled = true;
+      $("#backup-v2-restore-summary").textContent = "Approval is not yet approved, has expired, or was already consumed. Approve or renew it in the Approvals module, then check again.";
+    }
+  } catch(error) { showNotice(error.message); }
+});
+$("#execute-v2-restore").addEventListener("click", async () => {
+  const pending = state.pendingBackupV2Restore;
+  if (!pending || !pending.approvalId) return;
+  const button = $("#execute-v2-restore");
+  button.disabled = true;
+  try {
+    const response = await api("/api/import/restore", {
+      method: "POST",
+      body: JSON.stringify({
+        backup: pending.backup,
+        idempotency_key: pending.idempotencyKey,
+        approval_id: pending.approvalId
+      })
+    });
+    resetBackupV2RestorePanel();
+    await load();
+    showNotice("Backup restore completed. " + response.result.total_records + " records processed; replayed=" + response.result.replayed + ".");
+  } catch(error) {
+    button.disabled = false;
+    showNotice(error.message + " No successful restore was confirmed.");
+  }
 });
 document.addEventListener("keydown",(event)=>{
   if(event.key==="Escape"){const panel=$("#global-search-results");if(panel&&!panel.hidden){panel.hidden=true;$("#search").setAttribute("aria-expanded","false");}}
