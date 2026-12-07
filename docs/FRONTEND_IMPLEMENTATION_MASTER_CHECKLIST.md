@@ -59,7 +59,7 @@ Only render a chart when its underlying data is available and semantically appro
 | Donut / pie | IMPLEMENTED as donut for task status | Current category proportions |
 | Line / multi-line | IMPLEMENTED for historical snapshots | At least two timestamped snapshots |
 | Area / stacked area | NOT STARTED | Time series with meaningful volume and stackable categories |
-| Grouped / stacked / 100% stacked bars | NOT STARTED | Comparable series across common categories |
+| Grouped / stacked / 100% stacked bars | Grouped project comparison and 100% stacked provider-connection composition are TESTED; general stacked bars remain NOT STARTED | Comparable project workload and provider status series across common categories |
 | Lollipop / bullet / radar | NOT STARTED | Appropriate target, benchmark or multi-variable records |
 | Candlestick / OHLC | NOT APPLICABLE to current operational dataset | Financial OHLC records |
 | Treemap / sunburst / mosaic | NOT STARTED | Hierarchical composition data |
