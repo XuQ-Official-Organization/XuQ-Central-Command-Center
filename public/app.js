@@ -2681,7 +2681,22 @@ $("#import-file").addEventListener("change", async (event) => {
         };
         $("#backup-v2-restore-panel").hidden = false;
         $("#backup-v2-restore-summary").textContent = "Validated " + preview.total_records + " records. " + counts + ". " + capacityMessage + " Request owner approval, approve it in the Approvals module, then check its status before restoring.";
-        $("#request-v2-restore-approval").disabled = false;
+        const approvals = await api("/api/approvals");
+        const existingApproval = (approvals.approvals || []).find((item) =>
+          item.action === "backup.restore" &&
+          item.target_type === "backup" &&
+          item.target_id === preview.source_sha256 &&
+          ["pending", "approved"].includes(item.status) &&
+          !item.consumed_at
+        );
+        if (existingApproval) {
+          state.pendingBackupV2Restore.approvalId = existingApproval.id;
+          $("#request-v2-restore-approval").disabled = true;
+          $("#check-v2-restore-approval").disabled = false;
+          $("#backup-v2-restore-summary").textContent = "An existing owner approval request was found for this exact backup. Check its status after approving it in the Approvals module.";
+        } else {
+          $("#request-v2-restore-approval").disabled = false;
+        }
         showNotice("V2 backup preview passed. Restore is enabled only behind the owner-controlled execution gate and an exact one-use production approval.");
       } else {
         showNotice("V2 backup validated for preview ("+preview.total_records+" records). "+counts+". "+capacityMessage+" Restore execution remains disabled; no workspace data was changed.");
