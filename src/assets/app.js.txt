@@ -90,7 +90,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, mcpRegistry: null, adminData: null, agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare", commandOverview: null, globalSearchIndex: null, globalSearchPromise: null, globalSearchFetchedAt: 0, pendingBackupV2Restore: null };
+const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, mcpRegistry: null, adminData: null, agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare", commandOverview: null, globalSearchIndex: null, globalSearchPromise: null, globalSearchFetchedAt: 0, pendingBackupV2Restore: null, githubPullRequests: null };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -438,9 +438,11 @@ const loadIntegrations = async (append = false) => {
     const resourceRows=state.integrationData.resources.map((item)=>{
       const resourceHref = safeHttpUrl(item.canonical_url);
       const link = resourceHref && new URL(resourceHref).protocol === "https:" ? '<a href="'+escapeHtml(resourceHref)+'" target="_blank" rel="noopener noreferrer">Open provider resource ↗</a>' : "";
-      return '<tr><td><strong>'+escapeHtml(item.display_name)+'</strong><small>'+escapeHtml(item.workspace_name || "Unassigned")+'</small></td><td>'+escapeHtml(item.provider_key)+'<small>'+escapeHtml(item.resource_type)+'</small></td><td><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(item.status.toUpperCase())+'</span></td><td>'+escapeHtml(item.environment)+'</td><td>'+escapeHtml(item.last_synced_at || "Not synced")+'</td><td>'+link+'</td></tr>';
+      const githubConnection = item.provider_key === "github" && item.resource_type === "repository" ? state.integrationData.connections.find((connection) => connection.id === item.connection_id && connection.provider_key === "github" && connection.status === "connected") : null;
+      const pullRequestAction = githubConnection ? '<button class="mini-button" type="button" data-github-pulls data-connection="'+escapeHtml(githubConnection.id)+'" data-repository="'+escapeHtml(githubConnection.external_account_id+"/"+item.display_name)+'">Review pull requests</button>' : "";
+      return '<tr><td><strong>'+escapeHtml(item.display_name)+'</strong><small>'+escapeHtml(item.workspace_name || "Unassigned")+'</small></td><td>'+escapeHtml(item.provider_key)+'<small>'+escapeHtml(item.resource_type)+'</small></td><td><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(item.status.toUpperCase())+'</span></td><td>'+escapeHtml(item.environment)+'</td><td>'+escapeHtml(item.last_synced_at || "Not synced")+'</td><td>'+link+pullRequestAction+'</td></tr>';
     }).join("");
-    $("#resource-inventory").innerHTML=resourceRows ? '<table class="integration-table"><thead><tr><th>RESOURCE</th><th>PROVIDER</th><th>STATUS</th><th>ENVIRONMENT</th><th>LAST SYNC</th><th>LINK</th></tr></thead><tbody>'+resourceRows+'</tbody></table>' : '<div class="integration-empty">No discovered resources yet. Provider discovery will populate this inventory after secure account authorization is implemented.</div>';
+    $("#resource-inventory").innerHTML=resourceRows ? '<table class="integration-table"><thead><tr><th>RESOURCE</th><th>PROVIDER</th><th>STATUS</th><th>ENVIRONMENT</th><th>LAST SYNC</th><th>LINK / ACTIONS</th></tr></thead><tbody>'+resourceRows+'</tbody></table>' : '<div class="integration-empty">No discovered resources yet. Provider discovery will populate this inventory after secure account authorization is implemented.</div>';
     $("#load-more-resources").hidden=state.integrationData.nextOffset===null;
     $("#load-more-resources").disabled=state.integrationData.nextOffset===null;
     renderIntegrationRows($("#provider-sync"),state.integrationData.sync,"No synchronization runs recorded yet.",(item)=>
@@ -454,6 +456,34 @@ const loadIntegrations = async (append = false) => {
     notice.textContent="";
   } catch(error) {
     notice.textContent=error.message+" If the provider inventory migration has not been approved and applied, these tables are not available yet.";
+  }
+};
+
+const loadGitHubPullRequests = async (append = false) => {
+  const context = state.githubPullRequests;
+  if (!context) return;
+  const notice = $("#github-pull-requests-notice");
+  const page = append ? context.nextPage : 1;
+  if (!page) return;
+  const loadMore = $("#github-pull-requests-load-more");
+  loadMore.disabled = true;
+  try {
+    const query = new URLSearchParams({ connection_id: context.connectionId, repository: context.repository, state: context.state, page: String(page) });
+    const result = await api("/api/github/pull-requests?" + query.toString());
+    context.pullRequests = append ? [...context.pullRequests, ...(result.pull_requests || [])] : (result.pull_requests || []);
+    context.nextPage = result.next_page;
+    $("#github-pull-requests-list").innerHTML = context.pullRequests.length ? context.pullRequests.map((item) => {
+      const link = typeof item.htmlUrl === "string" && item.htmlUrl.startsWith("https://github.com/") ? '<a href="'+escapeHtml(item.htmlUrl)+'" target="_blank" rel="noopener noreferrer">Open pull request ↗</a>' : "";
+      const status = item.mergedAt ? "MERGED" : item.state.toUpperCase();
+      return '<article class="integration-row"><div><strong>#'+escapeHtml(item.number)+' · '+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.author || "Unknown author")+' · '+escapeHtml(item.baseBranch || "—")+' ← '+escapeHtml(item.headBranch || "—")+' · Updated '+escapeHtml(item.updatedAt || "unknown")+'</small></div><div class="provider-discovery-actions"><span class="integration-state state-'+(item.mergedAt?"healthy":item.state==="open"?"connected":"attention")+'">'+status+(item.draft?" · DRAFT":"")+'</span>'+link+'</div></article>';
+    }).join("") : '<div class="integration-empty">No pull requests match this state filter.</div>';
+    notice.textContent = context.pullRequests.length+" pull request(s) loaded. Read-only view; no GitHub changes can be made here.";
+    loadMore.hidden = context.nextPage === null;
+  } catch (error) {
+    notice.textContent = error.message;
+    if (!append) $("#github-pull-requests-list").innerHTML = '<div class="integration-empty">Pull requests could not be loaded. Check the GitHub connection and repository permissions.</div>';
+  } finally {
+    loadMore.disabled = false;
   }
 };
 const loadApprovals = async () => {
@@ -1686,6 +1716,41 @@ $("#provider-connections").addEventListener("click", async (event) => {
     await loadIntegrations();
   } catch(error) { showNotice(error.message); }
   finally { button.disabled=false; button.textContent=original; }
+});
+
+
+$("#resource-inventory").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-github-pulls]");
+  if (!button) return;
+  const repository = button.dataset.repository || "";
+  if (!/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]{1,100}$/.test(repository)) {
+    $("#integrations-notice").textContent = "This repository reference is invalid. Run GitHub repository discovery again.";
+    return;
+  }
+  state.githubPullRequests = {
+    connectionId: button.dataset.connection,
+    repository,
+    state: $("#github-pull-request-state").value,
+    pullRequests: [],
+    nextPage: 1
+  };
+  $("#github-pull-requests-panel").hidden = false;
+  $("#github-pull-requests-context").textContent = repository+" · Read-only GitHub pull request review";
+  $("#github-pull-requests-list").innerHTML = '<div class="loading">Loading pull requests…</div>';
+  $("#github-pull-requests-panel").scrollIntoView({ behavior: "smooth", block: "start" });
+  await loadGitHubPullRequests(false);
+});
+$("#github-pull-request-state").addEventListener("change", async () => {
+  if (!state.githubPullRequests) return;
+  state.githubPullRequests.state = $("#github-pull-request-state").value;
+  state.githubPullRequests.pullRequests = [];
+  state.githubPullRequests.nextPage = 1;
+  await loadGitHubPullRequests(false);
+});
+$("#github-pull-requests-load-more").addEventListener("click", () => loadGitHubPullRequests(true));
+$("#github-pull-requests-close").addEventListener("click", () => {
+  $("#github-pull-requests-panel").hidden = true;
+  state.githubPullRequests = null;
 });
 
 $("#load-more-resources").addEventListener("click", () => loadIntegrations(true));
