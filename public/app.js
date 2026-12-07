@@ -326,14 +326,14 @@ const runUniversalCommand = (command) => {
   if (command.action === "refresh") { void load(); void loadOperations(); showNotice("Workspace refresh started."); }
 };
 
-const isNaturalLanguageCommandIntent = (value) => /^(please\\s+)?(open|show|view|go\\s+to|navigate\\s+to|create|new|add|switch|toggle|change|refresh|reload)\\b/i.test(String(value || "").trim());
+const isNaturalLanguageCommandIntent = (value) => /^(please\s+)?(open|show|view|go\s+to|navigate\s+to|create|new|add|switch|toggle|change|refresh|reload)\b/i.test(String(value || "").trim());
 const matchNaturalLanguageCommands = (value) => {
-  const normalized = String(value || "").toLowerCase().replace(/[^a-z0-9\\s-]/g, " ").replace(/\\s+/g, " ").trim();
-  const intent = normalized.match(/^(?:please\\s+)?(open|show|view|go\\s+to|navigate\\s+to|create|new|add|switch|toggle|change|refresh|reload)\\b/);
+  const normalized = String(value || "").toLowerCase().replace(/[^a-z0-9\s-]/g, " ").replace(/\s+/g, " ").trim();
+  const intent = normalized.match(/^(?:please\s+)?(open|show|view|go\s+to|navigate\s+to|create|new|add|switch|toggle|change|refresh|reload)\b/);
   if (!intent) return [];
   const verb = intent[1];
   const action = /^(create|new|add)$/.test(verb) ? "dialog" : /^(switch|toggle|change)$/.test(verb) ? "theme" : /^(refresh|reload)$/.test(verb) ? "refresh" : "view";
-  let target = normalized.replace(/^(?:please\\s+)?(?:open|show|view|go\\s+to|navigate\\s+to|create|new|add|switch|toggle|change|refresh|reload)\\b/, "").replace(/\\b(a|an|the|my|me|to|please|page|screen|module)\\b/g, " ").replace(/\\s+/g, " ").trim();
+  let target = normalized.replace(/^(?:please\s+)?(?:open|show|view|go\s+to|navigate\s+to|create|new|add|switch|toggle|change|refresh|reload)\b/, "").replace(/\b(a|an|the|my|me|to|please|page|screen|module)\b/g, " ").replace(/\s+/g, " ").trim();
   if (action === "refresh") target = normalized;
   const words = target.split(" ").filter(Boolean);
   return universalCommandCatalog
