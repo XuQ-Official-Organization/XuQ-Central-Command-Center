@@ -171,3 +171,17 @@ test("Knowledge API exposes authenticated owner-scoped index maintenance endpoin
   assert.match(api, /backfillKnowledgeSearchIndex/);
   assert.match(api, /verifyKnowledgeSearchIndex/);
 });
+
+test("Knowledge index maintenance controls drive bounded backfill and verification from the UI", async () => {
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8");
+  const publicApp = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(html, /id="knowledge-index-maintain"/);
+  assert.match(html, /id="knowledge-index-status"/);
+  assert.match(app, /const maintainKnowledgeIndex = async/);
+  assert.match(app, /api\("\/api\/knowledge\/index\/backfill"/);
+  assert.match(app, /api\("\/api\/knowledge\/index\/verify"/);
+  assert.match(app, /api\("\/api\/knowledge\/index\/status"/);
+  assert.match(app, /limit: 10/);
+  assert.equal(publicApp, app, "browser bundle must match the canonical source");
+});
