@@ -3,7 +3,7 @@ import type { Env, Project } from "./types";
 import { getProviderDefinition, listProviderDefinitions } from "./integrations/registry";
 import { deleteProviderCredential, loadProviderCredential, storeProviderCredential } from "./integrations/credential-vault";
 import { createCloudflareAdapter, verifyCloudflareToken } from "./integrations/cloudflare-adapter";
-import { createGitHubAdapter, listGitHubPullRequests } from "./integrations/github-adapter";
+import { createGitHubAdapter, listGitHubBranches, listGitHubCommits, listGitHubPullRequests } from "./integrations/github-adapter";
 import { createGitHubInstallationToken, fetchGitHubInstallation } from "./integrations/github-app-auth";
 import { createSupabaseAdapter, verifySupabaseToken } from "./integrations/supabase-adapter";
 import { createVercelAdapter, verifyVercelToken } from "./integrations/vercel-adapter";
@@ -1747,6 +1747,46 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     return Response.redirect(new URL("/?github_install=connected", url.origin), 303);
   }
 
+
+
+  if (request.method === "GET" && path === "/api/github/repository-insights") {
+    const connectionId = cleanText(url.searchParams.get("connection_id"), 80);
+    const repository = cleanText(url.searchParams.get("repository"), 220);
+    const [repositoryOwner, repositoryName, ...extra] = repository.split("/");
+    const kind = cleanText(url.searchParams.get("kind"), 20);
+    const pageValue = Number(url.searchParams.get("page") ?? 1);
+    if (!connectionId || !repositoryOwner || !repositoryName || extra.length || !["branches", "commits"].includes(kind) || !Number.isSafeInteger(pageValue) || pageValue < 1 || pageValue > 10000) {
+      return json({ error: "Provide a connected GitHub account, owner/repository, supported insight type, and page." }, 400);
+    }
+    const connection = await env.DB.prepare(
+      "SELECT id, external_account_id FROM provider_connections WHERE id = ? AND owner_id = ? AND provider_key = 'github' AND status = 'connected'"
+    ).bind(connectionId, ownerId).first<{ id: string; external_account_id: string }>();
+    if (!connection) return json({ error: "Connected GitHub organization not found." }, 404);
+    if (repositoryOwner.toLowerCase() !== connection.external_account_id.toLowerCase()) {
+      return json({ error: "The repository must belong to the connected GitHub organization." }, 403);
+    }
+    try {
+      const payload = await loadProviderCredential(env, ownerId, connection.id);
+      if (!payload) return json({ error: "GitHub installation credentials are unavailable. Reconnect the organization." }, 503);
+      const installationId = String((JSON.parse(payload) as { installationId?: unknown }).installationId ?? "");
+      if (!/^\d{1,20}$/.test(installationId)) return json({ error: "GitHub installation credentials are invalid. Reconnect the organization." }, 503);
+      const installation = await createGitHubInstallationToken(env, installationId);
+      if (kind === "branches") {
+        const result = await listGitHubBranches(installation.token, repositoryOwner, repositoryName, pageValue);
+        return json({ repository, kind, items: result.branches, next_page: result.nextPage });
+      }
+      const result = await listGitHubCommits(installation.token, repositoryOwner, repositoryName, pageValue);
+      return json({ repository, kind, items: result.commits, next_page: result.nextPage });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const status = code === "github_authorization_failed" ? 403 : code === "github_resource_not_found" ? 404 : code === "github_repository_invalid" || code === "github_cursor_invalid" ? 400 : 502;
+      const message = code === "github_authorization_failed" ? "GitHub installation cannot read this repository." :
+        code === "github_resource_not_found" ? "GitHub repository was not found." :
+        code === "github_provider_unavailable" ? "GitHub is temporarily unavailable. Try again later." :
+        "GitHub repository insights could not be loaded.";
+      return json({ error: message }, status);
+    }
+  }
 
   if (request.method === "GET" && path === "/api/github/pull-requests") {
     const connectionId = cleanText(url.searchParams.get("connection_id"), 80);
