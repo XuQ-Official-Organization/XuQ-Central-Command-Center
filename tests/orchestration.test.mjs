@@ -72,3 +72,79 @@ test("Orchestrator API and mobile UI provide owner-scoped plan creation and read
   assert.match(html, /DEPENDENCY-AWARE WORK PLANNING/);
   assert.doesNotMatch(api, /executeOrchestration|dispatchPlan|runOrchestration/);
 });
+
+test("Orchestrator dry-run simulation classifies ordered, waiting, blocked and completed tasks without side effects", async () => {
+  const source = await readFile(new URL("../src/operations/orchestration-service.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const service = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+  const plan = { id: "plan-1", title: "Release plan", status: "draft" };
+  const tasks = [
+    { task_id: "a", task_title: "Prepare", task_status: "open", position: 0 },
+    { task_id: "b", task_title: "Review", task_status: "open", position: 1 },
+    { task_id: "c", task_title: "Publish", task_status: "completed", position: 2 }
+  ];
+  const dependencies = [{ task_id: "b", depends_on_task_id: "a", blocker_title: "Prepare", blocker_status: "open" }];
+  const simulation = service.buildOrchestrationSimulation(plan, tasks, dependencies, "2026-12-07T00:00:00.000Z");
+  assert.equal(simulation.can_mark_ready, true);
+  assert.equal(simulation.can_complete, false);
+  assert.equal(simulation.ordered_count, 1);
+  assert.equal(simulation.waiting_count, 1);
+  assert.equal(simulation.completed_count, 1);
+  assert.equal(simulation.steps[1].state, "waiting");
+  assert.deepEqual(simulation.steps[1].waiting_for, ["a"]);
+
+  const invalidOrder = service.buildOrchestrationSimulation(plan, tasks.slice(0, 2), [
+    { task_id: "a", depends_on_task_id: "b", blocker_title: "Review", blocker_status: "open" }
+  ]);
+  assert.equal(invalidOrder.can_mark_ready, false);
+  assert.equal(invalidOrder.blocked_count, 1);
+  assert.equal(invalidOrder.issues[0].code, "dependency_order_invalid");
+
+  const externalBlocker = service.buildOrchestrationSimulation(plan, tasks.slice(0, 1), [
+    { task_id: "a", depends_on_task_id: "external", blocker_title: "External task", blocker_status: "open" }
+  ]);
+  assert.equal(externalBlocker.can_mark_ready, false);
+  assert.equal(externalBlocker.issues[0].code, "external_dependency_unresolved");
+
+  const cancelled = service.buildOrchestrationSimulation(plan, [
+    { task_id: "x", task_title: "Cancelled", task_status: "cancelled", position: 0 }
+  ], []);
+  assert.equal(cancelled.can_mark_ready, false);
+  assert.equal(cancelled.issues[0].code, "task_cancelled");
+
+  const completed = service.buildOrchestrationSimulation(plan, [
+    { task_id: "done", task_title: "Done", task_status: "completed", position: 0 }
+  ], []);
+  assert.equal(completed.can_complete, true);
+  assert.equal(completed.completed_count, 1);
+  const empty = service.buildOrchestrationSimulation(plan, [], []);
+  assert.equal(empty.can_mark_ready, false);
+  assert.equal(empty.can_complete, false);
+});
+
+test("Orchestrator simulation reads only the authenticated owner's plan, tasks and dependencies", async () => {
+  const source = await readFile(new URL("../src/operations/orchestration-service.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const service = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+  const calls = [];
+  const DB = {
+    prepare(sql) {
+      const query = { sql, bindings: [], bind(...values) { this.bindings = values; calls.push({ sql, bindings: values }); return this; } };
+      query.first = async () => ({ id: "plan-1", title: "Owner plan", status: "draft" });
+      query.all = async () => sql.includes("orchestration_plan_steps")
+        ? { results: [{ task_id: "task-1", task_title: "Owner task", task_status: "open", position: 0 }] }
+        : { results: [] };
+      return query;
+    },
+    batch() { throw new Error("simulation must not write"); }
+  };
+  const simulation = await service.simulateOrchestrationPlan({ DB }, "owner-1", "plan-1");
+  assert.equal(simulation.plan_id, "plan-1");
+  assert.ok(calls.every((call) => call.sql.includes("owner_id = ?")));
+  assert.ok(calls.every((call) => call.bindings.includes("owner-1")));
+});
+
