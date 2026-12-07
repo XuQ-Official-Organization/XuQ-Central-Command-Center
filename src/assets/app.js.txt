@@ -1120,11 +1120,16 @@ const renderAnalyticsSnapshots = (snapshots) => {
 const loadAnalytics = async () => {
   const notice = $("#analytics-notice");
   try {
-    const [result, history, projectAnalytics] = await Promise.all([
+    const [result, history, projectAnalytics, projectList] = await Promise.all([
       api("/api/analytics/overview"),
       api("/api/analytics/snapshots"),
-      api("/api/analytics/projects")
+      api("/api/analytics/projects"),
+      api("/api/projects")
     ]);
+    const impactSelect = $("#impact-project-select");
+    const availableProjects = projectList.projects || [];
+    impactSelect.innerHTML = '<option value="">Choose a project</option>' + availableProjects.map((project) => '<option value="'+escapeHtml(project.id)+'">'+escapeHtml(project.name)+'</option>').join("");
+    $("#impact-project-run").disabled = availableProjects.length === 0;
     state.analytics = result.analytics;
     renderAnalyticsSnapshots(history.snapshots || []);
     const projects = projectAnalytics.projects || [];
@@ -1159,6 +1164,37 @@ const loadAnalytics = async () => {
     notice.textContent = error.message + " Required domain migrations must be applied before Analytics can aggregate every module.";
   }
 };
+const renderProjectImpact = (impact) => {
+  const rows = impact.impacted_projects || [];
+  $("#impact-project-results").innerHTML = '<div class="integration-summary">'+[
+    ["DIRECT DEPENDENTS", impact.direct_dependents],
+    ["TRANSITIVE DEPENDENTS", impact.transitive_dependents],
+    ["TOTAL IMPACTED", impact.total_impacted_projects]
+  ].map(([label,value]) => '<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("")+'</div>' +
+  (rows.length ? rows.map((item) => '<article class="project-impact-row"><div><strong>'+escapeHtml(item.name)+'</strong><small>'+escapeHtml(item.kind)+' · '+escapeHtml(item.status)+' · '+(item.dependency_depth===1?'Direct dependent':'Depth '+escapeHtml(item.dependency_depth))+'</small></div><span class="integration-state state-'+(item.impact_type==="direct"?'attention':'catalog')+'">'+escapeHtml(item.impact_type.toUpperCase())+'</span></article>').join("") : '<div class="integration-empty">No other workspace currently depends on this project.</div>');
+};
+const runProjectImpactAnalysis = async () => {
+  const projectId = $("#impact-project-select").value;
+  const notice = $("#impact-project-notice");
+  if (!projectId) { notice.textContent = "Choose a workspace before running impact analysis."; return; }
+  const button = $("#impact-project-run");
+  button.disabled = true;
+  notice.textContent = "Analyzing owner-scoped dependency relationships…";
+  $("#impact-project-results").innerHTML = "";
+  try {
+    const result = await api("/api/projects/"+encodeURIComponent(projectId)+"/impact");
+    renderProjectImpact(result.impact);
+    notice.textContent = "Read-only analysis completed at "+new Date(result.impact.generated_at).toLocaleString()+". No workspace records were changed.";
+  } catch (error) {
+    notice.textContent = "Impact analysis unavailable: "+error.message;
+  } finally { button.disabled = false; }
+};
+$("#impact-project-run").addEventListener("click", runProjectImpactAnalysis);
+$("#impact-project-select").addEventListener("change", () => {
+  $("#impact-project-run").disabled = !$("#impact-project-select").value;
+  $("#impact-project-results").innerHTML = "";
+  $("#impact-project-notice").textContent = "Run analysis to inspect direct and transitive dependents.";
+});
 const filterAnalytics = () => {
   const query = state.query.trim().toLowerCase();
   for (const item of $("#analytics-breakdowns").children) item.hidden = Boolean(query) && !item.textContent.toLowerCase().includes(query);
