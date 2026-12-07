@@ -274,3 +274,10 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Keep the selected record title in the search input so the destination module can narrow its visible records.
 - [x] Add a regression test for the state transition order.
 - [ ] Verify each result kind against live authenticated module data; direct record deep-linking remains unverified.
+
+ 
+### Desktop sidebar reachability — 2026-12-07
+- [x] Make the desktop navigation column independently scrollable within the fixed-height sidebar.
+- [x] Preserve the sidebar's bounded height and contain scroll gestures within the navigation list.
+- [x] Add regression coverage confirming every lower workspace destination remains present alongside the scroll behavior.
+- [ ] Verify navigation scrolling and destination selection in authenticated desktop and Android browser sessions.
