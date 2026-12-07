@@ -2,14 +2,16 @@
  * Pure, side-effect-free validation for the XûQ Central Command Center v2
  * backup envelope. This module deliberately has no Env/DB/provider dependency.
  *
- * It validates envelope integrity and rejects secret-like fields. It does NOT
- * validate per-table columns, ownership relationships, or produce restore SQL.
+ * It validates envelope integrity, per-table columns, safe states, and portable
+ * relationships. Restore execution is implemented separately and remains gated.
  */
 export const BACKUP_V2_FORMAT = "xuq-central-command-center-backup";
 export const BACKUP_V2_VERSION = 2;
 export const BACKUP_V2_MAX_BYTES = 5 * 1024 * 1024;
 export const BACKUP_V2_MAX_DATASETS = 40;
 export const BACKUP_V2_MAX_RECORDS = 20_000;
+export const BACKUP_V2_MAX_RESTORE_RECORDS = 900;
+export const BACKUP_V2_RESTORE_INSERT_CHUNK_SIZE = 60;
 export const BACKUP_V2_MAX_DEPTH = 16;
 export const BACKUP_V2_MAX_STRING_LENGTH = 100_000;
 
@@ -266,6 +268,10 @@ function canonicalize(value: unknown, depth = 0): string {
 async function sha256Hex(value: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export async function fingerprintBackupV2Envelope(value: unknown): Promise<string> {
+  return await sha256Hex(canonicalize(value));
 }
 
 export async function createBackupV2ManifestEntry(rows: Record<string, unknown>[]): Promise<BackupV2ManifestEntry> {
