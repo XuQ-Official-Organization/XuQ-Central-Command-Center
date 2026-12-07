@@ -195,3 +195,18 @@ test("GitHub pull request review is reachable from repository inventory and rema
   assert.match(app, /Read-only view; no GitHub changes can be made here/);
   assert.match(api, /const \[repositoryOwner, repositoryName/);
 });
+
+test("GitHub branch and commit insight API is read-only and bound to the connected organization", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const start = api.indexOf('if (request.method === "GET" && path === "/api/github/repository-insights")');
+  const end = api.indexOf('if (request.method === "GET" && path === "/api/github/pull-requests")', start);
+  assert.ok(start >= 0 && end > start, "GitHub repository insights route must be registered");
+  const route = api.slice(start, end);
+  assert.match(route, /provider_key = 'github' AND status = 'connected'/);
+  assert.match(route, /WHERE id = \? AND owner_id = \?/);
+  assert.match(route, /repositoryOwner\.toLowerCase\(\) !== connection\.external_account_id\.toLowerCase\(\)/);
+  assert.match(route, /listGitHubBranches\(installation\.token/);
+  assert.match(route, /listGitHubCommits\(installation\.token/);
+  assert.match(route, /\["branches", "commits"\]/);
+  assert.doesNotMatch(route, /POST|PUT|PATCH|DELETE/);
+});
