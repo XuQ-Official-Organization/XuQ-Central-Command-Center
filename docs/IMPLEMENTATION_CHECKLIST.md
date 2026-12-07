@@ -1,6 +1,15 @@
 # Implementation checklist
 
 
+## Active owner mandate — read before every continuation
+
+- **Primary continuation contract:** [COMPLETE_FRONTEND_AND_FEATURE_COMPLETION_MANDATE.md](COMPLETE_FRONTEND_AND_FEATURE_COMPLETION_MANDATE.md).
+- The owner will send only **“Continue”**. Resume from the first incomplete verified item; do not restart completed work or repeatedly ask the owner to restate the goal.
+- Target is the highest-quality complete frontend and end-to-end implementation of the full 224-capability baseline and any justified additions—not an MVP, frontend-only shell, or New Task-only patch.
+- The New Task issue is one reported symptom, not a confirmed complete defect list. Audit every route, sidebar, button, form, dialog, filter, search control, mobile interaction, API workflow, and failure state.
+- Keep a single owner-only action list and defer unavoidable user actions to the final handoff. Never claim completion without source, test, runtime, security, and release evidence.
+- Existing approval boundaries remain active: no PR merge, production deployment/mutation, staging write, paid AI enablement, or external MCP activation without the required explicit approval. Coordinate Cloudflare work with Agent Lee.
+
 ## Canonical scope and final implementation specification
 
 - Canonical 224-capability scope: [MASTER_FEATURE_CATALOG.md](MASTER_FEATURE_CATALOG.md).
