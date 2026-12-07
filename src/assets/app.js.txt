@@ -2678,7 +2678,7 @@ $("#import-file").addEventListener("change", async (event) => {
           backup: data,
           sourceSha256: preview.source_sha256,
           approvalId: null,
-          idempotencyKey: "backup-v2-" + crypto.randomUUID()
+          idempotencyKey: "backup-v2-" + preview.source_sha256
         };
         $("#backup-v2-restore-panel").hidden = false;
         $("#backup-v2-restore-summary").textContent = "Validated " + preview.total_records + " records. " + counts + ". " + capacityMessage + " Request owner approval, approve it in the Approvals module, then check its status before restoring.";
