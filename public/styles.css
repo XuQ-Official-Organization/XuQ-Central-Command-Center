@@ -1137,3 +1137,6 @@ input::placeholder,textarea::placeholder{color:#71819b}
 #github-pull-requests-panel .integration-row{align-items:flex-start}
 #github-pull-requests-panel .provider-discovery-actions{justify-content:flex-end;align-items:center}
 #github-pull-requests-panel .provider-discovery-actions a{font-size:12px}
+
+#resource-inventory [data-resource-workspace]{max-width:180px;min-height:30px;padding:5px 7px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--text);font-size:10px}
+#resource-inventory [data-assign-resource]{white-space:nowrap}
