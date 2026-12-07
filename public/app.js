@@ -439,7 +439,7 @@ const loadIntegrations = async (append = false) => {
       const resourceHref = safeHttpUrl(item.canonical_url);
       const link = resourceHref && new URL(resourceHref).protocol === "https:" ? '<a href="'+escapeHtml(resourceHref)+'" target="_blank" rel="noopener noreferrer">Open provider resource ↗</a>' : "";
       const githubConnection = item.provider_key === "github" && item.resource_type === "repository" ? state.integrationData.connections.find((connection) => connection.id === item.connection_id && connection.provider_key === "github" && connection.status === "connected") : null;
-      const pullRequestAction = githubConnection ? '<button class="mini-button" type="button" data-github-pulls data-connection="'+escapeHtml(githubConnection.id)+'" data-repository="'+escapeHtml(githubConnection.external_account_id+"/"+item.display_name)+'">Review pull requests</button>' : "";
+      const pullRequestAction = githubConnection ? '<div class="provider-discovery-actions"><button class="mini-button" type="button" data-github-pulls data-connection="'+escapeHtml(githubConnection.id)+'" data-repository="'+escapeHtml(githubConnection.external_account_id+"/"+item.display_name)+'">Pull requests</button><button class="mini-button" type="button" data-github-insight="branches" data-connection="'+escapeHtml(githubConnection.id)+'" data-repository="'+escapeHtml(githubConnection.external_account_id+"/"+item.display_name)+'">Branches</button><button class="mini-button" type="button" data-github-insight="commits" data-connection="'+escapeHtml(githubConnection.id)+'" data-repository="'+escapeHtml(githubConnection.external_account_id+"/"+item.display_name)+'">Commits</button></div>' : "";
       return '<tr><td><strong>'+escapeHtml(item.display_name)+'</strong><small>'+escapeHtml(item.workspace_name || "Unassigned")+'</small></td><td>'+escapeHtml(item.provider_key)+'<small>'+escapeHtml(item.resource_type)+'</small></td><td><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(item.status.toUpperCase())+'</span></td><td>'+escapeHtml(item.environment)+'</td><td>'+escapeHtml(item.last_synced_at || "Not synced")+'</td><td>'+link+pullRequestAction+'</td></tr>';
     }).join("");
     $("#resource-inventory").innerHTML=resourceRows ? '<table class="integration-table"><thead><tr><th>RESOURCE</th><th>PROVIDER</th><th>STATUS</th><th>ENVIRONMENT</th><th>LAST SYNC</th><th>LINK / ACTIONS</th></tr></thead><tbody>'+resourceRows+'</tbody></table>' : '<div class="integration-empty">No discovered resources yet. Provider discovery will populate this inventory after secure account authorization is implemented.</div>';
@@ -468,24 +468,45 @@ const loadGitHubPullRequests = async (append = false) => {
   const loadMore = $("#github-pull-requests-load-more");
   loadMore.disabled = true;
   try {
-    const query = new URLSearchParams({ connection_id: context.connectionId, repository: context.repository, state: context.state, page: String(page) });
-    const result = await api("/api/github/pull-requests?" + query.toString());
-    context.pullRequests = append ? [...context.pullRequests, ...(result.pull_requests || [])] : (result.pull_requests || []);
-    context.nextPage = result.next_page;
-    $("#github-pull-requests-list").innerHTML = context.pullRequests.length ? context.pullRequests.map((item) => {
+    let items = [];
+    let nextPage = null;
+    if (context.kind === "pull_requests") {
+      const query = new URLSearchParams({ connection_id: context.connectionId, repository: context.repository, state: context.state, page: String(page) });
+      const result = await api("/api/github/pull-requests?" + query.toString());
+      items = result.pull_requests || [];
+      nextPage = result.next_page;
+    } else {
+      const query = new URLSearchParams({ connection_id: context.connectionId, repository: context.repository, kind: context.kind, page: String(page) });
+      const result = await api("/api/github/repository-insights?" + query.toString());
+      items = result.items || [];
+      nextPage = result.next_page;
+    }
+    context.items = append ? [...context.items, ...items] : items;
+    context.nextPage = nextPage;
+    $("#github-pull-requests-list").innerHTML = context.items.length ? context.items.map((item) => {
+      if (context.kind === "branches") {
+        const link = typeof item.htmlUrl === "string" && item.htmlUrl.startsWith("https://github.com/") ? '<a href="'+escapeHtml(item.htmlUrl)+'" target="_blank" rel="noopener noreferrer">Open branch ↗</a>' : "";
+        return '<article class="integration-row"><div><strong>'+escapeHtml(item.name)+'</strong><small>HEAD '+escapeHtml(item.commitSha)+' · '+(item.protected?"Protected branch":"Unprotected branch")+'</small></div><div class="provider-discovery-actions"><span class="integration-state state-'+(item.protected?"healthy":"attention")+'">'+(item.protected?"PROTECTED":"UNPROTECTED")+'</span>'+link+'</div></article>';
+      }
+      if (context.kind === "commits") {
+        const link = typeof item.htmlUrl === "string" && item.htmlUrl.startsWith("https://github.com/") ? '<a href="'+escapeHtml(item.htmlUrl)+'" target="_blank" rel="noopener noreferrer">Open commit ↗</a>' : "";
+        const summary = String(item.message || "").split("\n")[0];
+        return '<article class="integration-row"><div><strong>'+escapeHtml(summary || "Commit "+String(item.sha).slice(0,7))+'</strong><small>'+escapeHtml(item.authorName || item.authorLogin || "Unknown author")+' · '+escapeHtml(item.committedAt || "Date unavailable")+' · '+escapeHtml(String(item.sha).slice(0,12))+'</small></div><div class="provider-discovery-actions">'+link+'</div></article>';
+      }
       const link = typeof item.htmlUrl === "string" && item.htmlUrl.startsWith("https://github.com/") ? '<a href="'+escapeHtml(item.htmlUrl)+'" target="_blank" rel="noopener noreferrer">Open pull request ↗</a>' : "";
       const status = item.mergedAt ? "MERGED" : item.state.toUpperCase();
       return '<article class="integration-row"><div><strong>#'+escapeHtml(item.number)+' · '+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.author || "Unknown author")+' · '+escapeHtml(item.baseBranch || "—")+' ← '+escapeHtml(item.headBranch || "—")+' · Updated '+escapeHtml(item.updatedAt || "unknown")+'</small></div><div class="provider-discovery-actions"><span class="integration-state state-'+(item.mergedAt?"healthy":item.state==="open"?"connected":"attention")+'">'+status+(item.draft?" · DRAFT":"")+'</span>'+link+'</div></article>';
-    }).join("") : '<div class="integration-empty">No pull requests match this state filter.</div>';
-    notice.textContent = context.pullRequests.length+" pull request(s) loaded. Read-only view; no GitHub changes can be made here.";
+    }).join("") : '<div class="integration-empty">No '+context.kind.replaceAll("_"," ")+' records were returned.</div>';
+    notice.textContent = context.items.length+" "+context.kind.replaceAll("_"," ")+" record(s) loaded. Read-only view; no GitHub changes can be made here.";
     loadMore.hidden = context.nextPage === null;
   } catch (error) {
     notice.textContent = error.message;
-    if (!append) $("#github-pull-requests-list").innerHTML = '<div class="integration-empty">Pull requests could not be loaded. Check the GitHub connection and repository permissions.</div>';
+    if (!append) $("#github-pull-requests-list").innerHTML = '<div class="integration-empty">Repository insights could not be loaded. Check the GitHub connection and repository permissions.</div>';
   } finally {
     loadMore.disabled = false;
   }
 };
+
 const loadApprovals = async () => {
   const notice=$("#approvals-notice");
   try {
@@ -1720,28 +1741,33 @@ $("#provider-connections").addEventListener("click", async (event) => {
 
 
 $("#resource-inventory").addEventListener("click", async (event) => {
-  const button = event.target.closest("[data-github-pulls]");
+  const button = event.target.closest("[data-github-pulls], [data-github-insight]");
   if (!button) return;
   const repository = button.dataset.repository || "";
-  if (!/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]{1,100}$/.test(repository)) {
+  const kind = button.dataset.githubInsight || "pull_requests";
+  if (!/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]{1,100}$/.test(repository) || !["pull_requests", "branches", "commits"].includes(kind)) {
     $("#integrations-notice").textContent = "This repository reference is invalid. Run GitHub repository discovery again.";
     return;
   }
   state.githubPullRequests = {
     connectionId: button.dataset.connection,
     repository,
+    kind,
     state: $("#github-pull-request-state").value,
-    pullRequests: [],
+    items: [],
     nextPage: 1
   };
   $("#github-pull-requests-panel").hidden = false;
-  $("#github-pull-requests-context").textContent = repository+" · Read-only GitHub pull request review";
-  $("#github-pull-requests-list").innerHTML = '<div class="loading">Loading pull requests…</div>';
+  $("#github-pull-requests-title").textContent = kind === "pull_requests" ? "GitHub pull request review" : kind === "branches" ? "GitHub branch inventory" : "GitHub commit history";
+  $("#github-pull-requests-context").textContent = repository+" · Read-only repository intelligence";
+  $("#github-pull-request-controls").hidden = kind !== "pull_requests";
+  $("#github-pull-requests-list").innerHTML = '<div class="loading">Loading '+kind.replaceAll("_"," ")+'…</div>';
   $("#github-pull-requests-panel").scrollIntoView({ behavior: "smooth", block: "start" });
   await loadGitHubPullRequests(false);
 });
+
 $("#github-pull-request-state").addEventListener("change", async () => {
-  if (!state.githubPullRequests) return;
+  if (!state.githubPullRequests || state.githubPullRequests.kind !== "pull_requests") return;
   state.githubPullRequests.state = $("#github-pull-request-state").value;
   state.githubPullRequests.pullRequests = [];
   state.githubPullRequests.nextPage = 1;
