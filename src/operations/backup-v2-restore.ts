@@ -236,7 +236,10 @@ export async function restoreBackupV2(
 
   const datasets = envelope.datasets;
   const idMaps = makeIdMaps(datasets);
-  const restored = Object.fromEntries(Object.entries(datasets).map(([name, rows]) => [name, rows.length]));
+  const restored = Object.fromEntries(
+    ["projects", "shortcuts", "tasks", "agent_profiles", "knowledge_documents", "task_templates"]
+      .map((name) => [name, rowsFor(datasets, name).length])
+  );
   const result: BackupV2RestoreResult = {
     source_sha256: sourceSha256,
     idempotency_key: idempotencyKey,
