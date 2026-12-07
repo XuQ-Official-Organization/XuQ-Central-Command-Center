@@ -196,8 +196,8 @@ export function buildOrchestrationSimulation(
     simulated_at: simulatedAt, step_count: steps.length,
     ordered_count: orderedCount, waiting_count: waitingCount,
     blocked_count: blockedCount, completed_count: completedCount,
-    can_mark_ready: steps.length > 0 && blockedCount === 0,
-    can_complete: steps.length > 0 && completedCount === steps.length,
+    can_mark_ready: plan.status === "draft" && steps.length > 0 && blockedCount === 0,
+    can_complete: plan.status === "ready" && steps.length > 0 && completedCount === steps.length,
     issues, steps
   };
 }
