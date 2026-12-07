@@ -41,6 +41,7 @@ import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from
 import { enforceApiRateLimit } from "./security/rate-limit";
 import { buildBackupV2Envelope } from "./operations/backup-v2-export";
 import { createBackupV2RestorePreview } from "./operations/backup-v2-validation";
+import { restoreBackupV2 } from "./operations/backup-v2-restore";
 
 const json = (data: unknown, status = 200): Response =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -150,7 +151,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   // Apply one CSRF boundary to every state-changing API route, including workspace and backup operations.
   if (!["GET", "HEAD", "OPTIONS"].includes(request.method)) {
     if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
-    const bodyLimit = path === "/api/import/preview" ? 5 * 1024 * 1024 : 1_048_576;
+    const bodyLimit = path === "/api/import/preview" ? 5 * 1024 * 1024 : path === "/api/import/restore" ? 6 * 1024 * 1024 : 1_048_576;
     if (!(await hasBoundedJsonBody(request, bodyLimit))) {
       return json({ error: `The request body is invalid or exceeds the ${Math.floor(bodyLimit / 1_048_576)} MiB limit.` }, 413);
     }
@@ -170,6 +171,46 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   }
   // Restore preview is handled before owner bootstrap so it cannot create
   // workspace records or perform restore-side application data writes.
+  if (request.method === "POST" && path === "/api/import/restore") {
+    if (env.BACKUP_V2_RESTORE_ENABLED !== "true") {
+      return json({ error: "Backup v2 restore execution is disabled by the workspace owner.", code: "backup_restore_disabled" }, 404);
+    }
+    let body: { backup?: unknown; idempotency_key?: unknown; approval_id?: unknown };
+    try {
+      body = await request.json() as typeof body;
+    } catch {
+      return json({ error: "Restore requires a valid JSON request.", code: "backup_json_invalid" }, 400);
+    }
+    if (!body || !body.backup || typeof body.backup !== "object" || Array.isArray(body.backup)) {
+      return json({ error: "A validated backup envelope is required.", code: "backup_envelope_invalid" }, 400);
+    }
+    try {
+      const result = await restoreBackupV2(
+        env,
+        ownerId,
+        ownerId,
+        cleanText(body.idempotency_key, 128),
+        cleanText(body.approval_id, 128),
+        body.backup
+      );
+      return json({ result });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "backup_restore_unavailable";
+      if (code === "backup_restore_approval_required" || code === "backup_restore_approval_consumed" || code === "backup_restore_owner_only") {
+        return json({ error: "A valid one-use owner approval for this exact backup is required.", code }, 403);
+      }
+      if (code === "backup_idempotency_conflict") return json({ error: "This idempotency key was already used for a different backup.", code }, 409);
+      if (code === "backup_restore_record_limit_exceeded" || code === "backup_restore_statement_limit_exceeded") {
+        return json({ error: "The backup exceeds the safe restore capacity.", code }, 413);
+      }
+      if (code.startsWith("backup_validation_failed:") || code === "backup_restore_schema_incompatible" ||
+          code === "backup_idempotency_key_invalid" || code === "backup_idempotency_key_invalid") {
+        return json({ error: "The backup or restore request is invalid.", code }, 400);
+      }
+      return json({ error: "The backup restore service is unavailable. No successful restore was confirmed.", code: "backup_restore_unavailable" }, 503);
+    }
+  }
+
   if (request.method === "POST" && path === "/api/import/preview") {
     let backup: unknown;
     try {
