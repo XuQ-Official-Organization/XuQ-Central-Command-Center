@@ -293,7 +293,7 @@ test("restore UI requires preview, explicit approval request, approval check, an
   assert.match(app, /idempotencyKey: "backup-v2-" \+ preview\.source_sha256/);
   assert.match(app, /api\("\/api\/import\/restore\/status\?source_sha256="/);
   assert.match(app, /receiptStatus\.restored/);
-  assert.match(app, /file\.size > 6 \* 1024 \* 1024/);
+  assert.match(app, /file\.size > 5 \* 1024 \* 1024/);
   assert.match(app, /Date\.parse\(approval\.expires_at\) > Date\.now\(\)/);
   assert.equal(publicApp, app);
 });
