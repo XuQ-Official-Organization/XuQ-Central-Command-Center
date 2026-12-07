@@ -70,6 +70,17 @@ test("Natural-language command intent parsing offers deterministic safe command 
   assert.equal(context.matchNaturalLanguageCommands("palitan ang theme")[0].action, "theme");
 });
 
+test("Analytics historical trend exposes a bounded 7/30/90 day range selector", async () => {
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(html, /id="analytics-trend-range"/);
+  assert.match(html, /<option value="7">7 days/);
+  assert.match(html, /<option value="30">30 days/);
+  assert.match(html, /<option value="90" selected>90 days/);
+  assert.ok(app.includes('$("#analytics-trend-range")?.addEventListener("change"'));
+  assert.ok(app.includes("state.analyticsSnapshots = history.snapshots || []"));
+});
+
 test("Command home displays backend-backed bar, donut and historical line charts", async () => {
   const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
   const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
