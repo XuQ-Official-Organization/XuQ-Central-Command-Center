@@ -2574,13 +2574,29 @@ $("#export-data").addEventListener("click", async () => {
     setTimeout(()=>URL.revokeObjectURL(link.href),1000);
   } catch(error) { showNotice(error.message); }
 });
+$("#export-data-v2").addEventListener("click", async () => {
+  try {
+    const data=await api("/api/export?version=2");
+    const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+    const link=document.createElement("a"); link.href=URL.createObjectURL(blob);
+    link.download="xuq-central-command-center-backup-v2.json"; link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+    showNotice("Full v2 backup exported. Review its excluded-record summary before storing it.");
+  } catch(error) { showNotice(error.message); }
+});
 $("#import-file").addEventListener("change", async (event) => {
   const file=event.target.files[0]; if (!file) return;
   try {
     const data=JSON.parse(await file.text());
+    if (data && (data.version===2 || data.format==="xuq-central-command-center-backup")) {
+      const preview=await api("/api/import/preview",{method:"POST",body:JSON.stringify(data)});
+      const counts=Object.entries(preview.dataset_counts).map(([name,count])=>name+": "+count).join(", ");
+      showNotice("V2 backup validated for preview ("+preview.total_records+" records). "+counts+". Restore writes are not enabled; no workspace data was changed.");
+      return;
+    }
     if (!Array.isArray(data.projects)) throw new Error("This backup file is not valid.");
-    if (!confirm("Import these projects and shortcuts? Existing projects will be kept.")) return;
-    await api("/api/import",{method:"POST",body:JSON.stringify(data)}); await load(); showNotice("Backup imported.");
+    if (!confirm("Import these legacy projects and shortcuts? Existing projects will be kept.")) return;
+    await api("/api/import",{method:"POST",body:JSON.stringify(data)}); await load(); showNotice("Legacy backup imported.");
   } catch(error) { showNotice(error.message); } finally { event.target.value=""; }
 });
 document.addEventListener("keydown",(event)=>{
