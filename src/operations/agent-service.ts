@@ -204,3 +204,61 @@ export async function listAgentEvents(
     return { ...row, details };
   });
 }
+
+export interface AgentPerformanceRecord {
+  agent_id: string;
+  agent_name: string;
+  agent_status: AgentStatus;
+  total_assignments: number;
+  open_assignments: number;
+  completed_assignments: number;
+  declined_assignments: number;
+  cancelled_assignments: number;
+  resolved_assignments: number;
+  completion_rate: number | null;
+  last_assignment_activity: string | null;
+}
+
+/**
+ * Assignment-outcome reporting only. It does not infer model quality, execution
+ * latency, or autonomous agent performance because no agent execution telemetry
+ * is currently collected by this manual-only workspace.
+ */
+export async function getAgentPerformanceOverview(
+  env: Env, ownerId: string
+): Promise<AgentPerformanceRecord[]> {
+  const result = await env.DB.prepare(
+    `SELECT a.id AS agent_id, a.display_name AS agent_name, a.status AS agent_status,
+      COUNT(x.id) AS total_assignments,
+      SUM(CASE WHEN x.status IN ('proposed','accepted') THEN 1 ELSE 0 END) AS open_assignments,
+      SUM(CASE WHEN x.status = 'completed' THEN 1 ELSE 0 END) AS completed_assignments,
+      SUM(CASE WHEN x.status = 'declined' THEN 1 ELSE 0 END) AS declined_assignments,
+      SUM(CASE WHEN x.status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled_assignments,
+      MAX(x.updated_at) AS last_assignment_activity
+     FROM agent_profiles a
+     LEFT JOIN agent_assignments x ON x.agent_id = a.id AND x.owner_id = a.owner_id
+     WHERE a.owner_id = ?
+     GROUP BY a.id, a.display_name, a.status
+     ORDER BY a.display_name COLLATE NOCASE`
+  ).bind(ownerId).all<{
+    agent_id: string; agent_name: string; agent_status: AgentStatus;
+    total_assignments: number; open_assignments: number; completed_assignments: number;
+    declined_assignments: number; cancelled_assignments: number; last_assignment_activity: string | null;
+  }>();
+  return result.results.map((row) => {
+    const completed = Number(row.completed_assignments || 0);
+    const declined = Number(row.declined_assignments || 0);
+    const cancelled = Number(row.cancelled_assignments || 0);
+    const resolved = completed + declined + cancelled;
+    return {
+      ...row,
+      total_assignments: Number(row.total_assignments || 0),
+      open_assignments: Number(row.open_assignments || 0),
+      completed_assignments: completed,
+      declined_assignments: declined,
+      cancelled_assignments: cancelled,
+      resolved_assignments: resolved,
+      completion_rate: resolved ? Math.round((completed / resolved) * 1000) / 10 : null
+    };
+  });
+}
