@@ -49,7 +49,7 @@ A fresh read-only Cloudflare API query reconfirmed the Worker `DB` binding point
 ## Release blockers and next actions
 
 1. Complete source review and runtime acceptance for PR #82 and all other open implementation PRs.
-2. Resolve the complete 224-capability implementation matrix; current branch assessment is 158 Partial and 66 Unverified, with 0 Verified.
+2. Resolve the complete 224-capability implementation matrix; current branch assessment is 159 Partial and 65 Unverified, with 0 Verified.
 3. Reconcile production migration ledger with the exact candidate commit. Migration 0026 is branch-only at this audit.
 4. Complete authenticated owner-session Android and desktop smoke tests; an API/build pass does not prove touch behavior or Access-protected UI behavior.
 5. Verify live Worker logs and failure behavior after the approved release.
