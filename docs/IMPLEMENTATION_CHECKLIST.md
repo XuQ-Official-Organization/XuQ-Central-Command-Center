@@ -552,6 +552,14 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 - [ ] **Cloudflare management:** Worker and D1 account inventory, safe technical metadata and read-only resource discovery exist. **Still incomplete:** provider-side Worker configuration/deployment, D1 lifecycle and migration operations, storage/queue inventory, configuration drift, cost/capacity intelligence and approval-gated remote control.
 
 
+### Project dependency integrity hardening — 2026-12-07
+
+- [x] Review found that service-level cycle detection could be bypassed by concurrent dependency replacement requests that validate against the same prior graph.
+- [x] Added recursive-CTE database triggers in candidate migration 0026 to reject transitive cycles on both INSERT and UPDATE, independently of application-level validation.
+- [x] Added migration integration coverage for a transitive cycle attempt; the existing owner-mismatch and self-dependency constraints remain covered.
+- [x] Updated capability 19 evidence in `FEATURE_IMPLEMENTATION_MATRIX.md`; it remains Partial because advanced project planning and authenticated runtime acceptance are outstanding.
+- [ ] Verify the exact candidate migration against Cloudflare D1 only after separate explicit production database-change approval; migration 0026 is not applied in the audited production database.
+
 ### Static button interaction audit — 2026-12-07
 - [x] Inspected the current public HTML bundle: 133 static buttons and 47 unique static button IDs.
 - [x] Confirmed all 47 IDs are referenced by the browser interaction bundle; no unreferenced static button IDs were found.
