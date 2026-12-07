@@ -32,14 +32,17 @@ export async function createOrganizationInvitation(
   const [emailHash, tokenHash] = await Promise.all([sha256Hex(email), sha256Hex(token)]);
   const id = crypto.randomUUID();
   const expiresAt = new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
-  await env.DB.batch([
+  const results = await env.DB.batch([
     env.DB.prepare(
       "INSERT INTO organization_invitations (id, organization_id, invitee_email_sha256, token_sha256, role, status, invited_by_subject, expires_at) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)"
     ).bind(id, input.organizationId, emailHash, tokenHash, input.role, input.actorSubject, expiresAt),
     env.DB.prepare(
-      "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, target_subject, details_json) SELECT ?, ?, ?, 'organization.invitation.created', NULL, ? WHERE EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id = ? AND subject_id = ? AND status = 'active')"
-    ).bind(crypto.randomUUID(), input.organizationId, input.actorSubject, JSON.stringify({ invitation_id: id, role: input.role, expires_at: expiresAt }), input.organizationId, input.actorSubject)
+      "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, target_subject, details_json) VALUES (?, ?, ?, 'organization.invitation.created', NULL, ?)"
+    ).bind(crypto.randomUUID(), input.organizationId, input.actorSubject, JSON.stringify({ invitation_id: id, role: input.role, expires_at: expiresAt }))
   ]);
+  if (Number(results[0]?.meta?.changes ?? 0) !== 1 || Number(results[1]?.meta?.changes ?? 0) !== 1) {
+    throw new Error("organization_invitation_create_failed");
+  }
   return { id, token, role: input.role, expiresAt };
 }
 
