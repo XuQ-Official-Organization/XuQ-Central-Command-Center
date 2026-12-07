@@ -38,7 +38,7 @@ class SQLiteD1 {
   }
 }
 
-async function createHarness() {
+async function createHarness({ withoutSearchIndex = false } = {}) {
   const database = new DatabaseSync(":memory:");
   database.exec("PRAGMA foreign_keys = ON;");
   const migrationDirectory = new URL("../migrations/", import.meta.url);
@@ -46,6 +46,7 @@ async function createHarness() {
     .filter((name) => /^\d{4}_[a-z0-9_]+\.sql$/.test(name))
     .sort();
   for (const name of names) {
+    if (withoutSearchIndex && name === "0025_knowledge_search_tokens.sql") continue;
     database.exec(await readFile(new URL(name, migrationDirectory), "utf8"));
   }
   const source = await readFile(new URL("../src/operations/knowledge-service.ts", import.meta.url), "utf8");
@@ -207,6 +208,25 @@ test("restored Knowledge documents remain unready until bounded rebuild and exac
     assert.equal((await service.getKnowledgeSearchIndexStatus(env, "owner-a")).ready, false);
     await service.verifyKnowledgeSearchIndex(env, "owner-a", "", 10);
     assert.equal((await service.getKnowledgeSearchIndexStatus(env, "owner-a")).ready, true);
+  } finally {
+    database.close();
+  }
+});
+
+test("Knowledge create, update, and LIKE search remain available when migration 0025 is absent or rolled back", async () => {
+  const { database, env, service } = await createHarness({ withoutSearchIndex: true });
+  try {
+    const created = await service.createKnowledgeDocument(env, "owner-a", "owner-a", {
+      title: "Legacy-safe document", content: "portable fallback phrase"
+    });
+    assert.equal(created.current_version, 1);
+    const updated = await service.updateKnowledgeDocument(env, "owner-a", "owner-a", created.id, {
+      content: "updated fallback phrase"
+    });
+    assert.equal(updated.current_version, 2);
+    const results = await service.listKnowledgeDocuments(env, "owner-a", "fallback", null, 10);
+    assert.deepEqual(results.map((row) => row.id), [created.id]);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM knowledge_documents WHERE owner_id = ?").get("owner-a").count, 1);
   } finally {
     database.close();
   }
