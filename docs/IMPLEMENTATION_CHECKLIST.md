@@ -3,8 +3,8 @@
 ## Current continuation snapshot — 2026-12-07
 
 - Active implementation branch: `work/complete-frontend-and-feature-parity`.
-- Latest verified implementation commit: `3bee4f12b7eed0625c7bc8679eca584b0228dda2`; latest checklist/scope correction commit: `47847f88b101a0bd0ea74bd4bbcf41e11fb2ab87`.
-- PR #82: open, Draft, unmerged; latest head `47847f88b101a0bd0ea74bd4bbcf41e11fb2ab87`, base `main` at `5015e7f0f951e4a84d248109242711fb1f370754`.
+- Latest verified implementation commit: `3bee4f12b7eed0625c7bc8679eca584b0228dda2`; latest checklist/scope/handoff documentation commit: `334ca93973d1e11f580ed1f5dd6e09440b61c1df`.
+- PR #82: open, Draft, unmerged; latest head `334ca93973d1e11f580ed1f5dd6e09440b61c1df`, base `main` at `5015e7f0f951e4a84d248109242711fb1f370754`.
 - Latest verified CI on PR #82 head `47847f88b101a0bd0ea74bd4bbcf41e11fb2ab87`: **391 tests passed, 0 failed**; typecheck, browser JavaScript syntax, whitespace checks, dependency audit, secret scanning, Repository Security and Worker/static-assets build artifact all passed.
 - Current capability matrix: 224 rows; **146 Partial, 78 Unverified, 0 Verified**. This is source/test evidence assessment only; no capability is called fully verified without authenticated runtime and release evidence.
 - PR #84: open, Draft, documentation-only, latest head `59c69bbc0b2feed16c2f70cf8b43eb305b3ea047`; it corrects the README's full product scope and production baseline. Neither PR has been merged.
@@ -27,6 +27,7 @@
 ## Canonical scope and final implementation specification
 
 - Canonical 224-capability scope: [MASTER_FEATURE_CATALOG.md](MASTER_FEATURE_CATALOG.md).
+- Cloudflare release handoff for Agent Lee: [AGENT_LEE_CLOUDFLARE_RELEASE_HANDOFF.md](AGENT_LEE_CLOUDFLARE_RELEASE_HANDOFF.md).
 - Organization tenant/membership blockers: [ORGANIZATION_IDENTITY_AND_MEMBERSHIP_GAP.md](ORGANIZATION_IDENTITY_AND_MEMBERSHIP_GAP.md).
 - Per-capability evidence tracking for all 224 baseline entries: [FEATURE_IMPLEMENTATION_MATRIX.md](FEATURE_IMPLEMENTATION_MATRIX.md). Rows were initially Unverified; the current evidence audit has advanced 144 to Partial and leaves 80 Unverified. Update status only when evidence changes; source presence alone never means Verified.
 - Full implementation, UI/UX, provider-independence, resilience, security, testing, and release specification: [PLATFORM_IMPLEMENTATION_BLUEPRINT.md](PLATFORM_IMPLEMENTATION_BLUEPRINT.md).
