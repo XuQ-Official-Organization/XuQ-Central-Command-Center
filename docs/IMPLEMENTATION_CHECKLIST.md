@@ -419,3 +419,57 @@ No staging environment was created, per owner direction. No paid AI or external 
 - [x] Map Organization and GitHub product domains into the Security capability-readiness view using their actual backend capabilities.
 
 - [x] Record static frontend interaction and accessibility evidence in the frontend audit.
+
+
+## Verified engineering progress ledger — 2026-12-07
+
+This section records branch-level implementation and test evidence. An open PR is **not** a merge, staging release, production release, or owner-session verification.
+
+### Backup v2 — PR #57
+
+- [x] Implement owner-scoped portable export for the nine explicitly allowlisted datasets.
+- [x] Generate canonical SHA-256 manifests and validate each dataset before export.
+- [x] Report excluded task, agent, knowledge, provider, collaboration, orchestration, monitoring, automation, MCP, approval, and audit domains in the export envelope.
+- [x] Add `GET /api/export?version=2` while retaining the legacy v1 export route.
+- [x] Add `POST /api/import/preview` with bounded request-body validation, schema compatibility checks, relationship counts, ID-remap counts, and restore-capacity reporting.
+- [x] Add synchronized browser UI controls for portable v2 export and preview-only v2 import.
+- [x] Implement a separate atomic restore engine with fresh IDs, relationship remapping, safe imported states, owner-bound records, an audit event, and one D1 batch.
+- [x] Require a one-use owner approval bound to action `backup.restore`, production risk/environment, and the exact canonical backup fingerprint.
+- [x] Add migration 0024 for immutable, owner-scoped restore idempotency receipts.
+- [x] Add mocked-D1 tests for atomic batch behavior, ID remapping, approval enforcement, retries, conflicts, and failure handling.
+- [ ] Merge PR #57 only after separate owner approval.
+- [ ] Apply migration 0024 only after explicit database-change approval.
+- [ ] Add a separately reviewed, default-off HTTP execution route only after owner approval design review.
+- [ ] Perform a real backup/restore round trip only after explicit staging or production write approval.
+- [ ] Verify authenticated Android and desktop export/preview behavior.
+- [ ] Mark production released only after deployment and post-deployment verification.
+
+**Safety boundary:** the restore engine is not imported by `src/api.ts`; there is no restore execution endpoint. Migration 0024 is not applied. No staging or production database writes have been executed. The 900-record restore limit is enforced before any restore batch.
+
+### Frontend DOM-XSS and URL hardening — PR #59
+
+- [x] Add credential-free HTTP/HTTPS URL validation before rendering pinned shortcuts, project shortcuts, and provider resource links.
+- [x] Escape dynamic global-search and security-navigation values before HTML insertion.
+- [x] Synchronize `src/assets/app.js.txt` and `public/app.js`.
+- [x] Add regression tests for unsafe URL schemes, embedded URL credentials, dynamic HTML escaping, and source/bundle parity.
+- [x] Pass typecheck, full test suite, browser JavaScript syntax, formatting, repository security, and production build-artifact workflows.
+- [ ] Merge PR #59 only after separate owner approval.
+- [ ] Verify authenticated Android and desktop rendering after deployment.
+
+### Automation audit consistency — PR #58
+
+- [x] Verify that workflow creation, workflow status changes, trigger creation, and run cancellation use atomic D1 batches for state and audit-event writes in the current main source.
+- [x] Add regression coverage to prevent future separation of audit and state changes.
+- [x] Pass CI, repository security, and production build-artifact workflows.
+- [ ] Merge PR #58 only after separate owner approval.
+
+### Architecture decision — Knowledge full-text search
+
+Do not introduce an FTS5 virtual table into the D1 schema without a separate backup/restore compatibility plan. Cloudflare's D1 changelog states that exporting databases with virtual tables requires the `sqlite3_cli_only` compatibility option and that the resulting dump cannot be imported back into D1 using the standard import path. See [Cloudflare D1 virtual-table export guidance](https://developers.cloudflare.com/changelog/post/2026-11-12-d1-export-virtual-tables/).
+
+- [ ] Design a portable relational token-index approach or another D1-export-compatible search strategy.
+- [ ] Include existing-document backfill, transactional index maintenance, owner scoping, query ranking, migration rollback, and backup/restore tests before marking full-text indexing complete.
+
+### Release status
+
+PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or deployed by this work. No production database, Worker settings, secrets, billing, paid AI, or external MCP execution has been changed. Existing production-release gates and owner-session verification requirements remain open.
