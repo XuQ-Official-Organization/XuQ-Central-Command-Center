@@ -9,7 +9,9 @@ const [html, js, publicJs, css, canonicalCss, indexSource, serviceWorker] = awai
   readFile(new URL("src/assets/app.js.txt", root), "utf8"),
   readFile(new URL("public/app.js", root), "utf8"),
   readFile(new URL("public/styles.css", root), "utf8"),
-  readFile(new URL("src/assets/styles.css.txt", root), "utf8"),\n  readFile(new URL("src/index.ts", root), "utf8"),\n  readFile(new URL("src/assets/sw.js.txt", root), "utf8")
+  readFile(new URL("src/assets/styles.css.txt", root), "utf8"),
+  readFile(new URL("src/index.ts", root), "utf8"),
+  readFile(new URL("src/assets/sw.js.txt", root), "utf8")
 ]);
 
 test("mobile More menu exposes every desktop destination outside the primary tabs", () => {
