@@ -50,15 +50,6 @@ export const TASK_TRANSITIONS: Record<TaskStatus, readonly TaskStatus[]> = {
 
 export const canTransitionTaskStatus = (from: TaskStatus, to: TaskStatus): boolean => from === to || TASK_TRANSITIONS[from].includes(to);
 
-const appendEvent = async (
-  env: Env, ownerId: string, actorId: string, taskId: string, eventType: string, details: Record<string, unknown>
-): Promise<void> => {
-  await env.DB.prepare(
-    "INSERT INTO task_events (id, owner_id, task_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?)"
-  ).bind(crypto.randomUUID(), ownerId, taskId, actorId, eventType, JSON.stringify(details)).run();
-};
-
-
 export type TaskRunStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled";
 export interface TaskRunRecord {
   id: string;
@@ -220,10 +211,17 @@ export async function createTask(
   if (workspaceId && !(await ownsProject(env, ownerId, workspaceId))) throw new Error("task_workspace_not_found");
   if (dueAt && (!Number.isFinite(Date.parse(dueAt)) || new Date(dueAt).toISOString() !== dueAt)) throw new Error("task_due_date_invalid");
   const id = crypto.randomUUID();
-  await env.DB.prepare(
-    "INSERT INTO tasks (id, owner_id, workspace_id, title, description, status, priority, due_at) VALUES (?, ?, ?, ?, ?, 'inbox', ?, ?)"
-  ).bind(id, ownerId, workspaceId, title, description, priority, dueAt).run();
-  await appendEvent(env, ownerId, actorId, id, "task.created", { status: "inbox", priority, workspace_id: workspaceId });
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO tasks (id, owner_id, workspace_id, title, description, status, priority, due_at) VALUES (?, ?, ?, ?, ?, 'inbox', ?, ?)"
+    ).bind(id, ownerId, workspaceId, title, description, priority, dueAt),
+    env.DB.prepare(
+      "INSERT INTO task_events (id, owner_id, task_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, id, actorId, "task.created",
+      JSON.stringify({ status: "inbox", priority, workspace_id: workspaceId }))
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("task_create_failed");
   const task = await env.DB.prepare("SELECT * FROM tasks WHERE id = ? AND owner_id = ?")
     .bind(id, ownerId).first<TaskRecord>();
   if (!task) throw new Error("task_create_failed");
@@ -250,9 +248,6 @@ export async function updateTask(
   if (workspaceId && !(await ownsProject(env, ownerId, workspaceId))) throw new Error("task_workspace_not_found");
   if (dueAt && (!Number.isFinite(Date.parse(dueAt)) || new Date(dueAt).toISOString() !== dueAt)) throw new Error("task_due_date_invalid");
   const completedAt = nextStatus === "completed" ? (current.completed_at ?? new Date().toISOString()) : null;
-  await env.DB.prepare(
-    "UPDATE tasks SET workspace_id = ?, title = ?, description = ?, status = ?, priority = ?, due_at = ?, completed_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
-  ).bind(workspaceId, title, description, nextStatus, nextPriority, dueAt, completedAt, taskId, ownerId).run();
   const changed: Record<string, unknown> = {};
   if (title !== current.title) changed.title = true;
   if (description !== current.description) changed.description = true;
@@ -260,7 +255,22 @@ export async function updateTask(
   if (nextPriority !== current.priority) changed.priority = { from: current.priority, to: nextPriority };
   if (workspaceId !== current.workspace_id) changed.workspace_id = workspaceId;
   if (dueAt !== current.due_at) changed.due_at = dueAt;
-  if (Object.keys(changed).length) await appendEvent(env, ownerId, actorId, taskId, "task.updated", changed);
+  const update = env.DB.prepare(
+    "UPDATE tasks SET workspace_id = ?, title = ?, description = ?, status = ?, priority = ?, due_at = ?, completed_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ? AND priority = ? AND title = ? AND description = ? AND workspace_id IS ? AND due_at IS ? AND completed_at IS ? AND updated_at = ?"
+  ).bind(
+    workspaceId, title, description, nextStatus, nextPriority, dueAt, completedAt,
+    taskId, ownerId, current.status, current.priority, current.title, current.description,
+    current.workspace_id, current.due_at, current.completed_at, current.updated_at
+  );
+  const statements = [update];
+  if (Object.keys(changed).length) {
+    statements.push(env.DB.prepare(
+      "INSERT INTO task_events (id, owner_id, task_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, taskId, actorId, "task.updated", JSON.stringify(changed)));
+  }
+  // The task write and its audit event are committed or rolled back as one D1 transaction.
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("task_update_conflict");
   return await env.DB.prepare("SELECT * FROM tasks WHERE id = ? AND owner_id = ?")
     .bind(taskId, ownerId).first<TaskRecord>();
 }
@@ -274,17 +284,23 @@ export async function addTaskDependency(
     env.DB.prepare("SELECT id FROM tasks WHERE id = ? AND owner_id = ?").bind(dependsOnTaskId, ownerId).first<{ id: string }>()
   ]);
   if (!task || !blocker) throw new Error("task_not_found");
-  const inserted = await env.DB.prepare(
-    "INSERT OR IGNORE INTO task_dependencies (id, owner_id, task_id, depends_on_task_id) SELECT ?, ?, ?, ? WHERE NOT EXISTS (WITH RECURSIVE reachable(id) AS (SELECT depends_on_task_id FROM task_dependencies WHERE owner_id = ? AND task_id = ? UNION SELECT d.depends_on_task_id FROM task_dependencies d JOIN reachable r ON d.task_id = r.id WHERE d.owner_id = ?) SELECT 1 FROM reachable WHERE id = ?)"
-  ).bind(crypto.randomUUID(), ownerId, taskId, dependsOnTaskId, ownerId, dependsOnTaskId, ownerId, taskId).run();
-  if ((inserted.meta?.changes ?? 0) === 0) {
+  const statements = [
+    env.DB.prepare(
+      "INSERT OR IGNORE INTO task_dependencies (id, owner_id, task_id, depends_on_task_id) SELECT ?, ?, ?, ? WHERE NOT EXISTS (WITH RECURSIVE reachable(id) AS (SELECT depends_on_task_id FROM task_dependencies WHERE owner_id = ? AND task_id = ? UNION SELECT d.depends_on_task_id FROM task_dependencies d JOIN reachable r ON d.task_id = r.id WHERE d.owner_id = ?) SELECT 1 FROM reachable WHERE id = ?)"
+    ).bind(crypto.randomUUID(), ownerId, taskId, dependsOnTaskId, ownerId, dependsOnTaskId, ownerId, taskId),
+    env.DB.prepare(
+      "INSERT INTO task_events (id, owner_id, task_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, taskId, actorId, "task.dependency.added",
+      JSON.stringify({ depends_on_task_id: dependsOnTaskId }))
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) === 0) {
     const existing = await env.DB.prepare(
       "SELECT id FROM task_dependencies WHERE owner_id = ? AND task_id = ? AND depends_on_task_id = ?"
     ).bind(ownerId, taskId, dependsOnTaskId).first<{ id: string }>();
     if (existing) return;
     throw new Error("task_dependency_cycle");
   }
-  await appendEvent(env, ownerId, actorId, taskId, "task.dependency.added", { depends_on_task_id: dependsOnTaskId });
 }
 
 export async function listTaskDependencies(
