@@ -1,37 +1,37 @@
 # Implementation checklist
 
-## Authoritative continuation snapshot — 2026-12-07
+## Authoritative continuation snapshot — 2026-12-07 (refreshed)
 
-This section is the current source of truth. Older dated snapshots and PR notes below are historical records only and must not be used to infer current GitHub, CI, or production state.
+This is the current source of truth. Older snapshots and historical PR notes below must not be used to infer current repository or production state.
 
 - Product: **XûQ Central Command Center**.
 - Repository: `XuQ-Official-Organization/XuQ-Central-Command-Center`.
-- Current default-branch commit verified during this audit: `6a439f1d04f9f56aa91779a6e35fff8e2a3c0505`.
-- PR #82: **closed and merged**; merge commit `d74fa524c42823600ef306f8184259b5f13e31c9`.
-- PR #84: **closed and merged**; merge commit `1a7f8c5ca923cb6caf52966ca2bb5baa8ac36b91`.
-- PR #85: documentation-only release-state reconciliation; **open and unmerged**. Latest head `27059654271b6d84417b65f474284781d71b9b23`. The immediately preceding source-identical/docs-only head `126b918667d99c093e1f9eb405e9b1226c5ade4d` passed CI, typecheck, 427 tests, Worker build, secret scanning, and dependency audit; artifact ID `16064337598`, SHA-256 `ebec2b08463a9dba7563f560cf36dd35a5884bc1288aec4e516a6ff11767180e`. No new workflow run was returned for the latest docs-only head; artifact is not deployed.
-- PR #86: Cloudflare R2/Workers KV discovery API fix; **open and unmerged**. Exact head `fc9b21f438b13a7d849f6d8a3d961dd2d8460271` passed CI (428/428 tests), Worker build, dependency audit, and secret scanning. Candidate artifact ID `16065911434`, 350,678 bytes, SHA-256 `7bc50666ea6c9e58b522bbd8f64b2aa75428dd928882454c63bfc69844cf051c`. Not deployed.
-- The latest default-branch commit is later than both merge commits. It updates generated Worker/static assets and is marked `[skip ci]`. No GitHub Actions push workflow run was returned for this exact SHA. Therefore, do not claim that the exact current `main` commit has passed CI.
-- Current feature matrix: **224 total; 163 Partial; 61 Unverified; 0 Verified**. Canonical count for regression verification: **163 Partial, 61 Unverified, and 0 Verified rows (224 total)**. The matrix's 224 named capabilities remain the baseline; 0 Verified means no capability currently meets the complete source, test, security, runtime, and release evidence standard.
-- Production Worker: `xuq-central-command-center`, version 12, 100% traffic, source commit `5015e7f0f951e4a84d248109242711fb1f370754`. This is behind current `main`.
-- Production D1: `xuq-central-command-center-db`; read-only migration ledger confirms migrations `0001`–`0025`. Migration `0026_project_dependencies.sql` is not applied.
-- A D1 integrity diagnostic returned `SQLITE_AUTH`; database integrity and foreign-key checks are therefore **not verified** by that diagnostic.
-- Authenticated Android and desktop owner-session acceptance remains outstanding. Source-level tests do not establish that all controls work in a real authenticated browser session.
-- Organization membership remains blocked on stable tenant identity, a trusted dynamic member directory, invitation lifecycle, and tenant-wide authorization.
-- Provider inventory remains read-only. Full provider lifecycle operations are not complete. Agent execution, automation dispatch, paid AI, and external MCP execution remain disabled pending their separate security and approval gates.
-- No production database migration, Worker deployment, production settings/secrets change, staging write, PR merge, or external execution was performed in this audit.
+- Current default branch commit: `7e86197118519c79a7e9cce7144293ff7cc2a856` (`build: refresh locked dependencies and Worker modules [skip ci]`). The exact commit has no recorded push CI run because it is marked `[skip ci]`; do not claim exact-SHA CI.
+- PR #85 (release-state documentation reconciliation): **merged** at `a834cf58825ff6eadbb6c43dc96bb3481c20be09`.
+- PR #86 (Cloudflare R2 and Workers KV discovery dispatcher fix): **merged** at `2ea12291989186054b7ca8e2c9c1b4817f19db33`. Source CI previously passed 428/428 tests, build, dependency audit, and secret scanning.
+- PR #87 (organization tenant identity schema foundation): **merged** at `03885f8c0879c848bebbffd3725c0ad24b8f9f43`. Migration `0027_organization_tenant_identity.sql` is now in main. It is additive only and is **not applied to production**.
+- PR #88 (fail-closed organization membership resolver): **open, unmerged**. Exact head `f27be31c6d5384c488d5702dd87df8eb2e6842d7`. CI passed typecheck and **434/434 tests, 0 failed**; Worker build succeeded without deployment; dependency audit and secret scanning passed. This is a resolver foundation only and is not yet wired into API routes because canonical tenant ID and approved subject mapping remain unresolved.
+- Checked-in migrations: `0001`–`0027`. Production D1 read-only ledger last confirmed `0001`–`0025`; therefore migrations `0026_project_dependencies.sql` and `0027_organization_tenant_identity.sql` remain unapplied in production.
+- Feature matrix baseline remains **224 total; 163 Partial; 61 Unverified; 0 Verified**. A capability is not Verified merely because its UI, API, schema, or unit tests exist; complete runtime, security, integration, and release evidence is required.
+- Production Worker: `xuq-central-command-center`, previously verified version 12 with 100% traffic, source commit `5015e7f0f951e4a84d248109242711fb1f370754`. This is behind current main. No deployment was performed in this continuation.
+- Production D1: `xuq-central-command-center-db`. The prior integrity diagnostic returned `SQLITE_AUTH`; database integrity and foreign-key checks remain unverified.
+- Authenticated Android and desktop owner-session acceptance remains outstanding. Static navigation checks and automated unit tests do not establish real-browser acceptance.
+- Organization is incomplete: canonical tenant ID, trusted dynamic member directory, membership provisioning, invitation lifecycle, route-wide tenant authorization, legacy data mapping, and multi-user runtime acceptance remain release gates.
+- Provider lifecycle is incomplete: upstream credential revocation, operational key rotation, scope validation, lifecycle recovery, stale-resource reconciliation, and live provider acceptance remain release gates.
+- Agent execution, automation dispatch, paid AI, and external MCP execution remain disabled pending separate security and approval gates.
+- No production migration, Worker deployment, production settings/secrets change, staging write, or external execution was performed in this continuation. PRs #85–#87 are already merged in repository history; this assistant did not perform those merges.
 
 ### Release gates — do not mark complete without evidence
 
 - [ ] Reconcile and audit all 224 capability rows against current source, APIs, migrations, authorization, failure handling, tests, documentation, and runtime evidence.
-- [ ] Complete route-wide authorization inventory for all 54 API paths; verify Cloudflare Access organization-owner policy, stable tenant identity, dynamic membership lifecycle, and adversarial cross-tenant tests. See `API_AUTHORIZATION_AUDIT_2026-12-07.md`.
+- [ ] Complete route-wide authorization inventory; verify Cloudflare Access organization-owner policy, stable tenant identity, dynamic membership lifecycle, and adversarial cross-tenant tests.
 - [ ] Run typecheck, full test suite, security/dependency/secret checks, and Worker build on the exact release SHA; retain successful run IDs and artifact digest.
-- [ ] Perform browser-level Android and desktop acceptance of every route, sidebar item, button, dialog, form, filter, search action, and API-backed workflow.
-- [ ] Resolve or explicitly approve documented blockers, including Organization tenant/membership architecture and provider lifecycle scope.
+- [ ] Perform authenticated Android and desktop browser acceptance of every route, sidebar item, button, dialog, form, filter, search action, and API-backed workflow.
+- [ ] Resolve documented Organization and provider lifecycle blockers.
 - [ ] Obtain Agent Lee's Cloudflare preflight: exact target account/Worker/D1, current bindings and secret-name preservation, backup/export evidence, migration ordering, rollback procedure, and health checks.
-- [ ] Obtain explicit owner approval for any production D1 migration, production Worker deployment, settings/secrets change, staging write, paid AI enablement, or external MCP execution immediately before that specific action.
-- [ ] Deploy only the approved, fully tested commit and migration set; verify the exact Worker version, traffic allocation, public app, authenticated owner workflows, API health, D1 migration ledger, and rollback readiness.
-- [ ] Update all release records only after post-deployment evidence is captured. Do not equate merged PRs, passing source tests, or 100% Worker traffic with full production release.
+- [ ] Obtain explicit owner approval for each specific production D1 migration, production Worker deployment, production settings/secrets change, staging write, paid AI enablement, or external MCP execution immediately before that action.
+- [ ] Deploy only the approved, fully tested commit and migration set; verify exact Worker version, traffic allocation, public app, authenticated owner workflows, API health, D1 migration ledger, and rollback readiness.
+- [ ] Update release records only after post-deployment evidence is captured. Merged PRs, passing source tests, and 100% Worker traffic do not by themselves constitute full production release.
 
 ### Continuation rules
 
