@@ -425,3 +425,13 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Added a source-level regression test for exception recovery and accessible active-navigation state.
 - [ ] Confirm CI, browser bundle syntax, security checks and Worker build on the final branch head.
 - [ ] Verify every sidebar destination in the authenticated Android and desktop runtime; source-level fallback coverage is not a substitute for this check.
+
+
+### Cloudflare provider inventory enrichment — 2026-12-07
+- [x] Worker inventory exposes bounded compatibility date/flags, handler names, asset/module indicators, logpush state, deployment source and observability-enabled state.
+- [x] D1 inventory exposes jurisdiction and file-size metadata.
+- [x] Sensitive Worker binding data and secret values are deliberately excluded from normalized inventory output.
+- [x] Regression tests include sensitive provider fields and verify they do not leak.
+- [x] Typecheck, complete tests, browser syntax, whitespace, dependency audit, secret scan and Worker build passed at `0d64c85e2d56f63b8ba5d4eeb97a1b2231400da6`.
+- [ ] Authenticated Android/desktop runtime verification remains open.
+- [ ] Worker/D1 operations beyond read-only inventory remain unimplemented; no management capability is implied by this metadata enrichment.
