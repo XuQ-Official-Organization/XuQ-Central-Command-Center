@@ -178,3 +178,36 @@ test("Knowledge token and marker tables reject cross-owner writes", async () => 
     database.close();
   }
 });
+
+test("Knowledge derived token and verification rows cascade with their source document", async () => {
+  const { database, env, service } = await createHarness();
+  try {
+    insertDocument(database, { id: "cascade-doc", ownerId: "owner-a", title: "Cascade test", content: "remove me" });
+    await service.backfillKnowledgeSearchIndex(env, "owner-a", "", 10);
+    await service.verifyKnowledgeSearchIndex(env, "owner-a", "", 10);
+    assert.ok(database.prepare("SELECT COUNT(*) AS count FROM knowledge_search_tokens WHERE owner_id = ? AND document_id = ?").get("owner-a", "cascade-doc").count > 0);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM knowledge_search_index_documents WHERE owner_id = ? AND document_id = ?").get("owner-a", "cascade-doc").count, 1);
+    database.prepare("DELETE FROM knowledge_documents WHERE id = ? AND owner_id = ?").run("cascade-doc", "owner-a");
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM knowledge_search_tokens WHERE owner_id = ? AND document_id = ?").get("owner-a", "cascade-doc").count, 0);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM knowledge_search_index_documents WHERE owner_id = ? AND document_id = ?").get("owner-a", "cascade-doc").count, 0);
+  } finally {
+    database.close();
+  }
+});
+
+test("restored Knowledge documents remain unready until bounded rebuild and exact verification", async () => {
+  const { database, env, service } = await createHarness();
+  try {
+    // Simulate the portable restore engine inserting an authoritative document without derived rows.
+    insertDocument(database, { id: "restored-doc", ownerId: "owner-a", title: "Restored knowledge", content: "rebuild required" });
+    assert.deepEqual(await service.getKnowledgeSearchIndexStatus(env, "owner-a"), {
+      total_documents: 1, verified_documents: 0, pending_documents: 1, ready: false
+    });
+    await service.backfillKnowledgeSearchIndex(env, "owner-a", "", 10);
+    assert.equal((await service.getKnowledgeSearchIndexStatus(env, "owner-a")).ready, false);
+    await service.verifyKnowledgeSearchIndex(env, "owner-a", "", 10);
+    assert.equal((await service.getKnowledgeSearchIndexStatus(env, "owner-a")).ready, true);
+  } finally {
+    database.close();
+  }
+});
