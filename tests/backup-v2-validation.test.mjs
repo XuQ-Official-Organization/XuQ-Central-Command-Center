@@ -129,7 +129,7 @@ test("rejects credential-like values embedded in portable text", async () => {
 
   const nestedJson = await makeEnvelope({ agent_profiles: [{
     id: "a-1", display_name: "Agent", role: "reviewer", status: "draft",
-    operating_mode: "manual_only", capabilities_json: "[\\"api_key=abcdefghijklmno\\"]"
+    operating_mode: "manual_only", capabilities_json: JSON.stringify(["api_key=abcdefghijklmno"])
   }] });
   assert.ok((await validateBackupV2Envelope(nestedJson)).errors.includes("backup_forbidden_value:agent_profiles"));
 });
