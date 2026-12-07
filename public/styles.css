@@ -1131,3 +1131,9 @@ input::placeholder,textarea::placeholder{color:#71819b}
 .primary-nav{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 .primary-nav::-webkit-scrollbar{width:6px}
 .primary-nav::-webkit-scrollbar-thumb{border-radius:8px;background:var(--line)}
+
+.github-pull-request-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:14px 0;color:var(--muted);font-size:13px}
+.github-pull-request-controls select{min-height:38px;min-width:140px;padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--text)}
+#github-pull-requests-panel .integration-row{align-items:flex-start}
+#github-pull-requests-panel .provider-discovery-actions{justify-content:flex-end;align-items:center}
+#github-pull-requests-panel .provider-discovery-actions a{font-size:12px}
