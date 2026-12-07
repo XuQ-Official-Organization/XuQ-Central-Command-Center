@@ -1497,10 +1497,6 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     return json({ freshness: await getKnowledgeFreshnessReport(env, ownerId) });
   }
 
-  if (request.method === "GET" && path === "/api/knowledge/freshness") {
-    return json({ freshness: await getKnowledgeFreshnessReport(env, ownerId) });
-  }
-
   if (request.method === "GET" && path === "/api/knowledge/index/status") {
     try {
       return json({ index: await getKnowledgeSearchIndexStatus(env, ownerId) });
