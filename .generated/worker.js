@@ -7196,7 +7196,7 @@ __name(handleApi, "handleApi");
 import indexHtml from "./27aa9baf23283eec74eb9e74f4b91f57545df6aa-index.html";
 import appJs from "./223fdcc186e5f10c119d1b865809d0189d8f8008-app.js.txt";
 import stylesCss from "./2456999f06bc47eb5068d485231e2f5861e00eb7-styles.css.txt";
-import serviceWorker from "./eeba727db4ce5e2d2cc0a4e59eb707a03b55bd02-sw.js.txt";
+import serviceWorker from "./8e64f38d7334462b2aca495cc9aafebc793a87b0-sw.js.txt";
 var securityHeaders = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
