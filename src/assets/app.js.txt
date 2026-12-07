@@ -410,7 +410,7 @@ const loadIntegrations = async (append = false) => {
     const [providers, connections, resources, sync, audit] = await Promise.all([
       api("/api/providers"),
       api("/api/provider-connections"),
-      api("/api/resources?limit=50&offset="+offset),
+      api("/api/resources?limit=50&offset="+offset+"&q="+encodeURIComponent($("#resource-inventory-search")?.value || "")),
       api("/api/provider-sync-state"),
       api("/api/audit-events")
     ]);
@@ -1672,6 +1672,8 @@ $("#category-filter").addEventListener("change", (event) => { state.category = e
 $("#environment-filter").addEventListener("change", (event) => { state.environment = event.target.value; render(); });
 $("#refresh-operations").addEventListener("click", loadOperations);
 $("#refresh-integrations").addEventListener("click", () => { state._resourceRows = null; state.resourceOffset = 0; loadIntegrations(); });
+$("#resource-inventory-search").addEventListener("change", () => { state._resourceRows = null; state.resourceOffset = 0; loadIntegrations(); });
+$("#resource-inventory-search").addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); state._resourceRows = null; state.resourceOffset = 0; loadIntegrations(); } });
 $("#refresh-approvals").addEventListener("click", loadApprovals);
 $("#refresh-tasks").addEventListener("click", loadTasks);
 $("#refresh-workforce").addEventListener("click", loadWorkforce);
