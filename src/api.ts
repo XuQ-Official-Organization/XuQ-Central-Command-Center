@@ -2158,6 +2158,11 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     const offset = Number.isSafeInteger(offsetValue) ? Math.min(Math.max(offsetValue, 0), 10000) : 0;
     const filters: string[] = ["r.owner_id = ?"];
     const values: Array<string | number> = [ownerId];
+    const searchTerm = cleanText(url.searchParams.get("q"), 120);
+    if (searchTerm) {
+      filters.push("(instr(lower(r.display_name), lower(?)) > 0 OR instr(lower(r.description), lower(?)) > 0 OR instr(lower(r.resource_type), lower(?)) > 0 OR instr(lower(r.provider_key), lower(?)) > 0)");
+      values.push(searchTerm, searchTerm, searchTerm, searchTerm);
+    }
     for (const [parameter, column, max] of [
       ["provider", "r.provider_key", 64],
       ["type", "r.resource_type", 100],
