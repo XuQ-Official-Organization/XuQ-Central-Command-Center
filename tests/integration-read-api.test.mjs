@@ -54,7 +54,8 @@ test("integrations view is reachable from desktop and mobile navigation", async 
 test("integration inventory only opens validated HTTPS provider links and labels unimplemented providers honestly", async () => {
   const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
   const css = await readFile(new URL("../public/styles.css", import.meta.url), "utf8");
-  assert.match(app, /\^https:/);
+  assert.match(app, /safeHttpUrl\(item\.canonical_url\)/);
+  assert.match(app, /new URL\(resourceHref\)\.protocol === "https:"/);
   assert.match(app, /rel="noopener noreferrer"/);
   assert.match(app, /CATALOG ONLY/);
   assert.match(app, /Connect a supported provider to begin read-only resource discovery/);
