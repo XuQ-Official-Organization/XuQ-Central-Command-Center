@@ -232,3 +232,15 @@ test("resource workspace assignment is owner-scoped, same-origin guarded and aud
   assert.match(route, /INSERT INTO audit_events/);
   assert.match(route, /resource\.workspace\.assigned/);
 });
+
+test("resource inventory exposes workspace assignment controls backed by the audited owner-scoped API", async () => {
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  assert.match(app, /data-resource-workspace/);
+  assert.match(app, /data-assign-resource/);
+  assert.match(app, /api\("\/api\/resources\/".*\/workspace/);
+  assert.match(app, /workspace_id:workspace\.value\|\|null/);
+  assert.match(api, /const resourceWorkspaceMatch = path\.match/);
+  assert.match(api, /UPDATE resource_inventory SET workspace_id/);
+  assert.match(api, /resource\.workspace\.assigned/);
+});
