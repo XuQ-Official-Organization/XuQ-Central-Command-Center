@@ -6,7 +6,7 @@
 - Latest verified code commit: `807f0477e555c2c7daeec13df987ec65f45ad9ed` (source); latest documentation commit `726f31d2f4d67f92633daf520295cd80e0514017`.
 - PR #82: open, Draft, unmerged; base is `main` at `5015e7f0f951e4a84d248109242711fb1f370754`.
 - Latest commit CI (`3b4c9fef6d2b4df0ab3580f243ae8cca38615624`): Typecheck/tests, dependency audit, secret scanning, and Worker/static-assets build all passed.
-- Current capability matrix: 224 rows; 26 evidence-backed Partial, 198 Unverified. No capability is being called fully Verified from source-only evidence.
+- Current capability matrix: 224 rows; 34 evidence-backed Partial, 190 Unverified. No capability is being called fully Verified from source-only evidence.
 - Latest verification on `73be55e33a7a1ad17d021b1a2ea1293e46ccf918`: CI passed **385/385 tests, 0 failures**; the two delegated New Task interaction tests passed; Repository Security passed; Production build artifact passed. These are branch-level checks only, not an authenticated production browser check or deployment.
 - Latest GitHub branch-protection inspection slice on `38ccf4ea2d25fbe89ba32b516ede389682c19683`: read-only default-branch settings endpoint and UI expose approval count, code-owner review, stale-review dismissal, required status checks, admin enforcement, force-push/deletion and conversation-resolution settings; unprotected default branches are reported distinctly. CI passed **388/388 tests, 0 failures**; Repository Security and Production build artifact passed. No GitHub settings were changed.
 - Latest GitHub Actions artifact inventory slice on `807f0477e555c2c7daeec13df987ec65f45ad9ed`: repository inventory now exposes paginated read-only artifact metadata, size, expiry, creation date and originating workflow-run link. CI passed **390/390 tests, 0 failures**; Repository Security and Production build artifact passed. No artifact download, deletion, or workflow execution was performed.
@@ -524,7 +524,7 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 - [ ] Review and complete PR #82; no merge or deployment performed.
 - [ ] Review migration 0026 and obtain explicit production database-change approval before applying it.
 - [ ] Complete authenticated Android/desktop owner-session acceptance and live Worker log review.
-- [ ] Reconcile all 224 capability rows; the current `FEATURE_IMPLEMENTATION_MATRIX.md` contains 26 Partial, 198 Unverified, and 0 Verified rows (224 total). Keep this count synchronized with the matrix whenever evidence changes.
+- [ ] Reconcile all 224 capability rows; the current `FEATURE_IMPLEMENTATION_MATRIX.md` contains 34 Partial, 190 Unverified, and 0 Verified rows (224 total). Keep this count synchronized with the matrix whenever evidence changes.
 - [ ] Obtain action-specific approval before PR merge, production mutation, or production deployment.
 
 **Safety:** This audit used read-only Cloudflare API calls and SELECT-only D1 queries. No production resource or data was modified.
