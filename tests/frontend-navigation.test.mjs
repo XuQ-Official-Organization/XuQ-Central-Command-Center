@@ -454,5 +454,5 @@ test("project dialog exposes and persists owner-scoped project dependencies", as
   assert.match(js, /const refreshDependencyOptions/);
   assert.match(js, /api\("\/api\/projects\/".*\/dependencies/);
   assert.match(js, /dependency_ids:dependencyIds/);
-  assert.match(js, /Circular dependencies are blocked/);
+  assert.match(html, /Circular dependencies are blocked/);
 });
