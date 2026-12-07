@@ -2170,7 +2170,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
           if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
           const safe: Record<string, string | number | boolean | null> = {};
           for (const [key, value] of Object.entries(parsed as Record<string, unknown>).slice(0, 24)) {
-            if (!/^[a-z][a-z0-9_]{0,63}$/.test(key)) continue;
+            if (!/^[a-z][a-z0-9_]{0,63}$/.test(key) || /token|secret|credential|password|private|authorization|access_key|signing_key/i.test(key)) continue;
             if (typeof value === "string") safe[key] = value.slice(0, 240);
             else if (typeof value === "number" && Number.isFinite(value)) safe[key] = value;
             else if (typeof value === "boolean" || value === null) safe[key] = value;
