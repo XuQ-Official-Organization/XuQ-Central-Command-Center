@@ -20,7 +20,32 @@
     security: "#security-section"
   };
   document.addEventListener("click", (event) => {
-    const button = event.target instanceof Element ? event.target.closest("button[data-view]") : null;
+    const target = event.target instanceof Element ? event.target : null;
+    const addTaskButton = target?.closest("#add-task");
+    if (addTaskButton) {
+      // Keep this critical owner action available even if a later feature
+      // initializer fails before its module-specific handlers are registered.
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const form = document.querySelector("#task-form");
+      const workspace = document.querySelector("#task-workspace");
+      const dialog = document.querySelector("#task-dialog");
+      if (!form || !workspace || !dialog || typeof dialog.showModal !== "function") {
+        const notice = document.querySelector("#tasks-notice");
+        if (notice) notice.textContent = "Task creation is unavailable because the task form could not be initialized.";
+        return;
+      }
+      form.reset();
+      workspace.replaceChildren(new Option("Unassigned workspace", ""));
+      for (const project of state.projects) {
+        const option = new Option(String(project.name || "Untitled workspace"), String(project.id));
+        workspace.add(option);
+      }
+      if (!dialog.open) dialog.showModal();
+      return;
+    }
+
+    const button = target?.closest("button[data-view]") || null;
     if (!button) return;
     const view = button.dataset.view;
     const navigate = window.__xuqNavigateView;
@@ -2341,11 +2366,6 @@ $("#agent-assignments").addEventListener("change", async (event) => {
     await loadWorkforce();
   } catch (error) { $("#workforce-notice").textContent = error.message; await loadWorkforce(); }
   finally { select.disabled = false; }
-});
-$("#add-task").addEventListener("click", () => {
-  $("#task-form").reset();
-  $("#task-workspace").innerHTML = '<option value="">Unassigned workspace</option>' + state.projects.map((item) => '<option value="'+escapeHtml(item.id)+'">'+escapeHtml(item.name)+'</option>').join("");
-  taskDialog.showModal();
 });
 $("#task-form").addEventListener("submit", async (event) => {
   event.preventDefault();
