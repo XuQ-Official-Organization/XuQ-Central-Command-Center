@@ -329,3 +329,56 @@ export async function listGitHubWorkflowRuns(
   const nextPage = result.nextPage && result.nextPage > page && result.nextPage <= 10000 ? result.nextPage : null;
   return { workflowRuns, nextPage };
 }
+
+export interface GitHubDependabotAlert {
+  number: number;
+  state: string;
+  severity: string | null;
+  advisoryId: string | null;
+  summary: string;
+  packageName: string | null;
+  ecosystem: string | null;
+  manifestPath: string | null;
+  vulnerableVersionRange: string | null;
+  firstPatchedVersion: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+  htmlUrl: string | null;
+}
+export async function listGitHubDependabotAlerts(
+  token: string, owner: string, repository: string, page: number, fetcher: typeof fetch = fetch
+): Promise<{ alerts: GitHubDependabotAlert[]; nextPage: number | null }> {
+  if (!token) throw new Error("github_credential_unavailable");
+  if (!validOwner(owner) || !/^[A-Za-z0-9_.-]{1,100}$/.test(repository) || repository === "." || repository === "..") throw new Error("github_repository_invalid");
+  if (!Number.isSafeInteger(page) || page < 1 || page > 10000) throw new Error("github_cursor_invalid");
+  const result = await githubRequest<Array<{
+    number: number; state?: string; html_url?: string; created_at?: string; updated_at?: string;
+    dependency?: { package?: { name?: string; ecosystem?: string }; manifest_path?: string };
+    security_advisory?: { ghsa_id?: string; summary?: string; severity?: string };
+    security_vulnerability?: { vulnerable_version_range?: string; first_patched_version?: { identifier?: string } | null };
+  }>>(
+    token, "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/dependabot/alerts?per_page=" + PAGE_SIZE + "&page=" + page + "&state=open", fetcher
+  );
+  if (!Array.isArray(result.data)) throw new Error("github_response_invalid");
+  const alerts = result.data.slice(0, PAGE_SIZE).flatMap((item): GitHubDependabotAlert[] => {
+    if (!Number.isSafeInteger(item.number) || !item.number) return [];
+    const htmlUrl = typeof item.html_url === "string" && item.html_url.startsWith("https://github.com/") ? item.html_url : null;
+    return [{
+      number: item.number,
+      state: typeof item.state === "string" ? item.state.slice(0, 40) : "open",
+      severity: typeof item.security_advisory?.severity === "string" ? item.security_advisory.severity.slice(0, 30) : null,
+      advisoryId: typeof item.security_advisory?.ghsa_id === "string" ? item.security_advisory.ghsa_id.slice(0, 40) : null,
+      summary: typeof item.security_advisory?.summary === "string" ? item.security_advisory.summary.slice(0, 500) : "Security advisory details unavailable.",
+      packageName: typeof item.dependency?.package?.name === "string" ? item.dependency.package.name.slice(0, 160) : null,
+      ecosystem: typeof item.dependency?.package?.ecosystem === "string" ? item.dependency.package.ecosystem.slice(0, 80) : null,
+      manifestPath: typeof item.dependency?.manifest_path === "string" ? item.dependency.manifest_path.slice(0, 240) : null,
+      vulnerableVersionRange: typeof item.security_vulnerability?.vulnerable_version_range === "string" ? item.security_vulnerability.vulnerable_version_range.slice(0, 160) : null,
+      firstPatchedVersion: typeof item.security_vulnerability?.first_patched_version?.identifier === "string" ? item.security_vulnerability.first_patched_version.identifier.slice(0, 80) : null,
+      createdAt: typeof item.created_at === "string" ? item.created_at.slice(0, 40) : null,
+      updatedAt: typeof item.updated_at === "string" ? item.updated_at.slice(0, 40) : null,
+      htmlUrl
+    }];
+  });
+  const nextPage = result.nextPage && result.nextPage > page && result.nextPage <= 10000 ? result.nextPage : null;
+  return { alerts, nextPage };
+}
