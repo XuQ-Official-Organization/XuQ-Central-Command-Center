@@ -1,7 +1,7 @@
 # XûQ Central Command Center — Complete Frontend and Feature Completion Mandate
 
 **Status:** Active implementation mandate  
-**Baseline:** `main` at `5015e7f0f951e4a84d248109242711fb1f370754` (2026-12-07)  
+**Production baseline:** Worker version 12 at source commit `5015e7f0f951e4a84d248109242711fb1f370754`. **Current repository baseline:** `main` at `6a439f1d04f9f56aa91779a6e35fff8e2a3c0505` (2026-12-07). PR #82 and PR #84 are merged; the exact current main SHA has no returned push-workflow run and must be validated before release.  
 **Canonical scope:** `MASTER_FEATURE_CATALOG.md` — 224 named capabilities across 20 domains; this is a baseline, not a scope ceiling.  
 **Product:** XûQ Central Command Center  
 **Priority:** Highest-quality complete frontend, end-to-end feature parity, and production acceptance.  
