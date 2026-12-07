@@ -424,3 +424,11 @@ test("every sidebar module has a matching content section and data loader", () =
     assert.match(js, new RegExp('if \\(' + (view === "central-agent" ? "centralAgent" : view === "ai-offices" ? "aiOffices" : view === "ai-providers" ? "aiProviders" : view) + '\\) \\{ ' + loader + '\\(\\); return; \\}'), view + " must load its data");
   }
 });
+
+test("global search traverses every resource inventory page and reports capped or invalid pagination", () => {
+  assert.match(js, /const loadAllGlobalSearchResources = async \(\) =>/);
+  assert.match(js, /api\("\/api\/resources\?limit=100&offset=" \+ offset\)/);
+  assert.match(js, /result\.next_offset === null \|\| result\.next_offset === undefined/);
+  assert.match(js, /next <= offset \|\| next > 10000/);
+  assert.match(js, /result\.value\?\.incomplete === true/);
+});
