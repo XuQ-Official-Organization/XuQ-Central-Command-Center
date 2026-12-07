@@ -496,6 +496,20 @@
           <div class="integration-summary-card"><span>OVERDUE</span><strong>—</strong></div>
           <div class="integration-summary-card"><span>ACTIVITY · 7 DAYS</span><strong>—</strong></div>
         </div>
+        <section class="analytics-chart-grid" aria-label="Workspace analytics charts">
+          <article class="analytics-chart-card">
+            <div class="analytics-chart-heading"><div><span class="section-kicker">WORKLOAD DISTRIBUTION</span><h3>Tasks by status</h3></div><span class="chart-source">LIVE · TASK ENGINE</span></div>
+            <div id="analytics-status-bar" class="analytics-chart" role="img" aria-label="Bar chart showing tasks by status"><div class="loading">Loading task status distribution…</div></div>
+          </article>
+          <article class="analytics-chart-card">
+            <div class="analytics-chart-heading"><div><span class="section-kicker">COMPOSITION</span><h3>Task status mix</h3></div><span class="chart-source">LIVE · TASK ENGINE</span></div>
+            <div id="analytics-status-donut" class="analytics-chart" role="img" aria-label="Donut chart showing the share of tasks by status"><div class="loading">Loading task status mix…</div></div>
+          </article>
+          <article class="analytics-chart-card analytics-chart-wide">
+            <div class="analytics-chart-heading"><div><span class="section-kicker">HISTORICAL MOVEMENT</span><h3>Workspace trends</h3><p>Captured snapshots only. Save snapshots over time to build a reliable trend line.</p></div><span class="chart-source">SNAPSHOT HISTORY</span></div>
+            <div id="analytics-history-line" class="analytics-chart" role="img" aria-label="Line chart showing task, open task and activity trends from historical snapshots"><div class="loading">Loading historical trend…</div></div>
+          </article>
+        </section>
         <div id="analytics-breakdowns" class="analytics-breakdowns"><div class="loading">Loading cross-module metrics…</div></div>
         <section class="integration-block" aria-labelledby="project-analytics-title">
           <div class="integration-block-heading"><div><h3 id="project-analytics-title">Project performance</h3><p>Task workload, blocked and overdue work, completion outcomes, and latest task activity by project.</p></div></div>
