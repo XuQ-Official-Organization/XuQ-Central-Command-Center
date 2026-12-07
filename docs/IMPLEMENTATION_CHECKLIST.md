@@ -3,8 +3,8 @@
 ## Current continuation snapshot — 2026-12-07
 
 - Active implementation branch: `work/complete-frontend-and-feature-parity`.
-- Latest verified PR #82 head: `8d26d3835588550eb8ce2518369edb547e72ce17` (checked 2026-12-07). Exact-head CI: **414 passed, 0 failed**; Repository Security and Production Build Artifact also succeeded. These are automated source/build checks only; they do not establish authenticated runtime acceptance or production release.
-- PR #82: open, Draft, unmerged; current head `8d26d3835588550eb8ce2518369edb547e72ce17`, base `main` at `5015e7f0f951e4a84d248109242711fb1f370754` (checked 2026-12-07).
+- Latest verified PR #82 head: `17282c1e72e1b72b69b2f50406253228c3520716` (checked 2026-12-07). Exact-head CI: **414 passed, 0 failed**; Repository Security and Production Build Artifact also succeeded. These are automated source/build checks only; they do not establish authenticated runtime acceptance or production release.
+- PR #82: open, Draft, unmerged; current head `17282c1e72e1b72b69b2f50406253228c3520716`, base `main` at `5015e7f0f951e4a84d248109242711fb1f370754` (checked 2026-12-07).
 - Current exact-head test summary is 414/414 passed; do not substitute older test totals from superseded commits.
 - Current capability matrix: 224 rows; **157 Partial, 67 Unverified, 0 Verified**. This is source/test evidence assessment only; no capability is called fully verified without authenticated runtime and release evidence.
 - Canonical matrix count for regression verification: **157 Partial, 67 Unverified, and 0 Verified rows (224 total)**.
