@@ -3,7 +3,7 @@ import type { Env, Project } from "./types";
 import { getProviderDefinition, listProviderDefinitions } from "./integrations/registry";
 import { deleteProviderCredential, loadProviderCredential, storeProviderCredential } from "./integrations/credential-vault";
 import { createCloudflareAdapter, verifyCloudflareToken } from "./integrations/cloudflare-adapter";
-import { createGitHubAdapter, listGitHubBranches, listGitHubCommits, listGitHubDependabotAlerts, listGitHubPullRequests, listGitHubWorkflowRuns, listGitHubWorkflows } from "./integrations/github-adapter";
+import { createGitHubAdapter, listGitHubBranches, listGitHubCommits, listGitHubDependabotAlerts, getGitHubDefaultBranchProtection, listGitHubPullRequests, listGitHubWorkflowRuns, listGitHubWorkflows } from "./integrations/github-adapter";
 import { createGitHubInstallationToken, fetchGitHubInstallation } from "./integrations/github-app-auth";
 import { createSupabaseAdapter, verifySupabaseToken } from "./integrations/supabase-adapter";
 import { createVercelAdapter, verifyVercelToken } from "./integrations/vercel-adapter";
@@ -1756,7 +1756,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     const [repositoryOwner, repositoryName, ...extra] = repository.split("/");
     const kind = cleanText(url.searchParams.get("kind"), 20);
     const pageValue = Number(url.searchParams.get("page") ?? 1);
-    if (!connectionId || !repositoryOwner || !repositoryName || extra.length || !["branches", "commits", "workflow_runs", "workflows", "dependabot_alerts"].includes(kind) || !Number.isSafeInteger(pageValue) || pageValue < 1 || pageValue > 10000) {
+    if (!connectionId || !repositoryOwner || !repositoryName || extra.length || !["branches", "commits", "workflow_runs", "workflows", "branch_protection", "dependabot_alerts"].includes(kind) || !Number.isSafeInteger(pageValue) || pageValue < 1 || pageValue > 10000) {
       return json({ error: "Provide a connected GitHub account, owner/repository, supported insight type, and page." }, 400);
     }
     const connection = await env.DB.prepare(
@@ -1787,6 +1787,10 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       if (kind === "workflows") {
         const result = await listGitHubWorkflows(installation.token, repositoryOwner, repositoryName, pageValue);
         return json({ repository, kind, items: result.workflows, next_page: result.nextPage });
+      }
+      if (kind === "branch_protection") {
+        const result = await getGitHubDefaultBranchProtection(installation.token, repositoryOwner, repositoryName);
+        return json({ repository, kind, protection: result });
       }
       const result = await listGitHubDependabotAlerts(installation.token, repositoryOwner, repositoryName, pageValue);
       return json({ repository, kind, items: result.alerts, next_page: result.nextPage });
