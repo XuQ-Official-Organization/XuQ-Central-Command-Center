@@ -2,6 +2,35 @@ var __defProp = Object.defineProperty;
 var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
 
 // src/auth.ts
+var JWKS_CACHE_TTL_MS = 5 * 60 * 1e3;
+var JWKS_FORCED_REFRESH_COOLDOWN_MS = 30 * 1e3;
+var cachedJwkSet = null;
+async function loadJwkSet(domain, forceRefresh = false) {
+  const now = Date.now();
+  if (cachedJwkSet?.domain === domain && cachedJwkSet.expiresAt > now) {
+    if (!forceRefresh) return cachedJwkSet.value;
+    if (now - cachedJwkSet.lastForcedRefreshAt < JWKS_FORCED_REFRESH_COOLDOWN_MS) {
+      return cachedJwkSet.value;
+    }
+  }
+  if (forceRefresh && cachedJwkSet?.domain === domain) {
+    cachedJwkSet.lastForcedRefreshAt = now;
+  }
+  const response = await fetch(`https://${domain}/cdn-cgi/access/certs`, {
+    headers: { Accept: "application/json" }
+  });
+  if (!response.ok) return null;
+  const value = await response.json();
+  if (!value || !Array.isArray(value.keys)) return null;
+  cachedJwkSet = {
+    domain,
+    expiresAt: now + JWKS_CACHE_TTL_MS,
+    lastForcedRefreshAt: forceRefresh ? now : 0,
+    value
+  };
+  return value;
+}
+__name(loadJwkSet, "loadJwkSet");
 var decodeBase64Url = /* @__PURE__ */ __name((value) => {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
   const binary = atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "="));
@@ -24,12 +53,14 @@ async function authenticate(request4, env) {
     if (!claims.exp || claims.exp <= now || claims.nbf !== void 0 && claims.nbf > now) return null;
     const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
     if (!audiences.includes(audience)) return null;
-    const response = await fetch(`https://${domain}/cdn-cgi/access/certs`, {
-      headers: { Accept: "application/json" }
-    });
-    if (!response.ok) return null;
-    const jwks = await response.json();
-    const jwk = jwks.keys.find((key) => key.kid === header.kid);
+    let jwks = await loadJwkSet(domain);
+    if (!jwks) return null;
+    let jwk = jwks.keys.find((key) => key.kid === header.kid);
+    if (!jwk) {
+      jwks = await loadJwkSet(domain, true);
+      if (!jwks) return null;
+      jwk = jwks.keys.find((key) => key.kid === header.kid);
+    }
     if (!jwk) return null;
     const publicKey = await crypto.subtle.importKey(
       "jwk",
@@ -298,6 +329,7 @@ __name(encryptMCPServerCredential, "encryptMCPServerCredential");
 // src/integrations/cloudflare-adapter.ts
 var API = "https://api.cloudflare.com/client/v4";
 var PAGE_SIZE = 50;
+var MAX_ACCOUNT_PAGES = 1e3;
 var safeJson = /* @__PURE__ */ __name(async (response) => {
   if (!response.ok) throw new Error(response.status === 401 || response.status === 403 ? "cloudflare_authorization_failed" : "cloudflare_request_failed");
   const body = await response.json();
@@ -315,7 +347,7 @@ var request = /* @__PURE__ */ __name(async (token, path) => {
   });
   return safeJson(response);
 }, "request");
-async function verifyCloudflareToken(tokenValue) {
+async function verifyCloudflareToken(tokenValue, includeAccounts = true) {
   const token = typeof tokenValue === "string" ? tokenValue.trim() : "";
   if (token.length < 20 || token.length > 4096 || /\s/.test(token)) {
     throw new Error("cloudflare_token_invalid");
@@ -324,8 +356,17 @@ async function verifyCloudflareToken(tokenValue) {
   if (verification.result?.status !== "active" || !verification.result.id) {
     throw new Error("cloudflare_token_inactive");
   }
-  const accounts = await request(token, "/accounts?per_page=50&page=1");
-  const normalized = (Array.isArray(accounts.result) ? accounts.result : []).filter((account) => typeof account?.id === "string" && typeof account?.name === "string").slice(0, 50).map((account) => ({ id: account.id.slice(0, 128), name: account.name.slice(0, 120) }));
+  if (!includeAccounts) return { tokenId: verification.result.id.slice(0, 128), accounts: [] };
+  const firstPage = await request(token, "/accounts?per_page=" + PAGE_SIZE + "&page=1");
+  const totalPages = Number(firstPage.result_info?.total_pages ?? 1);
+  if (!Number.isSafeInteger(totalPages) || totalPages < 1 || totalPages > MAX_ACCOUNT_PAGES) {
+    throw new Error("cloudflare_account_pagination_invalid");
+  }
+  const pages = [firstPage];
+  for (let page = 2; page <= totalPages; page++) {
+    pages.push(await request(token, "/accounts?per_page=" + PAGE_SIZE + "&page=" + page));
+  }
+  const normalized = pages.flatMap((response) => Array.isArray(response.result) ? response.result : []).filter((account) => typeof account?.id === "string" && typeof account?.name === "string").map((account) => ({ id: account.id.slice(0, 128), name: account.name.slice(0, 120) }));
   return { tokenId: verification.result.id.slice(0, 128), accounts: normalized };
 }
 __name(verifyCloudflareToken, "verifyCloudflareToken");
@@ -396,7 +437,7 @@ function createCloudflareAdapter(resolveToken, definition) {
       try {
         const token = await resolveToken(context);
         if (!token) return { status: "needs_reauthorization", checkedAt, messageCode: "credential_unavailable" };
-        await verifyCloudflareToken(token);
+        await verifyCloudflareToken(token, false);
         return { status: "connected", checkedAt };
       } catch {
         return { status: "needs_reauthorization", checkedAt, messageCode: "provider_verification_failed" };
@@ -717,6 +758,7 @@ __name(fetchGitHubInstallation, "fetchGitHubInstallation");
 // src/integrations/supabase-adapter.ts
 var API4 = "https://api.supabase.com/v1";
 var PAGE_SIZE3 = 50;
+var MAX_ORGANIZATIONS = 100;
 var validSlug = /* @__PURE__ */ __name((value) => /^[A-Za-z0-9_-]{1,100}$/.test(value), "validSlug");
 var offsetFromCursor = /* @__PURE__ */ __name((cursor) => {
   if (cursor === null) return 0;
@@ -742,6 +784,7 @@ async function verifySupabaseToken(tokenValue, fetcher = fetch) {
   if (token.length < 20 || token.length > 4096 || /\s/.test(token)) throw new Error("supabase_token_invalid");
   const data = await request2(token, "/organizations", fetcher);
   if (!Array.isArray(data)) throw new Error("supabase_response_invalid");
+  if (data.length > MAX_ORGANIZATIONS) throw new Error("supabase_organization_limit_exceeded");
   const organizations = data.flatMap((org) => {
     if (!org || typeof org.slug !== "string" || !validSlug(org.slug) || typeof org.name !== "string") return [];
     return [{ id: typeof org.id === "string" ? org.id.slice(0, 128) : org.slug, slug: org.slug, name: org.name.slice(0, 120) }];
@@ -863,24 +906,38 @@ async function verifyVercelToken(tokenValue, fetcher = fetch) {
   if (!user || typeof user.id !== "string" || !/^[A-Za-z0-9_-]{6,128}$/.test(user.id)) {
     throw new Error("vercel_response_invalid");
   }
-  const teamsResponse = await request3(token, "/v2/teams?limit=100", fetcher);
-  if (!Array.isArray(teamsResponse?.teams)) throw new Error("vercel_response_invalid");
   const accounts = [{
     id: "user:" + user.id,
     name: (user.name || user.username || "Personal account").slice(0, 120),
     slug: (user.username || user.id).slice(0, 100),
     account_type: "personal"
   }];
-  for (const team of teamsResponse.teams.slice(0, 100)) {
-    if (!team || typeof team.id !== "string" || !/^team_[A-Za-z0-9]{6,80}$/.test(team.id) || typeof team.name !== "string") continue;
-    accounts.push({
-      id: team.id,
-      name: team.name.slice(0, 120),
-      slug: typeof team.slug === "string" ? team.slug.slice(0, 100) : team.id,
-      account_type: "team"
-    });
+  let since = null;
+  const seenCursors = /* @__PURE__ */ new Set();
+  for (let page = 0; page < 100; page++) {
+    const query = new URLSearchParams({ limit: "100" });
+    if (since !== null) query.set("since", since);
+    const teamsResponse = await request3(token, "/v2/teams?" + query.toString(), fetcher);
+    if (!Array.isArray(teamsResponse?.teams)) throw new Error("vercel_response_invalid");
+    for (const team of teamsResponse.teams.slice(0, 100)) {
+      if (!team || typeof team.id !== "string" || !/^team_[A-Za-z0-9]{6,80}$/.test(team.id) || typeof team.name !== "string") continue;
+      accounts.push({
+        id: team.id,
+        name: team.name.slice(0, 120),
+        slug: typeof team.slug === "string" ? team.slug.slice(0, 100) : team.id,
+        account_type: "team"
+      });
+    }
+    const next = teamsResponse.pagination?.next;
+    if (next === void 0 || next === null || next === "") return { accounts };
+    const nextCursor = String(next);
+    if (!/^\d{1,20}$/.test(nextCursor) || seenCursors.has(nextCursor) || nextCursor === since) {
+      throw new Error("vercel_pagination_invalid");
+    }
+    seenCursors.add(nextCursor);
+    since = nextCursor;
   }
-  return { accounts };
+  throw new Error("vercel_pagination_limit_exceeded");
 }
 __name(verifyVercelToken, "verifyVercelToken");
 function createVercelAdapter(resolveToken, definition, fetcher = fetch) {
@@ -1222,11 +1279,6 @@ var TASK_TRANSITIONS = {
   cancelled: ["inbox"]
 };
 var canTransitionTaskStatus = /* @__PURE__ */ __name((from, to) => from === to || TASK_TRANSITIONS[from].includes(to), "canTransitionTaskStatus");
-var appendEvent = /* @__PURE__ */ __name(async (env, ownerId, actorId, taskId, eventType, details) => {
-  await env.DB.prepare(
-    "INSERT INTO task_events (id, owner_id, task_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?)"
-  ).bind(crypto.randomUUID(), ownerId, taskId, actorId, eventType, JSON.stringify(details)).run();
-}, "appendEvent");
 var TASK_RUN_STATUSES = /* @__PURE__ */ new Set(["queued", "running", "succeeded", "failed", "cancelled"]);
 var TASK_RUN_TRANSITIONS = {
   queued: ["running", "cancelled"],
@@ -1236,11 +1288,6 @@ var TASK_RUN_TRANSITIONS = {
   cancelled: []
 };
 var canTransitionTaskRunStatus = /* @__PURE__ */ __name((from, to) => from === to || TASK_RUN_TRANSITIONS[from].includes(to), "canTransitionTaskRunStatus");
-var appendTaskRunEvent = /* @__PURE__ */ __name(async (env, ownerId, taskId, runId, actorId, eventType, details) => {
-  await env.DB.prepare(
-    "INSERT INTO task_run_events (id, owner_id, task_id, run_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?, ?)"
-  ).bind(crypto.randomUUID(), ownerId, taskId, runId, actorId, eventType, JSON.stringify(details)).run();
-}, "appendTaskRunEvent");
 async function listTaskRuns(env, ownerId, taskId) {
   const result = await env.DB.prepare(
     "SELECT * FROM task_runs WHERE owner_id = ? AND task_id = ? ORDER BY created_at DESC LIMIT 50"
@@ -1268,20 +1315,34 @@ async function createManualTaskRun(env, ownerId, actorId, taskId, idempotencyKey
   const key = suppliedKey || crypto.randomUUID();
   const id = crypto.randomUUID();
   try {
-    await env.DB.prepare(
-      "INSERT INTO task_runs (id, owner_id, task_id, execution_mode, status, idempotency_key) VALUES (?, ?, ?, 'manual', 'queued', ?)"
-    ).bind(id, ownerId, taskId, key).run();
-  } catch {
+    const statements = [
+      env.DB.prepare(
+        "INSERT INTO task_runs (id, owner_id, task_id, execution_mode, status, idempotency_key) VALUES (?, ?, ?, 'manual', 'queued', ?)"
+      ).bind(id, ownerId, taskId, key),
+      env.DB.prepare(
+        "INSERT INTO task_run_events (id, owner_id, task_id, run_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+      ).bind(
+        crypto.randomUUID(),
+        ownerId,
+        taskId,
+        id,
+        actorId,
+        "task_run.created",
+        JSON.stringify({ execution_mode: "manual", status: "queued" })
+      )
+    ];
+    const results = await env.DB.batch(statements);
+    if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("task_run_create_failed");
+  } catch (error) {
     const existing = await env.DB.prepare(
       "SELECT * FROM task_runs WHERE owner_id = ? AND idempotency_key = ?"
     ).bind(ownerId, key).first();
-    if (existing && existing.task_id === taskId && existing.execution_mode === "manual") return existing;
-    throw new Error("task_run_idempotency_conflict");
+    if (existing) {
+      if (existing.task_id === taskId && existing.execution_mode === "manual") return existing;
+      throw new Error("task_run_idempotency_conflict");
+    }
+    throw error;
   }
-  await appendTaskRunEvent(env, ownerId, taskId, id, actorId, "task_run.created", {
-    execution_mode: "manual",
-    status: "queued"
-  });
   const run = await env.DB.prepare(
     "SELECT * FROM task_runs WHERE id = ? AND owner_id = ? AND task_id = ?"
   ).bind(id, ownerId, taskId).first();
@@ -1302,14 +1363,22 @@ async function updateTaskRunStatus(env, ownerId, actorId, runId, status, resultS
   if (status !== current.status) {
     const started = status === "running" ? "started_at = COALESCE(started_at, CURRENT_TIMESTAMP)," : "";
     const finished = ["succeeded", "failed", "cancelled"].includes(status) ? "finished_at = CURRENT_TIMESTAMP," : "";
-    await env.DB.prepare(
-      "UPDATE task_runs SET status = ?, result_summary = ?, error_code = ?, " + started + " " + finished + " updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
-    ).bind(status, resultSummary.trim(), errorCode, runId, ownerId).run();
-    await appendTaskRunEvent(env, ownerId, current.task_id, runId, actorId, "task_run.status.changed", {
-      from: current.status,
-      to: status,
-      error_code: errorCode
-    });
+    const update = env.DB.prepare(
+      "UPDATE task_runs SET status = ?, result_summary = ?, error_code = ?, " + started + " " + finished + " updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ? AND execution_mode = 'manual'"
+    ).bind(status, resultSummary.trim(), errorCode, runId, ownerId, current.status);
+    const event = env.DB.prepare(
+      "INSERT INTO task_run_events (id, owner_id, task_id, run_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+    ).bind(
+      crypto.randomUUID(),
+      ownerId,
+      current.task_id,
+      runId,
+      actorId,
+      "task_run.status.changed",
+      JSON.stringify({ from: current.status, to: status, error_code: errorCode })
+    );
+    const results = await env.DB.batch([update, event]);
+    if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("task_run_status_conflict");
   }
   return await env.DB.prepare(
     "SELECT * FROM task_runs WHERE id = ? AND owner_id = ?"
@@ -1352,10 +1421,23 @@ async function createTask(env, ownerId, actorId, input) {
   if (workspaceId && !await ownsProject(env, ownerId, workspaceId)) throw new Error("task_workspace_not_found");
   if (dueAt && (!Number.isFinite(Date.parse(dueAt)) || new Date(dueAt).toISOString() !== dueAt)) throw new Error("task_due_date_invalid");
   const id = crypto.randomUUID();
-  await env.DB.prepare(
-    "INSERT INTO tasks (id, owner_id, workspace_id, title, description, status, priority, due_at) VALUES (?, ?, ?, ?, ?, 'inbox', ?, ?)"
-  ).bind(id, ownerId, workspaceId, title, description, priority, dueAt).run();
-  await appendEvent(env, ownerId, actorId, id, "task.created", { status: "inbox", priority, workspace_id: workspaceId });
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO tasks (id, owner_id, workspace_id, title, description, status, priority, due_at) VALUES (?, ?, ?, ?, ?, 'inbox', ?, ?)"
+    ).bind(id, ownerId, workspaceId, title, description, priority, dueAt),
+    env.DB.prepare(
+      "INSERT INTO task_events (id, owner_id, task_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+    ).bind(
+      crypto.randomUUID(),
+      ownerId,
+      id,
+      actorId,
+      "task.created",
+      JSON.stringify({ status: "inbox", priority, workspace_id: workspaceId })
+    )
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("task_create_failed");
   const task = await env.DB.prepare("SELECT * FROM tasks WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
   if (!task) throw new Error("task_create_failed");
   return task;
@@ -1378,9 +1460,6 @@ async function updateTask(env, ownerId, actorId, taskId, input) {
   if (workspaceId && !await ownsProject(env, ownerId, workspaceId)) throw new Error("task_workspace_not_found");
   if (dueAt && (!Number.isFinite(Date.parse(dueAt)) || new Date(dueAt).toISOString() !== dueAt)) throw new Error("task_due_date_invalid");
   const completedAt = nextStatus === "completed" ? current.completed_at ?? (/* @__PURE__ */ new Date()).toISOString() : null;
-  await env.DB.prepare(
-    "UPDATE tasks SET workspace_id = ?, title = ?, description = ?, status = ?, priority = ?, due_at = ?, completed_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
-  ).bind(workspaceId, title, description, nextStatus, nextPriority, dueAt, completedAt, taskId, ownerId).run();
   const changed = {};
   if (title !== current.title) changed.title = true;
   if (description !== current.description) changed.description = true;
@@ -1388,7 +1467,35 @@ async function updateTask(env, ownerId, actorId, taskId, input) {
   if (nextPriority !== current.priority) changed.priority = { from: current.priority, to: nextPriority };
   if (workspaceId !== current.workspace_id) changed.workspace_id = workspaceId;
   if (dueAt !== current.due_at) changed.due_at = dueAt;
-  if (Object.keys(changed).length) await appendEvent(env, ownerId, actorId, taskId, "task.updated", changed);
+  const update = env.DB.prepare(
+    "UPDATE tasks SET workspace_id = ?, title = ?, description = ?, status = ?, priority = ?, due_at = ?, completed_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ? AND priority = ? AND title = ? AND description = ? AND workspace_id IS ? AND due_at IS ? AND completed_at IS ? AND updated_at = ?"
+  ).bind(
+    workspaceId,
+    title,
+    description,
+    nextStatus,
+    nextPriority,
+    dueAt,
+    completedAt,
+    taskId,
+    ownerId,
+    current.status,
+    current.priority,
+    current.title,
+    current.description,
+    current.workspace_id,
+    current.due_at,
+    current.completed_at,
+    current.updated_at
+  );
+  const statements = [update];
+  if (Object.keys(changed).length) {
+    statements.push(env.DB.prepare(
+      "INSERT INTO task_events (id, owner_id, task_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, taskId, actorId, "task.updated", JSON.stringify(changed)));
+  }
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("task_update_conflict");
   return await env.DB.prepare("SELECT * FROM tasks WHERE id = ? AND owner_id = ?").bind(taskId, ownerId).first();
 }
 __name(updateTask, "updateTask");
@@ -1399,17 +1506,29 @@ async function addTaskDependency(env, ownerId, actorId, taskId, dependsOnTaskId)
     env.DB.prepare("SELECT id FROM tasks WHERE id = ? AND owner_id = ?").bind(dependsOnTaskId, ownerId).first()
   ]);
   if (!task || !blocker) throw new Error("task_not_found");
-  const inserted = await env.DB.prepare(
-    "INSERT OR IGNORE INTO task_dependencies (id, owner_id, task_id, depends_on_task_id) SELECT ?, ?, ?, ? WHERE NOT EXISTS (WITH RECURSIVE reachable(id) AS (SELECT depends_on_task_id FROM task_dependencies WHERE owner_id = ? AND task_id = ? UNION SELECT d.depends_on_task_id FROM task_dependencies d JOIN reachable r ON d.task_id = r.id WHERE d.owner_id = ?) SELECT 1 FROM reachable WHERE id = ?)"
-  ).bind(crypto.randomUUID(), ownerId, taskId, dependsOnTaskId, ownerId, dependsOnTaskId, ownerId, taskId).run();
-  if ((inserted.meta?.changes ?? 0) === 0) {
+  const statements = [
+    env.DB.prepare(
+      "INSERT OR IGNORE INTO task_dependencies (id, owner_id, task_id, depends_on_task_id) SELECT ?, ?, ?, ? WHERE NOT EXISTS (WITH RECURSIVE reachable(id) AS (SELECT depends_on_task_id FROM task_dependencies WHERE owner_id = ? AND task_id = ? UNION SELECT d.depends_on_task_id FROM task_dependencies d JOIN reachable r ON d.task_id = r.id WHERE d.owner_id = ?) SELECT 1 FROM reachable WHERE id = ?)"
+    ).bind(crypto.randomUUID(), ownerId, taskId, dependsOnTaskId, ownerId, dependsOnTaskId, ownerId, taskId),
+    env.DB.prepare(
+      "INSERT INTO task_events (id, owner_id, task_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+    ).bind(
+      crypto.randomUUID(),
+      ownerId,
+      taskId,
+      actorId,
+      "task.dependency.added",
+      JSON.stringify({ depends_on_task_id: dependsOnTaskId })
+    )
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) === 0) {
     const existing = await env.DB.prepare(
       "SELECT id FROM task_dependencies WHERE owner_id = ? AND task_id = ? AND depends_on_task_id = ?"
     ).bind(ownerId, taskId, dependsOnTaskId).first();
     if (existing) return;
     throw new Error("task_dependency_cycle");
   }
-  await appendEvent(env, ownerId, actorId, taskId, "task.dependency.added", { depends_on_task_id: dependsOnTaskId });
 }
 __name(addTaskDependency, "addTaskDependency");
 async function listTaskDependencies(env, ownerId, taskId) {
@@ -1540,11 +1659,6 @@ var AGENT_STATUS_TRANSITIONS = {
 };
 var canTransitionAgentStatus = /* @__PURE__ */ __name((from, to) => from === to || AGENT_STATUS_TRANSITIONS[from].includes(to), "canTransitionAgentStatus");
 var canTransitionAssignmentStatus = /* @__PURE__ */ __name((from, to) => from === to || ASSIGNMENT_TRANSITIONS[from].includes(to), "canTransitionAssignmentStatus");
-var appendAgentEvent = /* @__PURE__ */ __name(async (env, ownerId, actorId, agentId, eventType, details, taskId = null, assignmentId = null) => {
-  await env.DB.prepare(
-    "INSERT INTO agent_events (id, owner_id, agent_id, task_id, assignment_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
-  ).bind(crypto.randomUUID(), ownerId, agentId, taskId, assignmentId, actorId, eventType, JSON.stringify(details)).run();
-}, "appendAgentEvent");
 async function listAgents(env, ownerId) {
   const result = await env.DB.prepare(
     "SELECT * FROM agent_profiles WHERE owner_id = ? ORDER BY CASE status WHEN 'available' THEN 0 WHEN 'draft' THEN 1 WHEN 'paused' THEN 2 ELSE 3 END, display_name"
@@ -1569,15 +1683,21 @@ async function createAgent(env, ownerId, actorId, input) {
   if (providerKey && !/^[a-z0-9][a-z0-9_-]{0,39}$/i.test(providerKey)) throw new Error("agent_provider_invalid");
   if (modelKey && !/^[a-z0-9][a-z0-9._:/-]{0,99}$/i.test(modelKey)) throw new Error("agent_model_invalid");
   const id = crypto.randomUUID();
-  await env.DB.prepare(
-    "INSERT INTO agent_profiles (id, owner_id, display_name, role, description, agent_type, provider_key, model_key, capabilities_json, operating_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-  ).bind(id, ownerId, displayName, role, description, agentType, providerKey, modelKey, JSON.stringify(capabilities), operatingMode).run();
-  await appendAgentEvent(env, ownerId, actorId, id, "agent.created", {
-    agent_type: agentType,
-    status: "draft",
-    operating_mode: operatingMode,
-    capabilities
-  });
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO agent_profiles (id, owner_id, display_name, role, description, agent_type, provider_key, model_key, capabilities_json, operating_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    ).bind(id, ownerId, displayName, role, description, agentType, providerKey, modelKey, JSON.stringify(capabilities), operatingMode),
+    env.DB.prepare(
+      "INSERT INTO agent_events (id, owner_id, agent_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+    ).bind(
+      crypto.randomUUID(),
+      ownerId,
+      id,
+      actorId,
+      "agent.created",
+      JSON.stringify({ agent_type: agentType, status: "draft", operating_mode: operatingMode, capabilities })
+    )
+  ]);
   const agent = await env.DB.prepare("SELECT * FROM agent_profiles WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
   if (!agent) throw new Error("agent_create_failed");
   return agent;
@@ -1589,10 +1709,22 @@ async function updateAgentStatus(env, ownerId, actorId, agentId, status) {
   if (!current) return null;
   if (!canTransitionAgentStatus(current.status, status)) throw new Error("agent_status_transition_invalid");
   if (status !== current.status) {
-    await env.DB.prepare(
-      "UPDATE agent_profiles SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
-    ).bind(status, agentId, ownerId).run();
-    await appendAgentEvent(env, ownerId, actorId, agentId, "agent.status.changed", { from: current.status, to: status });
+    const results = await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE agent_profiles SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?"
+      ).bind(status, agentId, ownerId, current.status),
+      env.DB.prepare(
+        "INSERT INTO agent_events (id, owner_id, agent_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+      ).bind(
+        crypto.randomUUID(),
+        ownerId,
+        agentId,
+        actorId,
+        "agent.status.changed",
+        JSON.stringify({ from: current.status, to: status })
+      )
+    ]);
+    if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("agent_status_conflict");
   }
   return await env.DB.prepare("SELECT * FROM agent_profiles WHERE id = ? AND owner_id = ?").bind(agentId, ownerId).first();
 }
@@ -1619,9 +1751,17 @@ async function assignAgentToTask(env, ownerId, actorId, taskId, agentId, notes =
   ).bind(ownerId, taskId).first();
   if (open) throw new Error("task_already_assigned");
   const assignmentId = crypto.randomUUID();
-  await env.DB.prepare(
-    "INSERT INTO agent_assignments (id, owner_id, task_id, agent_id, status, assigned_by, updated_by, notes) VALUES (?, ?, ?, ?, 'proposed', ?, ?, ?)"
-  ).bind(assignmentId, ownerId, taskId, agentId, actorId, actorId, notes.trim().slice(0, 1e3)).run();
+  try {
+    await env.DB.prepare(
+      "INSERT INTO agent_assignments (id, owner_id, task_id, agent_id, status, assigned_by, updated_by, notes) VALUES (?, ?, ?, ?, 'proposed', ?, ?, ?)"
+    ).bind(assignmentId, ownerId, taskId, agentId, actorId, actorId, notes.trim().slice(0, 1e3)).run();
+  } catch (error) {
+    const raced = await env.DB.prepare(
+      "SELECT id FROM agent_assignments WHERE owner_id = ? AND task_id = ? AND status IN ('proposed','accepted')"
+    ).bind(ownerId, taskId).first();
+    if (raced) throw new Error("task_already_assigned");
+    throw error;
+  }
   const assignment = await env.DB.prepare(
     "SELECT x.id, x.task_id, x.agent_id, a.display_name AS agent_name, x.status, x.notes, x.assigned_by, x.created_at, x.updated_at FROM agent_assignments x JOIN agent_profiles a ON a.id = x.agent_id WHERE x.id = ? AND x.owner_id = ? AND a.owner_id = ?"
   ).bind(assignmentId, ownerId, ownerId).first();
@@ -1639,9 +1779,10 @@ async function updateAgentAssignment(env, ownerId, actorId, assignmentId, status
     throw new Error("agent_assignment_transition_invalid");
   }
   if (status !== current.status) {
-    await env.DB.prepare(
-      "UPDATE agent_assignments SET status = ?, updated_at = CURRENT_TIMESTAMP, updated_by = ? WHERE id = ? AND owner_id = ?"
-    ).bind(status, actorId, assignmentId, ownerId).run();
+    const result = await env.DB.prepare(
+      "UPDATE agent_assignments SET status = ?, updated_at = CURRENT_TIMESTAMP, updated_by = ? WHERE id = ? AND owner_id = ? AND status = ?"
+    ).bind(status, actorId, assignmentId, ownerId, current.status).run();
+    if ((result.meta?.changes ?? 0) !== 1) throw new Error("agent_assignment_conflict");
   }
   return await env.DB.prepare(
     "SELECT x.id, x.task_id, x.agent_id, a.display_name AS agent_name, x.status, x.notes, x.assigned_by, x.created_at, x.updated_at FROM agent_assignments x JOIN agent_profiles a ON a.id = x.agent_id WHERE x.id = ? AND x.owner_id = ? AND a.owner_id = ?"
@@ -1696,8 +1837,8 @@ async function listKnowledgeDocuments(env, ownerId, query = "", status, limit = 
   const safeQuery = query.trim().slice(0, 120);
   const safeLimit = Math.max(1, Math.min(100, Number.isFinite(limit) ? Math.trunc(limit) : 100));
   const pattern = "%" + safeQuery.replace(/[\\%_]/g, "\\$&") + "%";
-  const sql = status ? "SELECT id, owner_id, title, description, source_type, source_url, status, tags_json, current_version, created_at, updated_at FROM knowledge_documents WHERE owner_id = ? AND status = ? AND (title LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\') ORDER BY updated_at DESC LIMIT ?" : "SELECT id, owner_id, title, description, source_type, source_url, status, tags_json, current_version, created_at, updated_at FROM knowledge_documents WHERE owner_id = ? AND (? = '' OR title LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\') ORDER BY updated_at DESC LIMIT ?";
-  const result = status ? await env.DB.prepare(sql).bind(ownerId, status, pattern, pattern, pattern, safeLimit).all() : await env.DB.prepare(sql).bind(ownerId, safeQuery, pattern, pattern, pattern, safeLimit).all();
+  const sql = status ? "SELECT id, owner_id, title, description, source_type, source_url, status, tags_json, current_version, created_at, updated_at FROM knowledge_documents WHERE owner_id = ? AND status = ? AND (title LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\' OR tags_json LIKE ? ESCAPE '\\') ORDER BY updated_at DESC LIMIT ?" : "SELECT id, owner_id, title, description, source_type, source_url, status, tags_json, current_version, created_at, updated_at FROM knowledge_documents WHERE owner_id = ? AND (? = '' OR title LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\' OR tags_json LIKE ? ESCAPE '\\') ORDER BY updated_at DESC LIMIT ?";
+  const result = status ? await env.DB.prepare(sql).bind(ownerId, status, pattern, pattern, pattern, pattern, safeLimit).all() : await env.DB.prepare(sql).bind(ownerId, safeQuery, pattern, pattern, pattern, pattern, safeLimit).all();
   return result.results;
 }
 __name(listKnowledgeDocuments, "listKnowledgeDocuments");
@@ -1805,7 +1946,8 @@ async function updateKnowledgeDocument(env, ownerId, actorId, documentId, input)
       status
     ));
   }
-  await env.DB.batch(statements);
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("knowledge_update_conflict");
   const updated = await getKnowledgeDocument(env, ownerId, documentId);
   if (!updated) throw new Error("knowledge_update_conflict");
   if (updated.current_version !== nextVersion || updated.status !== status) {
@@ -1926,6 +2068,46 @@ async function getAnalyticsOverview(env, ownerId) {
 __name(getAnalyticsOverview, "getAnalyticsOverview");
 
 // src/operations/analytics-snapshot-service.ts
+function isAnalyticsOverview(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const metrics = value;
+  if (typeof metrics.generatedAt !== "string" || !metrics.generatedAt) return false;
+  const totals = metrics.totals;
+  if (!totals || typeof totals !== "object" || Array.isArray(totals)) return false;
+  const totalKeys = [
+    "tasks",
+    "openTasks",
+    "overdueTasks",
+    "agents",
+    "knowledgeDocuments",
+    "orchestrationPlans",
+    "taskRuns",
+    "providerConnections",
+    "discoveredResources",
+    "activityEvents7d"
+  ];
+  const totalRecord = totals;
+  if (!totalKeys.every((key) => typeof totalRecord[key] === "number" && Number.isSafeInteger(totalRecord[key]) && totalRecord[key] >= 0)) return false;
+  const rowArrays = [
+    "tasksByStatus",
+    "tasksByPriority",
+    "agentsByStatus",
+    "knowledgeByStatus",
+    "plansByStatus",
+    "runsByStatus",
+    "connectionsByProvider",
+    "resourcesByProvider"
+  ];
+  return rowArrays.every((key) => {
+    const rows = metrics[key];
+    return Array.isArray(rows) && rows.every((item) => {
+      if (!item || typeof item !== "object" || Array.isArray(item)) return false;
+      const row = item;
+      return typeof row.count === "number" && Number.isSafeInteger(row.count) && row.count >= 0 && ["status", "priority", "provider_key", "resource_type"].every((field) => row[field] === void 0 || typeof row[field] === "string");
+    });
+  });
+}
+__name(isAnalyticsOverview, "isAnalyticsOverview");
 async function captureAnalyticsSnapshot(env, ownerId) {
   const metrics = await getAnalyticsOverview(env, ownerId);
   const serialized = JSON.stringify(metrics);
@@ -1951,7 +2133,7 @@ async function listAnalyticsSnapshots(env, ownerId) {
   return rows.results.flatMap((row) => {
     try {
       const metrics = JSON.parse(row.metrics_json);
-      if (!metrics || typeof metrics !== "object" || !metrics.totals || typeof metrics.totals.tasks !== "number") return [];
+      if (!isAnalyticsOverview(metrics)) return [];
       return [{ id: row.id, captured_at: row.captured_at, metrics }];
     } catch {
       return [];
@@ -2207,10 +2389,39 @@ async function updateOrchestrationPlanStatus(env, ownerId, actorId, planId, stat
   }
   if (status !== current.status) {
     const eventId = crypto.randomUUID();
+    const readinessGuard = status === "ready" ? `AND EXISTS (
+          SELECT 1 FROM orchestration_plan_steps s WHERE s.owner_id = ? AND s.plan_id = ?
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM orchestration_plan_steps s
+          JOIN tasks t ON t.id = s.task_id AND t.owner_id = s.owner_id
+          WHERE s.owner_id = ? AND s.plan_id = ? AND t.status = 'cancelled'
+        )
+        AND NOT EXISTS (
+          SELECT 1
+          FROM task_dependencies d
+          JOIN orchestration_plan_steps current_step
+            ON current_step.owner_id = d.owner_id AND current_step.plan_id = ? AND current_step.task_id = d.task_id
+          LEFT JOIN orchestration_plan_steps blocker_step
+            ON blocker_step.owner_id = d.owner_id AND blocker_step.plan_id = current_step.plan_id
+            AND blocker_step.task_id = d.depends_on_task_id
+          JOIN tasks blocker ON blocker.id = d.depends_on_task_id AND blocker.owner_id = d.owner_id
+          WHERE d.owner_id = ?
+            AND ((blocker_step.id IS NOT NULL AND blocker_step.position >= current_step.position)
+              OR (blocker_step.id IS NULL AND blocker.status <> 'completed'))
+        )` : status === "completed" ? `AND EXISTS (
+            SELECT 1 FROM orchestration_plan_steps s WHERE s.owner_id = ? AND s.plan_id = ?
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM orchestration_plan_steps s
+            JOIN tasks t ON t.id = s.task_id AND t.owner_id = s.owner_id
+            WHERE s.owner_id = ? AND s.plan_id = ? AND t.status <> 'completed'
+          )` : "";
+    const guardBindings = status === "ready" ? [ownerId, planId, ownerId, planId, planId, ownerId] : status === "completed" ? [ownerId, planId, ownerId, planId] : [];
     const results = await env.DB.batch([
       env.DB.prepare(
-        "UPDATE orchestration_plans SET status = ?, updated_at = CURRENT_TIMESTAMP, completed_at = CASE WHEN ? = 'completed' THEN CURRENT_TIMESTAMP ELSE completed_at END WHERE id = ? AND owner_id = ? AND status = ?"
-      ).bind(status, status, planId, ownerId, current.status),
+        "UPDATE orchestration_plans SET status = ?, updated_at = CURRENT_TIMESTAMP, completed_at = CASE WHEN ? = 'completed' THEN CURRENT_TIMESTAMP ELSE completed_at END WHERE id = ? AND owner_id = ? AND status = ?" + readinessGuard
+      ).bind(status, status, planId, ownerId, current.status, ...guardBindings),
       env.DB.prepare(
         "INSERT INTO orchestration_events (id, owner_id, plan_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'orchestration.plan.status.changed', ? WHERE changes() = 1"
       ).bind(eventId, ownerId, planId, actorId, JSON.stringify({ from: current.status, to: status }))
@@ -2365,9 +2576,15 @@ async function submitCentralAgentIntake(env, ownerId, actorId, input) {
   if (key.length < 1 || key.length > 128) throw new Error("central_agent_idempotency_invalid");
   if (!["low", "normal", "high", "urgent"].includes(priority)) throw new Error("central_agent_priority_invalid");
   const existing = await env.DB.prepare(
-    "SELECT i.id, i.request_text, i.status, i.created_at, t.id AS task_id, t.title AS task_title FROM central_agent_intakes i LEFT JOIN tasks t ON t.id = i.task_id AND t.owner_id = i.owner_id WHERE i.owner_id = ? AND i.idempotency_key = ?"
+    "SELECT i.id, i.request_text, i.status, i.created_at, t.id AS task_id, t.title AS task_title, t.priority AS task_priority FROM central_agent_intakes i LEFT JOIN tasks t ON t.id = i.task_id AND t.owner_id = i.owner_id WHERE i.owner_id = ? AND i.idempotency_key = ?"
   ).bind(ownerId, key).first();
-  if (existing) return existing;
+  const assertMatchingIdempotencyPayload = /* @__PURE__ */ __name((record) => {
+    if (record.task_title !== title || record.request_text !== requestText || record.task_priority !== priority) {
+      throw new Error("central_agent_idempotency_conflict");
+    }
+    return record;
+  }, "assertMatchingIdempotencyPayload");
+  if (existing) return assertMatchingIdempotencyPayload(existing);
   const intakeId = crypto.randomUUID();
   const taskId = crypto.randomUUID();
   const eventId = crypto.randomUUID();
@@ -2389,9 +2606,9 @@ async function submitCentralAgentIntake(env, ownerId, actorId, input) {
     ]);
   } catch {
     const raced = await env.DB.prepare(
-      "SELECT i.id, i.request_text, i.status, i.created_at, t.id AS task_id, t.title AS task_title FROM central_agent_intakes i LEFT JOIN tasks t ON t.id = i.task_id AND t.owner_id = i.owner_id WHERE i.owner_id = ? AND i.idempotency_key = ?"
+      "SELECT i.id, i.request_text, i.status, i.created_at, t.id AS task_id, t.title AS task_title, t.priority AS task_priority FROM central_agent_intakes i LEFT JOIN tasks t ON t.id = i.task_id AND t.owner_id = i.owner_id WHERE i.owner_id = ? AND i.idempotency_key = ?"
     ).bind(ownerId, key).first();
-    if (raced) return raced;
+    if (raced) return assertMatchingIdempotencyPayload(raced);
     throw new Error("central_agent_intake_create_failed");
   }
   const intake = await env.DB.prepare(
@@ -2650,7 +2867,7 @@ __name(createConversation, "createConversation");
 async function listConversationMessages(env, ownerId, conversationId, limit = 100) {
   const safeLimit = Math.max(1, Math.min(100, Number.isFinite(limit) ? Math.trunc(limit) : 100));
   const result = await env.DB.prepare(
-    "SELECT m.id, m.conversation_id, m.sender_type, m.sender_id, m.body, m.reply_to_id, m.created_at, a.display_name AS sender_name FROM messages m LEFT JOIN agent_profiles a ON a.id = m.sender_id AND a.owner_id = m.owner_id AND m.sender_type = 'agent' WHERE m.owner_id = ? AND m.conversation_id = ? ORDER BY m.created_at ASC, m.id ASC LIMIT ?"
+    "SELECT recent.id, recent.conversation_id, recent.sender_type, recent.sender_id, recent.body, recent.reply_to_id, recent.created_at, recent.sender_name FROM (SELECT m.id, m.conversation_id, m.sender_type, m.sender_id, m.body, m.reply_to_id, m.created_at, a.display_name AS sender_name FROM messages m LEFT JOIN agent_profiles a ON a.id = m.sender_id AND a.owner_id = m.owner_id AND m.sender_type = 'agent' WHERE m.owner_id = ? AND m.conversation_id = ? ORDER BY m.created_at DESC, m.id DESC LIMIT ?) recent ORDER BY recent.created_at ASC, recent.id ASC"
   ).bind(ownerId, conversationId, safeLimit).all();
   return result.results.map((message) => ({
     ...message,
@@ -2805,11 +3022,6 @@ var validateAutomationReferences = /* @__PURE__ */ __name(async (env, ownerId, s
     }
   }
 }, "validateAutomationReferences");
-var appendAutomationEvent = /* @__PURE__ */ __name(async (env, ownerId, workflowId, actorId, eventType, details, runId = null) => {
-  await env.DB.prepare(
-    "INSERT INTO automation_events (id, owner_id, workflow_id, run_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?, ?)"
-  ).bind(crypto.randomUUID(), ownerId, workflowId, runId, actorId, eventType, JSON.stringify(details)).run();
-}, "appendAutomationEvent");
 async function createAutomationWorkflow(env, ownerId, actorId, input) {
   const name = input.name.trim();
   const description = (input.description ?? "").trim();
@@ -2831,9 +3043,18 @@ async function createAutomationWorkflow(env, ownerId, actorId, input) {
     ).bind(versionId, ownerId, workflowId, definitionJson, definitionHash, actorId),
     env.DB.prepare(
       "INSERT INTO automation_triggers (id, owner_id, workflow_id, trigger_type, config_json, enabled, created_by) VALUES (?, ?, ?, 'manual', '{}', 0, ?)"
-    ).bind(crypto.randomUUID(), ownerId, workflowId, actorId)
+    ).bind(crypto.randomUUID(), ownerId, workflowId, actorId),
+    env.DB.prepare(
+      "INSERT INTO automation_events (id, owner_id, workflow_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+    ).bind(
+      crypto.randomUUID(),
+      ownerId,
+      workflowId,
+      actorId,
+      "automation.workflow.created",
+      JSON.stringify({ version: 1, step_count: steps.length })
+    )
   ]);
-  await appendAutomationEvent(env, ownerId, workflowId, actorId, "automation.workflow.created", { version: 1, step_count: steps.length });
   const workflow = await env.DB.prepare("SELECT * FROM automation_workflows WHERE id = ? AND owner_id = ?").bind(workflowId, ownerId).first();
   if (!workflow) throw new Error("automation_create_failed");
   return workflow;
@@ -2886,9 +3107,20 @@ async function updateAutomationWorkflowStatus(env, ownerId, actorId, workflowId,
   if (!current) return null;
   if (status !== current.status && !canTransitionAutomationWorkflow(current.status, status)) throw new Error("automation_status_transition_invalid");
   if (status !== current.status) {
-    const result = await env.DB.prepare("UPDATE automation_workflows SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?").bind(status, workflowId, ownerId, current.status).run();
-    if ((result.meta?.changes ?? 0) !== 1) throw new Error("automation_status_conflict");
-    await appendAutomationEvent(env, ownerId, workflowId, actorId, "automation.workflow.status.changed", { from: current.status, to: status });
+    const results = await env.DB.batch([
+      env.DB.prepare("UPDATE automation_workflows SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?").bind(status, workflowId, ownerId, current.status),
+      env.DB.prepare(
+        "INSERT INTO automation_events (id, owner_id, workflow_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+      ).bind(
+        crypto.randomUUID(),
+        ownerId,
+        workflowId,
+        actorId,
+        "automation.workflow.status.changed",
+        JSON.stringify({ from: current.status, to: status })
+      )
+    ]);
+    if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("automation_status_conflict");
   }
   return await env.DB.prepare("SELECT * FROM automation_workflows WHERE id = ? AND owner_id = ?").bind(workflowId, ownerId).first();
 }
@@ -2899,10 +3131,21 @@ async function createAutomationTrigger(env, ownerId, actorId, workflowId, trigge
   const workflow = await env.DB.prepare("SELECT id FROM automation_workflows WHERE id = ? AND owner_id = ?").bind(workflowId, ownerId).first();
   if (!workflow) throw new Error("automation_workflow_not_found");
   const id = crypto.randomUUID();
-  await env.DB.prepare(
-    "INSERT INTO automation_triggers (id, owner_id, workflow_id, trigger_type, config_json, enabled, created_by) VALUES (?, ?, ?, ?, ?, 0, ?)"
-  ).bind(id, ownerId, workflowId, triggerType, JSON.stringify(config), actorId).run();
-  await appendAutomationEvent(env, ownerId, workflowId, actorId, "automation.trigger.created", { trigger_id: id, trigger_type: triggerType, enabled: false });
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO automation_triggers (id, owner_id, workflow_id, trigger_type, config_json, enabled, created_by) VALUES (?, ?, ?, ?, ?, 0, ?)"
+    ).bind(id, ownerId, workflowId, triggerType, JSON.stringify(config), actorId),
+    env.DB.prepare(
+      "INSERT INTO automation_events (id, owner_id, workflow_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+    ).bind(
+      crypto.randomUUID(),
+      ownerId,
+      workflowId,
+      actorId,
+      "automation.trigger.created",
+      JSON.stringify({ trigger_id: id, trigger_type: triggerType, enabled: false })
+    )
+  ]);
   return await env.DB.prepare("SELECT * FROM automation_triggers WHERE id = ? AND owner_id = ?").bind(id, ownerId).first() ?? {};
 }
 __name(createAutomationTrigger, "createAutomationTrigger");
@@ -2990,12 +3233,91 @@ async function cancelAutomationRun(env, ownerId, actorId, runId) {
   const current = await env.DB.prepare("SELECT * FROM automation_runs WHERE id = ? AND owner_id = ?").bind(runId, ownerId).first();
   if (!current) return null;
   if (current.status === "cancelled") return current;
-  const result = await env.DB.prepare("UPDATE automation_runs SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = 'planned'").bind(runId, ownerId).run();
-  if ((result.meta?.changes ?? 0) !== 1) throw new Error("automation_run_status_conflict");
-  await appendAutomationEvent(env, ownerId, current.workflow_id, actorId, "automation.run.cancelled", {}, runId);
+  const results = await env.DB.batch([
+    env.DB.prepare("UPDATE automation_runs SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = 'planned'").bind(runId, ownerId),
+    env.DB.prepare(
+      "INSERT INTO automation_events (id, owner_id, workflow_id, run_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, current.workflow_id, runId, actorId, "automation.run.cancelled", "{}")
+  ]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("automation_run_status_conflict");
   return await env.DB.prepare("SELECT * FROM automation_runs WHERE id = ? AND owner_id = ?").bind(runId, ownerId).first();
 }
 __name(cancelAutomationRun, "cancelAutomationRun");
+
+// src/ai/providers/routing-preview.ts
+var asFlag = /* @__PURE__ */ __name((value) => value === true || value === 1 || value === "1", "asFlag");
+var parseCapabilities = /* @__PURE__ */ __name((value) => {
+  try {
+    const parsed = JSON.parse(String(value ?? "[]"));
+    return Array.isArray(parsed) ? parsed.filter((item) => typeof item === "string") : [];
+  } catch {
+    return [];
+  }
+}, "parseCapabilities");
+function buildAIRoutingPreview(profile, orderedModelIds, models) {
+  const byId = new Map(models.map((model) => [model.id, model]));
+  const primary = byId.get(orderedModelIds[0] ?? "");
+  const candidates = orderedModelIds.map((id, index) => {
+    const model = byId.get(id);
+    const role = index === 0 ? "primary" : "fallback";
+    if (!model) {
+      return {
+        id,
+        role,
+        configuration_ready: false,
+        readiness_issues: ["model_profile_unavailable"],
+        capabilities: []
+      };
+    }
+    const providerKey = String(model.provider_key ?? "");
+    const providerStatus = String(model.provider_status ?? "unknown");
+    const modelStatus = String(model.status ?? "unknown");
+    const issues = [];
+    if (modelStatus !== "available") issues.push("model_not_available");
+    if (providerStatus !== "connected") issues.push("provider_not_connected");
+    if (providerKey === "cloudflare_workers_ai" && !asFlag(model.binding_configured)) {
+      issues.push("provider_binding_unavailable");
+    } else if (providerKey !== "cloudflare_workers_ai" && !asFlag(model.credential_configured)) {
+      issues.push("provider_credential_missing");
+    }
+    return {
+      id: model.id,
+      role,
+      model_key: model.model_key,
+      display_name: model.display_name,
+      provider_key: providerKey,
+      provider_name: model.provider_name,
+      status: modelStatus,
+      model_status: modelStatus,
+      provider_status: providerStatus,
+      capabilities: parseCapabilities(model.capabilities_json),
+      context_window: model.context_window ?? null,
+      configuration_ready: issues.length === 0,
+      readiness_issues: issues
+    };
+  });
+  const providerKeys = [...new Set(candidates.map((candidate) => "provider_key" in candidate ? String(candidate.provider_key) : "").filter(Boolean))];
+  const primaryProvider = primary ? String(primary.provider_key ?? "") : "";
+  const crossProviderFallbackAvailable = candidates.some(
+    (candidate, index) => index > 0 && "provider_key" in candidate && String(candidate.provider_key) !== primaryProvider
+  );
+  return {
+    profile,
+    candidates,
+    provider_diversity: {
+      distinct_provider_count: providerKeys.length,
+      cross_provider_fallback_available: crossProviderFallbackAvailable,
+      fallback_count: Math.max(0, orderedModelIds.length - 1),
+      missing_candidate_count: candidates.filter(
+        (candidate) => Array.isArray(candidate.readiness_issues) && candidate.readiness_issues.includes("model_profile_unavailable")
+      ).length
+    },
+    primary_configuration_ready: candidates[0]?.configuration_ready === true,
+    execution_allowed: false,
+    reason: "ai_model_execution_disabled"
+  };
+}
+__name(buildAIRoutingPreview, "buildAIRoutingPreview");
 
 // src/ai/providers/registry.ts
 var PROVIDERS2 = [
@@ -3104,11 +3426,9 @@ async function listAIProviderControlPlane(env, ownerId) {
   };
 }
 __name(listAIProviderControlPlane, "listAIProviderControlPlane");
-var appendAIProviderEvent = /* @__PURE__ */ __name(async (env, ownerId, actorId, eventType, connectionId, details) => {
-  await env.DB.prepare(
-    "INSERT INTO ai_provider_events (id, owner_id, connection_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?)"
-  ).bind(crypto.randomUUID(), ownerId, connectionId, actorId, eventType, JSON.stringify(details)).run();
-}, "appendAIProviderEvent");
+var aiProviderEventStatement = /* @__PURE__ */ __name((env, ownerId, actorId, eventType, connectionId, details) => env.DB.prepare(
+  "INSERT INTO ai_provider_events (id, owner_id, connection_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+).bind(crypto.randomUUID(), ownerId, connectionId, actorId, eventType, JSON.stringify(details)), "aiProviderEventStatement");
 async function createAIProviderConnection(env, ownerId, actorId, input) {
   const provider = getAIProviderDefinition(input.providerKey);
   if (!provider) throw new Error("ai_provider_unsupported");
@@ -3129,14 +3449,16 @@ async function createAIProviderConnection(env, ownerId, actorId, input) {
   }
   if (provider.key === "cloudflare_workers_ai" && baseUrl) throw new Error("ai_provider_url_invalid");
   const id = crypto.randomUUID();
-  await env.DB.prepare(
-    "INSERT INTO ai_provider_connections (id, owner_id, provider_key, display_name, account_label, base_url, status, execution_enabled, created_by) VALUES (?, ?, ?, ?, ?, ?, 'unverified', 0, ?)"
-  ).bind(id, ownerId, provider.key, displayName, accountLabel, baseUrl, actorId).run();
-  await appendAIProviderEvent(env, ownerId, actorId, "ai_provider.connection.created", id, {
-    provider_key: provider.key,
-    status: "unverified",
-    execution_enabled: false
-  });
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO ai_provider_connections (id, owner_id, provider_key, display_name, account_label, base_url, status, execution_enabled, created_by) VALUES (?, ?, ?, ?, ?, ?, 'unverified', 0, ?)"
+    ).bind(id, ownerId, provider.key, displayName, accountLabel, baseUrl, actorId),
+    aiProviderEventStatement(env, ownerId, actorId, "ai_provider.connection.created", id, {
+      provider_key: provider.key,
+      status: "unverified",
+      execution_enabled: false
+    })
+  ]);
   return await env.DB.prepare(
     "SELECT id, provider_key, display_name, account_label, base_url, status, execution_enabled, created_at FROM ai_provider_connections WHERE id = ? AND owner_id = ?"
   ).bind(id, ownerId).first() ?? {};
@@ -3161,12 +3483,12 @@ async function storeAIProviderCredential(env, ownerId, actorId, connectionId, cr
     ).bind(credentialId, ownerId, connectionId, encrypted.ciphertext_b64, encrypted.iv_b64, encrypted.algorithm, encrypted.key_version),
     env.DB.prepare(
       "UPDATE ai_provider_connections SET credential_ref = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
-    ).bind(credentialId, connectionId, ownerId)
+    ).bind(credentialId, connectionId, ownerId),
+    aiProviderEventStatement(env, ownerId, actorId, existing ? "ai_provider.credential.rotated" : "ai_provider.credential.stored", connectionId, {
+      algorithm: encrypted.algorithm,
+      key_version: encrypted.key_version
+    })
   ]);
-  await appendAIProviderEvent(env, ownerId, actorId, existing ? "ai_provider.credential.rotated" : "ai_provider.credential.stored", connectionId, {
-    algorithm: encrypted.algorithm,
-    key_version: encrypted.key_version
-  });
 }
 __name(storeAIProviderCredential, "storeAIProviderCredential");
 async function revokeAIProviderCredential(env, ownerId, actorId, connectionId) {
@@ -3174,13 +3496,15 @@ async function revokeAIProviderCredential(env, ownerId, actorId, connectionId) {
     "SELECT id FROM ai_provider_connections WHERE id = ? AND owner_id = ?"
   ).bind(connectionId, ownerId).first();
   if (!connection) throw new Error("ai_provider_connection_not_found");
-  await env.DB.prepare(
-    "DELETE FROM ai_provider_credentials WHERE owner_id = ? AND connection_id = ?"
-  ).bind(ownerId, connectionId).run();
-  await appendAIProviderEvent(env, ownerId, actorId, "ai_provider.credential.revoked", connectionId, {
-    credential_removed: true,
-    execution_enabled: false
-  });
+  await env.DB.batch([
+    env.DB.prepare(
+      "DELETE FROM ai_provider_credentials WHERE owner_id = ? AND connection_id = ?"
+    ).bind(ownerId, connectionId),
+    aiProviderEventStatement(env, ownerId, actorId, "ai_provider.credential.revoked", connectionId, {
+      credential_removed: true,
+      execution_enabled: false
+    })
+  ]);
 }
 __name(revokeAIProviderCredential, "revokeAIProviderCredential");
 async function createAIModelProfile(env, ownerId, actorId, input) {
@@ -3203,14 +3527,16 @@ async function createAIModelProfile(env, ownerId, actorId, input) {
     throw new Error("ai_model_context_window_invalid");
   }
   const id = crypto.randomUUID();
-  await env.DB.prepare(
-    "INSERT INTO ai_model_profiles (id, owner_id, connection_id, model_key, display_name, capabilities_json, context_window, status, execution_enabled, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', 0, ?)"
-  ).bind(id, ownerId, input.connectionId, modelKey, displayName, JSON.stringify(capabilities), contextWindow, actorId).run();
-  await appendAIProviderEvent(env, ownerId, actorId, "ai_provider.model.profile.created", input.connectionId, {
-    model_profile_id: id,
-    model_key: modelKey,
-    capabilities
-  });
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO ai_model_profiles (id, owner_id, connection_id, model_key, display_name, capabilities_json, context_window, status, execution_enabled, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', 0, ?)"
+    ).bind(id, ownerId, input.connectionId, modelKey, displayName, JSON.stringify(capabilities), contextWindow, actorId),
+    aiProviderEventStatement(env, ownerId, actorId, "ai_provider.model.profile.created", input.connectionId, {
+      model_profile_id: id,
+      model_key: modelKey,
+      capabilities
+    })
+  ]);
   return await env.DB.prepare("SELECT * FROM ai_model_profiles WHERE id = ? AND owner_id = ?").bind(id, ownerId).first() ?? {};
 }
 __name(createAIModelProfile, "createAIModelProfile");
@@ -3231,16 +3557,18 @@ async function createAIRoutingProfile(env, ownerId, actorId, input) {
   ).bind(ownerId, name).first();
   const versionNumber = (latest?.version_number ?? 0) + 1;
   const id = crypto.randomUUID();
-  await env.DB.prepare(
-    "INSERT INTO ai_routing_profiles (id, owner_id, name, purpose, primary_model_profile_id, fallback_profile_ids_json, version_number, status, execution_enabled, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', 0, ?)"
-  ).bind(id, ownerId, name, purpose, input.primaryModelProfileId, JSON.stringify(fallbackIds), versionNumber, actorId).run();
-  await appendAIProviderEvent(env, ownerId, actorId, "ai_provider.routing.profile.version.created", null, {
-    routing_profile_id: id,
-    purpose,
-    version_number: versionNumber,
-    primary_model_profile_id: input.primaryModelProfileId,
-    fallback_count: fallbackIds.length
-  });
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO ai_routing_profiles (id, owner_id, name, purpose, primary_model_profile_id, fallback_profile_ids_json, version_number, status, execution_enabled, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', 0, ?)"
+    ).bind(id, ownerId, name, purpose, input.primaryModelProfileId, JSON.stringify(fallbackIds), versionNumber, actorId),
+    aiProviderEventStatement(env, ownerId, actorId, "ai_provider.routing.profile.version.created", null, {
+      routing_profile_id: id,
+      purpose,
+      version_number: versionNumber,
+      primary_model_profile_id: input.primaryModelProfileId,
+      fallback_count: fallbackIds.length
+    })
+  ]);
   return await env.DB.prepare("SELECT * FROM ai_routing_profiles WHERE id = ? AND owner_id = ?").bind(id, ownerId).first() ?? {};
 }
 __name(createAIRoutingProfile, "createAIRoutingProfile");
@@ -3258,15 +3586,9 @@ async function previewAIRoutingProfile(env, ownerId, routingProfileId) {
   const ids = [String(profile.primary_model_profile_id), ...fallbackIds];
   const placeholders = ids.map(() => "?").join(",");
   const models = await env.DB.prepare(
-    "SELECT m.id, m.model_key, m.display_name, m.capabilities_json, m.context_window, m.status, c.provider_key, c.display_name AS provider_name, c.status AS provider_status FROM ai_model_profiles m JOIN ai_provider_connections c ON c.id = m.connection_id AND c.owner_id = m.owner_id WHERE m.owner_id = ? AND m.id IN (" + placeholders + ")"
+    "SELECT m.id, m.model_key, m.display_name, m.capabilities_json, m.context_window, m.status, m.execution_enabled, c.provider_key, c.display_name AS provider_name, c.status AS provider_status, CASE WHEN c.credential_ref IS NOT NULL THEN 1 ELSE 0 END AS credential_configured, 0 AS binding_configured FROM ai_model_profiles m JOIN ai_provider_connections c ON c.id = m.connection_id AND c.owner_id = m.owner_id WHERE m.owner_id = ? AND m.id IN (" + placeholders + ")"
   ).bind(ownerId, ...ids).all();
-  const byId = new Map(models.results.map((model) => [String(model.id), model]));
-  return {
-    profile,
-    candidates: ids.map((id) => byId.get(id)).filter((model) => Boolean(model)),
-    execution_allowed: false,
-    reason: "ai_model_execution_disabled"
-  };
+  return buildAIRoutingPreview(profile, ids, models.results);
 }
 __name(previewAIRoutingProfile, "previewAIRoutingProfile");
 
@@ -3285,11 +3607,9 @@ var isPrivateOrLocalHost = /* @__PURE__ */ __name((hostname) => {
   }
   return false;
 }, "isPrivateOrLocalHost");
-var appendEvent2 = /* @__PURE__ */ __name(async (env, ownerId, actorId, eventType, serverId, toolId, details = {}) => {
-  await env.DB.prepare(
-    "INSERT INTO mcp_events (id, owner_id, server_id, tool_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?, ?)"
-  ).bind(crypto.randomUUID(), ownerId, serverId, toolId, actorId, eventType, JSON.stringify(details)).run();
-}, "appendEvent");
+var mcpEventStatement = /* @__PURE__ */ __name((env, ownerId, actorId, eventType, serverId, toolId, details = {}) => env.DB.prepare(
+  "INSERT INTO mcp_events (id, owner_id, server_id, tool_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+).bind(crypto.randomUUID(), ownerId, serverId, toolId, actorId, eventType, JSON.stringify(details)), "mcpEventStatement");
 async function listMCPRegistry(env, ownerId) {
   await env.DB.prepare("INSERT OR IGNORE INTO mcp_policy (owner_id) VALUES (?)").bind(ownerId).run();
   const [servers, tools, policy, events] = await Promise.all([
@@ -3341,15 +3661,17 @@ async function createMCPServer(env, ownerId, actorId, input) {
   const scopes = input.scopes ?? [];
   if (!Array.isArray(scopes) || scopes.length > 12 || scopes.some((scope) => !ALLOWED_SCOPES.has(scope)) || new Set(scopes).size !== scopes.length) throw new Error("mcp_scopes_invalid");
   const id = crypto.randomUUID();
-  await env.DB.prepare(
-    "INSERT INTO mcp_servers (id, owner_id, name, transport, endpoint_url, trust_level, health_status, status, execution_enabled, granted_scopes_json, created_by) VALUES (?, ?, ?, ?, ?, 'unreviewed', 'unverified', 'configured', 0, ?, ?)"
-  ).bind(id, ownerId, name, input.transport, endpoint.toString(), JSON.stringify(scopes), actorId).run();
-  await appendEvent2(env, ownerId, actorId, "mcp.server.registered", id, null, {
-    transport: input.transport,
-    trust_level: "unreviewed",
-    health_status: "unverified",
-    execution_enabled: false
-  });
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO mcp_servers (id, owner_id, name, transport, endpoint_url, trust_level, health_status, status, execution_enabled, granted_scopes_json, created_by) VALUES (?, ?, ?, ?, ?, 'unreviewed', 'unverified', 'configured', 0, ?, ?)"
+    ).bind(id, ownerId, name, input.transport, endpoint.toString(), JSON.stringify(scopes), actorId),
+    mcpEventStatement(env, ownerId, actorId, "mcp.server.registered", id, null, {
+      transport: input.transport,
+      trust_level: "unreviewed",
+      health_status: "unverified",
+      execution_enabled: false
+    })
+  ]);
   return await env.DB.prepare(
     "SELECT id, name, transport, endpoint_url, trust_level, health_status, status, execution_enabled, granted_scopes_json FROM mcp_servers WHERE id = ? AND owner_id = ?"
   ).bind(id, ownerId).first() ?? {};
@@ -3363,20 +3685,24 @@ async function storeMCPServerCredential(env, ownerId, actorId, serverId, credent
   const encrypted = await encryptMCPServerCredential(env, ownerId, serverId, credential);
   const existing = await env.DB.prepare("SELECT id FROM mcp_server_credentials WHERE owner_id = ? AND server_id = ?").bind(ownerId, serverId).first();
   const id = existing?.id ?? crypto.randomUUID();
-  await env.DB.prepare(
-    "INSERT INTO mcp_server_credentials (id, owner_id, server_id, ciphertext_b64, iv_b64, algorithm, key_version) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(owner_id, server_id) DO UPDATE SET ciphertext_b64 = excluded.ciphertext_b64, iv_b64 = excluded.iv_b64, algorithm = excluded.algorithm, key_version = excluded.key_version, updated_at = CURRENT_TIMESTAMP"
-  ).bind(id, ownerId, serverId, encrypted.ciphertext_b64, encrypted.iv_b64, encrypted.algorithm, encrypted.key_version).run();
-  await appendEvent2(env, ownerId, actorId, existing ? "mcp.credential.rotated" : "mcp.credential.stored", serverId, null, {
-    algorithm: encrypted.algorithm,
-    key_version: encrypted.key_version
-  });
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO mcp_server_credentials (id, owner_id, server_id, ciphertext_b64, iv_b64, algorithm, key_version) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(owner_id, server_id) DO UPDATE SET ciphertext_b64 = excluded.ciphertext_b64, iv_b64 = excluded.iv_b64, algorithm = excluded.algorithm, key_version = excluded.key_version, updated_at = CURRENT_TIMESTAMP"
+    ).bind(id, ownerId, serverId, encrypted.ciphertext_b64, encrypted.iv_b64, encrypted.algorithm, encrypted.key_version),
+    mcpEventStatement(env, ownerId, actorId, existing ? "mcp.credential.rotated" : "mcp.credential.stored", serverId, null, {
+      algorithm: encrypted.algorithm,
+      key_version: encrypted.key_version
+    })
+  ]);
 }
 __name(storeMCPServerCredential, "storeMCPServerCredential");
 async function revokeMCPServerCredential(env, ownerId, actorId, serverId) {
   const server = await env.DB.prepare("SELECT id FROM mcp_servers WHERE id = ? AND owner_id = ?").bind(serverId, ownerId).first();
   if (!server) throw new Error("mcp_server_not_found");
-  await env.DB.prepare("DELETE FROM mcp_server_credentials WHERE owner_id = ? AND server_id = ?").bind(ownerId, serverId).run();
-  await appendEvent2(env, ownerId, actorId, "mcp.credential.revoked", serverId, null, { credential_removed: true });
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM mcp_server_credentials WHERE owner_id = ? AND server_id = ?").bind(ownerId, serverId),
+    mcpEventStatement(env, ownerId, actorId, "mcp.credential.revoked", serverId, null, { credential_removed: true })
+  ]);
 }
 __name(revokeMCPServerCredential, "revokeMCPServerCredential");
 async function registerMCPToolMetadata(env, ownerId, actorId, serverId, input) {
@@ -3390,10 +3716,12 @@ async function registerMCPToolMetadata(env, ownerId, actorId, serverId, input) {
   const outputJson = input.outputSchema ? JSON.stringify(input.outputSchema) : null;
   if (input.inputSchema.type !== "object" || input.outputSchema && input.outputSchema.type !== "object" || inputJson.length > 12e3 || (outputJson?.length ?? 0) > 12e3) throw new Error("mcp_tool_schema_invalid");
   const id = crypto.randomUUID();
-  await env.DB.prepare(
-    "INSERT INTO mcp_tools (id, owner_id, server_id, tool_name, description, input_schema_json, output_schema_json, risk_level, enabled, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)"
-  ).bind(id, ownerId, serverId, name, description, inputJson, outputJson, input.riskLevel, actorId).run();
-  await appendEvent2(env, ownerId, actorId, "mcp.tool.metadata.registered", serverId, id, { tool_name: name, risk_level: input.riskLevel, enabled: false });
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO mcp_tools (id, owner_id, server_id, tool_name, description, input_schema_json, output_schema_json, risk_level, enabled, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)"
+    ).bind(id, ownerId, serverId, name, description, inputJson, outputJson, input.riskLevel, actorId),
+    mcpEventStatement(env, ownerId, actorId, "mcp.tool.metadata.registered", serverId, id, { tool_name: name, risk_level: input.riskLevel, enabled: false })
+  ]);
   return await env.DB.prepare("SELECT * FROM mcp_tools WHERE id = ? AND owner_id = ?").bind(id, ownerId).first() ?? {};
 }
 __name(registerMCPToolMetadata, "registerMCPToolMetadata");
@@ -3403,19 +3731,21 @@ async function updateMCPServerReview(env, ownerId, actorId, serverId, trustLevel
   const current = await env.DB.prepare("SELECT trust_level, status FROM mcp_servers WHERE id = ? AND owner_id = ?").bind(serverId, ownerId).first();
   if (!current || current.status === "revoked" && status !== "revoked") return null;
   const nextStatus = status ?? current.status;
-  const statements = [env.DB.prepare(
-    "UPDATE mcp_servers SET trust_level = ?, status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND trust_level = ? AND status = ?"
-  ).bind(trustLevel, nextStatus, serverId, ownerId, current.trust_level, current.status)];
+  const statements = [
+    env.DB.prepare(
+      "UPDATE mcp_servers SET trust_level = ?, status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND trust_level = ? AND status = ?"
+    ).bind(trustLevel, nextStatus, serverId, ownerId, current.trust_level, current.status),
+    mcpEventStatement(env, ownerId, actorId, nextStatus === "revoked" ? "mcp.server.revoked" : "mcp.server.review_updated", serverId, null, {
+      previous_trust: current.trust_level,
+      trust_level: trustLevel,
+      previous_status: current.status,
+      status: nextStatus,
+      credential_removed: nextStatus === "revoked"
+    })
+  ];
   if (nextStatus === "revoked") statements.push(env.DB.prepare("DELETE FROM mcp_server_credentials WHERE owner_id = ? AND server_id = ?").bind(ownerId, serverId));
   const results = await env.DB.batch(statements);
   if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("mcp_update_conflict");
-  await appendEvent2(env, ownerId, actorId, nextStatus === "revoked" ? "mcp.server.revoked" : "mcp.server.review_updated", serverId, null, {
-    previous_trust: current.trust_level,
-    trust_level: trustLevel,
-    previous_status: current.status,
-    status: nextStatus,
-    credential_removed: nextStatus === "revoked"
-  });
   return await env.DB.prepare("SELECT id, name, trust_level, health_status, status, execution_enabled FROM mcp_servers WHERE id = ? AND owner_id = ?").bind(serverId, ownerId).first();
 }
 __name(updateMCPServerReview, "updateMCPServerReview");
@@ -3432,11 +3762,9 @@ async function revokeMCPServer(env, ownerId, actorId, serverId) {
 __name(revokeMCPServer, "revokeMCPServer");
 
 // src/operations/admin-service.ts
-var audit = /* @__PURE__ */ __name(async (env, ownerId, actorId, eventType, targetType, details) => {
-  await env.DB.prepare(
-    "INSERT INTO admin_audit_events (id, owner_id, actor_id, event_type, target_type, target_id, details_json) VALUES (?, ?, ?, ?, ?, ?, ?)"
-  ).bind(crypto.randomUUID(), ownerId, actorId, eventType, targetType, ownerId, JSON.stringify(details)).run();
-}, "audit");
+var auditStatement = /* @__PURE__ */ __name((env, ownerId, actorId, eventType, targetType, details) => env.DB.prepare(
+  "INSERT INTO admin_audit_events (id, owner_id, actor_id, event_type, target_type, target_id, details_json) VALUES (?, ?, ?, ?, ?, ?, ?)"
+).bind(crypto.randomUUID(), ownerId, actorId, eventType, targetType, ownerId, JSON.stringify(details)), "auditStatement");
 var ensureAdminRecords = /* @__PURE__ */ __name(async (env, ownerId) => {
   await env.DB.batch([
     env.DB.prepare("INSERT OR IGNORE INTO admin_account_profiles (owner_id) VALUES (?)").bind(ownerId),
@@ -3486,28 +3814,32 @@ async function updateAdminProfile(env, ownerId, actorId, input) {
     throw new Error("admin_timezone_invalid");
   }
   await ensureAdminRecords(env, ownerId);
-  await env.DB.prepare(
-    "UPDATE admin_account_profiles SET organization_display_name = ?, contact_label = ?, timezone = ?, updated_at = CURRENT_TIMESTAMP WHERE owner_id = ?"
-  ).bind(name, contact, timezone, ownerId).run();
-  await audit(env, ownerId, actorId, "admin.profile.updated", "account_profile", {
-    organization_display_name: name,
-    timezone
-  });
+  await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE admin_account_profiles SET organization_display_name = ?, contact_label = ?, timezone = ?, updated_at = CURRENT_TIMESTAMP WHERE owner_id = ?"
+    ).bind(name, contact, timezone, ownerId),
+    auditStatement(env, ownerId, actorId, "admin.profile.updated", "account_profile", {
+      organization_display_name: name,
+      timezone
+    })
+  ]);
   return await env.DB.prepare("SELECT organization_display_name, contact_label, timezone, created_at, updated_at FROM admin_account_profiles WHERE owner_id = ?").bind(ownerId).first() ?? {};
 }
 __name(updateAdminProfile, "updateAdminProfile");
 async function updateAdminPreferences(env, ownerId, actorId, input) {
   if (!["system", "dark", "light"].includes(input.theme) || !["comfortable", "compact"].includes(input.density) || !["YYYY-MM-DD", "DD/MM/YYYY", "MM/DD/YYYY"].includes(input.dateFormat) || !["all", "favorites", "recent"].includes(input.defaultLandingView)) throw new Error("admin_preferences_invalid");
   await ensureAdminRecords(env, ownerId);
-  await env.DB.prepare(
-    "UPDATE admin_preferences SET theme = ?, density = ?, date_format = ?, default_landing_view = ?, updated_at = CURRENT_TIMESTAMP WHERE owner_id = ?"
-  ).bind(input.theme, input.density, input.dateFormat, input.defaultLandingView, ownerId).run();
-  await audit(env, ownerId, actorId, "admin.preferences.updated", "workspace_preferences", {
-    theme: input.theme,
-    density: input.density,
-    date_format: input.dateFormat,
-    default_landing_view: input.defaultLandingView
-  });
+  await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE admin_preferences SET theme = ?, density = ?, date_format = ?, default_landing_view = ?, updated_at = CURRENT_TIMESTAMP WHERE owner_id = ?"
+    ).bind(input.theme, input.density, input.dateFormat, input.defaultLandingView, ownerId),
+    auditStatement(env, ownerId, actorId, "admin.preferences.updated", "workspace_preferences", {
+      theme: input.theme,
+      density: input.density,
+      date_format: input.dateFormat,
+      default_landing_view: input.defaultLandingView
+    })
+  ]);
   return await env.DB.prepare("SELECT theme, density, date_format, default_landing_view, updated_at FROM admin_preferences WHERE owner_id = ?").bind(ownerId).first() ?? {};
 }
 __name(updateAdminPreferences, "updateAdminPreferences");
@@ -3516,15 +3848,17 @@ async function updateAdminNotifications(env, ownerId, actorId, input) {
     throw new Error("admin_notifications_invalid");
   }
   await ensureAdminRecords(env, ownerId);
-  await env.DB.prepare(
-    "UPDATE admin_notification_preferences SET in_app_tasks = ?, in_app_approvals = ?, in_app_security = ?, in_app_automation = ?, updated_at = CURRENT_TIMESTAMP WHERE owner_id = ?"
-  ).bind(Number(input.tasks), Number(input.approvals), Number(input.security), Number(input.automation), ownerId).run();
-  await audit(env, ownerId, actorId, "admin.notifications.updated", "notification_preferences", {
-    tasks: input.tasks,
-    approvals: input.approvals,
-    security: input.security,
-    automation: input.automation
-  });
+  await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE admin_notification_preferences SET in_app_tasks = ?, in_app_approvals = ?, in_app_security = ?, in_app_automation = ?, updated_at = CURRENT_TIMESTAMP WHERE owner_id = ?"
+    ).bind(Number(input.tasks), Number(input.approvals), Number(input.security), Number(input.automation), ownerId),
+    auditStatement(env, ownerId, actorId, "admin.notifications.updated", "notification_preferences", {
+      tasks: input.tasks,
+      approvals: input.approvals,
+      security: input.security,
+      automation: input.automation
+    })
+  ]);
   return await env.DB.prepare("SELECT in_app_tasks, in_app_approvals, in_app_security, in_app_automation, updated_at FROM admin_notification_preferences WHERE owner_id = ?").bind(ownerId).first() ?? {};
 }
 __name(updateAdminNotifications, "updateAdminNotifications");
@@ -3837,9 +4171,10 @@ async function handleApi(request4, env, ownerId) {
         task_run_status_invalid: "Choose a valid task run status.",
         task_run_transition_invalid: "That task run status transition is not allowed.",
         task_run_summary_invalid: "The result summary must be 2,000 characters or fewer.",
-        task_run_error_code_invalid: "The error code is invalid."
+        task_run_error_code_invalid: "The error code is invalid.",
+        task_run_status_conflict: "This task run changed in another request. Refresh the task and retry your update."
       };
-      return json({ error: messages[code] ?? "The task run could not be updated." }, 400);
+      return json({ error: messages[code] ?? "The task run could not be updated." }, code === "task_run_status_conflict" ? 409 : 400);
     }
   }
   const taskEventsMatch = path.match(/^\/api\/tasks\/([\w-]+)\/events$/);
@@ -3899,10 +4234,11 @@ async function handleApi(request4, env, ownerId) {
         task_priority_invalid: "Choose a valid task priority.",
         task_status_invalid: "Choose a valid task status.",
         task_transition_invalid: "That task status transition is not allowed.",
+        task_update_conflict: "This task changed in another request. Refresh the task and retry your update.",
         task_workspace_not_found: "The selected workspace does not exist in this account.",
         task_due_date_invalid: "The due date is invalid."
       };
-      return json({ error: messages[code] ?? "The task could not be updated." }, code === "task_workspace_not_found" ? 404 : 400);
+      return json({ error: messages[code] ?? "The task could not be updated." }, code === "task_workspace_not_found" ? 404 : code === "task_update_conflict" ? 409 : 400);
     }
   }
   if (request4.method === "GET" && path === "/api/monitoring/incidents") {
@@ -4364,7 +4700,7 @@ async function handleApi(request4, env, ownerId) {
         automation_status_transition_invalid: "That workflow status transition is not allowed.",
         automation_status_conflict: "The workflow changed in another request. Refresh and try again."
       };
-      return json({ error: messages[code] ?? "The workflow status could not be updated." }, 400);
+      return json({ error: messages[code] ?? "The workflow status could not be updated." }, code === "automation_status_conflict" ? 409 : 400);
     }
   }
   const automationTriggersMatch = path.match(/^\/api\/automations\/([\w-]+)\/triggers$/);
@@ -4685,9 +5021,10 @@ async function handleApi(request4, env, ownerId) {
         central_agent_title_invalid: "Task title must contain 1\u2013120 characters.",
         central_agent_request_invalid: "Describe the request in 1\u20134,000 characters.",
         central_agent_idempotency_invalid: "A valid idempotency key is required.",
-        central_agent_priority_invalid: "Choose a valid task priority."
+        central_agent_priority_invalid: "Choose a valid task priority.",
+        central_agent_idempotency_conflict: "This idempotency key was already used for a different task request. Submit the request again with a new key."
       };
-      return json({ error: messages[code] ?? "Central Agent could not accept this task intake." }, 400);
+      return json({ error: messages[code] ?? "Central Agent could not accept this task intake." }, code === "central_agent_idempotency_conflict" ? 409 : 400);
     }
   }
   if (request4.method === "GET" && path === "/api/orchestration-plans") {
@@ -4749,7 +5086,7 @@ async function handleApi(request4, env, ownerId) {
         orchestration_tasks_incomplete: "Complete every task in the plan before marking it completed.",
         orchestration_status_conflict: "The plan changed in another request. Refresh and try again."
       };
-      return json({ error: messages[code] ?? "The orchestration plan could not be updated." }, 400);
+      return json({ error: messages[code] ?? "The orchestration plan could not be updated." }, code === "orchestration_status_conflict" ? 409 : 400);
     }
   }
   if (request4.method === "GET" && path === "/api/agents") {
@@ -4803,9 +5140,10 @@ async function handleApi(request4, env, ownerId) {
       const code = error instanceof Error ? error.message : "";
       const messages = {
         agent_status_invalid: "Choose a valid agent status.",
-        agent_status_transition_invalid: "That agent status transition is not allowed."
+        agent_status_transition_invalid: "That agent status transition is not allowed.",
+        agent_status_conflict: "This agent profile changed in another request. Refresh and retry your update."
       };
-      return json({ error: messages[code] ?? "The agent profile could not be updated." }, 400);
+      return json({ error: messages[code] ?? "The agent profile could not be updated." }, code === "agent_status_conflict" ? 409 : 400);
     }
   }
   const taskAssignmentMatch = path.match(/^\/api\/tasks\/([\w-]+)\/assignment$/);
@@ -4825,7 +5163,7 @@ async function handleApi(request4, env, ownerId) {
         task_already_assigned: "This task already has an open agent assignment.",
         agent_assignment_task_terminal: "Completed or cancelled tasks cannot receive new agent assignments."
       };
-      return json({ error: messages[code] ?? "The task assignment could not be created." }, 400);
+      return json({ error: messages[code] ?? "The task assignment could not be created." }, code === "task_already_assigned" ? 409 : 400);
     }
   }
   const assignmentMatch = path.match(/^\/api\/agent-assignments\/([\w-]+)$/);
@@ -4839,9 +5177,10 @@ async function handleApi(request4, env, ownerId) {
       const code = error instanceof Error ? error.message : "";
       const messages = {
         agent_assignment_status_invalid: "Choose a valid assignment status.",
-        agent_assignment_transition_invalid: "That assignment status transition is not allowed."
+        agent_assignment_transition_invalid: "That assignment status transition is not allowed.",
+        agent_assignment_conflict: "This assignment changed in another request. Refresh and retry your update."
       };
-      return json({ error: messages[code] ?? "The assignment could not be updated." }, 400);
+      return json({ error: messages[code] ?? "The assignment could not be updated." }, code === "agent_assignment_conflict" ? 409 : 400);
     }
   }
   if (request4.method === "GET" && path === "/api/knowledge") {
@@ -5559,6 +5898,9 @@ async function handleApi(request4, env, ownerId) {
     for (const [projectIndex, raw] of body.projects.entries()) {
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
       const project = raw;
+      if (Array.isArray(project.shortcuts) && project.shortcuts.length > 100) {
+        return json({ error: "A project in this backup exceeds the 100-shortcut import limit." }, 413);
+      }
       const name = cleanText(project.name, 80);
       if (!name) continue;
       const id = crypto.randomUUID();
@@ -5619,9 +5961,6 @@ async function handleApi(request4, env, ownerId) {
         currentId = parentGraph.get(currentId);
       }
     }
-    for (let i = 0; i < statements.length; i += 90) {
-      await env.DB.batch(statements.slice(i, i + 90));
-    }
     const parentUpdates = [];
     for (const link of parentLinks) {
       const parentId = importedIds.get(link.parentId);
@@ -5629,9 +5968,11 @@ async function handleApi(request4, env, ownerId) {
         parentUpdates.push(env.DB.prepare("UPDATE projects SET parent_id = ? WHERE id = ? AND owner_id = ?").bind(parentId, link.id, ownerId));
       }
     }
-    for (let i = 0; i < parentUpdates.length; i += 90) {
-      await env.DB.batch(parentUpdates.slice(i, i + 90));
+    if (statements.length + parentUpdates.length > 1e3) {
+      return json({ error: "This backup exceeds the 1,000-record atomic import limit. Split it into smaller backups and retry." }, 413);
     }
+    statements.push(...parentUpdates);
+    if (statements.length) await env.DB.batch(statements);
     return json({ imported: importedProjects }, 201);
   }
   if (request4.method === "GET" && ["/api/admin", "/api/admin/overview"].includes(path)) {
@@ -5692,7 +6033,7 @@ __name(handleApi, "handleApi");
 
 // src/index.ts
 import indexHtml from "./5f2ad895afc4af9f73dd0f4d80b49d399cda999d-index.html";
-import appJs from "./ec87bbbda0044b05a74b9b7d0c07ec71cbe91fce-app.js.txt";
+import appJs from "./e56c2467b59d2ad46786ec3ce57a728fc406d89f-app.js.txt";
 import stylesCss from "./0cf7e3b1d1866b1f67fdfdbfef6b1c60e4c6c35c-styles.css.txt";
 import serviceWorker from "./eeba727db4ce5e2d2cc0a4e59eb707a03b55bd02-sw.js.txt";
 var securityHeaders = {
