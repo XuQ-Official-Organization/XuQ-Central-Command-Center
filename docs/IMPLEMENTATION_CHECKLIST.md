@@ -524,7 +524,7 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 - [ ] Review and complete PR #82; no merge or deployment performed.
 - [ ] Review migration 0026 and obtain explicit production database-change approval before applying it.
 - [ ] Complete authenticated Android/desktop owner-session acceptance and live Worker log review.
-- [ ] Reconcile all 224 capability rows; current branch assessment is 27 Partial, 197 Unverified, 0 Verified.
+- [ ] Reconcile all 224 capability rows; the current `FEATURE_IMPLEMENTATION_MATRIX.md` contains 26 Partial, 198 Unverified, and 0 Verified rows (224 total). Keep this count synchronized with the matrix whenever evidence changes.
 - [ ] Obtain action-specific approval before PR merge, production mutation, or production deployment.
 
 **Safety:** This audit used read-only Cloudflare API calls and SELECT-only D1 queries. No production resource or data was modified.
