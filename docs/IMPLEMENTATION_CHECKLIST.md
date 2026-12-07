@@ -3,9 +3,9 @@
 ## Current continuation snapshot — 2026-12-07
 
 - Active implementation branch: `work/complete-frontend-and-feature-parity`.
-- Latest verified candidate head: `f89b47e14cbf31f92189ee67c5cb619da85575e2`; implementation changes through `d8029fa63823a71eb11b1b8b651529f36e469a5c` include the deterministic English/Filipino command interface and read-only Orchestrator plan simulation. The final candidate head passed CI, security and Worker/static-assets build checks.
+- Latest verified candidate build head: `4d18ef98401167434a2ea354e9979ab4c8b98066`; implementation changes through `d8029fa63823a71eb11b1b8b651529f36e469a5c` include the deterministic English/Filipino command interface and read-only Orchestrator plan simulation. The final candidate head passed CI, security and Worker/static-assets build checks.
 - PR #82: open, Draft, unmerged; latest head `978865919ef9ad51892ebfa610f9a27d85cdc6c2`, base `main` at `5015e7f0f951e4a84d248109242711fb1f370754`.
-- Latest verified CI on candidate head `f89b47e14cbf31f92189ee67c5cb619da85575e2`: **402 tests passed, 0 failed**; typecheck, browser JavaScript syntax, whitespace checks, dependency audit, secret scanning, Repository Security and Worker/static-assets build artifact all passed. Approval request expiry now defaults to 15 minutes and is clamped to a 1-minute–24-hour window; tests cover the default and both clamp boundaries.
+- Latest verified CI on candidate build head `4d18ef98401167434a2ea354e9979ab4c8b98066`: **402 tests passed, 0 failed**; typecheck, browser JavaScript syntax, whitespace checks, dependency audit, secret scanning, Repository Security and Worker/static-assets build artifact all passed. Approval request expiry now defaults to 15 minutes and is clamped to a 1-minute–24-hour window; tests cover the default and both clamp boundaries.
 - Current capability matrix: 224 rows; **153 Partial, 71 Unverified, 0 Verified**. This is source/test evidence assessment only; no capability is called fully verified without authenticated runtime and release evidence.
 - Canonical matrix count for regression verification: **153 Partial, 71 Unverified, and 0 Verified rows (224 total)**.
 - PR #84: open, Draft, documentation-only, latest head `f1fda69777b3ce1303ad5b2ab6567f4ee552ed25`; it corrects the README's full product scope and production baseline. Neither PR has been merged.
@@ -769,3 +769,13 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 - [x] Assert simulation uses owner-scoped reads and performs no writes or task execution.
 - [ ] Verify the simulation in authenticated Android and desktop sessions.
 - [ ] Cross-provider simulation and resource estimates remain incomplete.
+
+
+### Candidate build artifact — 2026-12-07
+- [x] Build run: `47809063345`; artifact ID: `16053598915`.
+- [x] Source head: `4d18ef98401167434a2ea354e9979ab4c8b98066`; archive size: 332,439 bytes.
+- [x] SHA-256 verified against GitHub artifact digest: `a54c4ae339fb1399404e6e6b239349bc994649e8624a4e0ae903c517d4a3f7b4`.
+- [x] Inspected ZIP: Worker bundle, index HTML, app JS, CSS, service-worker asset and lockfile are present; compiled bundle includes the read-only simulation endpoint and English/Filipino command support.
+- [ ] Artifact is temporary and expires 2026-12-14; rebuild after expiry or any code change.
+- [ ] Cloudflare Agent Lee must independently compare artifact/source against the live Worker and complete read-only preflight before proposing release actions.
+- [ ] No deployment, production D1 migration or setting/secret change has been performed.
