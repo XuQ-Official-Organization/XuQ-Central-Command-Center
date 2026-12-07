@@ -8,6 +8,7 @@
 
 | UI | Method / endpoint | Response fields consumed | Persistence / authority | Notes |
 |---|---|---|---|---|
+| Command-home charts | GET `/api/analytics/overview` and GET `/api/analytics/snapshots` | `analytics.tasksByStatus`, `snapshots[].metrics.totals` | Same owner-scoped D1 aggregates and immutable snapshot records | Loaded with `Promise.allSettled`; chart-specific unavailable state on source failure |
 | Analytics KPI summary | GET `/api/analytics/overview` | `analytics.totals` | Aggregated from owner-scoped D1 records | Includes tasks, open/overdue tasks, agents, knowledge documents, orchestration plans, runs, provider connections, resources and 7-day activity |
 | Task status bar | GET `/api/analytics/overview` | `analytics.tasksByStatus[]` | `tasks` table grouped by status | Current counts, not a time series |
 | Task status donut | GET `/api/analytics/overview` | `analytics.tasksByStatus[]` | Same owner-scoped grouped result | Part-to-whole view of current tasks |
