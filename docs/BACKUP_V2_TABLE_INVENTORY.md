@@ -149,3 +149,42 @@ The following exact fields make these tables sensitive and must be handled serve
 - `admin_audit_events`, `audit_events`, and all domain event tables have append-only triggers; exclude them from live restore rather than disabling triggers.
 
 These observations were derived from the migration column declarations and trigger definitions. They do not yet constitute a complete column allowlist for every portable table; that remains a prerequisite for implementation.
+
+
+## Source-verified column and relationship audit — migration tranche 0001–0010
+
+This tranche was checked directly against the SQL definitions in migrations 0001–0004 and 0008–0010 on the repository main branch. It is a source audit, not a declaration that backup v2 restore is implemented.
+
+### Candidate portable data and exact columns
+
+- `projects` (0001–0002): `id, name, description, notes, icon, color, sort_order, kind, parent_id, status`. Do not import `owner_id`, `created_at`, or `updated_at` as authority/source timestamps; assign authenticated owner and new timestamps. Validate `parent_id` only against the imported project ID map; reject cycles and unsupported parent references. Preserve CHECK enums for kind/status and name length.
+- `shortcuts` (0001, 0003): `id, project_id, title, url, category, description, favorite, sort_order, environment, provider`. Re-map `project_id`; do not import owner authority (there is no owner column). Validate URL scheme/length and environment enum; retain the database favorite 0/1 constraint. Assign new timestamps.
+- `resource_inventory` (0004): candidate metadata columns `id, workspace_id, provider_key, resource_type, external_resource_id, display_name, description, canonical_url, environment, lifecycle, status, capabilities_json, metadata_json`. Re-map workspace and any connection only through a separately approved safe connection mapping. Treat URLs and JSON metadata as untrusted inert data; no network fetch or execution. Exclude `owner_id, connection_id` unless connection records are included in a separately reviewed allowlist, and exclude sync timestamps. Validate JSON shape, URL schemes, enums, string limits, and owner-consistent references.
+- `tasks` (0008): candidate columns `id, workspace_id, title, description, priority, due_at, sort_order`. Re-map workspace; do not restore `assigned_agent_id` as authority. Reset status to a safe non-executing state (for example `inbox`) and assign fresh timestamps; exclude completion state/timestamps from imported authority. Validate title/description limits, priority enum, and due-date format.
+- `agent_profiles` (0009): candidate inert profile metadata `id, display_name, role, description, agent_type, provider_key, model_key, capabilities_json`. Restore only as disabled/draft profiles with `status='draft'` and `operating_mode='manual_only'`; never restore active availability or execution permissions. Exclude owner and timestamps; do not resolve provider/model credentials.
+- `knowledge_documents` (0010): candidate content columns `id, title, description, content, source_type, source_url, tags_json`. Restore in `draft` status, `current_version=1`; validate content/tag limits and URL scheme. Exclude owner and timestamps; do not fetch source URLs.
+
+### Excluded tables and authority/event fields
+
+- `provider_connections`: exclude from portable restore. In particular, `credential_ref` and `scopes_json` must not re-establish provider authorization; connections require fresh owner-authorized reconnection.
+- `provider_sync_state`: exclude cursors, sync status, errors, and timestamps as transient operational state.
+- `audit_events`: exclude; migration 0004 defines append-only update/delete guards.
+- `task_dependencies`: do not restore until dependency-cycle detection and same-owner ID remapping are implemented and tested.
+- `task_events` and `task_runs`: exclude event/run history and execution state; never restore queued/running runs.
+- `agent_assignments` and `agent_events`: exclude assignment authority and append-only event history. Migration 0009 includes triggers that automatically mutate task assignment state and generate agent events; importing these rows directly would create unsafe side effects.
+- `knowledge_versions` and `knowledge_events`: exclude from the initial portable allowlist. Versions/events have append-only guards and document-version consistency triggers; a future history-preserving import requires an explicit version-chain plan.
+
+### Verified relationship and trigger constraints
+
+- `shortcuts.project_id` references `projects.id` with cascade delete.
+- `projects.parent_id` self-references `projects.id` with SET NULL; import must resolve parent IDs and reject cycles.
+- `resource_inventory.workspace_id` references `projects.id`; `connection_id` references `provider_connections.id`. Migration 0004 has owner-match insert/update triggers for both.
+- `provider_sync_state.connection_id` references `provider_connections.id` with cascade delete and has owner-match triggers.
+- `tasks.workspace_id` references `projects.id` and has owner-match triggers.
+- `task_dependencies` references both task endpoints and has same-owner insert/update triggers.
+- `task_events.task_id` and `task_runs.task_id` reference tasks and have owner-match triggers; task events are append-only.
+- `agent_assignments` references tasks and agent profiles; same-owner/available-agent triggers and assignment lifecycle constraints apply. Assignment triggers also mutate `tasks.assigned_agent_id` and append agent events.
+- `agent_events` references agents/tasks/assignments and is append-only.
+- `knowledge_versions.document_id` and `knowledge_events.document_id` reference knowledge documents with owner-match triggers; versions/events are append-only. Version inserts must match the document's current version.
+
+**Audit boundary:** this tranche covers only migrations 0001–0004 and 0008–0010. Migrations 0005–0007 and 0011–0023 still require equivalent column, FK, CHECK, trigger, and owner-scope inspection. Do not implement database restore writes from this partial allowlist.
