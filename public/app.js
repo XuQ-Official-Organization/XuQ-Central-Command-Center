@@ -2664,7 +2664,7 @@ const resetBackupV2RestorePanel = () => {
 $("#import-file").addEventListener("change", async (event) => {
   const file=event.target.files[0]; if (!file) return;
   resetBackupV2RestorePanel();
-  if (file.size > 6 * 1024 * 1024) { showNotice("Backup file exceeds the 6 MiB upload limit."); event.target.value=""; return; }
+  if (file.size > 5 * 1024 * 1024) { showNotice("Backup file exceeds the 5 MiB preview upload limit."); event.target.value=""; return; }
   try {
     const data=JSON.parse(await file.text());
     if (data && (data.version===2 || data.format==="xuq-central-command-center-backup")) {
