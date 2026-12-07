@@ -14,9 +14,9 @@ test("the canonical capability matrix has contiguous IDs and a complete status c
 
   const counts = { Partial: 0, Unverified: 0, Blocked: 0, Verified: 0, "Not applicable": 0 };
   for (const row of rows) {
-    const status = row.match(/\|\s*\*\*(Unverified|Partial|Blocked|Verified|Not applicable)\*\*\s*\|/)?.[1];
-    assert.ok(status, "every capability row must have exactly one recognized status cell");
-    counts[status] += 1;
+    const statuses = [...row.matchAll(/\|\s*\*\*(Unverified|Partial|Blocked|Verified|Not applicable)\*\*\s*\|/g)];
+    assert.equal(statuses.length, 1, "every capability row must have exactly one recognized status cell");
+    counts[statuses[0][1]] += 1;
   }
   assert.equal(Object.values(counts).reduce((sum, count) => sum + count, 0), rows.length);
   assert.deepEqual(counts, {
