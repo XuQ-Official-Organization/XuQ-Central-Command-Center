@@ -217,3 +217,18 @@ test("GitHub branch and commit insight API is read-only and bound to the connect
   assert.match(route, /\["branches", "commits", "workflow_runs"\]/);
   assert.doesNotMatch(route, /POST|PUT|PATCH|DELETE/);
 });
+
+test("resource workspace assignment is owner-scoped, same-origin guarded and audited", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const start = api.indexOf("const resourceWorkspaceMatch = path.match");
+  const end = api.indexOf('if (request.method === "GET" && path === "/api/resources")', start);
+  assert.ok(start >= 0 && end > start, "Resource workspace assignment route must be registered");
+  const route = api.slice(start, end);
+  assert.match(route, /request\.method === "PATCH"/);
+  assert.match(route, /isSameOriginJson\(request, url\)/);
+  assert.match(route, /WHERE id = \? AND owner_id = \?/);
+  assert.match(route, /ownsProject\(env, ownerId, workspaceId\)/);
+  assert.match(route, /UPDATE resource_inventory SET workspace_id = \?, updated_at/);
+  assert.match(route, /INSERT INTO audit_events/);
+  assert.match(route, /resource\.workspace\.assigned/);
+});
