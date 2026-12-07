@@ -299,7 +299,7 @@ test("project dependency routes are registered for reads and same-origin replace
 test("resource lifecycle transitions are owner-scoped, same-origin guarded and audited", async () => {
   const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
   const start = api.indexOf("const resourceLifecycleMatch = path.match");
-  const end = api.indexOf("const resourceWorkspaceMatch = path.match", start);
+  const end = api.indexOf('if (request.method === "GET" && path === "/api/resources")', start);
   assert.ok(start >= 0 && end > start, "Resource lifecycle route must be registered");
   const route = api.slice(start, end);
   assert.match(route, /request\.method === "PATCH"/);
