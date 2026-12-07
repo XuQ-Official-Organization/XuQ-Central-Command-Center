@@ -1,0 +1,72 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import vm from "node:vm";
+
+const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+const start = app.indexOf("const analyticsChartPalette = [");
+const end = app.indexOf("\nconst renderAnalyticsSnapshots", start);
+assert.ok(start >= 0 && end > start, "analytics chart renderer exists");
+const source = app.slice(start, end) + "\nglobalThis.renderAnalyticsCharts = renderAnalyticsCharts;";
+const elements = Object.fromEntries([
+  "#analytics-status-bar",
+  "#analytics-status-donut",
+  "#analytics-history-line"
+].map((selector) => [selector, { innerHTML: "" }]));
+const context = {
+  $: (selector) => elements[selector] || null,
+  escapeHtml: (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[char]),
+  Date, Math, Number, String
+};
+vm.runInNewContext(source, context);
+const render = context.renderAnalyticsCharts;
+
+test("analytics charts render owner-scoped task status counts as a horizontal bar chart and donut", () => {
+  render({ tasksByStatus: [
+    { status: "in_progress", count: 3 },
+    { status: "completed", count: 5 },
+    { status: "blocked", count: 2 }
+  ] }, []);
+  assert.match(elements["#analytics-status-bar"].innerHTML, /<svg/);
+  assert.match(elements["#analytics-status-bar"].innerHTML, /Tasks by status/);
+  assert.match(elements["#analytics-status-bar"].innerHTML, /in progress/);
+  assert.match(elements["#analytics-status-bar"].innerHTML, />5</);
+  assert.match(elements["#analytics-status-donut"].innerHTML, /Task status mix/);
+  assert.match(elements["#analytics-status-donut"].innerHTML, /TASKS/);
+  assert.match(elements["#analytics-status-donut"].innerHTML, /completed/);
+});
+
+test("analytics charts render an explicit empty state for a zero-task workspace", () => {
+  render({ tasksByStatus: [] }, []);
+  assert.match(elements["#analytics-status-bar"].innerHTML, /No task status records/);
+  assert.match(elements["#analytics-status-donut"].innerHTML, /No task records/);
+});
+
+test("analytics line chart requires at least two persisted snapshots", () => {
+  render({ tasksByStatus: [] }, [{
+    captured_at: "2026-12-07 10:00:00",
+    metrics: { totals: { tasks: 4, openTasks: 2, activityEvents7d: 6 } }
+  }]);
+  assert.match(elements["#analytics-history-line"].innerHTML, /Trend history is not ready yet/);
+});
+
+test("analytics line chart plots task, open-task and activity series chronologically", () => {
+  render({ tasksByStatus: [] }, [
+    { captured_at: "2026-12-07 12:00:00", metrics: { totals: { tasks: 8, openTasks: 3, activityEvents7d: 9 } } },
+    { captured_at: "2026-12-07 09:00:00", metrics: { totals: { tasks: 5, openTasks: 4, activityEvents7d: 6 } } }
+  ]);
+  const chart = elements["#analytics-history-line"].innerHTML;
+  assert.match(chart, /<polyline/);
+  assert.match(chart, /Total tasks/);
+  assert.match(chart, /Open tasks/);
+  assert.match(chart, /Activity · 7 days/);
+  assert.match(chart, /Workspace historical trends/);
+});
+
+test("chart labels are escaped before insertion into SVG text", () => {
+  render({ tasksByStatus: [{ status: "<script>alert(1)</script>", count: 1 }] }, []);
+  assert.match(elements["#analytics-status-bar"].innerHTML, /&lt;script&gt;/);
+  assert.doesNotMatch(elements["#analytics-status-bar"].innerHTML, /<script>/);
+});
