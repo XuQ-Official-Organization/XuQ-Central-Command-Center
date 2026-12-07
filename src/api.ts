@@ -204,7 +204,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         return json({ error: "The backup exceeds the safe restore capacity.", code }, 413);
       }
       if (code.startsWith("backup_validation_failed:") || code === "backup_restore_schema_incompatible" ||
-          code === "backup_idempotency_key_invalid" || code === "backup_idempotency_key_invalid") {
+          code === "backup_idempotency_key_invalid" || code === "backup_restore_identity_invalid" || code === "backup_receipt_invalid") {
         return json({ error: "The backup or restore request is invalid.", code }, 400);
       }
       return json({ error: "The backup restore service is unavailable. No successful restore was confirmed.", code: "backup_restore_unavailable" }, 503);
@@ -226,7 +226,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         errors: preview.errors.slice(0, 50)
       }, 400);
     }
-    return json(preview);
+    return json({ ...preview, execution_available: env.BACKUP_V2_RESTORE_ENABLED === "true" });
   }
 
   // Apply the mutation budget before owner bootstrap can perform additional D1 work.
