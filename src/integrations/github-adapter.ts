@@ -150,3 +150,75 @@ export function createGitHubAdapter(
     }
   };
 }
+
+export interface GitHubPullRequest {
+  id: number;
+  number: number;
+  title: string;
+  state: "open" | "closed";
+  draft: boolean;
+  htmlUrl: string | null;
+  author: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+  mergedAt: string | null;
+  headBranch: string | null;
+  baseBranch: string | null;
+}
+
+interface GitHubPullRequestResponse {
+  id: number;
+  number: number;
+  title: string;
+  state: string;
+  draft?: boolean;
+  html_url?: string;
+  user?: { login?: string | null } | null;
+  created_at?: string;
+  updated_at?: string;
+  merged_at?: string | null;
+  head?: { ref?: string };
+  base?: { ref?: string };
+}
+
+export async function listGitHubPullRequests(
+  token: string,
+  owner: string,
+  repository: string,
+  state: "open" | "closed" | "all",
+  page: number,
+  fetcher: typeof fetch = fetch
+): Promise<{ pullRequests: GitHubPullRequest[]; nextPage: number | null }> {
+  if (!token) throw new Error("github_credential_unavailable");
+  if (!validOwner(owner) || !/^[A-Za-z0-9_.-]{1,100}$/.test(repository) || repository === "." || repository === "..") {
+    throw new Error("github_repository_invalid");
+  }
+  if (!["open", "closed", "all"].includes(state)) throw new Error("github_pull_request_state_invalid");
+  if (!Number.isSafeInteger(page) || page < 1 || page > 10000) throw new Error("github_cursor_invalid");
+  const result = await githubRequest<GitHubPullRequestResponse[]>(
+    token,
+    "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/pulls?state=" + state + "&per_page=" + PAGE_SIZE + "&page=" + page,
+    fetcher
+  );
+  if (!Array.isArray(result.data)) throw new Error("github_response_invalid");
+  const pullRequests = result.data.slice(0, PAGE_SIZE).flatMap((item): GitHubPullRequest[] => {
+    if (!Number.isSafeInteger(item.id) || !item.id || !Number.isSafeInteger(item.number) || !item.number || typeof item.title !== "string") return [];
+    const htmlUrl = typeof item.html_url === "string" && item.html_url.startsWith("https://github.com/") ? item.html_url : null;
+    return [{
+      id: item.id,
+      number: item.number,
+      title: item.title.slice(0, 500),
+      state: item.state === "closed" ? "closed" : "open",
+      draft: Boolean(item.draft),
+      htmlUrl,
+      author: typeof item.user?.login === "string" ? item.user.login.slice(0, 80) : null,
+      createdAt: typeof item.created_at === "string" ? item.created_at.slice(0, 40) : null,
+      updatedAt: typeof item.updated_at === "string" ? item.updated_at.slice(0, 40) : null,
+      mergedAt: typeof item.merged_at === "string" ? item.merged_at.slice(0, 40) : null,
+      headBranch: typeof item.head?.ref === "string" ? item.head.ref.slice(0, 120) : null,
+      baseBranch: typeof item.base?.ref === "string" ? item.base.ref.slice(0, 120) : null
+    }];
+  });
+  const nextPage = result.nextPage && result.nextPage > page && result.nextPage <= 10000 ? result.nextPage : null;
+  return { pullRequests, nextPage };
+}
