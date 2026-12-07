@@ -34,14 +34,14 @@ test("Universal Command Interface exposes searchable owner-safe navigation and d
   assert.ok(js.includes('rawQuery.startsWith(">")'));
   assert.ok(js.includes("data-command-result="));
   assert.ok(js.includes('const commandResult=event.target.closest("[data-command-result]")'));
-  assert.match(html, /type > for commands/);
+  assert.match(html, /type >, or try/);
   assert.doesNotMatch(catalogSource, /execute[-_ ]?(agent|automation|mcp|provider)|deploy|delete|merge/i);
 });
 
 test("Universal Command Interface supports keyboard selection without filtering the active module", () => {
   assert.ok(js.includes('querySelector("[data-global-search-result], [data-command-result]")'));
   assert.ok(js.includes('querySelectorAll("[data-global-search-result], [data-command-result]")'));
-  assert.ok(js.includes('state.query = event.target.value.trim().startsWith(">") ? "" : event.target.value'));
+  assert.ok(js.includes('state.query = event.target.value.trim().startsWith(">") || isNaturalLanguageCommandIntent(event.target.value) ? "" : event.target.value'));
   assert.ok(js.includes('if (command.action === "dialog")'));
   assert.ok(js.includes('if (command.action === "refresh")'));
   assert.ok(js.includes("loadOperations()"));
@@ -427,7 +427,7 @@ test("global search exposes a cross-module owner-scoped search index", () => {
     assert.ok(js.includes(endpoint), "global search includes " + endpoint);
   }
   assert.match(html, /id="global-search-results"/);
-  assert.match(html, /Search everything or type > for commands/);
+  assert.match(html, /Search everything, type >, or try/);
   assert.match(js, /Promise\.allSettled\(uniquePaths/);
   assert.match(js, /safeGlobalSearchText/);
   assert.match(js, /details_json/);
