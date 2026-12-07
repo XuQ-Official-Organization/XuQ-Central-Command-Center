@@ -3,10 +3,10 @@
 ## Current continuation snapshot — 2026-12-07
 
 - Active implementation branch: `work/complete-frontend-and-feature-parity`.
-- Latest verified PR #82 head: `d046050863f6b844836821eaba1b9b5fdad6c4ce`; exact-head CI reports **427 passed, 0 failed**, and Repository Security and Production Build Artifact both succeeded. These are automated source/build checks only; they do not establish authenticated runtime acceptance or production release.
-- PR #82 remains open, Draft, and unmerged; exact head `d046050863f6b844836821eaba1b9b5fdad6c4ce`, base `main` at `5015e7f0f951e4a84d248109242711fb1f370754` (checked 2026-12-07).
+- Latest verified PR #82 head: `a793779b32a3c16432fc33f62021ef3ae662c312`; exact-head CI reports **427 passed, 0 failed**, and Repository Security and Production Build Artifact both succeeded. These are automated source/build checks only; they do not establish authenticated runtime acceptance or production release.
+- PR #82 remains open, Draft, and unmerged; exact head `a793779b32a3c16432fc33f62021ef3ae662c312`, base `main` at `5015e7f0f951e4a84d248109242711fb1f370754` (checked 2026-12-07).
 - Current exact-head test summary is 427/427 passed; do not substitute older test totals from superseded commits.
-- Verified artifact for this exact head: build run `47824570898`, artifact `16062415700`, SHA-256 `9d661a3c3df41be9bddb9e01e9ea974b04ec45d9af313a0f202c44cee72dbb7c` (350,637 bytes); artifact-only, not deployed.
+- Verified artifact for this exact head: build run `47824801718`, artifact `16062320744`, SHA-256 `d982841e92f2be46b8bf5c8652823f68095a8d6c15e6e21470365929472c3955` (350,637 bytes); artifact-only, not deployed.
 - Current capability matrix: 224 rows; **163 Partial, 61 Unverified, 0 Verified**. This is source/test evidence assessment only; no capability is called fully verified without authenticated runtime and release evidence.
 - Canonical matrix count for regression verification: **163 Partial, 61 Unverified, and 0 Verified rows (224 total)**.
 - PR #84: open, Draft, documentation-only, latest head `811479796be4599cffcf28da5adcf036ea52d0d9`; it corrects the README's full product scope and production baseline. Neither PR has been merged.
