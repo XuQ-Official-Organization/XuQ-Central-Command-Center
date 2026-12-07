@@ -400,6 +400,13 @@ test("active workspace navigation is exposed to assistive technology", () => {
   assert.match(js, /button\.classList\.toggle\("active", active\);[\s\S]*?button\.setAttribute\("aria-current", "page"\);[\s\S]*?button\.removeAttribute\("aria-current"\)/);
 });
 
+test("early sidebar navigation recovers visually when the primary view transition throws", () => {
+  assert.match(js, /const showFallbackView = \(\) => \{/);
+  assert.match(js, /try \{\s*navigate\(view\);\s*\} catch \(error\) \{[\s\S]*?showFallbackView\(\);/);
+  assert.match(js, /showFallbackView\(\);\s*\}\s*const dialog = document\.querySelector\("#mobile-more-dialog"\)/);
+  assert.match(js, /const active = item\.dataset\.view === view;[\s\S]*?item\.setAttribute\("aria-current", "page"\);[\s\S]*?item\.removeAttribute\("aria-current"\)/);
+});
+
 test("every sidebar module has a matching content section and data loader", () => {
   const routes = {
     tasks: ["task-section", "loadTasks"],
