@@ -30,7 +30,7 @@ import { getCentralAgentContext, getCentralAgentProfile, listCentralAgentIntakes
 import { addAIOfficeMember, createAIOffice, createAIOfficeHandoff, listAIOfficeEvents, listAIOfficeMembers, listAIOfficeResources, listAIOffices, listAIOfficeHandoffs, linkAIOfficeResource, updateAIOfficeHandoffStatus, updateAIOfficeMemberStatus, updateAIOfficeStatus } from "./operations/ai-office-service";
 import type { AIOfficeHandoffStatus, AIOfficeMembershipStatus, AIOfficeResourceType, AIOfficeRole, AIOfficeStatus } from "./operations/ai-office-service";
 import { createConversation, listConversations, listConversationEvents, listConversationMessages, markConversationRead, sendConversationMessage, updateConversationStatus } from "./operations/messenger-service";
-import { cancelAutomationRun, createAutomationTrigger, createAutomationVersion, createAutomationWorkflow, listAutomationVersions, listAutomationRunSteps, listAutomationRuns, listAutomationWorkflows, planAutomationRun, updateAutomationWorkflowStatus } from "./operations/automation-service";
+import { cancelAutomationRun, createAutomationTrigger, createAutomationVersion, createAutomationWorkflow, listAutomationVersions, listAutomationEvents, listAutomationRunSteps, listAutomationRuns, listAutomationWorkflows, planAutomationRun, updateAutomationWorkflowStatus } from "./operations/automation-service";
 import type { AutomationStepInput, AutomationTriggerType, AutomationWorkflowStatus } from "./operations/automation-service";
 import { createAIModelProfile, createAIProviderConnection, createAIRoutingProfile, listAIProviderControlPlane, previewAIRoutingProfile, revokeAIProviderCredential, storeAIProviderCredential } from "./ai/providers/service";
 import { getAIProviderDefinition } from "./ai/providers/registry";
@@ -900,6 +900,14 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       };
       return json({ error: messages[code] ?? "The automation workflow could not be created." }, 400);
     }
+  }
+
+  const automationEventsMatch = path.match(/^\/api\/automations\/([\w-]+)\/events$/);
+  if (automationEventsMatch && request.method === "GET") {
+    const workflow = await env.DB.prepare("SELECT id FROM automation_workflows WHERE id = ? AND owner_id = ?")
+      .bind(automationEventsMatch[1], ownerId).first<{ id: string }>();
+    if (!workflow) return json({ error: "Automation workflow not found." }, 404);
+    return json({ events: await listAutomationEvents(env, ownerId, workflow.id) });
   }
 
   const automationRunsMatch = path.match(/^\/api\/automations\/([\w-]+)\/runs$/);
