@@ -825,6 +825,25 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 - [x] Added a dedicated code branch and PR #86 to enable the existing R2 and KV adapter paths in the API dispatcher.
 - [x] Added a regression test covering all four Cloudflare resource types across API dispatch and frontend controls.
 - [x] Exact PR #86 head passed typecheck and 428/428 tests, Worker build, dependency audit, and secret scanning.
-- [ ] PR #86 remains open/unmerged; do not treat the change as present in production until the authorized merge/release process is completed.
+- [x] PR #86 was merged into main (merge commit `2ea12291989186054b7ca8e2c9c1b4817f19db33`); the dispatcher change is in source control.
+- [ ] Live Cloudflare account acceptance for all four resource types remains outstanding; production Worker source is still behind main.
 - [ ] Live Cloudflare account acceptance for all four resource types remains outstanding.
 
+### Organization invitation lifecycle and current production evidence — 2026-12-07
+
+- [x] PR #90 adds tenant-scoped invitation creation, listing, revocation, and single-use acceptance routes plus Organization UI forms and invitation history.
+- [x] Invitation tokens use 256-bit cryptographic randomness; only SHA-256 token/email hashes are stored. Acceptance binds the signed Cloudflare Access email claim and authenticated subject, rejects expired/reused/mismatched invitations, blocks suspended organizations, and writes membership plus audit events in a D1 batch.
+- [x] Owner is the only role allowed to invite administrators; invitations cannot grant owner.
+- [x] Exact PR #90 head `6aa6fa1ff8a93c182ff2597ab739231e950ebf3d` passed typecheck, **441/441 tests**, browser JavaScript syntax, whitespace validation, Worker build, dependency audit, and secret scanning.
+- [ ] PR #90 is open and unmerged. It includes the membership resolver foundation also present in PR #88; do not merge both branches independently. Review the self-contained PR #90 and reconcile PR #88 before any merge.
+- [ ] Canonical XûQ organization ID and owner-approved initial subject mapping are not provisioned. Invitation routes intentionally fail closed until these exist; no organization or membership row has been created.
+- [ ] Email delivery remains manual. Dynamic trusted member directory synchronization, invitation delivery, full route-wide tenant authorization, D1 engine-level concurrency/rollback tests, and authenticated Android/desktop acceptance remain outstanding.
+
+#### Read-only production preflight (2026-12-07)
+
+- [x] Cloudflare account ID and target Worker/database names match the XûQ Central Command Center account.
+- [x] Live Worker latest deployment remains `df2d8062-1c6b-4726-a798-09b3a690e38f`, version `9a1b9fa8-9d6f-4e11-9bf9-671fb66a91a8`, at 100% traffic. It serves source commit `5015e7f0f951e4a84d248109242711fb1f370754`, behind current main and PR #90.
+- [x] Production D1 read-only query reports 70 application tables (including the migration ledger table), 25 applied migrations, latest `0025_knowledge_search_tokens.sql`; migrations `0026_project_dependencies.sql` and `0027_organization_tenant_identity.sql` remain pending.
+- [x] Production D1 foreign-key check previously returned no violations; full `PRAGMA integrity_check` remains unverified because Cloudflare returned `SQLITE_AUTH`.
+- [ ] Do not apply migrations, update Worker settings/secrets, merge PRs, or deploy until the separate release gates and action-specific owner approvals are complete.
+- [ ] Production Worker must be rebuilt from the reviewed main SHA after approved merges, then authenticated Android/desktop acceptance and post-deployment verification must pass.
