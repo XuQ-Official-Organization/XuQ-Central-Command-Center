@@ -1722,7 +1722,7 @@ const loadOrganization = async () => {
     ).join("") : '<div class="integration-empty">No membership records are available.</div>';
     $("#organization-membership-status").textContent = result.membership_management_enabled
       ? "Membership lifecycle controls are available."
-      : "Invitation APIs are implemented but remain unavailable until the canonical organization and owner membership are provisioned. Delivery is manual; a trusted dynamic member directory and full tenant route authorization remain required.";
+      : "The shared organization tenant and trusted dynamic member directory are still required. Invitation APIs remain unavailable until the canonical organization and owner membership are provisioned; delivery is manual and full tenant route authorization remains required.";
     $("#organization-roles").innerHTML = roles.length ? roles.map((group)=>
       '<article class="integration-row"><div><strong>'+escapeHtml(group.role.toUpperCase())+'</strong><small>'+escapeHtml(group.permissions.join(" · "))+'</small></div><span class="integration-state state-catalog">'+escapeHtml(group.permissions.length)+' PERMISSIONS</span></article>'
     ).join("") : '<div class="integration-empty">No role permissions are configured.</div>';
