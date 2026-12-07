@@ -253,3 +253,10 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Distinguish unavailable source state from a healthy/empty result; explicitly state that the dashboard cannot confirm current state.
 - [x] Keep the aggregate incomplete-data warning and add regression coverage for all six operational sources.
 - [ ] Await CI and perform authenticated owner-session runtime verification.
+
+ 
+### Recent activity timestamp clarity — 2026-12-07
+- [x] Show relative record age beside each activity item.
+- [x] Handle absent and invalid timestamps explicitly instead of presenting them as current.
+- [x] Add regression assertions for minute/hour age and unknown timestamps.
+- [ ] Await CI and validate timestamps against authenticated production API records before claiming feed freshness.
