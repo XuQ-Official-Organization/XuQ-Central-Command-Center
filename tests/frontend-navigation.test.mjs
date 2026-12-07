@@ -395,3 +395,32 @@ test("desktop sidebar navigation remains scrollable so lower modules stay reacha
     assert.match(desktopNav, new RegExp('data-view="' + view + '"'));
   }
 });
+
+test("active workspace navigation is exposed to assistive technology", () => {
+  assert.match(js, /button\.classList\.toggle\("active", active\);[\s\S]*?button\.setAttribute\("aria-current", "page"\);[\s\S]*?button\.removeAttribute\("aria-current"\)/);
+});
+
+test("every sidebar module has a matching content section and data loader", () => {
+  const routes = {
+    tasks: ["task-section", "loadTasks"],
+    workforce: ["workforce-section", "loadWorkforce"],
+    "central-agent": ["central-agent-section", "loadCentralAgent"],
+    orchestrator: ["orchestrator-section", "loadOrchestrator"],
+    automation: ["automation-section", "loadAutomation"],
+    "ai-offices": ["ai-offices-section", "loadAIOffices"],
+    messenger: ["messenger-section", "loadMessenger"],
+    knowledge: ["knowledge-section", "loadKnowledge"],
+    integrations: ["integrations-section", "loadIntegrations"],
+    "ai-providers": ["ai-providers-section", "loadAIProviders"],
+    mcp: ["mcp-section", "loadMCPRegistry"],
+    security: ["security-section", "loadSecurity"],
+    monitoring: ["monitoring-section", "loadMonitoring"],
+    analytics: ["analytics-section", "loadAnalytics"],
+    approvals: ["approvals-section", "loadApprovals"],
+    admin: ["admin-section", "loadAdmin"]
+  };
+  for (const [view, [section, loader]] of Object.entries(routes)) {
+    assert.match(html, new RegExp('id="' + section + '"'), view + " must have a content section");
+    assert.match(js, new RegExp('if \\(' + (view === "central-agent" ? "centralAgent" : view === "ai-offices" ? "aiOffices" : view === "ai-providers" ? "aiProviders" : view) + '\\) \\{ ' + loader + '\\(\\); return; \\}'), view + " must load its data");
+  }
+});
