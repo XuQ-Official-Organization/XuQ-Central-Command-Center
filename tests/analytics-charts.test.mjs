@@ -16,8 +16,9 @@ const elements = Object.fromEntries([
   "#command-analytics-status-bar",
   "#command-analytics-status-donut",
   "#command-analytics-history-line",
-  "#analytics-project-grouped-bar"
-].map((selector) => [selector, { innerHTML: "" }]));
+  "#analytics-project-grouped-bar",
+  "#analytics-trend-range"
+].map((selector) => [selector, { innerHTML: "", value: "90" }]));
 const context = {
   $: (selector) => elements[selector] || null,
   escapeHtml: (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
@@ -130,4 +131,20 @@ test("chart legends remain accessible outside image semantics while SVGs expose 
   assert.ok(app.includes('role="img" aria-labelledby="task-status-donut-title task-status-donut-desc"'));
   assert.ok(app.includes('role="img" aria-labelledby="workspace-trend-title workspace-trend-desc"'));
   assert.ok(app.includes('class="chart-legend"'));
+});
+
+test("historical trend range filters persisted snapshots without fabricating missing points", () => {
+  const now = Date.now();
+  const older = new Date(now - 45 * 24 * 60 * 60 * 1000).toISOString();
+  const recent = new Date(now - 1 * 24 * 60 * 60 * 1000).toISOString();
+  const snapshots = [
+    { captured_at: older, metrics: { totals: { tasks: 4, openTasks: 2, activityEvents7d: 5 } } },
+    { captured_at: recent, metrics: { totals: { tasks: 6, openTasks: 3, activityEvents7d: 8 } } }
+  ];
+  elements["#analytics-trend-range"].value = "7";
+  render({ tasksByStatus: [] }, snapshots, { trend: "#analytics-history-line", range: "#analytics-trend-range" });
+  assert.match(elements["#analytics-history-line"].innerHTML, /Not enough snapshots in this range/);
+  elements["#analytics-trend-range"].value = "90";
+  render({ tasksByStatus: [] }, snapshots, { trend: "#analytics-history-line", range: "#analytics-trend-range" });
+  assert.match(elements["#analytics-history-line"].innerHTML, /<polyline/);
 });
