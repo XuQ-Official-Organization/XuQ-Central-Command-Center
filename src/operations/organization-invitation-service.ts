@@ -90,7 +90,7 @@ export async function acceptOrganizationInvitation(
   if (!validEmail(email)) throw new Error("organization_invitation_email_mismatch");
   const [tokenHash, emailHash] = await Promise.all([sha256Hex(input.token), sha256Hex(email)]);
   const invitation = await env.DB.prepare(
-    "SELECT i.id, i.organization_id, i.role FROM organization_invitations i JOIN organizations o ON o.id = i.organization_id AND o.status = 'active' WHERE i.token_sha256 = ? AND i.invitee_email_sha256 = ? AND i.status = 'pending' AND i.julianday(expires_at) > julianday('now') LIMIT 1"
+    "SELECT i.id, i.organization_id, i.role FROM organization_invitations i JOIN organizations o ON o.id = i.organization_id AND o.status = 'active' WHERE i.token_sha256 = ? AND i.invitee_email_sha256 = ? AND i.status = 'pending' AND julianday(i.expires_at) > julianday('now') LIMIT 1"
   ).bind(tokenHash, emailHash).first<{ id: string; organization_id: string; role: OrganizationInviteRole }>();
   if (!invitation) throw new Error("organization_invitation_invalid_or_expired");
 
