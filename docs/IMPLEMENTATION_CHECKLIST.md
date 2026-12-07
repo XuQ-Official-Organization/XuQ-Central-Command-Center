@@ -3,11 +3,11 @@
 ## Current continuation snapshot — 2026-12-07
 
 - Active implementation branch: `work/complete-frontend-and-feature-parity`.
-- Latest verified code commit: `57a60b48b26f3e16e0004d1c232e7de30370f0ce`.
+- Latest verified code commit: `d7845e892f968c8c4299c8768512141839c827fe`.
 - PR #82: open, Draft, unmerged; base is `main` at `5015e7f0f951e4a84d248109242711fb1f370754`.
 - Latest commit CI: Typecheck/tests, dependency audit, secret scanning, and Worker/static-assets build all passed.
-- Current capability matrix: 224 rows; 24 evidence-backed Partial, 200 Unverified. No capability is being called fully Verified from source-only evidence.
-- Latest frontend slices: scrollable desktop sidebar, active-navigation `aria-current`, explicit module section/loader parity tests, paginated global resource search with incomplete-source signaling, static button interaction classification, and read-only GitHub pull request, branch, commit, and CI workflow review, plus audited resource workspace assignment and inventory lifecycle controls from repository inventory.
+- Current capability matrix: 224 rows; 25 evidence-backed Partial, 199 Unverified. No capability is being called fully Verified from source-only evidence.
+- Latest frontend slices: scrollable desktop sidebar, active-navigation `aria-current`, explicit module section/loader parity tests, paginated global resource search with incomplete-source signaling, static button interaction classification, and read-only GitHub pull request, branch, commit, and CI workflow review, plus audited resource workspace assignment and inventory lifecycle controls, plus cycle-safe project dependency management from repository inventory.
 - Authenticated desktop/Android runtime verification remains outstanding. No merge, production deployment, staging write, production database/settings/secret change, paid AI activation, or external MCP execution was performed by this continuation.
 - Resume from the latest branch head and the first incomplete item below; do not revert to stale PR references or older branch heads without checking current GitHub state.
 
