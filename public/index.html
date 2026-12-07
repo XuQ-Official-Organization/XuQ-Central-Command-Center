@@ -178,6 +178,15 @@
           <div class="integration-block-heading"><div><h3 id="agent-performance-title">Assignment outcome performance</h3><p>Owner-scoped workload and assignment outcomes. Completion rate uses resolved assignments only; this is not model-quality or autonomous execution telemetry.</p></div></div>
           <div id="agent-performance" class="integration-list"><div class="loading">Loading assignment outcome metrics…</div></div>
         </section>
+        <section class="integration-block" aria-labelledby="task-routing-title">
+          <div class="integration-block-heading"><div><h3 id="task-routing-title">Intelligent task routing preview</h3><p>Compare available agents against task wording and declared capabilities, then account for current open workload. This is a recommendation preview only.</p></div></div>
+          <div class="impact-controls">
+            <label for="task-routing-select">Task to assess<select id="task-routing-select"><option value="">Choose a task</option></select></label>
+            <button id="task-routing-run" class="secondary-button" type="button" disabled>Preview routing</button>
+          </div>
+          <p id="task-routing-notice" class="field-help" role="status" aria-live="polite">No assignment is created by this preview. Owner review is required.</p>
+          <div id="task-routing-results" class="project-impact-results"></div>
+        </section>
         <section class="integration-block" aria-labelledby="agent-directory-title">
           <div class="integration-block-heading"><div><h3 id="agent-directory-title">Agent directory</h3><p>Roles, capabilities, provider metadata, and operating boundaries.</p></div></div>
           <div id="agent-directory" class="agent-directory"><div class="loading">Loading agent profiles…</div></div>
