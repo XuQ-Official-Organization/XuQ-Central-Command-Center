@@ -450,7 +450,7 @@ test("every static browser button belongs to a registered interaction workflow",
     return !hasId && !hasViewRoute && !submitsForm && !closesDialog;
   });
   assert.deepEqual(unclassified, [], "Static buttons without IDs must declare a route, form submission, or dialog-close workflow");
-  const staticIds = buttons.map((attributes) => attributes.match(/\\bid="([^"]+)"/)?.[1]).filter(Boolean);
+  const staticIds = buttons.map((attributes) => attributes.match(/\bid="([^"]+)"/)?.[1]).filter(Boolean);
   const unreferencedIds = [...new Set(staticIds.filter((id) => !js.includes(id)))];
   assert.deepEqual(unreferencedIds, [], "Every static button ID must be referenced by the browser interaction code");
   assert.match(js, /document\.querySelectorAll\("\.close-dialog"\)/);
