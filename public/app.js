@@ -1501,12 +1501,17 @@ const loadAIProviders = async () => {
     }).join("") : '<div class="integration-empty">No AI provider connections configured.</div>';
     const connectionOptions = connections.map((item)=>'<option value="'+escapeHtml(item.id)+'">'+escapeHtml(item.display_name)+' · '+escapeHtml(item.provider_key)+'</option>').join("");
     $("#ai-model-profile-form").elements.connection_id.innerHTML = '<option value="">Choose a connection</option>'+connectionOptions;
+    const providerFilter = $("#ai-model-provider-filter");
+    const selectedProvider = providerFilter.value;
+    const modelProviders = [...new Map(models.map((item)=>[item.provider_key, item.provider_name || item.provider_key])).entries()].sort((a,b)=>String(a[1]).localeCompare(String(b[1])));
+    providerFilter.innerHTML = '<option value="">All configured providers</option>'+modelProviders.map(([key,name])=>'<option value="'+escapeHtml(key)+'">'+escapeHtml(name)+'</option>').join("");
+    providerFilter.value = modelProviders.some(([key])=>key===selectedProvider) ? selectedProvider : "";
     const modelOptions = models.map((item)=>'<option value="'+escapeHtml(item.id)+'">'+escapeHtml(item.display_name)+' · '+escapeHtml(item.model_key)+'</option>').join("");
     $("#ai-routing-profile-form").elements.primary_model_profile_id.innerHTML = '<option value="">Choose primary model</option>'+modelOptions;
     $("#ai-routing-profile-form").elements.fallback_profile_ids.innerHTML = modelOptions;
     $("#ai-model-profiles").innerHTML = models.length ? models.map((model)=>{
       const capabilities = model.capabilities || [];
-      return '<article class="ai-model-profile-card"><div><strong>'+escapeHtml(model.display_name)+'</strong><small>'+escapeHtml(model.provider_name)+' · '+escapeHtml(model.model_key)+'</small><div class="ai-provider-capabilities">'+capabilities.map((cap)=>'<span>'+escapeHtml(cap.replaceAll("_"," "))+'</span>').join("")+'</div></div><span class="integration-state state-'+escapeHtml(model.status)+'">'+escapeHtml(model.status.toUpperCase())+'</span><small>'+escapeHtml(model.context_window || "Context window not set")+' · EXECUTION DISABLED</small></article>';
+      return '<article class="ai-model-profile-card" data-model-provider="'+escapeHtml(model.provider_key)+'" data-model-capabilities="'+escapeHtml(capabilities.join(" "))+'"><div><strong>'+escapeHtml(model.display_name)+'</strong><small>'+escapeHtml(model.provider_name)+' · '+escapeHtml(model.model_key)+'</small><div class="ai-provider-capabilities">'+capabilities.map((cap)=>'<span>'+escapeHtml(cap.replaceAll("_"," "))+'</span>').join("")+'</div></div><span class="integration-state state-'+escapeHtml(model.status)+'">'+escapeHtml(model.status.toUpperCase())+'</span><small>'+escapeHtml(model.context_window || "Context window not set")+' · EXECUTION DISABLED</small></article>';
     }).join("") : '<div class="integration-empty">No model profiles configured.</div>';
     $("#ai-routing-profiles").innerHTML = routes.length ? routes.map((route)=>
       '<article class="ai-routing-profile-card"><div><strong>'+escapeHtml(route.name)+'</strong><small>'+escapeHtml(route.purpose)+' · Version '+escapeHtml(route.version_number)+'</small></div><span class="integration-state state-'+escapeHtml(route.status)+'">'+escapeHtml(route.status.toUpperCase())+'</span><small>Primary: '+escapeHtml(models.find((model)=>model.id===route.primary_model_profile_id)?.display_name || route.primary_model_profile_id)+' · '+escapeHtml((route.fallback_profile_ids || []).length)+' fallback(s) · EXECUTION DISABLED</small><button class="mini-button" type="button" data-preview-ai-route="'+escapeHtml(route.id)+'">Preview route</button></article>'
@@ -1522,8 +1527,20 @@ const loadAIProviders = async () => {
 };
 const filterAIProviders = () => {
   const query = state.query.trim().toLowerCase();
-  for (const selector of ["#ai-provider-catalog","#ai-provider-connections","#ai-model-profiles","#ai-routing-profiles","#ai-provider-events"]) {
+  const modelQuery = $("#ai-model-search").value.trim().toLowerCase();
+  const provider = $("#ai-model-provider-filter").value;
+  const capability = $("#ai-model-capability-filter").value;
+  for (const selector of ["#ai-provider-catalog","#ai-provider-connections","#ai-routing-profiles","#ai-provider-events"]) {
     for (const item of $(selector).children) item.hidden = Boolean(query) && !item.textContent.toLowerCase().includes(query);
+  }
+  for (const item of $("#ai-model-profiles").children) {
+    const text = item.textContent.toLowerCase();
+    const matchesGlobal = !query || text.includes(query);
+    const matchesModel = !modelQuery || text.includes(modelQuery);
+    const matchesProvider = !provider || item.dataset.modelProvider === provider;
+    const capabilities = (item.dataset.modelCapabilities || "").split(/\s+/);
+    const matchesCapability = !capability || capabilities.includes(capability);
+    item.hidden = !(matchesGlobal && matchesModel && matchesProvider && matchesCapability);
   }
 };
 const loadMCPRegistry = async () => {
