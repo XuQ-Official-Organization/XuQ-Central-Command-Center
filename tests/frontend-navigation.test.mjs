@@ -430,5 +430,5 @@ test("global search traverses every resource inventory page and reports capped o
   assert.match(js, /api\("\/api\/resources\?limit=100&offset=" \+ offset\)/);
   assert.match(js, /result\.next_offset === null \|\| result\.next_offset === undefined/);
   assert.match(js, /next <= offset \|\| next > 10000/);
-  assert.match(js, /result\.value\?\.incomplete\\s*===\\s*true/);
+  assert.match(js, /result\.value\?\.incomplete\s*===\s*true/);
 });
