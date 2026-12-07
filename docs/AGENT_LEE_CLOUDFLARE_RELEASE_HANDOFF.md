@@ -1,41 +1,67 @@
 # Agent Lee — Cloudflare Production Release Handoff
 
-## Current authoritative release state — 2026-12-07
+## Authoritative release state — 2026-12-08
 
-This section supersedes every older PR, commit, Worker-version, D1-ledger, and artifact reference below. The historical runbook is retained for audit context only. Re-read live Cloudflare state before acting; do not rely on this document as authorization to mutate production.
+This section supersedes older PR, commit, Worker-version and migration references below. Historical runbook material is retained for audit context only. Re-read live Cloudflare state before acting; this document is not authorization to mutate production.
 
-- Product: **XûQ Central Command Center** only. Do not modify or deploy aûXQént AI Office.
-- Repository: `XuQ-Official-Organization/XuQ-Central-Command-Center`.
-- Current GitHub `main`: `6a439f1d04f9f56aa91779a6e35fff8e2a3c0505`.
-- PR #82: closed and merged; merge commit `d74fa524c42823600ef306f8184259b5f13e31c9`.
-- PR #84: closed and merged; merge commit `1a7f8c5ca923cb6caf52966ca2bb5baa8ac36b91`.
-- PR #85: documentation reconciliation only; open and unmerged; current head `c433512beda5af1ba4f8d69d1426f89900592498`. Its latest CI passed typecheck, 427 tests, Worker build artifact, secret scanning and dependency audit. Do not merge it automatically.
-- PR #85 build artifact is `16064396921`, 350,637 bytes, SHA-256 `a9723bb34095c07e93ce02b8fd74d2f2a81d438949a6bb7bf63412c521aba4ed`. It is a docs-branch artifact, not an approved production artifact.
-- Production Worker: `xuq-central-command-center`, version 12, 100% traffic, source commit `5015e7f0f951e4a84d248109242711fb1f370754`. It is behind current `main`.
-- Production D1: `xuq-central-command-center-db`, database UUID `8d5cead5-8016-4aa5-94de-b2d0ec0a75cd`; ledger `0001`–`0025`. Migration `0026_project_dependencies.sql` is not applied.
-- Feature matrix: 224 total; 163 Partial; 61 Unverified; 0 Verified. The system is not feature-complete or fully production-accepted.
-- Authenticated Android/desktop runtime acceptance remains outstanding. Organization shared-tenant identity/membership and full provider lifecycle remain incomplete. Agent execution, automation dispatch, paid AI and external MCP execution remain disabled.
-- A D1 integrity diagnostic returned `SQLITE_AUTH`; do not claim foreign-key or integrity verification from that failed query.
+- **Product:** XûQ Central Command Center only. Do not modify or deploy the separate aûXQént AI Office application.
+- **Repository:** `XuQ-Official-Organization/XuQ-Central-Command-Center`.
+- **Current GitHub main:** `414dbb996b936dd4054bc067f19345651bc24f56`. The exact main commit is marked `[skip ci]`; use exact PR-head evidence rather than claiming CI passed on main.
+- **Merged Organization foundation:** PR #88 and PR #90 are merged. PR #90 contains invitation create/list/revoke/acceptance and the fail-closed membership resolver foundation.
+- **PR #91:** open, ready for review; dashboard/Analytics charts. Tested application source commit `dab108c0fe9b4d066e9b7a105d5bd6f9c02ace3b`, 458/458 tests, build and security checks passed. Follow-up commits to current PR head are docs-only. Runtime acceptance and owner merge approval remain outstanding.
+- **PR #93:** open, ready for review; invitation acceptance SQLite expiry fix. Exact head `ea897436f0076b0fc774f46327df43fd8f7f3858`, 444/444 tests, build and security passed.
+- **PR #94:** open, Draft; tenant-scoped member administration APIs, role restrictions, audit events and last-owner protection. Exact head `e0c1df378f35ed2ae4a95e2aae419fb75035192b`, 447/447 tests, build and security passed. Canonical tenant provisioning and trusted owner mapping remain blockers.
+- **PR #95:** open, Draft; Organization member/audit UI, stacked on PR #91. Exact head `e0ad5849bbabb57b4e7af9dbea2709fea39cc7d0`, 461/461 tests, build and security passed. Depends on PR #94 backend APIs.
+- **Stale documentation PRs:** #69 is 848 commits behind main and #92 is 93 commits behind main. Do not merge without reconciliation.
+- **Feature baseline:** 224 capabilities; 163 Partial, 61 Unverified, 0 Verified. This is not feature-complete or production-accepted.
+
+### Last verified production baseline — 2026-12-07, not freshly reverified
+
+- Worker: `xuq-central-command-center`
+- Expected Workers.dev URL: `https://xuq-central-command-center.xuq-official.workers.dev`
+- Active version: 12, serving 100% of traffic
+- Active source commit: `5015e7f0f951e4a84d248109242711fb1f370754`
+- D1 binding: `DB` → `xuq-central-command-center-db`
+- Production D1 ledger: `0001` through `0025`
+- Candidate source migrations `0026_project_dependencies.sql` and `0027_organization_tenant_identity.sql` were not applied in that audit.
+- Compatibility date: `2026-12-02`; flag: `nodejs_compat`.
+- The last audit reported account-level 2FA enforcement false and observability query-string redaction false.
+- D1 `PRAGMA integrity_check` returned `SQLITE_AUTH`; do not claim full D1 integrity verification.
+
+**Account verification warning:** the available Cloudflare connector in this chat resolves to a different Cloudflare account from the verified Command Center account. No Cloudflare production action was attempted. Confirm the exact owner-selected Command Center account before any query or action. The current Agent Relay roster also has no agent named “Agent Lee”; deliver this handoff through the owner's established Agent Lee channel.
 
 ### Required Agent Lee work — read-only preflight only
 
-1. Reconfirm the exact Cloudflare account, Worker, hostname, active version/source annotation, traffic, compatibility settings, bindings, and observability.
-2. Reconfirm D1 binding/database UUID and migration ledger using read-only queries. Do not apply migration 0026.
-3. Verify whether a production D1 export/backup can be completed and restored; report exact export/restore evidence, retention, and rollback limitations without writing.
-4. Confirm the Worker upload/deployment mechanism can publish the exact approved commit and static assets atomically, preserving every existing binding and secret name.
-5. Prepare a rollback plan for Worker version and database compatibility. Do not execute it.
-6. Return a preflight report with exact account/resource identifiers and evidence. Report secret binding names/presence only; never disclose values.
+1. Confirm the exact Cloudflare account identity and account ID for the Command Center. Do not rely on an unrelated browser/connector session.
+2. Reconfirm Worker name, workers.dev hostname, active version, source annotation, traffic, compatibility date/flags, bindings, observability and route configuration.
+3. Reconfirm D1 binding/database UUID and migration ledger using read-only queries. Do not apply 0026 or 0027.
+4. Recheck account-level 2FA enforcement and observability query-string redaction. Report current values; do not change them.
+5. Determine why the prior D1 integrity diagnostic returned `SQLITE_AUTH`; propose an authorized read-only diagnostic path. Do not claim integrity is clean until verified.
+6. Confirm whether a production D1 export/backup can be completed and restored; report exact export/restore evidence, retention and rollback limitations without writing.
+7. Confirm the Worker upload/deployment mechanism can publish the exact approved commit and static assets atomically, preserving all existing bindings and secret names.
+8. Prepare a rollback plan for Worker version and database compatibility. Do not execute it.
+9. Return exact account/resource identifiers and evidence. Report secret binding names/presence only; never disclose secret values.
+
+### Required engineering/release sequencing
+
+1. Owner reviews and separately authorizes merges for PR #91 and PR #93.
+2. Review PR #94 and PR #95; include backend PR #94 before the frontend controls in PR #95 are released. Preserve their dependency on PR #91.
+3. Complete canonical organization provisioning, dynamic member-directory integration, initial owner mapping, legacy-data mapping and route-wide tenant authorization.
+4. Complete full provider credential revocation/rotation, live integration acceptance, authenticated Android/desktop runtime acceptance and independent security review.
+5. Build and test the exact final commit; retain CI run IDs, Worker artifact digest, migration checksums and source SHA.
+6. Obtain separate explicit owner approval for each production D1 migration, Worker deployment, setting/secret mutation, paid AI activation or external MCP execution.
+7. After approved execution, verify exact Worker version/source, 100% traffic, API/authenticated workflows, D1 ledger/integrity and rollback readiness.
 
 ### Prohibited without separate explicit owner approval
 
 - No production Worker deployment or traffic change.
-- No production D1 migration, write, backup mutation, restore, or deletion.
-- No Worker settings, Access policy, bindings, or secret changes.
+- No production D1 migration, write, backup mutation, restore or deletion.
+- No Worker settings, Access policy, bindings or secret changes.
 - No staging writes or staging environment creation.
 - No paid AI enablement or external MCP execution.
 - No PR merge.
 
-The owner has said to continue toward release, but each protected production mutation still requires its own exact action approval after readiness is established. **Do not deploy the current main or the PR #85 docs artifact as a shortcut around the incomplete feature and runtime gates.**
+The owner's broad instruction to finish the project is not a substitute for exact approval of each protected production mutation. Do not deploy current main or any PR artifact as a shortcut around incomplete feature, identity, runtime and security gates.
 
 ---
 
