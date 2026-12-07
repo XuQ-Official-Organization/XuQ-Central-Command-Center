@@ -75,3 +75,130 @@ test("Knowledge search includes normalized document tags in both status-filtered
   assert.match(service, /pattern, pattern, pattern, pattern, safeLimit/);
   assert.match(service, /safeQuery, pattern, pattern, pattern, pattern, safeLimit/);
 });
+
+test("Knowledge portable token index schema is relational, owner-scoped, and cascade-safe", async () => {
+  const sql = await readFile(new URL("../migrations/0025_knowledge_search_tokens.sql", import.meta.url), "utf8");
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS knowledge_search_tokens/);
+  assert.match(sql, /PRIMARY KEY\(owner_id, document_id, token\)/);
+  assert.match(sql, /REFERENCES knowledge_documents\(id\) ON DELETE CASCADE/);
+  assert.match(sql, /idx_knowledge_search_owner_token/);
+  assert.match(sql, /knowledge_search_tokens_owner_insert/);
+  assert.match(sql, /knowledge search token owner mismatch/);
+  assert.doesNotMatch(sql, /VIRTUAL TABLE|fts5/i);
+});
+
+test("Knowledge tokenization is deterministic, Unicode-aware, bounded, and field-ranked", async () => {
+  const source = await readFile(new URL("../src/operations/knowledge-service.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const index = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+  const input = {
+    title: "Café CAFÉ Alpha",
+    description: "alpha beta",
+    content: "beta beta 東京",
+    tagsJson: '["Alpha", "project-X", "東京"]'
+  };
+  const rows = index.buildKnowledgeSearchTokenRows(input);
+  const byToken = new Map(rows.map((row) => [row.token, row]));
+  assert.equal(rows.map((row) => row.token).join("|"), index.buildKnowledgeSearchTokenRows(input).map((row) => row.token).join("|"));
+  assert.equal(byToken.get("café").title_hits, 2);
+  assert.equal(byToken.get("alpha").title_hits, 1);
+  assert.equal(byToken.get("alpha").description_hits, 1);
+  assert.equal(byToken.get("beta").content_hits, 2);
+  assert.equal(byToken.get("東京").content_hits, 1);
+  assert.equal(byToken.get("東京").tag_hits, 1);
+  assert.equal(byToken.get("project").tag_hits, 1);
+  assert.equal(byToken.get("x").tag_hits, 1);
+  assert.ok(rows.length <= index.MAX_KNOWLEDGE_SEARCH_TOKENS_PER_DOCUMENT);
+});
+
+test("Knowledge tokenization ignores malformed tags and oversized tokens", async () => {
+  const source = await readFile(new URL("../src/operations/knowledge-service.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const index = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+  const rows = index.buildKnowledgeSearchTokenRows({
+    title: "safe " + "z".repeat(65),
+    description: "",
+    content: "emoji 😀 punctuation!!!",
+    tagsJson: "{broken"
+  });
+  assert.deepEqual(rows.map((row) => row.token), ["emoji", "punctuation", "safe"]);
+  assert.ok(rows.every((row) => row.token !== "z".repeat(65)));
+});
+
+test("Knowledge document create and content updates maintain the derived index in the same D1 batch", async () => {
+  const service = await readFile(new URL("../src/operations/knowledge-service.ts", import.meta.url), "utf8");
+  assert.match(service, /buildKnowledgeSearchTokenRows/);
+  assert.match(service, /knowledgeSearchIndexStatements/);
+  assert.match(service, /DELETE FROM knowledge_search_tokens WHERE owner_id = \? AND document_id = \?/);
+  assert.match(service, /INSERT INTO knowledge_search_tokens/);
+  assert.match(service, /expected\.version/);
+  assert.match(service, /offset \+= 70/);
+});
+
+test("Knowledge index backfill and verification are owner-scoped, bounded, and resumable", async () => {
+  const service = await readFile(new URL("../src/operations/knowledge-service.ts", import.meta.url), "utf8");
+  assert.match(service, /export async function backfillKnowledgeSearchIndex/);
+  assert.match(service, /export async function verifyKnowledgeSearchIndex/);
+  assert.match(service, /id > \? ORDER BY id LIMIT \?/);
+  assert.match(service, /Math\.min\(10/);
+  assert.match(service, /WHERE owner_id = \? AND document_id = \?/);
+  assert.match(service, /indexed_version = d\.current_version/);
+  assert.match(service, /verified_at IS NOT NULL/);
+  assert.match(service, /JSON\.stringify\(actualRows\) === JSON\.stringify\(expectedRows\)/);
+});
+
+test("Knowledge index readiness tracks zero-token documents and owner-safe markers", async () => {
+  const migration = await readFile(new URL("../migrations/0025_knowledge_search_tokens.sql", import.meta.url), "utf8");
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS knowledge_search_index_documents/);
+  assert.match(migration, /token_count INTEGER NOT NULL CHECK\(token_count BETWEEN 0 AND 512\)/);
+  assert.match(migration, /verified_at TEXT/);
+  assert.match(migration, /knowledge_search_index_documents_owner_insert/);
+  assert.match(migration, /knowledge search index document owner mismatch/);
+  const service = await readFile(new URL("../src/operations/knowledge-service.ts", import.meta.url), "utf8");
+  assert.match(service, /pending_documents: Math\.max\(0, total - verified\)/);
+  assert.match(service, /ready: total === verified/);
+});
+
+test("Knowledge API exposes authenticated owner-scoped index maintenance endpoints", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  assert.match(api, /\/api\/knowledge\/index\/status/);
+  assert.match(api, /\/api\/knowledge\/index\/backfill/);
+  assert.match(api, /\/api\/knowledge\/index\/verify/);
+  assert.match(api, /backfillKnowledgeSearchIndex/);
+  assert.match(api, /verifyKnowledgeSearchIndex/);
+});
+
+test("Knowledge index maintenance controls drive bounded backfill and verification from the UI", async () => {
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8");
+  const publicApp = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(html, /id="knowledge-index-maintain"/);
+  assert.match(html, /id="knowledge-index-status"/);
+  assert.match(app, /const maintainKnowledgeIndex = async/);
+  assert.match(app, /api\("\/api\/knowledge\/index\/backfill"/);
+  assert.match(app, /api\("\/api\/knowledge\/index\/verify"/);
+  assert.match(app, /api\("\/api\/knowledge\/index\/status"/);
+  assert.match(app, /limit: 10/);
+  assert.equal(publicApp, app, "browser bundle must match the canonical source");
+});
+
+test("Knowledge indexed search requires verified owner-wide readiness and keeps LIKE fallback", async () => {
+  const service = await readFile(new URL("../src/operations/knowledge-service.ts", import.meta.url), "utf8");
+  assert.match(service, /const indexStatus = await getKnowledgeSearchIndexStatus\(env, ownerId\)/);
+  assert.match(service, /if \(indexStatus\.ready && queryTokens\.length > 0 && queryTokens\.length <= 8\)/);
+  assert.match(service, /COUNT\(DISTINCT token\) = \?/);
+  assert.match(service, /title_hits \* 8 \+ tag_hits \* 6 \+ description_hits \* 3 \+ content_hits/);
+  assert.match(service, /ORDER BY ranked\.relevance DESC, d\.updated_at DESC, d\.id ASC/);
+  assert.match(service, /A missing, rebuilding, or unavailable index must never break the existing search/);
+  assert.match(service, /title LIKE \? ESCAPE/);
+});
+
+test("portable Knowledge backup excludes derived search tokens and readiness markers", async () => {
+  const exporter = await readFile(new URL("../src/operations/backup-v2-export.ts", import.meta.url), "utf8");
+  assert.match(exporter, /FROM knowledge_documents WHERE owner_id = \?/);
+  assert.doesNotMatch(exporter, /knowledge_search_tokens|knowledge_search_index_documents/);
+});
