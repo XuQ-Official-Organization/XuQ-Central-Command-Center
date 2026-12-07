@@ -27,6 +27,76 @@ test("New Task uses an early delegated handler and does not depend on late featu
   assert.doesNotMatch(js, /\$\("#add-task"\)\.addEventListener\("click"/);
 });
 
+test("New Task click opens the real dialog and populates workspace options", () => {
+  const start = js.indexOf("(() => {", js.indexOf("// Capture navigation clicks"));
+  const end = js.indexOf("\n})();", start) + "\n})();".length;
+  assert.ok(start >= 0 && end > start, "early delegated navigation handler is present");
+  const handler = js.slice(start, end);
+  const listeners = {};
+  class FakeElement {}
+  class FakeOption {
+    constructor(text, value) { this.text = text; this.value = value; }
+  }
+  const form = { resetCount: 0, reset() { this.resetCount += 1; } };
+  const workspace = {
+    children: [],
+    replaceChildren(...items) { this.children = [...items]; },
+    add(item) { this.children.push(item); }
+  };
+  const dialog = { open: false, showCount: 0, showModal() { this.open = true; this.showCount += 1; } };
+  const notice = { textContent: "" };
+  const document = {
+    addEventListener(type, callback) { listeners[type] = callback; },
+    querySelector(selector) {
+      return ({ "#task-form": form, "#task-workspace": workspace, "#task-dialog": dialog, "#tasks-notice": notice })[selector] || null;
+    }
+  };
+  const context = { document, Element: FakeElement, Option: FakeOption, window: {}, console: { error() {} } };
+  new Script(handler + "\nconst state = { projects: [{ id: 'p1', name: 'Portfolio' }, { id: 'p2', name: 'Operations' }] };").runInNewContext(context);
+  const target = new FakeElement();
+  target.closest = (selector) => selector === "#add-task" ? target : null;
+  const event = {
+    target,
+    prevented: false,
+    stopped: false,
+    preventDefault() { this.prevented = true; },
+    stopImmediatePropagation() { this.stopped = true; }
+  };
+  listeners.click(event);
+  assert.equal(event.prevented, true);
+  assert.equal(event.stopped, true);
+  assert.equal(form.resetCount, 1);
+  assert.equal(workspace.children.length, 3);
+  assert.deepEqual(workspace.children.map((item) => [item.text, item.value]), [
+    ["Unassigned workspace", ""], ["Portfolio", "p1"], ["Operations", "p2"]
+  ]);
+  assert.equal(dialog.showCount, 1);
+  assert.equal(dialog.open, true);
+});
+
+test("New Task reports an actionable error when dialog support is unavailable", () => {
+  const start = js.indexOf("(() => {", js.indexOf("// Capture navigation clicks"));
+  const end = js.indexOf("\n})();", start) + "\n})();".length;
+  const listeners = {};
+  class FakeElement {}
+  const notice = { textContent: "" };
+  const document = {
+    addEventListener(type, callback) { listeners[type] = callback; },
+    querySelector(selector) {
+      if (selector === "#task-form" || selector === "#task-workspace") return {};
+      if (selector === "#task-dialog") return {};
+      if (selector === "#tasks-notice") return notice;
+      return null;
+    }
+  };
+  const target = new FakeElement();
+  target.closest = (selector) => selector === "#add-task" ? target : null;
+  const context = { document, Element: FakeElement, Option: class {}, window: {}, console: { error() {} } };
+  new Script(js.slice(start, end) + "\nconst state = { projects: [] };").runInNewContext(context);
+  listeners.click({ target, preventDefault() {}, stopImmediatePropagation() {} });
+  assert.match(notice.textContent, /task form could not be initialized/i);
+});
+
 test("every ID-addressable browser button has a direct or explicitly delegated interaction binding", () => {
   const buttonIds = [...html.matchAll(/<button\b[^>]*\bid="([^"]+)"[^>]*>/g)].map((match) => match[1]);
   const delegatedBindings = new Map([
