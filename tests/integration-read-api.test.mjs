@@ -72,7 +72,7 @@ test("global search filters provider, connection, resource, sync, and audit inve
   assert.match(app, /if \(state\.view === "integrations"\) filterIntegrations\(\)/);
   assert.match(app, /#provider-catalog/);
   assert.match(app, /#resource-inventory/);
-  assert.match(html, /Search everything across your XûQ workspace/);
+  assert.match(html, /Search, type >, or try/);
 });
 
 
@@ -82,7 +82,10 @@ test("provider inventory omits raw metadata JSON and rejects unsafe provider URL
   assert.match(api, /parsed\.protocol !== "https:"/);
   assert.match(api, /parsed\.username \|\| parsed\.password/);
   assert.match(api, /canonical_url: safeProviderUrl\(row\.canonical_url\)/);
-  assert.doesNotMatch(api, /SELECT[^\n]*r\.metadata_json/);
+  assert.match(api, /r\.metadata_json/);
+  assert.match(api, /metadata: \(\(\) => \{/);
+  assert.match(api, /token\|secret\|credential\|password\|private\|authorization\|access_key\|signing_key/);
+  assert.doesNotMatch(api, /metadata_json:\s*row\.metadata_json/);
   assert.match(api, /Math\.min\(Math\.max\(offsetValue, 0\), 10000\)/);
 });
 
@@ -163,4 +166,199 @@ test("global request guard bounds all state-changing JSON bodies without consumi
   assert.equal(await hasBoundedJsonBody(oversized, 1024), false);
   const invalidLength = new Request(url, { method: "POST", headers: { "Content-Type": "application/json", "Content-Length": "NaN" }, body: "{}" });
   assert.equal(await hasBoundedJsonBody(invalidLength, 1024), false);
+});
+
+test("GitHub pull request API is owner-scoped, organization-bound and read-only", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const routeStart = api.indexOf('if (request.method === "GET" && path === "/api/github/pull-requests")');
+  const routeEnd = api.indexOf('if (request.method === "GET" && path === "/api/provider-connections")', routeStart);
+  assert.ok(routeStart >= 0 && routeEnd > routeStart, "GitHub pull request route must be registered before provider connection reads");
+  const route = api.slice(routeStart, routeEnd);
+  assert.match(route, /provider_key = 'github' AND status = 'connected'/);
+  assert.match(route, /WHERE id = \? AND owner_id = \?/);
+  assert.match(route, /repositoryOwner\.toLowerCase\(\) !== connection\.external_account_id\.toLowerCase\(\)/);
+  assert.match(route, /loadProviderCredential\(env, ownerId, connection\.id\)/);
+  assert.match(route, /createGitHubInstallationToken\(env, installationId\)/);
+  assert.match(route, /listGitHubPullRequests\(installation\.token/);
+  assert.match(route, /request\.method === "GET"/);
+  assert.doesNotMatch(route, /POST|PUT|PATCH|DELETE/);
+  assert.match(api, /import \{ createGitHubAdapter, listGitHubActionsArtifacts, listGitHubBranches, listGitHubCodeScanningAlerts, listGitHubCommits, listGitHubDependabotAlerts, getGitHubDefaultBranchProtection, getGitHubCodeOwners, listGitHubPullRequests, listGitHubWorkflowRuns, listGitHubWorkflows \}/);
+});
+
+test("GitHub pull request review is reachable from repository inventory and remains read-only", async () => {
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  assert.match(html, /id="github-pull-requests-panel"/);
+  assert.match(html, /id="github-pull-request-state"/);
+  assert.match(html, /id="github-pull-requests-load-more"/);
+  assert.match(app, /data-github-pulls/);
+  assert.match(app, /data-github-insight="branches"/);
+  assert.match(app, /data-github-insight="commits"/);
+  assert.match(app, /data-github-insight="workflow_runs"/);
+  assert.match(app, /data-github-insight="workflows"/);
+  assert.match(app, /data-github-insight="branch_protection"/);
+  assert.match(app, /data-github-insight="artifacts"/);
+  assert.match(app, /data-github-insight="codeowners"/);
+  assert.match(app, /Code owners/);
+  assert.match(app, /Build artifacts/);
+  assert.match(app, /Default branch protection/);
+  assert.match(app, /Workflow catalog/);
+  assert.match(app, /GitHub CI\/CD workflow runs/);
+  assert.match(app, /api\("\/api\/github\/repository-insights\?"/);
+  assert.match(app, /api\("\/api\/github\/pull-requests\?"/);
+  assert.match(app, /state\.githubPullRequests/);
+  assert.match(app, /Read-only view; no GitHub changes can be made here/);
+  assert.match(api, /const \[repositoryOwner, repositoryName/);
+});
+
+test("GitHub branch and commit insight API is read-only and bound to the connected organization", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const start = api.indexOf('if (request.method === "GET" && path === "/api/github/repository-insights")');
+  const end = api.indexOf('if (request.method === "GET" && path === "/api/github/pull-requests")', start);
+  assert.ok(start >= 0 && end > start, "GitHub repository insights route must be registered");
+  const route = api.slice(start, end);
+  assert.match(route, /provider_key = 'github' AND status = 'connected'/);
+  assert.match(route, /WHERE id = \? AND owner_id = \?/);
+  assert.match(route, /repositoryOwner\.toLowerCase\(\) !== connection\.external_account_id\.toLowerCase\(\)/);
+  assert.match(route, /listGitHubBranches\(installation\.token/);
+  assert.match(route, /listGitHubCommits\(installation\.token/);
+  assert.match(route, /listGitHubWorkflowRuns\(installation\.token/);
+  assert.match(route, /listGitHubDependabotAlerts\(installation\.token/);
+  assert.match(route, /listGitHubCodeScanningAlerts\(installation\.token/);
+  assert.match(route, /getGitHubCodeOwners\(installation\.token/);
+  assert.match(route, /"codeowners"/);
+  assert.doesNotMatch(route, /POST|PUT|PATCH|DELETE/);
+  assert.match(route, /listGitHubWorkflowRuns\(installation\.token/);
+  assert.match(route, /\["branches", "commits", "workflow_runs", "workflows", "branch_protection", "artifacts", "dependabot_alerts", "code_scanning_alerts", "codeowners"\]/);
+  assert.match(route, /listGitHubActionsArtifacts\(installation\.token/);
+  assert.match(route, /getGitHubDefaultBranchProtection\(installation\.token/);
+  assert.match(route, /listGitHubWorkflows\(installation\.token/);
+  assert.doesNotMatch(route, /POST|PUT|PATCH|DELETE/);
+});
+
+test("resource workspace assignment is owner-scoped, same-origin guarded and audited", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const start = api.indexOf("const resourceWorkspaceMatch = path.match");
+  const end = api.indexOf('if (request.method === "GET" && path === "/api/resources")', start);
+  assert.ok(start >= 0 && end > start, "Resource workspace assignment route must be registered");
+  const route = api.slice(start, end);
+  assert.match(route, /request\.method === "PATCH"/);
+  assert.match(route, /isSameOriginJson\(request, url\)/);
+  assert.match(route, /WHERE id = \? AND owner_id = \?/);
+  assert.match(route, /ownsProject\(env, ownerId, workspaceId\)/);
+  assert.match(route, /UPDATE resource_inventory SET workspace_id = \?, updated_at/);
+  assert.match(route, /INSERT INTO audit_events/);
+  assert.match(route, /resource\.workspace\.assigned/);
+});
+
+test("resource inventory exposes workspace assignment controls backed by the audited owner-scoped API", async () => {
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  assert.match(app, /data-resource-workspace/);
+  assert.match(app, /data-assign-resource/);
+  assert.match(app, /api\("\/api\/resources\/".*\/workspace/);
+  assert.match(app, /workspace_id:workspace\.value\|\|null/);
+  assert.match(api, /const resourceWorkspaceMatch = path\.match/);
+  assert.match(api, /UPDATE resource_inventory SET workspace_id/);
+  assert.match(api, /resource\.workspace\.assigned/);
+});
+
+test("resource lifecycle updates are owner-scoped, same-origin guarded and audited", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const start = api.indexOf("const resourceLifecycleMatch = path.match");
+  const end = api.indexOf('if (request.method === "GET" && path === "/api/resources")', start);
+  assert.ok(start >= 0 && end > start, "Resource lifecycle route must be registered");
+  const route = api.slice(start, end);
+  assert.match(route, /request\.method === "PATCH"/);
+  assert.match(route, /isSameOriginJson\(request, url\)/);
+  assert.match(route, /WHERE id = \? AND owner_id = \?/);
+  assert.match(route, /\["active", "paused", "archived"\]/);
+  assert.match(route, /UPDATE resource_inventory SET lifecycle = \?/);
+  assert.match(route, /resource\.lifecycle\.updated/);
+  assert.match(api, /\["lifecycle", "r\.lifecycle", 24\]/);
+});
+
+test("resource inventory lifecycle controls are connected to the audited update endpoint", async () => {
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  assert.match(app, /data-resource-lifecycle/);
+  assert.match(app, /data-update-lifecycle/);
+  assert.match(app, /api\("\/api\/resources\/".*\/lifecycle/);
+  assert.match(app, /This does not change the resource at its provider/);
+  assert.match(api, /resource\.lifecycle\.updated/);
+});
+
+test("project dependency API is owner-scoped, same-origin guarded and rejects cycles", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const service = await readFile(new URL("../src/operations/project-dependency-service.ts", import.meta.url), "utf8");
+  assert.match(api, /projectDependenciesMatch = path\.match/);
+  assert.match(api, /listProjectDependencies\(env, ownerId/);
+  assert.match(api, /replaceProjectDependencies\(env, ownerId, ownerId/);
+  assert.match(api, /isSameOriginJson\(request, url\)/);
+  assert.match(api, /project_dependency_cycle/);
+  assert.match(service, /projectDependencyGraphHasCycle/);
+  assert.match(service, /project_dependency_owner_mismatch|project_dependency_not_found/);
+  assert.match(service, /project\.dependencies\.replaced/);
+});
+
+test("project dependency routes are registered for reads and same-origin replacement", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const route = api.slice(api.indexOf("const projectDependenciesMatch = path.match"), api.indexOf('if (request.method === "GET" && path === "/api/projects")'));
+  assert.match(route, /request\.method === "GET"/);
+  assert.match(route, /request\.method === "PUT"/);
+  assert.match(route, /isSameOriginJson\(request, url\)/);
+  assert.match(route, /body\.dependency_ids/);
+  assert.match(route, /project_dependency_cycle/);
+  assert.match(route, /listProjectDependencies/);
+  assert.match(route, /replaceProjectDependencies/);
+});
+
+test("resource lifecycle transitions are owner-scoped, same-origin guarded and audited", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const start = api.indexOf("const resourceLifecycleMatch = path.match");
+  const end = api.indexOf('if (request.method === "GET" && path === "/api/resources")', start);
+  assert.ok(start >= 0 && end > start, "Resource lifecycle route must be registered");
+  const route = api.slice(start, end);
+  assert.match(route, /request\.method === "PATCH"/);
+  assert.match(route, /isSameOriginJson\(request, url\)/);
+  assert.match(route, /\["active", "paused", "archived"\]/);
+  assert.match(route, /WHERE id = \? AND owner_id = \?/);
+  assert.match(route, /UPDATE resource_inventory SET lifecycle = \?/);
+  assert.match(route, /INSERT INTO audit_events/);
+  assert.match(route, /resource\.lifecycle\.updated/);
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /data-resource-lifecycle/);
+  assert.match(app, /data-update-lifecycle/);
+  assert.match(app, /\/api\/resources\/".*\/lifecycle/);
+});
+test("resource inventory search is parameterized and available in the UI", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const start = api.indexOf('if (request.method === "GET" && path === "/api/resources")');
+  const end = api.indexOf('if (request.method === "GET" && path === "/api/provider-sync-state")', start);
+  assert.ok(start >= 0 && end > start, "Resource inventory route must be registered");
+  const route = api.slice(start, end);
+  assert.match(route, /searchTerm = cleanText\(url\.searchParams\.get\("q"\), 120\)/);
+  assert.match(route, /instr\(lower\(r\.display_name\), lower\(\?\)\)/);
+  assert.match(route, /values\.push\(searchTerm, searchTerm, searchTerm, searchTerm\)/);
+  assert.match(route, /\["provider", "r\.provider_key"/);
+  assert.match(route, /\["status", "r\.status"/);
+  assert.match(route, /\["environment", "r\.environment"/);
+  assert.match(route, /\["lifecycle", "r\.lifecycle"/);
+  assert.match(route, /r\.metadata_json/);
+  assert.match(route, /metadata: \(\(\) => \{/);
+  assert.match(route, /Object\.entries\(parsed as Record<string, unknown>\)/);
+  assert.match(route, /value\.slice\(0, 240\)/);
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(html, /id="resource-inventory-search"/);
+  assert.match(html, /id="resource-provider-filter"/);
+  assert.match(html, /id="resource-status-filter"/);
+  assert.match(html, /id="resource-lifecycle-filter"/);
+  assert.match(html, /id="resource-environment-filter"/);
+  assert.match(app, /encodeURIComponent\(\$\("#resource-inventory-search"\)\?\.value \|\| ""\)/);
+  assert.match(app, /resource-inventory-search.*addEventListener/);
+  assert.match(app, /<details class="resource-metadata">/);
+  assert.match(app, /Technical details/);
+  assert.match(app, /escapeHtml\(String\(value\)\)/);
 });

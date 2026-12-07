@@ -191,14 +191,169 @@ export async function updateAgentAssignment(
 }
 
 export async function listAgentEvents(
-  env: Env, ownerId: string
+  env: Env, ownerId: string, limitInput = 50, offsetInput = 0
 ): Promise<Array<Record<string, unknown>>> {
+  const limit = Number.isSafeInteger(limitInput) ? Math.min(Math.max(limitInput, 1), 100) : 50;
+  const offset = Number.isSafeInteger(offsetInput) ? Math.min(Math.max(offsetInput, 0), 1_000_000) : 0;
   const result = await env.DB.prepare(
-    "SELECT id, agent_id, task_id, assignment_id, actor_id, event_type, details_json, created_at FROM agent_events WHERE owner_id = ? ORDER BY created_at DESC, id DESC LIMIT 100"
-  ).bind(ownerId).all<Record<string, unknown>>();
+    "SELECT id, agent_id, task_id, assignment_id, actor_id, event_type, details_json, created_at FROM agent_events WHERE owner_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
+  ).bind(ownerId, limit, offset).all<Record<string, unknown>>();
   return result.results.map((row) => {
     let details: unknown = {};
     try { details = JSON.parse(String(row.details_json ?? "{}")); } catch { details = {}; }
     return { ...row, details };
   });
+}
+
+export interface AgentPerformanceRecord {
+  agent_id: string;
+  agent_name: string;
+  agent_status: AgentStatus;
+  total_assignments: number;
+  open_assignments: number;
+  completed_assignments: number;
+  declined_assignments: number;
+  cancelled_assignments: number;
+  resolved_assignments: number;
+  completion_rate: number | null;
+  last_assignment_activity: string | null;
+}
+
+/**
+ * Assignment-outcome reporting only. It does not infer model quality, execution
+ * latency, or autonomous agent performance because no agent execution telemetry
+ * is currently collected by this manual-only workspace.
+ */
+export async function getAgentPerformanceOverview(
+  env: Env, ownerId: string
+): Promise<AgentPerformanceRecord[]> {
+  const result = await env.DB.prepare(
+    `SELECT a.id AS agent_id, a.display_name AS agent_name, a.status AS agent_status,
+      COUNT(x.id) AS total_assignments,
+      SUM(CASE WHEN x.status IN ('proposed','accepted') THEN 1 ELSE 0 END) AS open_assignments,
+      SUM(CASE WHEN x.status = 'completed' THEN 1 ELSE 0 END) AS completed_assignments,
+      SUM(CASE WHEN x.status = 'declined' THEN 1 ELSE 0 END) AS declined_assignments,
+      SUM(CASE WHEN x.status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled_assignments,
+      MAX(x.updated_at) AS last_assignment_activity
+     FROM agent_profiles a
+     LEFT JOIN agent_assignments x ON x.agent_id = a.id AND x.owner_id = a.owner_id
+     WHERE a.owner_id = ?
+     GROUP BY a.id, a.display_name, a.status
+     ORDER BY a.display_name COLLATE NOCASE`
+  ).bind(ownerId).all<{
+    agent_id: string; agent_name: string; agent_status: AgentStatus;
+    total_assignments: number; open_assignments: number; completed_assignments: number;
+    declined_assignments: number; cancelled_assignments: number; last_assignment_activity: string | null;
+  }>();
+  return result.results.map((row) => {
+    const completed = Number(row.completed_assignments || 0);
+    const declined = Number(row.declined_assignments || 0);
+    const cancelled = Number(row.cancelled_assignments || 0);
+    const resolved = completed + declined + cancelled;
+    return {
+      ...row,
+      total_assignments: Number(row.total_assignments || 0),
+      open_assignments: Number(row.open_assignments || 0),
+      completed_assignments: completed,
+      declined_assignments: declined,
+      cancelled_assignments: cancelled,
+      resolved_assignments: resolved,
+      completion_rate: resolved ? Math.round((completed / resolved) * 1000) / 10 : null
+    };
+  });
+}
+
+export interface TaskRoutingCandidate {
+  agent_id: string;
+  agent_name: string;
+  role: string;
+  open_assignments: number;
+  matched_capabilities: string[];
+  match_score: number;
+  recommended: boolean;
+  recommendation_reason: string;
+}
+
+export interface TaskRoutingPreview {
+  task: { id: string; title: string; description: string; priority: string; status: string };
+  candidate_count: number;
+  suggested_agent_id: string | null;
+  candidates: TaskRoutingCandidate[];
+  routing_mode: "preview_only";
+  automatic_assignment: false;
+  execution_allowed: false;
+  generated_at: string;
+}
+
+const normalizeRoutingText = (value: string): string =>
+  value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+export function buildTaskRoutingPreview(
+  task: { id: string; title: string; description: string; priority: string; status: string },
+  agents: readonly { id: string; display_name: string; role: string; capabilities_json: string }[],
+  openAssignmentCounts: ReadonlyMap<string, number>
+): TaskRoutingPreview {
+  const taskText = " " + normalizeRoutingText(task.title + " " + task.description) + " ";
+  const candidates = agents.map((agent) => {
+    let capabilities: unknown = [];
+    try { capabilities = JSON.parse(agent.capabilities_json || "[]"); } catch { capabilities = []; }
+    const declared = Array.isArray(capabilities)
+      ? capabilities.filter((item): item is string => typeof item === "string").slice(0, 20)
+      : [];
+    const matchedCapabilities = declared.filter((capability) => {
+      const normalized = normalizeRoutingText(capability);
+      return normalized.length > 0 && taskText.includes(" " + normalized + " ");
+    });
+    const role = normalizeRoutingText(agent.role);
+    const roleMatch = role.length > 0 && taskText.includes(" " + role + " ");
+    const openAssignments = openAssignmentCounts.get(agent.id) ?? 0;
+    const matchScore = matchedCapabilities.length * 10 + (roleMatch ? 2 : 0);
+    const reason = matchedCapabilities.length
+      ? "Matched declared capabilities: " + matchedCapabilities.join(", ") + (roleMatch ? "; role also matches." : ".")
+      : roleMatch
+        ? "Role text matches the task; no declared capability matched."
+        : "No exact declared capability or role match; workload is only a tie-breaker.";
+    return {
+      agent_id: agent.id,
+      agent_name: agent.display_name,
+      role: agent.role,
+      open_assignments: openAssignments,
+      matched_capabilities: matchedCapabilities,
+      match_score: matchScore,
+      recommended: false,
+      recommendation_reason: reason
+    };
+  }).sort((a, b) => b.match_score - a.match_score || a.open_assignments - b.open_assignments ||
+    a.agent_name.localeCompare(b.agent_name));
+  const recommended = candidates.find((item) => item.match_score > 0);
+  if (recommended) recommended.recommended = true;
+  return {
+    task,
+    candidate_count: candidates.length,
+    suggested_agent_id: recommended?.agent_id ?? null,
+    candidates,
+    routing_mode: "preview_only",
+    automatic_assignment: false,
+    execution_allowed: false,
+    generated_at: new Date().toISOString()
+  };
+}
+
+export async function getTaskRoutingPreview(
+  env: Env, ownerId: string, taskId: string
+): Promise<TaskRoutingPreview> {
+  const task = await env.DB.prepare(
+    "SELECT id, title, description, priority, status FROM tasks WHERE id = ? AND owner_id = ?"
+  ).bind(taskId, ownerId).first<{ id: string; title: string; description: string; priority: string; status: string }>();
+  if (!task) throw new Error("task_not_found");
+  const [agents, assignments] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, display_name, role, capabilities_json FROM agent_profiles WHERE owner_id = ? AND status = 'available' ORDER BY display_name"
+    ).bind(ownerId).all<{ id: string; display_name: string; role: string; capabilities_json: string }>(),
+    env.DB.prepare(
+      "SELECT agent_id, COUNT(*) AS open_assignments FROM agent_assignments WHERE owner_id = ? AND status IN ('proposed','accepted') GROUP BY agent_id"
+    ).bind(ownerId).all<{ agent_id: string; open_assignments: number }>()
+  ]);
+  const load = new Map(assignments.results.map((item) => [item.agent_id, Number(item.open_assignments || 0)]));
+  return buildTaskRoutingPreview(task, agents.results, load);
 }

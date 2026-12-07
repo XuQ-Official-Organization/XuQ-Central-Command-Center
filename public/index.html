@@ -29,6 +29,9 @@
         <button class="nav-item active" data-view="all"><span class="nav-icon">▦</span><span>All projects</span><span class="nav-count" id="nav-project-count">—</span></button>
         <button class="nav-item" data-view="favorites"><span class="nav-icon">☆</span><span>Favorites</span></button>
         <button class="nav-item" data-view="recent"><span class="nav-icon">↺</span><span>Recently opened</span></button>
+        <div class="nav-group-label">ECOSYSTEM MANAGEMENT</div>
+        <button class="nav-item" data-view="organization"><span class="nav-icon">◈</span><span>Organization</span></button>
+        <button class="nav-item" data-view="github"><span class="nav-icon">⌘</span><span>GitHub</span></button>
         <div class="nav-group-label">WORK &amp; ORCHESTRATION</div>
         <button class="nav-item" data-view="tasks"><span class="nav-icon">☷</span><span>Task Engine</span></button>
         <button class="nav-item" data-view="workforce"><span class="nav-icon">✦</span><span>AI Workforce</span></button>
@@ -46,6 +49,7 @@
         <div class="nav-group-label">OBSERVABILITY &amp; GOVERNANCE</div>
         <button class="nav-item" data-view="security"><span class="nav-icon">⬡</span><span>Security</span></button>
         <button class="nav-item" data-view="monitoring"><span class="nav-icon">◉</span><span>Monitoring</span></button>
+        <button class="nav-item" data-view="emergency"><span class="nav-icon">!</span><span>Emergency Ops</span></button>
         <button class="nav-item" data-view="analytics"><span class="nav-icon">▥</span><span>Analytics</span></button>
         <button class="nav-item" data-view="approvals"><span class="nav-icon">✓</span><span>Approvals</span></button>
         <button class="nav-item" data-view="admin"><span class="nav-icon">⚙</span><span>Administration</span></button>
@@ -67,7 +71,7 @@
         </div>
         <div class="global-search-wrap"><label class="search-box">
           <span class="search-icon" aria-hidden="true">⌕</span>
-          <input id="search" type="search" placeholder="Search everything across your XûQ workspace…" autocomplete="off" aria-label="Search across projects, tasks, platforms, and workspace records" aria-controls="global-search-results" aria-expanded="false">
+          <input id="search" type="search" placeholder="Search, type >, or try “open tasks” / “buksan ang tasks”…" autocomplete="off" aria-label="Search workspace records or run safe workspace commands" aria-controls="global-search-results" aria-expanded="false">
           <kbd>⌘ K</kbd>
         </label><div id="global-search-results" class="global-search-results" role="listbox" aria-label="Global search results" hidden></div></div>
         <div class="topbar-actions">
@@ -170,6 +174,19 @@
           <div class="integration-summary-card"><span>OPEN ASSIGNMENTS</span><strong>—</strong></div>
           <div class="integration-summary-card"><span>RECENT EVENTS</span><strong>—</strong></div>
         </div>
+        <section class="integration-block" aria-labelledby="agent-performance-title">
+          <div class="integration-block-heading"><div><h3 id="agent-performance-title">Assignment outcome performance</h3><p>Owner-scoped workload and assignment outcomes. Completion rate uses resolved assignments only; this is not model-quality or autonomous execution telemetry.</p></div></div>
+          <div id="agent-performance" class="integration-list"><div class="loading">Loading assignment outcome metrics…</div></div>
+        </section>
+        <section class="integration-block" aria-labelledby="task-routing-title">
+          <div class="integration-block-heading"><div><h3 id="task-routing-title">Intelligent task routing preview</h3><p>Compare available agents against task wording and declared capabilities, then account for current open workload. This is a recommendation preview only.</p></div></div>
+          <div class="impact-controls">
+            <label for="task-routing-select">Task to assess<select id="task-routing-select"><option value="">Choose a task</option></select></label>
+            <button id="task-routing-run" class="secondary-button" type="button" disabled>Preview routing</button>
+          </div>
+          <p id="task-routing-notice" class="field-help" role="status" aria-live="polite">No assignment is created by this preview. Owner review is required.</p>
+          <div id="task-routing-results" class="project-impact-results"></div>
+        </section>
         <section class="integration-block" aria-labelledby="agent-directory-title">
           <div class="integration-block-heading"><div><h3 id="agent-directory-title">Agent directory</h3><p>Roles, capabilities, provider metadata, and operating boundaries.</p></div></div>
           <div id="agent-directory" class="agent-directory"><div class="loading">Loading agent profiles…</div></div>
@@ -181,6 +198,7 @@
         <section class="integration-block" aria-labelledby="agent-events-title">
           <div class="integration-block-heading"><div><h3 id="agent-events-title">Workforce activity</h3><p>Append-only agent and assignment events.</p></div></div>
           <div id="agent-events" class="integration-list"><div class="loading">Loading workforce activity…</div></div>
+          <button id="load-more-agent-events" class="secondary-button" type="button" hidden>Load older activity</button>
         </section>
       </section>
 
@@ -363,6 +381,12 @@
             <label>Capabilities<select name="capabilities" multiple size="4"><option value="text">Text</option><option value="structured_output">Structured output</option><option value="tool_use">Tool use</option><option value="vision">Vision</option><option value="embeddings">Embeddings</option><option value="audio">Audio</option><option value="image_generation">Image generation</option></select></label>
             <button class="primary-button" type="submit">＋ Save model profile</button>
           </form>
+          <div class="ai-model-discovery-controls" aria-label="Discover configured model profiles">
+            <label>Search configured models<input id="ai-model-search" type="search" maxlength="120" placeholder="Search model, provider, or capability"></label>
+            <label>Provider<select id="ai-model-provider-filter"><option value="">All configured providers</option></select></label>
+            <label>Capability<select id="ai-model-capability-filter"><option value="">All capabilities</option><option value="text">Text</option><option value="structured_output">Structured output</option><option value="tool_use">Tool use</option><option value="vision">Vision</option><option value="embeddings">Embeddings</option><option value="audio">Audio</option><option value="image_generation">Image generation</option></select></label>
+            <span class="field-help">Configured profiles only. Live provider model discovery is unavailable while external provider requests remain disabled.</span>
+          </div>
           <div id="ai-model-profiles" class="ai-model-profiles"><div class="loading">Loading model profiles…</div></div>
         </section>
         <section class="integration-block" aria-labelledby="ai-routing-profiles-title">
@@ -428,6 +452,11 @@
         </div>
         <div id="knowledge-notice" class="notice" role="status" aria-live="polite"></div>
         <div id="knowledge-index-status" class="notice" role="status" aria-live="polite">Search index status has not been checked.</div>
+        <section class="integration-block" aria-labelledby="knowledge-freshness-title">
+          <div class="integration-block-heading"><div><h3 id="knowledge-freshness-title">Documentation freshness</h3><p>Published documents only. Review is suggested at 60 days; 90 days is marked stale. This is a reminder heuristic, not a claim that content is incorrect.</p></div></div>
+          <div id="knowledge-freshness-summary" class="integration-summary"><div class="loading">Loading freshness report…</div></div>
+          <div id="knowledge-freshness-list" class="integration-list"><div class="loading">Checking published document age…</div></div>
+        </section>
         <div class="task-summary"><span id="knowledge-count">0 documents</span><span>Each content edit creates an immutable version.</span></div>
         <div id="knowledge-list" class="knowledge-list"><div class="loading">Loading Knowledge library…</div></div>
       </section>
@@ -449,6 +478,10 @@
           <div class="integration-block-heading"><div><h3 id="orchestration-plans-title">Plans</h3><p>Ordered task sequences with explicit readiness checks.</p></div></div>
           <div id="orchestration-plans" class="orchestration-plans"><div class="loading">Loading plans…</div></div>
         </section>
+        <section id="orchestration-simulation-panel" class="integration-block" aria-labelledby="orchestration-simulation-title" hidden>
+          <div class="integration-block-heading"><div><h3 id="orchestration-simulation-title">Read-only plan simulation</h3><p>Dependency order, unresolved blockers and completion readiness. No tasks or external systems are executed.</p></div></div>
+          <div id="orchestration-simulation"></div>
+        </section>
       </section>
 
       <section id="analytics-section" class="analytics-section" hidden aria-labelledby="analytics-title">
@@ -464,8 +497,48 @@
           <div class="integration-summary-card"><span>ACTIVITY · 7 DAYS</span><strong>—</strong></div>
         </div>
         <div id="analytics-breakdowns" class="analytics-breakdowns"><div class="loading">Loading cross-module metrics…</div></div>
+        <section class="integration-block" aria-labelledby="project-analytics-title">
+          <div class="integration-block-heading"><div><h3 id="project-analytics-title">Project performance</h3><p>Task workload, blocked and overdue work, completion outcomes, and latest task activity by project.</p></div></div>
+          <div id="project-analytics" class="project-analytics"><div class="loading">Loading project performance…</div></div>
+        </section>
+        <section class="integration-block" aria-labelledby="ecosystem-impact-title">
+          <div class="integration-block-heading"><div><h3 id="ecosystem-impact-title">Ecosystem impact analysis</h3><p>Identify projects that directly or transitively depend on a selected workspace before planning a change. Read-only; no projects or dependencies are modified.</p></div></div>
+          <div class="impact-controls">
+            <label for="impact-project-select">Workspace to assess<select id="impact-project-select"><option value="">Choose a project</option></select></label>
+            <button id="impact-project-run" class="secondary-button" type="button" disabled>Analyze impact</button>
+          </div>
+          <p id="impact-project-notice" class="field-help" role="status" aria-live="polite">Select a workspace to see its downstream dependencies.</p>
+          <div id="impact-project-results" class="project-impact-results"></div>
+        </section>
         <section class="integration-block" aria-labelledby="analytics-history-title"><div class="integration-block-heading"><div><h3 id="analytics-history-title">Historical snapshots</h3><p>Immutable, owner-scoped point-in-time metrics. Capture snapshots to build trend history.</p></div></div><div id="analytics-history" class="analytics-history"><div class="loading">Loading snapshot history…</div></div></section>
         <p id="analytics-generated" class="field-help"></p>
+      </section>
+
+      <section id="emergency-section" class="operations-section" hidden aria-labelledby="emergency-title">
+        <div class="operations-heading">
+          <div><span class="section-kicker">INCIDENT COMMAND &amp; RESPONSE VISIBILITY</span><h2 id="emergency-title">Emergency Operations</h2><p>A consolidated, owner-scoped view of monitoring incidents, critical signals and pending approvals.</p></div>
+          <div class="monitoring-actions"><button class="secondary-button" type="button" data-view="monitoring">Open Monitoring</button><button class="secondary-button" type="button" data-view="approvals">Review Approvals</button></div>
+        </div>
+        <p id="emergency-notice" class="notice" role="status" aria-live="polite">Loading emergency operations signals…</p>
+        <div id="emergency-summary" class="integration-summary"></div>
+        <section class="integration-block" aria-labelledby="emergency-incidents-title">
+          <div class="integration-block-heading"><div><h3 id="emergency-incidents-title">Active incidents</h3><p>Open and acknowledged incidents from Monitoring.</p></div></div>
+          <div id="emergency-incidents" class="monitoring-incidents"><div class="loading">Loading active incidents…</div></div>
+        </section>
+        <section class="integration-block" aria-labelledby="emergency-approvals-title">
+          <div class="integration-block-heading"><div><h3 id="emergency-approvals-title">Pending owner approvals</h3><p>Unexpired approval requests that may affect workspace operations.</p></div></div>
+          <div id="emergency-approvals" class="integration-list"><div class="loading">Loading pending approvals…</div></div>
+        </section>
+        <div class="workforce-boundary"><strong>Manual owner control only</strong><span>This view aggregates operational signals. It does not stop services, execute tasks, dispatch agents, change provider settings, or perform automated containment.</span></div>
+        <section class="integration-block" aria-labelledby="emergency-checklist-title">
+          <div class="integration-block-heading"><div><h3 id="emergency-checklist-title">Response review checklist</h3><p>Use existing owner-controlled workflows; record decisions in their corresponding audit trails.</p></div></div>
+          <ol class="orchestration-steps">
+            <li><span class="orchestration-position">1</span><div><strong>Assess current impact</strong><small>Review monitoring status and affected resources.</small></div></li>
+            <li><span class="orchestration-position">2</span><div><strong>Review incident evidence</strong><small>Open incident event history before deciding on a response.</small></div></li>
+            <li><span class="orchestration-position">3</span><div><strong>Check approval boundaries</strong><small>Confirm owner approval for sensitive or production actions.</small></div></li>
+            <li><span class="orchestration-position">4</span><div><strong>Verify recovery</strong><small>Recheck monitoring and preserve the resulting audit evidence.</small></div></li>
+          </ol>
+        </section>
       </section>
 
       <section id="monitoring-section" class="monitoring-section" hidden aria-labelledby="monitoring-title">
@@ -487,6 +560,37 @@
         </section>
         <section class="integration-block" aria-labelledby="monitoring-incidents-title"><div class="integration-block-heading"><div><h3 id="monitoring-incidents-title">Incident history</h3><p>Persistent owner-scoped incidents, acknowledgements, resolutions, and event history.</p></div></div><div id="monitoring-incidents" class="monitoring-incidents"><div class="loading">Load incidents after the first evaluation.</div></div></section>
         <p id="monitoring-generated" class="field-help"></p>
+      </section>
+
+      <section id="github-section" class="operations-section" aria-labelledby="github-title" hidden>
+        <div class="operations-heading">
+          <div><span class="section-kicker">ENGINEERING &amp; SOURCE CONTROL</span><h2 id="github-title">GitHub</h2><p>Connected organization repositories and read-only engineering signals.</p></div>
+          <button class="secondary-button" type="button" data-view="integrations">Manage integrations</button>
+        </div>
+        <p id="github-workspace-notice" class="operations-checked" role="status" aria-live="polite">Loading GitHub organization inventory…</p>
+        <div id="github-workspace-summary" class="integration-summary"></div>
+        <section class="integration-block" aria-labelledby="github-connections-title">
+          <div class="integration-block-heading"><div><h3 id="github-connections-title">Connected organizations</h3><p>GitHub App installations available to this owner-scoped workspace.</p></div></div>
+          <div id="github-connections" class="integration-list"><div class="loading">Loading GitHub connections…</div></div>
+        </section>
+        <section class="integration-block" aria-labelledby="github-repositories-title">
+          <div class="integration-block-heading"><div><h3 id="github-repositories-title">Repository inventory</h3><p>Discovered repositories. Open Integrations for pull request, branch, commit and workflow-run review.</p></div><span id="github-repository-count" class="integration-count">0 repositories</span></div>
+          <div id="github-repositories" class="integration-list"><div class="loading">Loading repositories…</div></div>
+        </section>
+      </section>
+
+      <section id="organization-section" class="operations-section" aria-labelledby="organization-title" hidden>
+        <div class="operations-heading">
+          <div><span class="section-kicker">ECOSYSTEM MANAGEMENT</span><h2 id="organization-title">Organization</h2><p>Organization profile, current workspace membership and role foundations.</p></div>
+          <button class="secondary-button" type="button" data-view="admin">Open Administration</button>
+        </div>
+        <p id="organization-notice" class="operations-checked" role="status" aria-live="polite">Loading organization profile…</p>
+        <div id="organization-summary" class="integration-summary"></div>
+        <div class="admin-grid">
+          <section class="integration-block admin-card" aria-labelledby="organization-profile-title"><div class="integration-block-heading"><div><h3 id="organization-profile-title">Organization profile</h3><p>Current owner-scoped workspace identity.</p></div></div><div id="organization-profile" class="integration-list"><div class="loading">Loading profile…</div></div></section>
+          <section class="integration-block admin-card" aria-labelledby="organization-members-title"><div class="integration-block-heading"><div><h3 id="organization-members-title">Membership</h3><p>Verified membership records currently available to the application.</p></div></div><div id="organization-members" class="integration-list"><div class="loading">Loading membership…</div></div><div id="organization-membership-status" class="integration-empty"></div></section>
+          <section class="integration-block admin-card" aria-labelledby="organization-roles-title"><div class="integration-block-heading"><div><h3 id="organization-roles-title">Role and permission catalog</h3><p>Defined role permissions; enforcement and delegation are not implied by catalog visibility.</p></div></div><div id="organization-roles" class="integration-list"><div class="loading">Loading roles…</div></div></section>
+        </div>
       </section>
 
       <section id="integrations-section" class="integrations-section" hidden aria-labelledby="integrations-title">
@@ -511,8 +615,16 @@
         </section>
         <section class="integration-block" aria-labelledby="resource-inventory-title">
           <div class="integration-block-heading"><div><h3 id="resource-inventory-title">Unified resource inventory</h3><p>Provider-owned resources normalized into one searchable inventory.</p></div><span id="resource-total" class="integration-count">0 resources</span></div>
+          <div class="resource-inventory-search"><label for="resource-inventory-search">Search resources</label><input id="resource-inventory-search" type="search" maxlength="120" autocomplete="off" placeholder="Name, description, type or provider"><label for="resource-provider-filter">Provider</label><select id="resource-provider-filter"><option value="">All providers</option><option value="cloudflare">Cloudflare</option><option value="github">GitHub</option><option value="supabase">Supabase</option><option value="vercel">Vercel</option></select><label for="resource-status-filter">Status</label><select id="resource-status-filter"><option value="">All statuses</option><option value="healthy">Healthy</option><option value="degraded">Degraded</option><option value="down">Down</option><option value="unknown">Unknown</option><option value="attention">Attention</option></select><label for="resource-lifecycle-filter">Lifecycle</label><select id="resource-lifecycle-filter"><option value="">All lifecycles</option><option value="active">Active</option><option value="paused">Paused</option><option value="archived">Archived</option></select><label for="resource-environment-filter">Environment</label><select id="resource-environment-filter"><option value="">All environments</option><option value="production">Production</option><option value="staging">Staging</option><option value="development">Development</option><option value="administration">Administration</option><option value="documentation">Documentation</option><option value="other">Other</option></select></div>
           <div id="resource-inventory" class="integration-table-wrap"><div class="loading">Loading resource inventory…</div></div>
           <button id="load-more-resources" class="secondary-button" type="button" hidden>Load more resources</button>
+        </section>
+        <section id="github-pull-requests-panel" class="integration-block" aria-labelledby="github-pull-requests-title" hidden>
+          <div class="integration-block-heading"><div><h3 id="github-pull-requests-title">GitHub repository review</h3><p id="github-pull-requests-context">Read-only repository intelligence for a connected organization repository.</p></div><button id="github-pull-requests-close" class="secondary-button" type="button">Close</button></div>
+          <div id="github-pull-request-controls" class="github-pull-request-controls"><label for="github-pull-request-state">Pull request state</label><select id="github-pull-request-state"><option value="open">Open</option><option value="closed">Closed</option><option value="all">All</option></select></div>
+          <p id="github-pull-requests-notice" class="operations-checked" role="status" aria-live="polite"></p>
+          <div id="github-pull-requests-list" class="integration-list"><div class="loading">Select a repository to load pull requests.</div></div>
+          <button id="github-pull-requests-load-more" class="secondary-button" type="button" hidden>Load more pull requests</button>
         </section>
         <section class="integration-columns">
           <div class="integration-block"><div class="integration-block-heading"><div><h3>Synchronization</h3><p>Latest provider discovery and refresh status.</p></div></div><div id="provider-sync" class="integration-list"><div class="loading">Loading sync state…</div></div></div>
@@ -637,7 +749,7 @@
       </dialog>
 
       <section id="security-section" class="security-section" hidden aria-labelledby="security-title">
-        <div class="integrations-heading"><div><span class="section-kicker">TRUST &amp; GOVERNANCE</span><h2 id="security-title">Security</h2><p>One read-only view of application diagnostics, owner access records, provider connections, approval governance, MCP trust review, and monitoring posture.</p></div><button id="refresh-security" class="secondary-button" type="button">↻ Refresh security view</button></div>
+        <div class="integrations-heading"><div><span class="section-kicker">TRUST &amp; GOVERNANCE</span><h2 id="security-title">Security</h2><p>One read-only view of application diagnostics, owner access records, provider connections, approval governance, MCP trust review, and monitoring posture.</p></div><div class="monitoring-actions"><button id="export-audit-events" class="secondary-button" type="button">↓ Export audit CSV</button><button id="refresh-security" class="secondary-button" type="button">↻ Refresh security view</button></div></div>
         <div id="security-notice" class="notice" role="status" aria-live="polite"></div>
         <div id="security-summary" class="integration-summary"></div>
         <div class="security-layout">
@@ -745,6 +857,9 @@
       <button id="mobile-more-close" class="icon-button" type="button" aria-label="Close all modules">×</button>
     </div>
     <nav class="mobile-more-grid" aria-label="All Command Center modules">
+      <div class="mobile-module-group">ECOSYSTEM MANAGEMENT</div>
+      <button class="mobile-module-link" type="button" data-view="organization"><span class="mobile-module-icon">◈</span><span class="mobile-module-copy"><strong>Organization</strong><small>Profile, membership and role foundations</small></span></button>
+      <button class="mobile-module-link" type="button" data-view="github"><span class="mobile-module-icon">⌘</span><span class="mobile-module-copy"><strong>GitHub</strong><small>Repositories, branches, pull requests and CI runs</small></span></button>
       <div class="mobile-module-group">WORK &amp; ORCHESTRATION</div>
       <button class="mobile-module-link" type="button" data-view="tasks"><span class="mobile-module-icon">☷</span><span class="mobile-module-copy"><strong>Task Engine</strong><small>Tasks and execution records</small></span></button>
       <button class="mobile-module-link" type="button" data-view="workforce"><span class="mobile-module-icon">✦</span><span class="mobile-module-copy"><strong>AI Workforce</strong><small>Agents and assignments</small></span></button>
@@ -762,6 +877,7 @@
       <div class="mobile-module-group">OBSERVABILITY &amp; GOVERNANCE</div>
       <button class="mobile-module-link" type="button" data-view="security"><span class="mobile-module-icon">⬡</span><span class="mobile-module-copy"><strong>Security</strong><small>Trust and governance overview</small></span></button>
       <button class="mobile-module-link" type="button" data-view="monitoring"><span class="mobile-module-icon">◉</span><span class="mobile-module-copy"><strong>Monitoring</strong><small>Health and incidents</small></span></button>
+      <button class="mobile-module-link" type="button" data-view="emergency"><span class="mobile-module-icon">!</span><span class="mobile-module-copy"><strong>Emergency Ops</strong><small>Incident command and response visibility</small></span></button>
       <button class="mobile-module-link" type="button" data-view="analytics"><span class="mobile-module-icon">▥</span><span class="mobile-module-copy"><strong>Analytics</strong><small>Workspace analytics</small></span></button>
       <button class="mobile-module-link" type="button" data-view="approvals"><span class="mobile-module-icon">✓</span><span class="mobile-module-copy"><strong>Approvals</strong><small>Owner review queue</small></span></button>
       <button class="mobile-module-link" type="button" data-view="admin"><span class="mobile-module-icon">⚙</span><span class="mobile-module-copy"><strong>Administration</strong><small>Workspace preferences</small></span></button>
@@ -773,6 +889,8 @@
     <label>Project name<input name="name" maxlength="80" required placeholder="e.g. New business or website"></label>
     <label>Workspace type<select name="kind"><option value="business">Business / Brand</option><option value="project" selected>Project / Website</option><option value="system">System / Tool</option></select></label>
     <label>Belongs under<select name="parent_id"><option value="">Top-level workspace</option></select></label>
+    <label>Depends on projects<select id="project-dependencies" name="dependencies" multiple size="4" aria-describedby="project-dependencies-help"></select></label>
+    <small id="project-dependencies-help">Select the workspaces that must be completed first. Circular dependencies are blocked.</small>
     <label>Status<select name="status"><option value="active">Active</option><option value="paused">Paused</option><option value="archived">Archived</option></select></label>
     <label>Description<input name="description" maxlength="240" placeholder="What is this project?"></label>
     <label>Personal notes<textarea name="notes" maxlength="2000" rows="4" placeholder="Private notes for this project"></textarea></label>

@@ -299,6 +299,75 @@ export async function verifyKnowledgeSearchIndex(
   };
 }
 
+
+export type KnowledgeFreshnessState = "fresh" | "aging" | "stale";
+export interface KnowledgeFreshnessItem {
+  id: string;
+  title: string;
+  status: KnowledgeStatus;
+  source_type: KnowledgeSourceType;
+  current_version: number;
+  updated_at: string;
+  days_since_update: number;
+  freshness: KnowledgeFreshnessState;
+}
+export interface KnowledgeFreshnessReport {
+  generated_at: string;
+  thresholds: { aging_after_days: number; stale_after_days: number };
+  summary: { total_documents: number; fresh_documents: number; aging_documents: number; stale_documents: number };
+  review_queue: KnowledgeFreshnessItem[];
+  review_queue_truncated: boolean;
+}
+export function classifyKnowledgeFreshness(updatedAt: string, nowMs = Date.now()): {
+  days_since_update: number; freshness: KnowledgeFreshnessState
+} {
+  const timestamp = Date.parse(updatedAt);
+  if (!Number.isFinite(timestamp)) return { days_since_update: 0, freshness: "fresh" };
+  const days = Math.max(0, Math.floor((nowMs - timestamp) / 86_400_000));
+  return {
+    days_since_update: days,
+    freshness: days >= 90 ? "stale" : days >= 60 ? "aging" : "fresh"
+  };
+}
+export async function getKnowledgeFreshnessReport(
+  env: Env, ownerId: string, nowMs = Date.now()
+): Promise<KnowledgeFreshnessReport> {
+  const nowIso = new Date(nowMs).toISOString();
+  const [counts, queue] = await Promise.all([
+    env.DB.prepare(
+      "SELECT COUNT(*) AS total_documents, SUM(CASE WHEN julianday(?) - julianday(updated_at) < 60 THEN 1 ELSE 0 END) AS fresh_documents, SUM(CASE WHEN julianday(?) - julianday(updated_at) >= 60 AND julianday(?) - julianday(updated_at) < 90 THEN 1 ELSE 0 END) AS aging_documents, SUM(CASE WHEN julianday(?) - julianday(updated_at) >= 90 THEN 1 ELSE 0 END) AS stale_documents FROM knowledge_documents WHERE owner_id = ? AND status = 'published'"
+    ).bind(nowIso, nowIso, nowIso, nowIso, ownerId).first<{
+      total_documents: number; fresh_documents: number; aging_documents: number; stale_documents: number;
+    }>(),
+    env.DB.prepare(
+      "SELECT id, title, status, source_type, current_version, updated_at, CAST(julianday(?) - julianday(updated_at) AS INTEGER) AS days_since_update FROM knowledge_documents WHERE owner_id = ? AND status = 'published' AND julianday(?) - julianday(updated_at) >= 60 ORDER BY updated_at ASC LIMIT 25"
+    ).bind(nowIso, ownerId, nowIso).all<{
+      id: string; title: string; status: KnowledgeStatus; source_type: KnowledgeSourceType;
+      current_version: number; updated_at: string; days_since_update: number;
+    }>()
+  ]);
+  const reviewQueue = queue.results.map((item) => ({
+    ...item,
+    ...classifyKnowledgeFreshness(item.updated_at, nowMs)
+  }));
+  const total = Number(counts?.total_documents ?? 0);
+  const fresh = Number(counts?.fresh_documents ?? 0);
+  const aging = Number(counts?.aging_documents ?? 0);
+  const stale = Number(counts?.stale_documents ?? 0);
+  return {
+    generated_at: nowIso,
+    thresholds: { aging_after_days: 60, stale_after_days: 90 },
+    summary: {
+      total_documents: total,
+      fresh_documents: fresh,
+      aging_documents: aging,
+      stale_documents: stale
+    },
+    review_queue: reviewQueue,
+    review_queue_truncated: aging + stale > reviewQueue.length
+  };
+}
+
 export async function listKnowledgeDocuments(
   env: Env, ownerId: string, query = "", status?: KnowledgeStatus | null, limit = 100
 ): Promise<Array<Omit<KnowledgeDocument, "content">>> {

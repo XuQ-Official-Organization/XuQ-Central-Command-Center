@@ -1,24 +1,59 @@
 # Implementation checklist
 
+## Current continuation snapshot — 2026-12-07
+
+- Active implementation branch: `work/complete-frontend-and-feature-parity`.
+- Latest verified PR #82 head: `a793779b32a3c16432fc33f62021ef3ae662c312`; exact-head CI reports **427 passed, 0 failed**, and Repository Security and Production Build Artifact both succeeded. These are automated source/build checks only; they do not establish authenticated runtime acceptance or production release.
+- PR #82 remains open, Draft, and unmerged; exact head `a793779b32a3c16432fc33f62021ef3ae662c312`, base `main` at `5015e7f0f951e4a84d248109242711fb1f370754` (checked 2026-12-07).
+- Current exact-head test summary is 427/427 passed; do not substitute older test totals from superseded commits.
+- Verified artifact for this exact head: build run `47824801718`, artifact `16062320744`, SHA-256 `d982841e92f2be46b8bf5c8652823f68095a8d6c15e6e21470365929472c3955` (350,637 bytes); artifact-only, not deployed.
+- Current capability matrix: 224 rows; **163 Partial, 61 Unverified, 0 Verified**. This is source/test evidence assessment only; no capability is called fully verified without authenticated runtime and release evidence.
+- Canonical matrix count for regression verification: **163 Partial, 61 Unverified, and 0 Verified rows (224 total)**.
+- PR #84: open, Draft, documentation-only, latest head `811479796be4599cffcf28da5adcf036ea52d0d9`; it corrects the README's full product scope and production baseline. Neither PR has been merged.
+- Added Project Analytics: owner-scoped per-project Task Engine workload, blocked/overdue/completed/cancelled counts, completion rate, and last task activity, with API, responsive UI, global search integration, and tests. Cross-provider budgets/resources and historical project trends remain incomplete.
+- Added configured-model discovery controls to AI Providers: search model profiles and filter by provider and capability. The endpoint remains owner-scoped and returns configured profiles/static provider metadata only; live provider discovery and model execution are not performed.
+- Added capability 67 Intelligent Task Routing as a deterministic, owner-scoped recommendation preview using declared capability/role matches and current open-assignment workload. API, Workforce UI and regression tests are included; automatic assignment, dispatch and model execution remain disabled.
+- Added owner-scoped, read-only Ecosystem Impact Analysis: direct and transitive dependent projects, dependency depth, owner-scoped queries, API, Analytics UI and regression tests. No workspace data is changed.
+- Added owner-scoped AI Workforce assignment outcome monitoring: per-agent workload, open/completed/declined/cancelled assignments, resolved-only completion rate, and last assignment activity; API/UI/tests included. This is not model-quality or execution telemetry, and execution remains disabled.
+- Candidate implementation includes early delegated New Task handling, sidebar recovery with module-specific data loaders, Emergency Operations in desktop/mobile and early fallback navigation, Organization and GitHub views, read-only GitHub PR/branch/commit/Actions/artifact/Dependabot/code-scanning insights, provider inventory including read-only Cloudflare Workers, D1, R2 bucket and Workers KV namespace discovery, resource lifecycle/search, project dependencies, paginated Workforce activity history with exact owner-scoped total/has-more metadata and expandable event details, database-level transitive dependency-cycle guards in candidate migration 0026, a bounded configurable approval-request expiry (15-minute default, 1-minute to 24-hour clamp), and Knowledge documentation-freshness monitoring UI. These features remain candidate-branch work until runtime acceptance and release.
+- Production audit dated 2026-12-07: Worker `xuq-central-command-center`, version 12, serves 100% traffic from source commit `5015e7f0f951e4a84d248109242711fb1f370754`; D1 binding is `xuq-central-command-center-db`; production migration ledger is 0001–0025. Candidate migration 0026 is **not applied**. Production still serves the older `main` assets and does not include the PR #82 fixes/features.
+- Authenticated Android/desktop owner-session acceptance remains outstanding. The precise live New Task/sidebar failure still requires reproduction against the authenticated production session; source comparison proves the deployed bundle lacks candidate fixes but does not replace runtime testing.
+- Organization membership remains blocked by the missing stable tenant identity, trusted dynamic member directory, invitation lifecycle and multi-user authorization design. The Organization view is currently a read-only foundation.
+- Agent execution, automation dispatch, paid AI and external MCP tool execution remain disabled. No production/staging database, settings, secrets, Worker version, Access policy, or infrastructure changes were made by this continuation.
+- No PR merge or production deployment has been performed. Resume from this exact branch head and the first incomplete checklist item; do not revert to older PR/commit references without checking current GitHub state.
+
+## Active owner mandate — read before every continuation
+
+- **Primary continuation contract:** [COMPLETE_FRONTEND_AND_FEATURE_COMPLETION_MANDATE.md](COMPLETE_FRONTEND_AND_FEATURE_COMPLETION_MANDATE.md).
+- The owner will send only **“Continue”**. Resume from the first incomplete verified item; do not restart completed work or repeatedly ask the owner to restate the goal.
+- Target is the highest-quality complete frontend and end-to-end implementation of the full 224-capability baseline and any justified additions—not an MVP, frontend-only shell, or New Task-only patch.
+- The New Task issue is one reported symptom, not a confirmed complete defect list. Audit every route, sidebar, button, form, dialog, filter, search control, mobile interaction, API workflow, and failure state.
+- Keep a single owner-only action list and defer unavoidable user actions to the final handoff. Never claim completion without source, test, runtime, security, and release evidence.
+- Existing approval boundaries remain active: no PR merge, production deployment/mutation, staging write, paid AI enablement, or external MCP activation without the required explicit approval. Coordinate Cloudflare work with Agent Lee.
 
 ## Canonical scope and final implementation specification
 
 - Canonical 224-capability scope: [MASTER_FEATURE_CATALOG.md](MASTER_FEATURE_CATALOG.md).
+- Cloudflare release handoff for Agent Lee: [AGENT_LEE_CLOUDFLARE_RELEASE_HANDOFF.md](AGENT_LEE_CLOUDFLARE_RELEASE_HANDOFF.md).
+- Organization tenant/membership blockers: [ORGANIZATION_IDENTITY_AND_MEMBERSHIP_GAP.md](ORGANIZATION_IDENTITY_AND_MEMBERSHIP_GAP.md).
+- Per-capability evidence tracking for all 224 baseline entries: [FEATURE_IMPLEMENTATION_MATRIX.md](FEATURE_IMPLEMENTATION_MATRIX.md). Current evidence audit: 157 Partial, 67 Unverified, and 0 Verified. Update status only when evidence changes; source presence alone never means Verified.
 - Full implementation, UI/UX, provider-independence, resilience, security, testing, and release specification: [PLATFORM_IMPLEMENTATION_BLUEPRINT.md](PLATFORM_IMPLEMENTATION_BLUEPRINT.md).
 - Scope finalization does not change implementation status. Continue to mark each capability only from source, test, runtime, and release evidence. Do not infer completion from the existence of the catalog or blueprint.
 - The complete implementation matrix must retain the exact feature IDs/names and record owner, acceptance criteria, frontend, backend, database, integrations, authorization, security, tests, recovery, monitoring, documentation, status, blockers, and evidence for every capability.
 
 Status key: [x] implemented and verified in source, automated checks, or Cloudflare configuration; [~] deployed/configured but owner-session runtime verification remains; [ ] not yet verified.
 
-**Production verification — 2026-12-06:** migrations 0004–0023 were applied sequentially under explicit owner approval after a completed D1 export. A read-only production query confirms ledger entries 0001–0023, zero foreign-key violations, 17 existing projects, and 0 shortcuts. The current Worker release is version 10 (`add3f84a-6c26-4e2e-a681-9a3b37d881f9`) at 100% traffic under deployment `d1c7a0f2-6685-4e47-932a-f83053e843aa`, built from PR #25 source commit `460347a952edb848a66a6ec574a70b004cd5116a`; it includes PR #23 mobile navigation. The D1 binding and all four existing `secret_text` bindings were preserved. Runtime compatibility and observability settings were unchanged. No production database writes or schema changes were made for this frontend release.
+**Historical production snapshot — 2026-12-06 (superseded by the 2026-12-07 audit at the top of this document):** migrations 0004–0023 were applied sequentially under explicit owner approval after a completed D1 export. A read-only production query confirms ledger entries 0001–0023, zero foreign-key violations, 17 existing projects, and 0 shortcuts. The current Worker release is version 10 (`add3f84a-6c26-4e2e-a681-9a3b37d881f9`) at 100% traffic under deployment `d1c7a0f2-6685-4e47-932a-f83053e843aa`, built from PR #25 source commit `460347a952edb848a66a6ec574a70b004cd5116a`; it includes PR #23 mobile navigation. The D1 binding and all four existing `secret_text` bindings were preserved. Runtime compatibility and observability settings were unchanged. No production database writes or schema changes were made for this frontend release.
 
-**Branch verification — 2026-12-07 (not merged or released):** PR #57 (backup v2 restore engine) remains the prerequisite branch for PR #63 (Knowledge portable token index). PR #63 is draft and targets PR #57's branch so migration 0024 precedes 0025. At head `b93bf6e1affa4793a0be89ee16922fe8b1094efb`, CI, Repository Security, and Production build artifact all passed. At head `4bf6d7fb0697d85184008af3980a72b773932f2d`, the expanded suite including `tests/knowledge-search-index.integration.test.mjs` passed in CI. It applies migrations 0001–0025 to in-memory SQLite and exercises bounded backfill, zero-token docs, owner isolation, exact verification, relevance ranking, LIKE fallback, atomic create/update indexing, foreign-key cascades, and post-restore rebuild. A separate regression test confirms portable backup export excludes derived token and readiness tables. The Knowledge branch now includes bounded tokenization, atomic index maintenance, resumable owner-scoped backfill, exact token-row verification, per-owner readiness, Knowledge UI maintenance controls, and verified-index multi-term search with LIKE fallback. These are branch-level implementation and automated-check results only: no D1 integration/runtime verification, no migration 0025 application, no staging/production writes, and no deployment. Production remains at the previously audited Worker version 10 and migration ledger 0001–0023 until separately approved release actions are completed.
+**Historical branch verification — 2026-12-07 (superseded by the current PR #82 head and production audit above; not merged or released):** PR #57 (backup v2 restore engine) remains the prerequisite branch for PR #63 (Knowledge portable token index). PR #63 is draft and targets PR #57's branch so migration 0024 precedes 0025. At head `b93bf6e1affa4793a0be89ee16922fe8b1094efb`, CI, Repository Security, and Production build artifact all passed. At head `4bf6d7fb0697d85184008af3980a72b773932f2d`, the expanded suite including `tests/knowledge-search-index.integration.test.mjs` passed in CI. It applies migrations 0001–0025 to in-memory SQLite and exercises bounded backfill, zero-token docs, owner isolation, exact verification, relevance ranking, LIKE fallback, atomic create/update indexing, foreign-key cascades, and post-restore rebuild. A separate regression test confirms portable backup export excludes derived token and readiness tables. The Knowledge branch now includes bounded tokenization, atomic index maintenance, resumable owner-scoped backfill, exact token-row verification, per-owner readiness, Knowledge UI maintenance controls, and verified-index multi-term search with LIKE fallback. These are branch-level implementation and automated-check results only: no D1 integration/runtime verification, no migration 0025 application, no staging/production writes, and no deployment. Production remains at the previously audited Worker version 10 and migration ledger 0001–0023 until separately approved release actions are completed.
 
-## Scope boundary — release blocker
+## Complete product scope and ownership boundaries — release blocker
 
-- [x] Command Center ownership is defined as the ecosystem portfolio directory, resource navigation, provider connection metadata, read-only provider inventory, connection health, and diagnostics for the Command Center itself.
+- [x] The Command Center target is the complete XûQ ecosystem control plane, not a portfolio-only directory or shortcut dashboard. The canonical baseline is 224 capabilities across 20 domains, with complete frontend, backend, database, integrations, identity, security, testing, operations and release acceptance required. The current read-only provider adapters and partial modules describe implementation status, not a reduced final scope.
+- [x] Command Center ownership includes organization and project/resource registry, connected provider governance, cross-system operational visibility, workflow/approval coordination, audit, analytics, monitoring, administration, security and extensibility. Connected services remain authoritative for their domain data unless an explicit versioned integration contract assigns authority elsewhere.
+- [ ] Implement the complete provider lifecycle beyond current read-only inventory: authorized create/update/deploy/configure/backup/restore and other supported operations must be added per provider with exact-target approval, capability checks, audit, rollback and runtime tests. Do not mark provider management complete from inventory alone.
 - [x] `XuQ-Official-Organization/auXQent-AI-Office` is a separate peer AI Operations workspace with its own implementation and runtime. The Command Center retains its existing implementations of overlapping modules; neither repository is to have features or migrations removed merely to force exclusive ownership. Data ownership, side-effect authority, and cross-app navigation must be reconciled per domain before any integration.
-- [x] Provider catalog entries now list only resource types implemented by their read-only adapters: GitHub organization/repository; Cloudflare Worker/D1; Supabase organization/project; Vercel team/user/project.
+- [x] Current provider catalog entries list only resource types implemented by their present read-only adapters: GitHub organization/repository; Cloudflare Worker/D1; Supabase organization/project; Vercel team/user/project. This is a safe current-state boundary, not the final provider feature scope.
 - [x] Complete the Command Center AI Operations source/build/test preservation inventory for this branch; compare against `main` confirms 96 changed paths and **zero deleted or renamed files**. The full module evidence is recorded below; no feature was removed solely because AI Office has an equivalent.
 - [x] Document the interim cross-application integration map, preserve both applications' modules, define navigation-only interim links, and prohibit direct database sharing, implicit mutable synchronization, shared credentials, and duplicate execution in `docs/CROSS-APP-INTEGRATION-MAP.md`.
 - [ ] Obtain owner-approved final domain ownership decisions and implement the versioned service-to-service contract, tenant mapping, contract tests, and any approved read-only cross-app status views.
@@ -27,7 +62,7 @@ Status key: [x] implemented and verified in source, automated checks, or Cloudfl
 
 ### Command Center AI Operations preservation inventory — 2026-12-05
 
-The following source inventory was checked against the active PR branch. Every row has a domain service, a user-facing view/route, a corresponding regression-test file, and its schema foundation. The latest branch-head CI, Repository Security, and Production build artifact workflows all completed successfully.
+The following source inventory was checked against the active PR branch. The inventory records the domain service, user-facing view/route, regression-test file, and schema foundation where present. The current capability matrix separately records Partial/Unverified status; source/build/test presence is not full runtime or production acceptance.
 
 | Domain | Migration foundation | Service/source | UI view | Regression tests |
 |---|---|---|---|---|
@@ -37,7 +72,7 @@ The following source inventory was checked against the active PR branch. Every r
 | Task Engine | `0008_task_engine.sql`, `0011_task_run_lifecycle.sql`, `0015_task_templates_comments.sql` | `src/operations/task-service.ts`, `src/operations/task-enhancements-service.ts` | `tasks` | `tests/task-engine.test.mjs`, `tests/task-enhancements.test.mjs`, `tests/task-filters.test.mjs` |
 | AI Offices | `0017_ai_offices.sql` | `src/operations/ai-office-service.ts` | `ai-offices` | `tests/ai-offices.test.mjs` |
 | Messenger | `0018_messenger.sql` | `src/operations/messenger-service.ts` | `messenger` | `tests/messenger.test.mjs` |
-| Knowledge | `0010_knowledge_library.sql`; proposed `0025_knowledge_search_tokens.sql` (PR #63, unmerged) | `src/operations/knowledge-service.ts` | `knowledge` | `tests/knowledge.test.mjs`, `tests/knowledge-search-index.integration.test.mjs` |
+| Knowledge | `0010_knowledge_library.sql`, `0025_knowledge_search_tokens.sql` (production ledger includes 0025) | `src/operations/knowledge-service.ts` | `knowledge` | `tests/knowledge.test.mjs`, `tests/knowledge-search-index.integration.test.mjs` |
 | Automation | `0019_automation_planning.sql` | `src/operations/automation-service.ts` | `automation` | `tests/automation.test.mjs` |
 | AI Providers | `0020_ai_provider_control_plane.sql` | `src/ai/providers/registry.ts`, `src/ai/providers/service.ts` | `ai-providers` | `tests/ai-providers.test.mjs` |
 | MCP | `0021_mcp_registry.sql` | `src/operations/mcp-registry-service.ts` | `mcp` | `tests/mcp-registry.test.mjs` |
@@ -475,3 +510,300 @@ Do not introduce an FTS5 virtual table into the D1 schema without a separate bac
 ### Release status
 
 PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or deployed by this work. No production database, Worker settings, secrets, billing, paid AI, or external MCP execution has been changed. Existing production-release gates and owner-session verification requirements remain open.
+
+
+## Confirmed module-scope gaps — continue implementation
+
+- [x] **Organization view:** dedicated desktop/mobile Organization view is present and backed by the owner-scoped Administration API, exposing the owner profile, membership records, role catalog and honest membership-management availability state. **Still incomplete:** stable shared-tenant identity, trusted dynamic member directory, invitations/acceptance/suspension/removal, role lifecycle, tenant-wide API enforcement and multi-user acceptance.
+- [x] **GitHub workspace view:** dedicated desktop/mobile GitHub view is present, showing connected organizations, repository inventory and sync summary; existing owner-scoped read-only workflows expose pull requests, branches, commits, CI runs, workflow catalog, default-branch protection inspection, build artifact inventory and Dependabot alerts. **Still incomplete:** repository settings writes, PR review comments/approvals, merge actions, workflow dispatch/cancellation, artifact download/verification, remediation automation and authenticated runtime acceptance.
+- [ ] **GitHub engineering workflows:** pull request intelligence, commit/change tracking, branch management, code ownership, CI/CD monitoring, artifact verification, code-quality intelligence, dependency vulnerability monitoring, technical debt, release provenance, engineering risk, and repository compliance remain unverified/not implemented as a complete workflow.
+- [ ] **Cloudflare management:** current provider adapter discovers Workers and D1 metadata read-only; Worker deployment/configuration and external D1 lifecycle operations are not implemented by that adapter.
+- Do not solve these gaps by adding navigation-only placeholders. Each new module must have a real service/API/data contract, authorization and audit behavior, UI workflows, regression tests, and runtime evidence.
+
+
+## Cloudflare production audit — 2026-12-07
+
+- [x] Confirmed the intended Cloudflare account and exact Worker/D1 resources through read-only Cloudflare API inspection.
+- [x] Confirmed Worker version 12 is serving 100% traffic from `main` commit `5015e7f0f951e4a84d248109242711fb1f370754`.
+- [x] Confirmed the active Worker is `xuq-central-command-center` and Workers.dev is enabled.
+- [x] Confirmed production D1 has migrations `0001` through `0025` applied.
+- [x] Confirmed migration `0026_project_dependencies.sql` exists only on the implementation branch and is not applied in production.
+- [x] Added `docs/CLOUDFLARE_PRODUCTION_AUDIT_2026-12-07.md` with deployment, binding, migration, and release-gate evidence.
+- [x] Confirmed production secrets by binding names only; no secret values were read.
+- [ ] Review and complete PR #82; no merge or deployment performed.
+- [ ] Review migration 0026 and obtain explicit production database-change approval before applying it.
+- [ ] Complete authenticated Android/desktop owner-session acceptance and live Worker log review.
+- [ ] Reconcile all 224 capability rows; the current `FEATURE_IMPLEMENTATION_MATRIX.md` contains 157 Partial, 67 Unverified, and 0 Verified rows (224 total). Keep this count synchronized with the matrix whenever evidence changes.
+- [ ] Obtain action-specific approval before PR merge, production mutation, or production deployment.
+
+**Safety:** This audit used read-only Cloudflare API calls and SELECT-only D1 queries. No production resource or data was modified.
+
+
+### Cloudflare inventory metadata hardening — 2026-12-07
+- [x] Extend the read-only Cloudflare Worker inventory with compatibility date/flags, handler names, asset/module indicators, logpush status, deployment source and observability-enabled state.
+- [x] Extend D1 inventory with jurisdiction and database file size metadata.
+- [x] Whitelist and bound every returned field; never serialize Worker bindings, secret values, or raw provider responses into the resource record.
+- [x] Normalize arrays to bounded scalar strings to satisfy the provider-neutral metadata contract.
+- [x] Add regression fixtures containing deliberately sensitive fields and assert they do not appear in normalized output.
+- [x] Pass TypeScript typecheck, full test suite, browser JavaScript syntax, whitespace checks, dependency audit, secret scan and Worker build artifact on branch head `0d64c85e2d56f63b8ba5d4eeb97a1b2231400da6`.
+- [ ] Complete authenticated runtime acceptance for connected Cloudflare accounts; this inventory remains read-only and does not implement provider-side management actions.
+
+
+### Provider inventory technical details — 2026-12-07
+- [x] Include `metadata_json` in the owner-scoped resource inventory query without returning the raw JSON column.
+- [x] Parse only bounded scalar metadata values; reject malformed JSON, arrays/objects, invalid keys and sensitive key names containing token/secret/credential/password/private/authorization/access-key/signing-key terms.
+- [x] Render an accessible per-resource “Technical details” disclosure in the inventory table using escaped key/value text.
+- [x] Keep canonical and public JavaScript bundles identical.
+- [x] Update regression tests for the sanitized metadata projection and details disclosure.
+- [x] Final branch head `7ad4120b58b3df9bd0508cd708fd81b0c7611d69`: CI typecheck/tests, browser syntax and whitespace passed; dependency audit, secret scan and Worker production build artifact passed.
+- [ ] Authenticated production Android/desktop acceptance remains open; no production deployment was performed.
+
+- [ ] **Cloudflare management:** Worker and D1 account inventory, safe technical metadata and read-only resource discovery exist. **Still incomplete:** provider-side Worker configuration/deployment, D1 lifecycle and migration operations, storage/queue inventory, configuration drift, cost/capacity intelligence and approval-gated remote control.
+
+
+### Project dependency integrity hardening — 2026-12-07
+
+- [x] Review found that service-level cycle detection could be bypassed by concurrent dependency replacement requests that validate against the same prior graph.
+- [x] Added recursive-CTE database triggers in candidate migration 0026 to reject transitive cycles on both INSERT and UPDATE, independently of application-level validation.
+- [x] Added migration integration coverage for a transitive cycle attempt; the existing owner-mismatch and self-dependency constraints remain covered.
+- [x] Updated capability 19 evidence in `FEATURE_IMPLEMENTATION_MATRIX.md`; it remains Partial because advanced project planning and authenticated runtime acceptance are outstanding.
+- [ ] Verify the exact candidate migration against Cloudflare D1 only after separate explicit production database-change approval; migration 0026 is not applied in the audited production database.
+
+### Static button interaction audit — 2026-12-07
+- [x] Inspected the current public HTML bundle: 133 static buttons and 47 unique static button IDs.
+- [x] Confirmed all 47 IDs are referenced by the browser interaction bundle; no unreferenced static button IDs were found.
+- [x] Added a regression assertion that fails when a static button ID is not referenced by the browser interaction code.
+- [x] Confirmed all static buttons without IDs must declare a registered view route, form submission or dialog-close workflow.
+- [x] Latest code head `2266d7e908a64362335f027c27e602ba470d4ab8`: CI, typecheck, 383-test suite, browser syntax, whitespace, dependency audit, secret scan and Worker build artifact passed.
+- [ ] Authenticated Android/desktop click-through remains required; static source coverage does not prove live touch behavior or Access-session runtime behavior.
+
+
+### Command and Control capability evidence audit — 2026-12-07
+
+- [x] Reconciled capabilities 1, 4, 5, 6, 8, 10, 11, and 12 against the actual browser bundle, API routes, D1 schema/services, authorization boundaries, and automated test suites; moved these eight rows from Unverified to Partial with explicit remaining gaps.
+- [x] Kept Universal Command Interface, Natural Language Command Processing, and Operation Simulation unverified; the current product does not provide a complete universal command console, NLP execution pipeline, or simulation engine.
+- [x] Kept Emergency Operations unverified; monitoring incident acknowledgement/resolution is not a full emergency command and response capability.
+- [x] Historical matrix totals recorded after this earlier audit: 150 Partial, 74 Unverified, 0 Verified (224 total).
+- [ ] Complete authenticated Android/desktop runtime acceptance, broader command/action lifecycle, notifications delivery, full event timeline and cross-system operational coverage before any affected capability can be marked Verified.
+
+
+### Ecosystem Management capability evidence audit — 2026-12-07
+
+- [x] Audited capability 18 (Ecosystem Relationship Graph): project hierarchy and dependency edges exist with owner/cycle protection; a unified cross-provider graph and impact traversal remain incomplete.
+- [x] Audited capability 22 (Ecosystem Health Intelligence): current application, D1, portfolio, provider-sync, task-run, audit and monitoring signals exist; cross-provider SLO/capacity/cost correlation remains incomplete.
+- [x] Audited capability 24 (Ecosystem Search): cross-module owner-scoped global search, bounded resource pagination, keyboard navigation and partial-source disclosure exist; result precision and complete entity coverage remain open.
+- [x] Historical matrix totals recorded after this earlier audit: 150 Partial, 74 Unverified, 0 Verified (224 total).
+- [ ] Complete unified resource graph visualization, dependency-aware impact analysis, ecosystem health correlation and authenticated Android/desktop acceptance.
+
+
+### AI Workforce capability evidence audit — 2026-12-07
+
+- [x] Audited capabilities 53, 54, 55, 57, 58, and 59 against the agent profile service, assignment lifecycle, D1 schema, owner-scoped APIs, browser views, and automated tests; recorded them as Partial.
+- [x] Confirmed that agent profiles, capability labels, responsibility metadata, task assignment proposals, assignment history and open-assignment counts are descriptive/planning features only; they do not execute agents or invoke models.
+- [x] Kept agent performance monitoring, failure recovery, version management and permission management unverified because there is no agent execution runtime or enforceable agent permission/version lifecycle.
+- [x] Historical matrix totals recorded after this earlier audit: 150 Partial, 74 Unverified, 0 Verified (224 total).
+- [ ] Implement governed agent execution only after separate security, permission, budget, approval, recovery and owner-approval gates; keep autonomous dispatch disabled meanwhile.
+
+
+### Central Agent and Orchestration capability evidence audit — 2026-12-07
+
+- [x] Audited capabilities 65, 66, 68, 69, 70, 73, 74, 75 and 76 against Central Agent, Task Engine, AI Workforce, Orchestrator and Automation services, APIs, D1 schemas, policy gates and regression suites; recorded the implemented foundations as Partial.
+- [x] Confirmed Central Agent intake creates canonical tasks atomically and idempotently, but does not perform AI reasoning or autonomous execution.
+- [x] Confirmed task dependencies, priorities, manual run records, approval gates, selected compare-and-swap conflict handling, workflow plans and domain event histories exist with owner-scoped safeguards.
+- [x] Kept intelligent task routing, task retry/recovery and execution budget management unverified; no intelligent routing engine, retry/recovery worker or execution budget ledger is implemented.
+- [x] Historical matrix totals recorded after this earlier audit: 150 Partial, 74 Unverified, 0 Verified (224 total).
+- [ ] Implement and independently review governed execution, retry/recovery, budgets and cross-system routing only after owner approval and security gates; do not activate autonomous execution prematurely.
+
+
+### AI Offices and Collaboration capability evidence audit — 2026-12-07
+
+- [x] Audited capabilities 77–84 against the AI Office service, APIs, D1 migration 0017, mobile/desktop UI and regression suites; recorded the implemented registry, management, responsibilities metadata, handoffs, shared-resource links, workforce coordination, basic counts and membership lifecycle as Partial.
+- [x] Preserved the Command Center AI Offices module as an ecosystem management surface while keeping the separate aûXQént AI Office application and its data/execution boundary distinct.
+- [x] Confirmed office responsibilities and role labels are descriptive metadata, not a complete permission engine; handoffs are structured records, not real-time communication or execution.
+- [x] Historical matrix totals recorded after this earlier audit: 150 Partial, 74 Unverified, 0 Verified (224 total).
+- [ ] Complete policy-enforced office boundaries, live communication, execution coordination, performance analytics and multi-user access acceptance.
+
+
+### Knowledge and Intelligence capability evidence audit — 2026-12-07
+
+- [x] Audited capabilities 85, 86, 88, 89, 92 and 94 against Knowledge service, D1 schema/migrations, indexed search integration tests, Central Agent context assembly and owner-isolation tests; recorded the implemented foundations as Partial.
+- [x] Verified owner-scoped document CRUD, immutable versions/events, HTTPS-only source references, draft/published/archive lifecycle, bounded Unicode-aware lexical search, resumable index backfill, exact index verification and safe LIKE fallback.
+- [x] Confirmed Knowledge search remains lexical over stored documents; external ingestion, semantic/vector search, citation-level provenance, shared organization governance and AI retrieval reasoning are not complete.
+- [x] Historical matrix totals recorded after this earlier audit: 150 Partial, 74 Unverified, 0 Verified (224 total).
+- [ ] Complete source ingestion, provenance lineage, semantic retrieval, multi-user knowledge governance and authenticated production acceptance.
+
+
+### Automation capability evidence audit — 2026-12-07
+
+- [x] Audited capabilities 97–104 against Automation service, migration 0019, API routes, workflow UI and automated tests; recorded registry, builder, trigger configuration, canonical-reference validation, dry-run preview, immutable versions and approval-aware planning as Partial.
+- [x] Added capability 108's bounded per-workflow audit history: owner-scoped `GET /api/automations/:workflowId/events`, newest 100 append-only events, safe details parsing, visible actor/time/event/run metadata, and API/UI regression tests. Capability remains Partial because global search, pagination, filters, export, retention, and authenticated runtime acceptance are outstanding.
+- [x] Confirmed manual/schedule/event triggers are created disabled, and database guards prevent enabling them while execution is disabled.
+- [x] Confirmed automation preview is dry-run only: read steps may be planned, while write/provider/MCP/paid-AI steps are blocked; no workflow execution route or scheduler is active.
+- [x] Kept execution recovery unverified because retry limits in definitions do not constitute a retry worker or recovery engine.
+- [x] Historical matrix totals recorded after this earlier audit: 150 Partial, 74 Unverified, 0 Verified (224 total).
+- [ ] Implement scheduler, event dispatcher, isolated simulation, approval-consuming executor and recovery only after separate owner approval and security review.
+
+
+### Communications capability evidence audit — 2026-12-07
+
+- [x] Audited capabilities 109, 111, 112, 116 and 118 against Messenger service, migration 0018, API routes, UI and tenant-isolation tests; recorded the conversation inbox, agent participant schema, canonical task/office/plan context, immutable history and owner/participant safeguards as Partial.
+- [x] Confirmed Messenger supports persistent internal conversations and read markers but has no real-time transport, agent-originated message runtime, direct project channel, organization announcement service or email/push delivery.
+- [x] Confirmed current message governance is single-owner/agent participant scope; multi-user organization roles and fine-grained channel permissions remain incomplete.
+- [x] Historical matrix totals recorded after this earlier audit: 150 Partial, 74 Unverified, 0 Verified (224 total).
+- [ ] Complete real-time delivery, agent message execution, project/organization channels, notification delivery and multi-user authorization before verification.
+
+
+### AI Providers capability evidence audit — 2026-12-07
+
+- [x] Audited capabilities 119, 121, 122, 123, 127 and 130 against AI Provider registry/configuration APIs, routing preview, monitoring signals, encrypted credential vault, audit events and automated tests; recorded these as Partial.
+- [x] Verified server-side AES-256-GCM credential storage, owner-bound authenticated data, versioned key rotation, explicit approval for credential mutations and secret-safe API responses.
+- [x] Confirmed model profiles/routing profiles are configuration-only; route preview does not invoke inference and reports `execution_allowed: false`.
+- [x] Kept model discovery, usage/cost/rate-limit telemetry, provider failover and empirical model evaluation unverified; no live inference runtime is active.
+- [x] Historical matrix totals recorded after this earlier audit: 150 Partial, 74 Unverified, 0 Verified (224 total).
+- [ ] Complete live provider verification, usage/cost telemetry, provider health probes and model evaluation only after the separate paid-AI and execution approvals; maintain disabled inference until then.
+
+
+### MCP and External Integrations capability evidence audit — 2026-12-07
+
+- [x] Audited capabilities 131–137 and 140 against MCP registry service, migration 0021, provider registry contracts, encrypted credential vault, approval policy and automated tests; recorded registry, directory, health metadata, protocol metadata, trust/scope controls, basic schema validation, approval primitives and audit history as Partial.
+- [x] Confirmed MCP server/tool execution, external execution policy and per-tool execution flags are disabled at the database layer; tool preview always reports execution disallowed.
+- [x] Confirmed configured health status and protocol metadata are not live handshake, active endpoint probing, or automatic capability discovery.
+- [x] Historical matrix totals recorded after this earlier audit: 150 Partial, 74 Unverified, 0 Verified (224 total).
+- [ ] Complete live MCP handshake/discovery, standards-compliant schema validation, per-tool authorization and execution tracing only after separate external-execution approval and security review.
+
+
+### Analytics and Monitoring capability evidence audit — 2026-12-07
+
+- [x] Audited Analytics capabilities 141, 142, 144, 145, 147 and 148 against cross-module aggregation, immutable snapshots, dashboard UI and analytics tests; recorded existing executive/ecosystem/engineering/workforce/infrastructure metrics and manual trend snapshots as Partial.
+- [x] Audited Monitoring capabilities 153, 154, 157, 159 and 160 against monitoring service, incident lifecycle, operations diagnostics, D1 schema and tests; recorded application health signals, internal availability checks, database diagnostics, fingerprint deduplication and incident lifecycle as Partial.
+- [x] Confirmed predictive risk, benchmarking, custom reports, live infrastructure telemetry, external synthetic probes, application performance tracing, causal alert correlation, escalation and root-cause investigation are not complete.
+- [x] Historical matrix totals recorded after this earlier audit: 150 Partial, 74 Unverified, 0 Verified (224 total).
+- [ ] Complete live telemetry ingestion, SLOs, predictive analytics, scheduled snapshots, report builder and authenticated production/recovery acceptance.
+
+
+### Security and Administration capability evidence audit — 2026-12-07
+
+- [x] Audited Security capabilities 165–170, 173–176 and Administration capabilities 177–181, 184–185 against Access JWT authentication, owner-scoped APIs, admin membership/role schema, action policy, approval gate, credential vault, request guards, rate limits, backup evidence and regression tests; recorded implemented foundations as Partial.
+- [x] Confirmed current IAM is single-owner Cloudflare Access subject scope. Organization membership management is explicitly disabled pending a stable tenant identifier, trusted member directory, invitation lifecycle and multi-user authorization design.
+- [x] Confirmed role definitions are immutable metadata only; no additional member role assignment or organization-wide RBAC is active.
+- [x] Confirmed privileged mutations require exact, expiring, one-time owner approvals; staging/production writes, paid AI and external MCP execution remain independently disabled.
+- [x] Historical matrix totals recorded after this earlier audit: 150 Partial, 74 Unverified, 0 Verified (224 total).
+- [ ] Complete tenant identity/member lifecycle, route-wide RBAC, session inventory/revocation, configurable policy governance, access reviews, retention lifecycle and independent production security acceptance.
+
+
+### Release, Continuity and Extensibility capability evidence audit — 2026-12-07
+
+- [x] Audited capabilities 186, 187, 190–194, 196, 198, 202, 215–217, 220–222 and 224 against GitHub Actions/repository inventory, action approval gates, backup v2 export/validation/restore, provider adapters, automation builder, migration tests and release documentation; recorded the existing foundations as Partial.
+- [x] Confirmed the GitHub Actions build produces a Worker/static-assets artifact but does not deploy to Cloudflare; no release center or automated promotion pipeline is being represented as live.
+- [x] Confirmed backup v2 supports export, validation, restore preview and explicit restore, but scheduled offsite backup, measured RPO/RTO and production recovery drills remain unverified.
+- [x] Confirmed provider adapter/MCP metadata and automation workflow definitions are extensibility foundations, not an installable plugin runtime or active external executor.
+- [x] Historical matrix totals recorded after this earlier audit: 150 Partial, 74 Unverified, 0 Verified (224 total).
+- [ ] Complete release orchestration, signed provenance, automated post-deploy verification, rehearsed rollback/recovery, extension SDK/runtime and full upgrade compatibility.
+
+
+### Engineering and Cloud Recovery capability evidence audit — 2026-12-07
+
+- [x] Audited capabilities 32, 36, 37 and 38 against GitHub Actions artifact inventory, build artifact CI, branch protection inspection, Dependabot alert reader and deployment source-commit audit; recorded artifact inventory, provenance signals, risk signals and compliance posture as Partial.
+- [x] Audited capabilities 51 and 52 against backup v2 export, validation, restore preview, migration integrity and monitoring incident evidence; recorded technical backup/DR preflight as Partial.
+- [x] Confirmed these are evidence/inspection foundations only: no artifact signature/SBOM verification, no GitHub remediation writes, no Cloudflare D1 backup verification, and no production-equivalent recovery rehearsal.
+- [x] Historical matrix totals recorded after this earlier audit: 150 Partial, 74 Unverified, 0 Verified (224 total).
+- [ ] Complete signed build provenance, repository compliance policy evaluation, provider-level backup validation, measured RPO/RTO and rehearsed disaster recovery.
+
+
+### Final Ecosystem Management follow-up — 2026-12-07
+
+- [x] Audited capability 21 (Resource Change Tracking): local resource assignment/lifecycle audit events and provider synchronization state exist; external provider change feeds and field-level diff history remain incomplete.
+- [x] Audited capability 23 (Ecosystem Readiness Assessment): Operations, Monitoring, GitHub branch protection and backup validation provide partial readiness signals; no unified readiness score/gate exists.
+- [x] Kept capability 20 (Ecosystem Impact Analysis) Unverified because no dependency-aware impact/blast-radius engine or graph traversal is implemented.
+- [x] Historical matrix totals recorded after this earlier audit: 150 Partial, 74 Unverified, 0 Verified (224 total).
+- [ ] Implement external resource change feeds, dependency impact analysis and policy-weighted readiness scoring with runtime acceptance.
+
+
+### Platform Extensibility follow-up — 2026-12-07
+
+- [x] Audited capability 214 (Modular Feature Registry): static module destinations/loaders and provider adapter registry exist; dynamic module registration, dependency resolution and enable/disable lifecycle remain incomplete.
+- [x] Audited capability 218 (API Management): authenticated Worker API routes, request guards, owner authorization, approval gates and mutation rate limits exist; public API/client key management, usage quotas and developer lifecycle remain incomplete.
+- [x] Kept capability 223 (Platform Version Management) Unverified; deployment version metadata is not a complete application version lifecycle or compatibility management feature.
+- [x] Historical matrix totals recorded after this earlier audit: 150 Partial, 74 Unverified, 0 Verified (224 total).
+
+
+### GitHub Code Ownership implementation — 2026-12-07
+
+- [x] Added read-only CODEOWNERS retrieval from the default branch, checking .github/CODEOWNERS, root CODEOWNERS, then docs/CODEOWNERS.
+- [x] Added bounded UTF-8/base64 decoding, a 100 KB content limit, maximum 200 parsed rules, validated GitHub user/team owner tokens and source line numbers.
+- [x] Exposed the owner-scoped kind=codeowners repository insight and added a Code owners button/rendering in GitHub repository insights.
+- [x] Added adapter tests for path fallback, missing file, parser behavior, invalid/oversized content and permission errors; API tests enforce organization binding and read-only behavior.
+- [ ] Confirm GitHub App Contents: read permission is present on the real installation and test against an authenticated production owner session. This feature does not yet enforce code-owner review requirements or validate owner membership.
+- [x] Capability 30 moved from Unverified to Partial at that historical audit. Matrix totals at that time: 150 Partial, 74 Unverified, 0 Verified (224 total).
+
+
+### AI Workforce capability 64 evidence audit — 2026-12-07
+
+- [x] Confirmed migration 0009 creates owner-scoped `agent_events` with immutable identity and append-only protections; agent/assignment lifecycle triggers append events.
+- [x] Extended `listAgentEvents` with owner-scoped, bounded pagination (page size 1–100; offset capped at 1,000,000), newest-first ordering and safe event-detail parsing.
+- [x] Added `limit`/`offset` API metadata with `has_more`, a Load older activity control, actor/task/assignment metadata and an expandable event-details view; canonical and public browser bundles remain synchronized.
+- [x] Confirmed `GET /api/agent-events` exposes the owner-scoped service and the Workforce view renders event type, agent ID and timestamp; the shared search filters rendered activity.
+- [x] Added regression assertions for the API, query bounds, safe parsing and UI contract in `tests/ai-workforce.test.mjs`.
+- [ ] Date/type filters, export/retention controls, deeper audit search and authenticated multi-user runtime acceptance remain incomplete. Capability 64 is **Partial**, not Verified.
+- [x] At that historical audit, the canonical matrix and integrity-test expectations were **150 Partial, 74 Unverified, 0 Verified**.
+
+
+
+### Universal Command Interface — 2026-12-07
+- [x] Add the searchable `>` command mode to the global search field.
+- [x] Add allowlisted commands for all current module destinations, portfolio views, create-dialog entry points, theme switching and workspace refresh.
+- [x] Keep create commands dialog-only; no record is submitted and no agent, automation, AI provider, MCP, merge or deployment action is exposed.
+- [x] Preserve normal global search and active-module filtering when command mode is not active.
+- [x] Add command catalog integrity and keyboard navigation regression tests.
+- [ ] Verify on authenticated Android and desktop sessions.
+- [ ] Natural-language interpretation and user-configurable command registration remain incomplete.
+
+
+### Deterministic natural-language command matching — 2026-12-07
+- [x] Recognize safe natural-language intent prefixes and map phrases to existing allowlisted navigation, dialog, theme and read-only refresh commands.
+- [x] Require the user to select a suggestion before a command is run.
+- [x] Reject unsupported destructive/provider/execution intents.
+- [x] Add initial Filipino intent aliases for navigation, create-dialog and theme commands.
+- [x] Add regression tests for representative safe intents and rejection.
+- [ ] Verify in authenticated Android and desktop sessions.
+- [ ] AI interpretation and multilingual command support remain incomplete.
+
+
+### Orchestrator read-only plan simulation — 2026-12-07
+- [x] Add a read-only simulation endpoint and owner-scoped dependency preview.
+- [x] Add dry-run UI with ordered, waiting, blocked and completed task states.
+- [x] Add regression tests for valid/invalid dependency order, external blockers, cancelled tasks, empty plans and completed plans.
+- [x] Assert simulation uses owner-scoped reads and performs no writes or task execution.
+- [ ] Verify the simulation in authenticated Android and desktop sessions.
+- [ ] Cross-provider simulation and resource estimates remain incomplete.
+
+
+### Candidate build artifact — 2026-12-07
+- [x] Build run: `47809063345`; artifact ID: `16053598915`.
+- [x] Source head: `4d18ef98401167434a2ea354e9979ab4c8b98066`; archive size: 332,439 bytes.
+- [x] SHA-256 verified against GitHub artifact digest: `a54c4ae339fb1399404e6e6b239349bc994649e8624a4e0ae903c517d4a3f7b4`.
+- [x] Inspected ZIP: Worker bundle, index HTML, app JS, CSS, service-worker asset and lockfile are present; compiled bundle includes the read-only simulation endpoint and English/Filipino command support.
+- [ ] Artifact is temporary and expires 2026-12-14; rebuild after expiry or any code change.
+- [ ] Cloudflare Agent Lee must independently compare artifact/source against the live Worker and complete read-only preflight before proposing release actions.
+- [ ] No deployment, production D1 migration or setting/secret change has been performed.
+
+
+### Emergency Operations response visibility — 2026-12-07
+- [x] Add an Emergency Ops navigation view and read-only incident/approval aggregation.
+- [x] Add summary counts, active incident and pending approval lists, and manual response review checklist.
+- [x] Preserve owner-scoped source APIs and explicitly disable automated containment or external execution.
+- [ ] Verify in authenticated Android and desktop sessions and test with a controlled incident.
+
+
+### Knowledge documentation freshness monitoring — 2026-12-07
+- [x] Add published-document freshness counts and an oldest-first review queue.
+- [x] Apply explicit 60-day and 90-day thresholds and exclude draft/archived documents.
+- [x] Add owner-scope and date-boundary tests.
+- [ ] Verify in authenticated Android and desktop sessions.
+
+
+### Security audit CSV export — 2026-12-07
+- [x] Add owner-scoped bounded CSV export with safe allowlisted columns.
+- [x] Exclude raw metadata and actor identifiers; escape CSV and neutralize formula prefixes.
+- [x] Add a Security view export control and automated regression tests.
+- [ ] Verify download behavior in authenticated Android and desktop sessions.

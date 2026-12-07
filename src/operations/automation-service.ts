@@ -286,6 +286,19 @@ export async function listAutomationVersions(
   return result.results;
 }
 
+export async function listAutomationEvents(
+  env: Env, ownerId: string, workflowId: string
+): Promise<Array<Record<string, unknown>>> {
+  const result = await env.DB.prepare(
+    "SELECT id, workflow_id, run_id, actor_id, event_type, details_json, created_at FROM automation_events WHERE owner_id = ? AND workflow_id = ? ORDER BY created_at DESC, id DESC LIMIT 100"
+  ).bind(ownerId, workflowId).all<Record<string, unknown>>();
+  return result.results.map((row) => {
+    let details: unknown = {};
+    try { details = JSON.parse(String(row.details_json ?? "{}")); } catch { details = {}; }
+    return { ...row, details };
+  });
+}
+
 export async function listAutomationRuns(
   env: Env, ownerId: string, workflowId: string
 ): Promise<Array<Record<string, unknown>>> {

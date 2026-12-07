@@ -2,6 +2,8 @@
 // cannot leave every sidebar and mobile navigation control inert.
 (() => {
   const sections = {
+    organization: "#organization-section",
+    github: "#github-section",
     integrations: "#integrations-section",
     approvals: "#approvals-section",
     tasks: "#task-section",
@@ -9,6 +11,7 @@
     orchestrator: "#orchestrator-section",
     analytics: "#analytics-section",
     monitoring: "#monitoring-section",
+    emergency: "#emergency-section",
     knowledge: "#knowledge-section",
     "central-agent": "#central-agent-section",
     "ai-offices": "#ai-offices-section",
@@ -20,17 +23,39 @@
     security: "#security-section"
   };
   document.addEventListener("click", (event) => {
-    const button = event.target instanceof Element ? event.target.closest("button[data-view]") : null;
+    const target = event.target instanceof Element ? event.target : null;
+    const addTaskButton = target?.closest("#add-task");
+    if (addTaskButton) {
+      // Keep this critical owner action available even if a later feature
+      // initializer fails before its module-specific handlers are registered.
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const form = document.querySelector("#task-form");
+      const workspace = document.querySelector("#task-workspace");
+      const dialog = document.querySelector("#task-dialog");
+      if (!form || !workspace || !dialog || typeof dialog.showModal !== "function") {
+        const notice = document.querySelector("#tasks-notice");
+        if (notice) notice.textContent = "Task creation is unavailable because the task form could not be initialized.";
+        return;
+      }
+      form.reset();
+      workspace.replaceChildren(new Option("Unassigned workspace", ""));
+      for (const project of state.projects) {
+        const option = new Option(String(project.name || "Untitled workspace"), String(project.id));
+        workspace.add(option);
+      }
+      if (!dialog.open) dialog.showModal();
+      return;
+    }
+
+    const button = target?.closest("button[data-view]") || null;
     if (!button) return;
     const view = button.dataset.view;
     const navigate = window.__xuqNavigateView;
-    if (typeof navigate === "function") {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      navigate(view);
-    } else {
-      // Last-resort visual navigation while the main application is recovering.
+    const showFallbackView = () => {
+      // Keep navigation usable if the main view transition throws during recovery.
       const portfolio = ["all", "favorites", "recent"].includes(view);
+      try { state.view = view; } catch { /* The shell may recover before feature state initializes. */ }
       for (const selector of [".hero", "#command-center", ".overview", ".operations-section", ".projects-section"]) {
         const element = document.querySelector(selector);
         if (element) element.hidden = !portfolio;
@@ -39,7 +64,41 @@
         const element = document.querySelector(selector);
         if (element) element.hidden = key !== view;
       }
-      document.querySelectorAll("button[data-view]").forEach((item) => item.classList.toggle("active", item.dataset.view === view));
+      document.querySelectorAll("button[data-view]").forEach((item) => {
+        const active = item.dataset.view === view;
+        item.classList.toggle("active", active);
+        if (active) item.setAttribute("aria-current", "page");
+        else item.removeAttribute("aria-current");
+      });
+      const fallbackLoader = window.__xuqLoadView;
+      if (typeof fallbackLoader === "function") {
+        try {
+          Promise.resolve(fallbackLoader(view)).catch((error) => {
+            console.error("Fallback navigation could not load module data.", error);
+            const notice = document.querySelector("#notice");
+            if (notice) notice.textContent = "The module opened, but its data could not be loaded. Refresh the workspace and try again.";
+          });
+        } catch (error) {
+          console.error("Fallback navigation could not start module data loading.", error);
+          const notice = document.querySelector("#notice");
+          if (notice) notice.textContent = "The module opened, but its data could not be loaded. Refresh the workspace and try again.";
+        }
+      } else {
+        const notice = document.querySelector("#notice");
+        if (notice) notice.textContent = "The module view is visible, but its data loader did not initialize. Reload the workspace to restore module data and actions.";
+      }
+    };
+    if (typeof navigate === "function") {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      try {
+        navigate(view);
+      } catch (error) {
+        console.error("Primary navigation failed; using the recovery view.", error);
+        showFallbackView();
+      }
+    } else {
+      showFallbackView();
     }
     const dialog = document.querySelector("#mobile-more-dialog");
     if (dialog?.open) dialog.close();
@@ -65,7 +124,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, mcpRegistry: null, adminData: null, agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare", commandOverview: null, globalSearchIndex: null, globalSearchPromise: null, globalSearchFetchedAt: 0, pendingBackupV2Restore: null };
+const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, mcpRegistry: null, adminData: null, agents: [], agentAssignments: [], agentEvents: [], agentEventOffset: 0, agentEventsHasMore: false, orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare", commandOverview: null, globalSearchIndex: null, globalSearchPromise: null, globalSearchFetchedAt: 0, pendingBackupV2Restore: null, githubPullRequests: null };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -174,14 +233,28 @@ const mapWithConcurrency = async (items, limit, mapper) => {
 const safeGlobalSearchText = (record) => Object.entries(record || {})
   .filter(([key,value]) => !/(credential|secret|token|password|private|encrypted|details_json)/i.test(key) && ["string","number","boolean"].includes(typeof value))
   .map(([key,value]) => key + " " + String(value)).join(" ").toLowerCase();
+const loadAllGlobalSearchResources = async () => {
+  const resources = [];
+  let offset = 0;
+  for (let page = 0; page < 101; page += 1) {
+    const result = await api("/api/resources?limit=100&offset=" + offset);
+    const rows = Array.isArray(result.resources) ? result.resources : [];
+    resources.push(...rows);
+    if (result.next_offset === null || result.next_offset === undefined) return { resources, incomplete: false };
+    const next = Number(result.next_offset);
+    if (!Number.isSafeInteger(next) || next <= offset || next > 10000) return { resources, incomplete: true };
+    offset = next;
+  }
+  return { resources, incomplete: true };
+};
 const buildGlobalSearchIndex = async () => {
   if (state.globalSearchIndex && Date.now() - state.globalSearchFetchedAt < 60000) return state.globalSearchIndex;
   if (state.globalSearchPromise) return state.globalSearchPromise;
   const uniquePaths=[...new Set(globalSearchSources.map((source)=>source.path))];
-  state.globalSearchPromise = Promise.allSettled(uniquePaths.map((path)=>api(path))).then((results)=>{
+  state.globalSearchPromise = Promise.allSettled(uniquePaths.map((path)=>path.startsWith("/api/resources?")?loadAllGlobalSearchResources():api(path))).then((results)=>{
     const responseByPath=new Map(uniquePaths.map((path,index)=>[path,results[index]]));
     const items=[];
-    const unavailable=results.filter((result)=>result.status==="rejected").length;
+    const unavailable=results.filter((result)=>result.status==="rejected"||(result.status==="fulfilled"&&result.value?.incomplete===true)).length;
     for(const source of globalSearchSources){
       const result=responseByPath.get(source.path);
       if(!result||result.status!=="fulfilled")continue;
@@ -204,11 +277,98 @@ const buildGlobalSearchIndex = async () => {
   }).catch((error)=>{state.globalSearchPromise=null;throw error;});
   return state.globalSearchPromise;
 };
+const universalCommandCatalog = [
+  { title: "Open all projects", detail: "Show the complete ecosystem portfolio", terms: "home portfolio workspaces projects", action: "view", view: "all" },
+  { title: "Open favorites", detail: "Show pinned and favorite resources", terms: "favorite pinned shortcuts", action: "view", view: "favorites" },
+  { title: "Open recently opened", detail: "Return to recently visited resources", terms: "recent history last opened", action: "view", view: "recent" },
+  { title: "Open Organization", detail: "Organization profile and membership visibility", terms: "organization members roles", action: "view", view: "organization" },
+  { title: "Open GitHub", detail: "Repositories and engineering insights", terms: "github repositories pull requests branches commits", action: "view", view: "github" },
+  { title: "Open Task Engine", detail: "Tasks, templates and run history", terms: "tasks task engine work", action: "view", view: "tasks" },
+  { title: "Open AI Workforce", detail: "Agent profiles, assignments and activity", terms: "agents workforce assignments", action: "view", view: "workforce" },
+  { title: "Open Central Agent", detail: "Central Agent intake and coordination", terms: "central agent intake", action: "view", view: "central-agent" },
+  { title: "Open Orchestrator", detail: "Orchestration plans and coordination history", terms: "orchestrator plans orchestration", action: "view", view: "orchestrator" },
+  { title: "Open Automation", detail: "Workflow definitions and dry-run history", terms: "automation workflows triggers", action: "view", view: "automation" },
+  { title: "Open AI Offices", detail: "Office directory, resources and handoffs", terms: "ai offices collaboration", action: "view", view: "ai-offices" },
+  { title: "Open Messenger", detail: "Conversations and messages", terms: "messenger conversations messages", action: "view", view: "messenger" },
+  { title: "Open Knowledge", detail: "Knowledge library and documents", terms: "knowledge documents search", action: "view", view: "knowledge" },
+  { title: "Open Integrations", detail: "Connected provider inventory and sync status", terms: "integrations providers connections resources", action: "view", view: "integrations" },
+  { title: "Open AI Providers", detail: "Provider configuration and routing metadata", terms: "ai providers models routing", action: "view", view: "ai-providers" },
+  { title: "Open MCP", detail: "MCP server registry and tool metadata", terms: "mcp servers tools", action: "view", view: "mcp" },
+  { title: "Open Security", detail: "Security posture and governance visibility", terms: "security governance access", action: "view", view: "security" },
+  { title: "Open Monitoring", detail: "Health signals and incident history", terms: "monitoring health incidents", action: "view", view: "monitoring" },
+  { title: "Open Analytics", detail: "Operational and ecosystem analytics", terms: "analytics metrics reports", action: "view", view: "analytics" },
+  { title: "Open Approvals", detail: "Review pending owner approvals", terms: "approvals requests decisions", action: "view", view: "approvals" },
+  { title: "Open Administration", detail: "Workspace profile and preferences", terms: "administration admin settings preferences", action: "view", view: "admin" },
+  { title: "Create a project", detail: "Open the project creation form", terms: "new project create workspace", action: "dialog", view: "all", button: "#add-project" },
+  { title: "Create a task", detail: "Open the Task Engine creation form; does not start execution", terms: "new task create task", action: "dialog", view: "tasks", button: "#add-task" },
+  { title: "Create an agent profile", detail: "Open the AI Workforce profile form; does not run an agent", terms: "new agent create workforce profile", action: "dialog", view: "workforce", button: "#add-agent" },
+  { title: "Create a Central Agent intake", detail: "Open the intake form; does not dispatch work", terms: "new intake central agent", action: "dialog", view: "central-agent", button: "#add-central-agent-intake" },
+  { title: "Create an AI Office", detail: "Open the AI Office form", terms: "new office create ai office", action: "dialog", view: "ai-offices", button: "#add-ai-office" },
+  { title: "Create a conversation", detail: "Open the Messenger conversation form", terms: "new conversation message", action: "dialog", view: "messenger", button: "#add-conversation" },
+  { title: "Switch color theme", detail: "Toggle the workspace light or dark theme", terms: "theme appearance light dark", action: "theme" },
+  { title: "Refresh workspace data", detail: "Reload the portfolio and operational overview", terms: "refresh reload sync", action: "refresh" }
+];
+const runUniversalCommand = (command) => {
+  const panel = $("#global-search-results");
+  const input = $("#search");
+  if (panel) panel.hidden = true;
+  if (input) { input.value = ""; input.setAttribute("aria-expanded", "false"); }
+  state.query = "";
+  state._visibleCommandResults = [];
+  if (command.action === "view") { setView(command.view); return; }
+  if (command.action === "dialog") {
+    setView(command.view);
+    const button = $(command.button);
+    if (!button) { showNotice("This command is unavailable because its form control is missing."); return; }
+    button.click();
+    return;
+  }
+  if (command.action === "theme") { $("#theme-toggle")?.click(); return; }
+  if (command.action === "refresh") { void load(); void loadOperations(); showNotice("Workspace refresh started."); }
+};
+
+const isNaturalLanguageCommandIntent = (value) => /^(please\s+)?(open|show|view|go\s+to|navigate\s+to|create|new|add|switch|toggle|change|refresh|reload|buksan|ipakita|pumunta|gumawa|magdagdag|palitan|palit|i-refresh|i-reload)\b/i.test(String(value || "").trim());
+const matchNaturalLanguageCommands = (value) => {
+  const normalized = String(value || "").toLowerCase().replace(/[^a-z0-9\s-]/g, " ").replace(/\s+/g, " ").trim();
+  const intent = normalized.match(/^(?:please\s+)?(open|show|view|go\s+to|navigate\s+to|create|new|add|switch|toggle|change|refresh|reload|buksan|ipakita|pumunta|gumawa|magdagdag|palitan|palit|i-refresh|i-reload)\b/);
+  if (!intent) return [];
+  const verb = intent[1];
+  const action = /^(create|new|add|gumawa|magdagdag)$/.test(verb) ? "dialog" : /^(switch|toggle|change|palitan|palit)$/.test(verb) ? "theme" : /^(refresh|reload|i-refresh|i-reload)$/.test(verb) ? "refresh" : "view";
+  let target = normalized.replace(/^(?:please\s+)?(?:open|show|view|go\s+to|navigate\s+to|create|new|add|switch|toggle|change|refresh|reload|buksan|ipakita|pumunta|gumawa|magdagdag|palitan|palit|i-refresh|i-reload)\b/, "").replace(/\b(a|an|the|my|me|to|please|page|screen|module|ang|ng|sa|mga)\b/g, " ").replace(/\s+/g, " ").trim();
+  if (action === "refresh") target = normalized;
+  const words = target.split(" ").filter(Boolean);
+  return universalCommandCatalog
+    .map((command) => {
+      const haystack = (command.title + " " + command.detail + " " + command.terms).toLowerCase();
+      const score = words.length ? words.filter((word) => haystack.includes(word)).length : 1;
+      return { command, score };
+    })
+    .filter((item) => item.command.action === action && item.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 10)
+    .map((item) => item.command);
+};
 const renderGlobalSearch = async (value) => {
   const panel=$("#global-search-results");
   const input=$("#search");
   if(!panel||!input)return;
-  const query=String(value||"").trim().toLowerCase();
+  const rawQuery=String(value||"").trim();
+  const query=rawQuery.toLowerCase();
+  const explicitCommandMode=rawQuery.startsWith(">");
+  const naturalCommandMatches=!explicitCommandMode&&isNaturalLanguageCommandIntent(rawQuery)?matchNaturalLanguageCommands(rawQuery):[];
+  if(explicitCommandMode||naturalCommandMatches.length){
+    const commandQuery=rawQuery.slice(1).trim().toLowerCase();
+    const matches=explicitCommandMode
+      ? universalCommandCatalog.filter((item)=>(item.title+" "+item.detail+" "+item.terms).toLowerCase().includes(commandQuery)).slice(0,30)
+      : naturalCommandMatches;
+    panel.hidden=false;
+    input.setAttribute("aria-expanded","true");
+    panel.innerHTML=(matches.length?matches.map((item,i)=>'<button class="global-search-result" type="button" role="option" aria-selected="false" data-command-result="'+i+'"><span class="global-search-type">COMMAND</span><span class="global-search-copy"><strong>'+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.detail)+'</small></span><span class="global-search-arrow" aria-hidden="true">↵</span></button>').join(""):'<div class="global-search-empty">No matching safe workspace commands. Try “> tasks” or “open tasks”.</div>');
+    state._visibleCommandResults=matches;
+    state._visibleGlobalSearch=[];
+    return;
+  }
+  state._visibleCommandResults=[];
   if(query.length<2){panel.hidden=true;input.setAttribute("aria-expanded","false");return;}
   panel.hidden=false;
   input.setAttribute("aria-expanded","true");
@@ -222,6 +382,20 @@ const renderGlobalSearch = async (value) => {
   }catch(error){
     panel.innerHTML='<div class="global-search-empty">Global search is unavailable: '+escapeHtml(error.message)+'</div>';
   }
+};
+const formatActivityAge = (value) => {
+  if (!value) return "Timestamp unavailable";
+  const timestamp = Date.parse(value);
+  if (!Number.isFinite(timestamp)) return "Timestamp unavailable";
+  const elapsed = Math.max(0, Date.now() - timestamp);
+  const minutes = Math.floor(elapsed / 60000);
+  if (minutes < 1) return "Recorded just now";
+  if (minutes < 60) return "Recorded " + minutes + "m ago";
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return "Recorded " + hours + "h ago";
+  const days = Math.floor(hours / 24);
+  if (days < 30) return "Recorded " + days + "d ago";
+  return "Recorded " + new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(timestamp));
 };
 const loadCommandOverview = async () => {
   const queue = $("#command-action-queue");
@@ -261,17 +435,58 @@ const loadCommandOverview = async () => {
   const monitoringChecks=monitoring?.checks||{};
   if(Number(monitoringChecks.failedProviderSyncs)>0)actions.push({view:"integrations",title:monitoringChecks.failedProviderSyncs+" provider sync job(s) failed",detail:"Review synchronization state and provider account health.",state:"SYNC FAILED"});
   if(Number(monitoringChecks.failedTaskRuns24h)>0)actions.push({view:"tasks",title:monitoringChecks.failedTaskRuns24h+" task run(s) failed in the last 24 hours",detail:"Inspect task run events and decide whether a safe retry is appropriate.",state:"RUN FAILED"});
+  const activeIncidents = incidentsResult.status === "fulfilled"
+    ? (incidentsResult.value.incidents || []).filter((item) => ["open", "acknowledged"].includes(item.status))
+    : [];
+  if (activeIncidents.length) {
+    const criticalIncidents = activeIncidents.filter((item) => item.severity === "critical").length;
+    actions.push({
+      view: "monitoring",
+      title: activeIncidents.length + " active monitoring incident" + (activeIncidents.length === 1 ? "" : "s"),
+      detail: criticalIncidents
+        ? criticalIncidents + " critical incident(s) require review; inspect incident history and status."
+        : "Review open and acknowledged incidents and their latest health signals.",
+      state: criticalIncidents ? "CRITICAL INCIDENT" : "OPEN INCIDENT"
+    });
+  }
+  const centralAgentIntakes = centralAgentResult.status === "fulfilled"
+    ? (centralAgentResult.value.intakes || []).filter((item) => item.status === "accepted")
+    : [];
+  if (centralAgentIntakes.length) {
+    actions.push({
+      view: "central-agent",
+      title: centralAgentIntakes.length + " Central Agent intake" + (centralAgentIntakes.length === 1 ? "" : "s") + " awaiting owner review",
+      detail: "Review accepted requests and their linked Task Engine records. No autonomous execution is enabled.",
+      state: "OWNER REVIEW"
+    });
+  }
   const connectionIssues = connections.filter((item) => item.status !== "connected");
   if (connectionsResult.status==="fulfilled" && connections.length===0) actions.push({ view:"integrations", title:"Connect your first platform", detail:"Connect GitHub, Cloudflare, Supabase, or Vercel to begin owner-scoped resource discovery.", state:"SETUP" });
   else if (connectionIssues.length) actions.push({ view:"integrations", title:connectionIssues.length+" provider connection"+(connectionIssues.length===1?"":"s")+" need attention", detail:"Check disconnected or unverified accounts before relying on resource discovery.", state:"CHECK CONNECTION" });
   if (!state.projects.length) actions.push({ view:"all", action:"new-project", title:"Create your first workspace", detail:"Add a business, project, website, or system to build your ecosystem portfolio.", state:"GET STARTED" });
-  const actionFailures = [monitoringResult,approvalsResult,tasksResult,connectionsResult].filter((item)=>item.status==="rejected").length;
+  const actionFailures = [monitoringResult,approvalsResult,tasksResult,connectionsResult,centralAgentResult,incidentsResult].filter((item)=>item.status==="rejected").length;
   const activityFailures = [auditResult,approvalEventsResult,agentEventsResult,centralAgentResult,incidentsResult].filter((item)=>item.status==="rejected").length;
+  const unavailableOperationalSources = [
+    { result: monitoringResult, view: "monitoring", label: "Monitoring overview" },
+    { result: approvalsResult, view: "approvals", label: "Approval requests" },
+    { result: tasksResult, view: "tasks", label: "Task register" },
+    { result: connectionsResult, view: "integrations", label: "Provider connections" },
+    { result: centralAgentResult, view: "central-agent", label: "Central Agent intake" },
+    { result: incidentsResult, view: "monitoring", label: "Monitoring incidents" }
+  ].filter((source) => source.result.status === "rejected");
+  for (const source of unavailableOperationalSources) {
+    actions.push({
+      view: source.view,
+      title: source.label + " could not be checked",
+      detail: "Open this module to inspect the unavailable data source. The dashboard cannot confirm its current state.",
+      state: "CHECK SOURCE"
+    });
+  }
   if (!actions.length && actionFailures === 0) {
     queue.innerHTML = '<div class="command-clear"><span class="command-clear-mark">✓</span><div><strong>No outstanding owner actions detected</strong><p>The available approval, task, monitoring, and connection checks returned no current attention items.</p></div></div>';
   } else {
     queue.innerHTML = actions.map((item)=>'<button class="command-action" type="button" '+(item.action?'data-command-action="'+escapeHtml(item.action)+'"':'data-command-view="'+escapeHtml(item.view)+'"')+'><span class="command-action-copy"><strong>'+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.detail)+'</small></span><span class="command-action-state">'+escapeHtml(item.state)+'</span><span class="command-action-arrow" aria-hidden="true">↗</span></button>').join("") +
-      (actionFailures ? '<p class="command-data-note">'+actionFailures+' operational source(s) could not be checked. This is not a clean bill of health; open the relevant module to inspect availability.</p>' : "");
+      (actionFailures ? '<p class="command-data-note">'+actionFailures+' operational source(s) could not be checked. This is not a clean bill of health; use the source-specific review items above.</p>' : "");
     if (!actions.length && actionFailures) queue.innerHTML = '<div class="command-unavailable"><strong>Owner action status is incomplete</strong><p>Some sources could not be checked. Open the relevant modules to verify current state.</p></div>';
   }
   const connected = connections.filter((item)=>item.status==="connected").length;
@@ -288,8 +503,14 @@ const loadCommandOverview = async () => {
   if(agentEventsResult.status==="fulfilled")for(const item of agentEventsResult.value.events||[])activityRows.push({title:item.event_type||"Agent event",detail:[item.agent_name||item.agent_id,item.task_title||item.task_id].filter(Boolean).join(" · "),created_at:item.created_at,kind:"WORKFORCE"});
   if(centralAgentResult.status==="fulfilled")for(const item of centralAgentResult.value.intakes||[])activityRows.push({title:item.title||"Central Agent intake",detail:["CENTRAL AGENT",item.status,item.priority].filter(Boolean).join(" · "),created_at:item.created_at,kind:"INTAKE"});
   if(incidentsResult.status==="fulfilled")for(const item of incidentsResult.value.incidents||[])activityRows.push({title:item.title||item.code||"Monitoring incident",detail:["MONITORING",item.severity,item.status].filter(Boolean).join(" · "),created_at:item.created_at||item.updated_at,kind:"INCIDENT"});
-  activityRows.sort((a,b)=>Date.parse(b.created_at||0)-Date.parse(a.created_at||0));
-  activity.innerHTML=activityRows.length?activityRows.slice(0,6).map((item)=>'<div class="command-activity-row"><span class="command-activity-dot"></span><div><strong>'+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.detail||item.created_at||"Workspace event")+'</small></div><span class="command-activity-kind">'+escapeHtml(item.kind)+'</span></div>').join(""):activityFailures?'<div class="command-unavailable"><strong>Recent activity is incomplete</strong><p>'+activityFailures+' activity source(s) could not be loaded.</p></div>':'<div class="command-empty">No recent activity has been recorded yet.</div>';
+  activityRows.sort((a,b)=>{
+    const aTime=Date.parse(a.created_at||"");
+    const bTime=Date.parse(b.created_at||"");
+    const safeATime=Number.isFinite(aTime)?aTime:0;
+    const safeBTime=Number.isFinite(bTime)?bTime:0;
+    return safeBTime-safeATime;
+  });
+  activity.innerHTML=activityRows.length?activityRows.slice(0,6).map((item)=>'<div class="command-activity-row"><span class="command-activity-dot"></span><div><strong>'+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.detail||"Workspace event")+(item.detail?" · ":"")+escapeHtml(formatActivityAge(item.created_at))+'</small></div><span class="command-activity-kind">'+escapeHtml(item.kind)+'</span></div>').join(""):activityFailures?'<div class="command-unavailable"><strong>Recent activity is incomplete</strong><p>'+activityFailures+' activity source(s) could not be loaded.</p></div>':'<div class="command-empty">No recent activity has been recorded yet.</div>';
   if(activityFailures&&activityRows.length)activity.innerHTML+='<p class="command-data-note">'+activityFailures+' activity source(s) were unavailable; this feed may be incomplete.</p>';
   state.commandOverview = { monitoring, pendingApprovals:pendingApprovals.length, blockedTasks:blockedTasks.length, overdueTasks:overdueTasks.length, connected, totalConnections:connections.length, checkedAt:new Date().toISOString() };
   $("#command-checked").textContent = "Last checked "+new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"short"}).format(new Date(state.commandOverview.checkedAt));
@@ -308,7 +529,7 @@ const loadIntegrations = async (append = false) => {
     const [providers, connections, resources, sync, audit] = await Promise.all([
       api("/api/providers"),
       api("/api/provider-connections"),
-      api("/api/resources?limit=50&offset="+offset),
+      api("/api/resources?limit=50&offset="+offset+"&q="+encodeURIComponent($("#resource-inventory-search")?.value || "")+"&provider="+encodeURIComponent($("#resource-provider-filter")?.value || "")+"&status="+encodeURIComponent($("#resource-status-filter")?.value || "")+"&lifecycle="+encodeURIComponent($("#resource-lifecycle-filter")?.value || "")+"&environment="+encodeURIComponent($("#resource-environment-filter")?.value || "")),
       api("/api/provider-sync-state"),
       api("/api/audit-events")
     ]);
@@ -332,15 +553,25 @@ const loadIntegrations = async (append = false) => {
       return '<article class="provider-card"><div class="provider-card-top"><span class="provider-mark">'+escapeHtml(provider.name.slice(0,1))+'</span><span class="integration-state state-catalog">'+status+'</span></div><h4>'+escapeHtml(provider.name)+'</h4><p>'+escapeHtml(provider.description)+'</p><div class="provider-card-meta"><span>'+escapeHtml(provider.resourceTypes.length)+' resource types</span><span>'+escapeHtml(count)+' accounts</span></div>'+(isCloudflare?'<button class="secondary-button provider-connect-button" type="button" data-connect-provider="cloudflare">Connect Cloudflare</button>':isSupabase?'<button class="secondary-button provider-connect-button" type="button" data-connect-provider="supabase">Connect Supabase</button>' :isGitHub?'<button class="secondary-button provider-connect-button" type="button" data-connect-provider="github">Connect GitHub App</button>':isVercel?'<button class="secondary-button provider-connect-button" type="button" data-connect-provider="vercel">Connect Vercel</button>':'')+'</article>';
     });
     renderIntegrationRows($("#provider-connections"),state.integrationData.connections,"No provider accounts are connected yet. Connect a supported provider to begin read-only resource discovery.",(item)=>
-      '<article class="integration-row"><div><strong>'+escapeHtml(item.display_name)+'</strong><small>'+escapeHtml(item.provider_key)+' · '+escapeHtml(item.external_account_id)+'</small>'+(item.provider_key==="cloudflare"||item.provider_key==="github"||item.provider_key==="supabase"||item.provider_key==="vercel"?'<div class="provider-discovery-actions">'+(item.status!=="disconnected"?'<button class="mini-button" type="button" data-check-connection="'+escapeHtml(item.id)+'">Check connection</button>':'')+(item.status==="connected"?(item.provider_key==="cloudflare"?'<button class="mini-button" type="button" data-discover="worker" data-connection="'+escapeHtml(item.id)+'">Discover Workers</button><button class="mini-button" type="button" data-discover="d1_database" data-connection="'+escapeHtml(item.id)+'">Discover D1</button>':item.provider_key==="github"?'<button class="mini-button" type="button" data-discover="organization" data-connection="'+escapeHtml(item.id)+'">Discover Organization</button><button class="mini-button" type="button" data-discover="repository" data-connection="'+escapeHtml(item.id)+'">Discover Repositories</button>':item.provider_key==="vercel"?(item.external_account_id.startsWith("user:")?'<button class="mini-button" type="button" data-discover="user" data-connection="'+escapeHtml(item.id)+'">Discover Personal Account</button>':'<button class="mini-button" type="button" data-discover="team" data-connection="'+escapeHtml(item.id)+'">Discover Team</button>')+'<button class="mini-button" type="button" data-discover="project" data-connection="'+escapeHtml(item.id)+'">Discover Projects</button>':'<button class="mini-button" type="button" data-discover="organization" data-connection="'+escapeHtml(item.id)+'">Discover Organization</button><button class="mini-button" type="button" data-discover="project" data-connection="'+escapeHtml(item.id)+'">Discover Projects</button>')+'<button class="mini-button" type="button" data-disconnect-connection="'+escapeHtml(item.id)+'">Disconnect</button>':'')+'</div>':'')+'</div><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(item.status.replaceAll("_"," ").toUpperCase())+'</span></article>'
+      '<article class="integration-row"><div><strong>'+escapeHtml(item.display_name)+'</strong><small>'+escapeHtml(item.provider_key)+' · '+escapeHtml(item.external_account_id)+'</small>'+(item.provider_key==="cloudflare"||item.provider_key==="github"||item.provider_key==="supabase"||item.provider_key==="vercel"?'<div class="provider-discovery-actions">'+(item.status!=="disconnected"?'<button class="mini-button" type="button" data-check-connection="'+escapeHtml(item.id)+'">Check connection</button>':'')+(item.status==="connected"?(item.provider_key==="cloudflare"?'<button class="mini-button" type="button" data-discover="worker" data-connection="'+escapeHtml(item.id)+'">Discover Workers</button><button class="mini-button" type="button" data-discover="d1_database" data-connection="'+escapeHtml(item.id)+'">Discover D1</button><button class="mini-button" type="button" data-discover="r2_bucket" data-connection="'+escapeHtml(item.id)+'">Discover R2 buckets</button><button class="mini-button" type="button" data-discover="kv_namespace" data-connection="'+escapeHtml(item.id)+'">Discover Workers KV</button>':item.provider_key==="github"?'<button class="mini-button" type="button" data-discover="organization" data-connection="'+escapeHtml(item.id)+'">Discover Organization</button><button class="mini-button" type="button" data-discover="repository" data-connection="'+escapeHtml(item.id)+'">Discover Repositories</button>':item.provider_key==="vercel"?(item.external_account_id.startsWith("user:")?'<button class="mini-button" type="button" data-discover="user" data-connection="'+escapeHtml(item.id)+'">Discover Personal Account</button>':'<button class="mini-button" type="button" data-discover="team" data-connection="'+escapeHtml(item.id)+'">Discover Team</button>')+'<button class="mini-button" type="button" data-discover="project" data-connection="'+escapeHtml(item.id)+'">Discover Projects</button>':'<button class="mini-button" type="button" data-discover="organization" data-connection="'+escapeHtml(item.id)+'">Discover Organization</button><button class="mini-button" type="button" data-discover="project" data-connection="'+escapeHtml(item.id)+'">Discover Projects</button>')+'<button class="mini-button" type="button" data-disconnect-connection="'+escapeHtml(item.id)+'">Disconnect</button>':'')+'</div>':'')+'</div><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(item.status.replaceAll("_"," ").toUpperCase())+'</span></article>'
     );
     $("#resource-total").textContent=state.integrationData.total+" resources";
     const resourceRows=state.integrationData.resources.map((item)=>{
       const resourceHref = safeHttpUrl(item.canonical_url);
       const link = resourceHref && new URL(resourceHref).protocol === "https:" ? '<a href="'+escapeHtml(resourceHref)+'" target="_blank" rel="noopener noreferrer">Open provider resource ↗</a>' : "";
-      return '<tr><td><strong>'+escapeHtml(item.display_name)+'</strong><small>'+escapeHtml(item.workspace_name || "Unassigned")+'</small></td><td>'+escapeHtml(item.provider_key)+'<small>'+escapeHtml(item.resource_type)+'</small></td><td><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(item.status.toUpperCase())+'</span></td><td>'+escapeHtml(item.environment)+'</td><td>'+escapeHtml(item.last_synced_at || "Not synced")+'</td><td>'+link+'</td></tr>';
+      const githubConnection = item.provider_key === "github" && item.resource_type === "repository" ? state.integrationData.connections.find((connection) => connection.id === item.connection_id && connection.provider_key === "github" && connection.status === "connected") : null;
+      const pullRequestAction = githubConnection ? '<div class="provider-discovery-actions"><button class="mini-button" type="button" data-github-pulls data-connection="'+escapeHtml(githubConnection.id)+'" data-repository="'+escapeHtml(githubConnection.external_account_id+"/"+item.display_name)+'">Pull requests</button><button class="mini-button" type="button" data-github-insight="branches" data-connection="'+escapeHtml(githubConnection.id)+'" data-repository="'+escapeHtml(githubConnection.external_account_id+"/"+item.display_name)+'">Branches</button><button class="mini-button" type="button" data-github-insight="commits" data-connection="'+escapeHtml(githubConnection.id)+'" data-repository="'+escapeHtml(githubConnection.external_account_id+"/"+item.display_name)+'">Commits</button><button class="mini-button" type="button" data-github-insight="workflow_runs" data-connection="'+escapeHtml(githubConnection.id)+'" data-repository="'+escapeHtml(githubConnection.external_account_id+"/"+item.display_name)+'">CI runs</button><button class="mini-button" type="button" data-github-insight="workflows" data-connection="'+escapeHtml(githubConnection.id)+'" data-repository="'+escapeHtml(githubConnection.external_account_id+"/"+item.display_name)+'">Workflow catalog</button><button class="mini-button" type="button" data-github-insight="branch_protection" data-connection="'+escapeHtml(githubConnection.id)+'" data-repository="'+escapeHtml(githubConnection.external_account_id+"/"+item.display_name)+'">Default branch protection</button><button class="mini-button" type="button" data-github-insight="artifacts" data-connection="'+escapeHtml(githubConnection.id)+'" data-repository="'+escapeHtml(githubConnection.external_account_id+"/"+item.display_name)+'">Build artifacts</button><button class="mini-button" type="button" data-github-insight="dependabot_alerts" data-connection="'+escapeHtml(githubConnection.id)+'" data-repository="'+escapeHtml(githubConnection.external_account_id+"/"+item.display_name)+'">Dependency alerts</button><button class="mini-button" type="button" data-github-insight="code_scanning_alerts" data-connection="'+escapeHtml(githubConnection.id)+'" data-repository="'+escapeHtml(githubConnection.external_account_id+"/"+item.display_name)+'">Code scanning</button><button class="mini-button" type="button" data-github-insight="codeowners" data-connection="'+escapeHtml(githubConnection.id)+'" data-repository="'+escapeHtml(githubConnection.external_account_id+"/"+item.display_name)+'">Code owners</button></div>' : "";
+      const workspaceOptions = '<option value="">Unassigned</option>'+state.projects.map((project)=>'<option value="'+escapeHtml(project.id)+'"'+(item.workspace_id===project.id?' selected':'')+'>'+escapeHtml(project.name)+'</option>').join("");
+      const ownershipControl = '<div class="provider-discovery-actions"><select data-resource-workspace aria-label="Assign '+escapeHtml(item.display_name)+' to workspace">'+workspaceOptions+'</select><button class="mini-button" type="button" data-assign-resource="'+escapeHtml(item.id)+'">Assign</button></div>';
+      const lifecycleOptions = ["active", "paused", "archived"].map((value)=>'<option value="'+value+'"'+(item.lifecycle===value?' selected':'')+'>'+value.charAt(0).toUpperCase()+value.slice(1)+'</option>').join("");
+      const lifecycleControl = '<div class="provider-discovery-actions"><select data-resource-lifecycle aria-label="Set '+escapeHtml(item.display_name)+' inventory lifecycle">'+lifecycleOptions+'</select><button class="mini-button" type="button" data-update-lifecycle="'+escapeHtml(item.id)+'">Save lifecycle</button></div>';
+      const metadataEntries = item.metadata && typeof item.metadata === "object" ? Object.entries(item.metadata).slice(0, 16) : [];
+      const metadataDetails = metadataEntries.length
+        ? '<details class="resource-metadata"><summary>Technical details</summary><div>'+metadataEntries.map(([key, value]) => '<span><strong>'+escapeHtml(key.replaceAll("_", " "))+'</strong> '+escapeHtml(String(value))+'</span>').join("")+'</div></details>'
+        : "";
+      return '<tr><td><strong>'+escapeHtml(item.display_name)+'</strong><small>'+escapeHtml(item.workspace_name || "Unassigned")+'</small>'+metadataDetails+'</td><td>'+escapeHtml(item.provider_key)+'<small>'+escapeHtml(item.resource_type)+'</small></td><td><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(item.status.toUpperCase())+'</span></td><td>'+escapeHtml(item.environment)+'</td><td>'+escapeHtml(item.last_synced_at || "Not synced")+'</td><td>'+link+pullRequestAction+ownershipControl+lifecycleControl+'</td></tr>';
     }).join("");
-    $("#resource-inventory").innerHTML=resourceRows ? '<table class="integration-table"><thead><tr><th>RESOURCE</th><th>PROVIDER</th><th>STATUS</th><th>ENVIRONMENT</th><th>LAST SYNC</th><th>LINK</th></tr></thead><tbody>'+resourceRows+'</tbody></table>' : '<div class="integration-empty">No discovered resources yet. Provider discovery will populate this inventory after secure account authorization is implemented.</div>';
+    $("#resource-inventory").innerHTML=resourceRows ? '<table class="integration-table"><thead><tr><th>RESOURCE</th><th>PROVIDER</th><th>STATUS</th><th>ENVIRONMENT</th><th>LAST SYNC</th><th>LINK / ACTIONS</th></tr></thead><tbody>'+resourceRows+'</tbody></table>' : '<div class="integration-empty">No discovered resources yet. Provider discovery will populate this inventory after secure account authorization is implemented.</div>';
     $("#load-more-resources").hidden=state.integrationData.nextOffset===null;
     $("#load-more-resources").disabled=state.integrationData.nextOffset===null;
     renderIntegrationRows($("#provider-sync"),state.integrationData.sync,"No synchronization runs recorded yet.",(item)=>
@@ -356,6 +587,98 @@ const loadIntegrations = async (append = false) => {
     notice.textContent=error.message+" If the provider inventory migration has not been approved and applied, these tables are not available yet.";
   }
 };
+
+const loadGitHubPullRequests = async (append = false) => {
+  const context = state.githubPullRequests;
+  if (!context) return;
+  const notice = $("#github-pull-requests-notice");
+  const page = append ? context.nextPage : 1;
+  if (!page) return;
+  const loadMore = $("#github-pull-requests-load-more");
+  loadMore.disabled = true;
+  try {
+    let items = [];
+    let nextPage = null;
+    if (context.kind === "pull_requests") {
+      const query = new URLSearchParams({ connection_id: context.connectionId, repository: context.repository, state: context.state, page: String(page) });
+      const result = await api("/api/github/pull-requests?" + query.toString());
+      items = result.pull_requests || [];
+      nextPage = result.next_page;
+    } else {
+      const query = new URLSearchParams({ connection_id: context.connectionId, repository: context.repository, kind: context.kind, page: String(page) });
+      const result = await api("/api/github/repository-insights?" + query.toString());
+      items = context.kind === "branch_protection" && result.protection ? [result.protection] : result.items || [];
+      nextPage = result.next_page;
+      if (context.kind === "codeowners") {
+        context.detail = result.message || "";
+        context.codeownersPath = result.codeowners_path || null;
+        context.defaultBranch = result.default_branch || null;
+      }
+    }
+    context.items = append ? [...context.items, ...items] : items;
+    context.nextPage = nextPage;
+    $("#github-pull-requests-list").innerHTML = context.items.length ? context.items.map((item) => {
+      if (context.kind === "codeowners") {
+        const owners = Array.isArray(item.owners) ? item.owners.join(", ") : "No valid owners";
+        return '<article class="integration-row"><div><strong>'+escapeHtml(item.pattern || "CODEOWNERS rule")+'</strong><small>Line '+escapeHtml(String(item.line || "—"))+' · '+escapeHtml(owners)+'</small></div><span class="integration-state state-catalog">CODEOWNERS</span></article>';
+      }
+      if (context.kind === "artifacts") {
+        const link = typeof item.htmlUrl === "string" && item.htmlUrl.startsWith("https://github.com/") ? '<a href="'+escapeHtml(item.htmlUrl)+'" target="_blank" rel="noopener noreferrer">Open workflow run ↗</a>' : "";
+        const bytes = Number.isFinite(item.sizeInBytes) ? (item.sizeInBytes / 1048576).toFixed(2) + " MB" : "Size unavailable";
+        return '<article class="integration-row"><div><strong>'+escapeHtml(item.name || "Build artifact")+'</strong><small>'+escapeHtml(bytes)+' · '+(item.expired?"Expired":"Available")+' · Created '+escapeHtml(item.createdAt || "unknown")+' · Expires '+escapeHtml(item.expiresAt || "unknown")+'</small></div><div class="provider-discovery-actions">'+link+'<span class="integration-state '+(item.expired?"state-attention":"state-healthy")+'">'+(item.expired?"EXPIRED":"AVAILABLE")+'</span></div></article>';
+      }
+      if (context.kind === "branch_protection") {
+        const yesNo = (value) => value === null || value === undefined ? "Not reported" : value ? "Enabled" : "Disabled";
+        const checks = Array.isArray(item.requiredStatusChecks) ? item.requiredStatusChecks.join(", ") || "No required checks listed" : "Not configured / unavailable";
+        return '<article class="integration-row"><div><strong>'+escapeHtml(item.branch || "Default branch")+' · '+(item.protected?"Protected":"Not protected")+'</strong><small>Required approvals: '+escapeHtml(String(item.requiredApprovingReviewCount ?? "Not configured"))+' · Code owner reviews: '+escapeHtml(yesNo(item.requireCodeOwnerReviews))+' · Stale reviews dismissed: '+escapeHtml(yesNo(item.dismissStaleReviews))+' · Admin enforcement: '+escapeHtml(yesNo(item.enforceAdmins))+'</small><small>Status checks: '+escapeHtml(checks)+' · Strict checks: '+escapeHtml(yesNo(item.strictStatusChecks))+' · Force pushes: '+escapeHtml(yesNo(item.allowForcePushes))+' · Deletions: '+escapeHtml(yesNo(item.allowDeletions))+' · Conversation resolution: '+escapeHtml(yesNo(item.requiredConversationResolution))+'</small><small>'+escapeHtml(item.message || "Read-only inspection")+'</small></div><span class="integration-state '+(item.protected?"state-healthy":"state-attention")+'">'+(item.protected?"PROTECTED":"NOT PROTECTED")+'</span></article>';
+      }
+      if (context.kind === "branches") {
+        const link = typeof item.htmlUrl === "string" && item.htmlUrl.startsWith("https://github.com/") ? '<a href="'+escapeHtml(item.htmlUrl)+'" target="_blank" rel="noopener noreferrer">Open branch ↗</a>' : "";
+        return '<article class="integration-row"><div><strong>'+escapeHtml(item.name)+'</strong><small>HEAD '+escapeHtml(item.commitSha)+' · '+(item.protected?"Protected branch":"Unprotected branch")+'</small></div><div class="provider-discovery-actions"><span class="integration-state state-'+(item.protected?"healthy":"attention")+'">'+(item.protected?"PROTECTED":"UNPROTECTED")+'</span>'+link+'</div></article>';
+      }
+      if (context.kind === "commits") {
+        const link = typeof item.htmlUrl === "string" && item.htmlUrl.startsWith("https://github.com/") ? '<a href="'+escapeHtml(item.htmlUrl)+'" target="_blank" rel="noopener noreferrer">Open commit ↗</a>' : "";
+        const summary = String(item.message || "").split("\n")[0];
+        return '<article class="integration-row"><div><strong>'+escapeHtml(summary || "Commit "+String(item.sha).slice(0,7))+'</strong><small>'+escapeHtml(item.authorName || item.authorLogin || "Unknown author")+' · '+escapeHtml(item.committedAt || "Date unavailable")+' · '+escapeHtml(String(item.sha).slice(0,12))+'</small></div><div class="provider-discovery-actions">'+link+'</div></article>';
+      }
+      if (context.kind === "workflow_runs") {
+        const link = typeof item.htmlUrl === "string" && item.htmlUrl.startsWith("https://github.com/") ? '<a href="'+escapeHtml(item.htmlUrl)+'" target="_blank" rel="noopener noreferrer">Open workflow run ↗</a>' : "";
+        const result = String(item.conclusion || item.status || "unknown").toUpperCase();
+        const tone = item.conclusion === "success" ? "healthy" : item.conclusion === "failure" || item.conclusion === "cancelled" ? "down" : "attention";
+        return '<article class="integration-row"><div><strong>'+escapeHtml(item.name || "Workflow run")+'</strong><small>'+escapeHtml(item.branch || "Branch unavailable")+' · '+escapeHtml(item.event || "Event unavailable")+' · '+escapeHtml(item.actor || "Unknown actor")+' · '+escapeHtml(item.updatedAt || "Date unavailable")+'</small></div><div class="provider-discovery-actions"><span class="integration-state state-'+tone+'">'+escapeHtml(result)+'</span>'+link+'</div></article>';
+      }
+      if (context.kind === "workflows") {
+        const link = typeof item.htmlUrl === "string" && item.htmlUrl.startsWith("https://github.com/") ? '<a href="'+escapeHtml(item.htmlUrl)+'" target="_blank" rel="noopener noreferrer">Open workflow ↗</a>' : "";
+        const badge = typeof item.badgeUrl === "string" && item.badgeUrl.startsWith("https://github.com/") ? '<a href="'+escapeHtml(item.badgeUrl)+'" target="_blank" rel="noopener noreferrer">Status badge ↗</a>' : "";
+        return '<article class="integration-row"><div><strong>'+escapeHtml(item.name || "Workflow")+'</strong><small>'+escapeHtml(item.path || "Workflow path unavailable")+' · '+escapeHtml(item.state || "unknown")+' · Updated '+escapeHtml(item.updatedAt || "unknown")+'</small></div><div class="provider-discovery-actions">'+link+badge+'</div></article>';
+      }
+      if (context.kind === "dependabot_alerts") {
+        const severity = String(item.severity || "unknown").toLowerCase();
+        const tone = ["critical","high"].includes(severity) ? "down" : severity === "moderate" ? "attention" : "catalog";
+        const link = typeof item.htmlUrl === "string" && item.htmlUrl.startsWith("https://github.com/") ? '<a href="'+escapeHtml(item.htmlUrl)+'" target="_blank" rel="noopener noreferrer">Open security alert ↗</a>' : "";
+        return '<article class="integration-row"><div><strong>#'+escapeHtml(item.number)+' · '+escapeHtml(item.packageName || "Unknown package")+'</strong><small>'+escapeHtml(item.summary || "Advisory summary unavailable")+' · '+escapeHtml(item.ecosystem || "Unknown ecosystem")+' · '+escapeHtml(item.manifestPath || "Manifest unavailable")+' · Patched: '+escapeHtml(item.firstPatchedVersion || "Not specified")+'</small></div><div class="provider-discovery-actions"><span class="integration-state state-'+tone+'">'+escapeHtml(severity.toUpperCase())+'</span>'+link+'</div></article>';
+      }
+      if (context.kind === "code_scanning_alerts") {
+        const severity = String(item.severity || "unknown").toLowerCase();
+        const tone = ["critical","high","error"].includes(severity) ? "down" : ["medium","warning"].includes(severity) ? "attention" : "catalog";
+        const link = typeof item.htmlUrl === "string" && item.htmlUrl.startsWith("https://github.com/") ? '<a href="'+escapeHtml(item.htmlUrl)+'" target="_blank" rel="noopener noreferrer">Open code scanning alert ↗</a>' : "";
+        const location = item.path ? item.path+(item.startLine ? ":"+item.startLine+(item.endLine && item.endLine!==item.startLine ? "-"+item.endLine : "") : "") : "Location unavailable";
+        return '<article class="integration-row"><div><strong>#'+escapeHtml(item.number)+' · '+escapeHtml(item.ruleName || item.ruleId || "Code scanning alert")+'</strong><small>'+escapeHtml(item.ruleDescription || item.message || "Rule details unavailable")+' · '+escapeHtml(item.toolName || "Unknown tool")+' · '+escapeHtml(location)+'</small><small>'+escapeHtml(item.ref || "Ref unavailable")+' · '+escapeHtml(String(item.commitSha || "").slice(0,12))+' · Updated '+escapeHtml(item.updatedAt || "unknown")+'</small></div><div class="provider-discovery-actions"><span class="integration-state state-'+tone+'">'+escapeHtml(severity.toUpperCase())+'</span>'+link+'</div></article>';
+      }
+      const link = typeof item.htmlUrl === "string" && item.htmlUrl.startsWith("https://github.com/") ? '<a href="'+escapeHtml(item.htmlUrl)+'" target="_blank" rel="noopener noreferrer">Open pull request ↗</a>' : "";
+      const status = item.mergedAt ? "MERGED" : item.state.toUpperCase();
+      return '<article class="integration-row"><div><strong>#'+escapeHtml(item.number)+' · '+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.author || "Unknown author")+' · '+escapeHtml(item.baseBranch || "—")+' ← '+escapeHtml(item.headBranch || "—")+' · Updated '+escapeHtml(item.updatedAt || "unknown")+'</small></div><div class="provider-discovery-actions"><span class="integration-state state-'+(item.mergedAt?"healthy":item.state==="open"?"connected":"attention")+'">'+status+(item.draft?" · DRAFT":"")+'</span>'+link+'</div></article>';
+    }).join("") : '<div class="integration-empty">No '+context.kind.replaceAll("_"," ")+' records were returned.</div>';
+    notice.textContent = context.kind === "codeowners" ? (context.detail || "CODEOWNERS inspection complete.")+" "+(context.codeownersPath ? "File: "+context.codeownersPath+" · " : "No supported file found · ")+"Default branch: "+(context.defaultBranch || "unknown")+". Read-only view." : context.items.length+" "+context.kind.replaceAll("_"," ")+" record(s) loaded. Read-only view; no GitHub changes can be made here.";
+    loadMore.hidden = context.nextPage === null;
+  } catch (error) {
+    notice.textContent = error.message;
+    if (!append) $("#github-pull-requests-list").innerHTML = '<div class="integration-empty">Repository insights could not be loaded. Check the GitHub connection and repository permissions.</div>';
+  } finally {
+    loadMore.disabled = false;
+  }
+};
+
 const loadApprovals = async () => {
   const notice=$("#approvals-notice");
   try {
@@ -498,16 +821,32 @@ const ASSIGNMENT_NEXT_STATUSES = {
   cancelled: ["cancelled"],
   completed: ["completed"]
 };
+const renderAgentEvents = () => {
+  const container = $("#agent-events");
+  container.innerHTML = state.agentEvents.length ? state.agentEvents.map((item) => {
+    const details = JSON.stringify(item.details || {}).slice(0, 1200);
+    const links = [item.task_id ? "Task: " + item.task_id : "", item.assignment_id ? "Assignment: " + item.assignment_id : ""].filter(Boolean).join(" · ");
+    return '<article class="integration-row"><div><strong>'+escapeHtml(item.event_type)+'</strong><small>Agent: '+escapeHtml(item.agent_id || "—")+' · Actor: '+escapeHtml(item.actor_id || "—")+' · '+escapeHtml(item.created_at)+'</small>'+(links?'<small>'+escapeHtml(links)+'</small>':'')+'<details><summary>Event details</summary><small>'+escapeHtml(details)+'</small></details></div><span class="integration-state state-catalog">'+escapeHtml(item.task_id ? "TASK LINKED" : "PROFILE")+'</span></article>';
+  }).join("") : '<div class="integration-empty">No workforce activity has been recorded.</div>';
+  const more = $("#load-more-agent-events");
+  if (more) more.hidden = !state.agentEventsHasMore;
+};
 const loadWorkforce = async () => {
   const notice = $("#workforce-notice");
   try {
-    const [agents, assignments, events, tasks] = await Promise.all([
-      api("/api/agents"), api("/api/agent-assignments"), api("/api/agent-events"), api("/api/tasks?limit=100")
+    const [agents, assignments, events, performance, tasks] = await Promise.all([
+      api("/api/agents"), api("/api/agent-assignments"), api("/api/agent-events?limit=50&offset=0"), api("/api/agent-performance"), api("/api/tasks?limit=100")
     ]);
     state.agents = agents.agents || [];
     state.agentAssignments = assignments.assignments || [];
     state.agentEvents = events.events || [];
+    const agentPerformance = performance.agents || [];
+    state.agentEventOffset = state.agentEvents.length;
+    state.agentEventsHasMore = Boolean(events.page?.has_more);
     state.tasks = tasks.tasks || [];
+    const routingSelect = $("#task-routing-select");
+    routingSelect.innerHTML = '<option value="">Choose a task</option>' + state.tasks.filter((task) => !["completed","cancelled"].includes(task.status)).map((task) => '<option value="'+escapeHtml(task.id)+'">'+escapeHtml(task.title)+' · '+escapeHtml(task.priority)+'</option>').join("");
+    $("#task-routing-run").disabled = !state.tasks.some((task) => !["completed","cancelled"].includes(task.status));
     const openAssignments = state.agentAssignments.filter((item) => item.status === "proposed" || item.status === "accepted").length;
     $("#workforce-summary").innerHTML = [
       ["AGENTS", state.agents.length],
@@ -515,6 +854,10 @@ const loadWorkforce = async () => {
       ["OPEN ASSIGNMENTS", openAssignments],
       ["RECENT EVENTS", state.agentEvents.length]
     ].map(([label, value]) => '<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
+    $("#agent-performance").innerHTML = agentPerformance.length ? agentPerformance.map((item) => {
+      const rate = item.completion_rate === null ? "Not enough resolved assignments" : Number(item.completion_rate).toFixed(1) + "%";
+      return '<article class="integration-row"><div><strong>'+escapeHtml(item.agent_name)+'</strong><small>'+escapeHtml(item.agent_status.toUpperCase())+' · '+escapeHtml(item.total_assignments)+' total · '+escapeHtml(item.open_assignments)+' open · '+escapeHtml(item.completed_assignments)+' completed</small><small>Declined: '+escapeHtml(item.declined_assignments)+' · Cancelled: '+escapeHtml(item.cancelled_assignments)+' · Resolved: '+escapeHtml(item.resolved_assignments)+'</small><small>Last assignment activity: '+escapeHtml(item.last_assignment_activity || "No assignment activity")+'</small></div><span class="integration-state state-catalog">'+escapeHtml(rate)+'</span></article>';
+    }).join("") : '<div class="integration-empty">No agent profiles are available for performance reporting.</div>';
     $("#agent-directory").innerHTML = state.agents.length ? state.agents.map((agent) => {
       let capabilities = [];
       try { capabilities = JSON.parse(agent.capabilities_json || "[]"); } catch { capabilities = []; }
@@ -531,19 +874,47 @@ const loadWorkforce = async () => {
       ).join("");
       return '<article class="integration-row"><div><strong>'+escapeHtml(item.agent_name)+'</strong><small>'+escapeHtml(task?.title || item.task_id)+' · '+escapeHtml(item.notes || "No assignment notes")+'</small></div><label class="assignment-status-label"><span>ASSIGNMENT</span><select data-assignment-status="'+escapeHtml(item.id)+'">'+options+'</select></label></article>';
     }).join("") : '<div class="integration-empty">No task assignments have been proposed.</div>';
-    $("#agent-events").innerHTML = state.agentEvents.length ? state.agentEvents.map((item) => {
-      const details = item.details || {};
-      return '<article class="integration-row"><div><strong>'+escapeHtml(item.event_type)+'</strong><small>'+escapeHtml(item.agent_id)+' · '+escapeHtml(item.created_at)+'</small></div><span class="integration-state state-catalog">'+escapeHtml(item.task_id ? "TASK LINKED" : "PROFILE")+'</span></article>';
-    }).join("") : '<div class="integration-empty">No workforce activity has been recorded.</div>';
+    renderAgentEvents();
     filterWorkforce();
     notice.textContent = "";
   } catch (error) {
     notice.textContent = error.message + " If migrations 0008–0009 have not been approved and applied, Task Engine or Workforce data is not available yet.";
   }
 };
+const renderTaskRoutingPreview = (routing) => {
+  const candidates = routing.candidates || [];
+  $("#task-routing-results").innerHTML = '<div class="integration-summary">'+[
+    ["AVAILABLE CANDIDATES", routing.candidate_count],
+    ["SUGGESTED AGENT", routing.suggested_agent_id ? (candidates.find((item) => item.agent_id === routing.suggested_agent_id)?.agent_name || "Selected") : "No capability match"],
+    ["AUTOMATIC ASSIGNMENT", "DISABLED"]
+  ].map(([label,value]) => '<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("")+'</div>' +
+  (candidates.length ? candidates.map((item) => '<article class="project-impact-row"><div><strong>'+escapeHtml(item.agent_name)+(item.recommended?' · Suggested':'')+'</strong><small>'+escapeHtml(item.role)+' · '+escapeHtml(item.open_assignments)+' open assignments · Match score '+escapeHtml(item.match_score)+'</small><small>Matched capabilities: '+escapeHtml(item.matched_capabilities.length ? item.matched_capabilities.join(", ") : "None")+'</small><small>'+escapeHtml(item.recommendation_reason)+'</small></div><span class="integration-state '+(item.recommended?'state-attention':'state-catalog')+'">'+(item.recommended?'SUGGESTED':'CANDIDATE')+'</span></article>').join("") : '<div class="integration-empty">No available agents are registered. Create and activate an agent profile before comparing routing candidates.</div>');
+};
+const runTaskRoutingPreview = async () => {
+  const taskId = $("#task-routing-select").value;
+  const notice = $("#task-routing-notice");
+  if (!taskId) { notice.textContent = "Choose a task before previewing routing."; return; }
+  const button = $("#task-routing-run");
+  button.disabled = true;
+  notice.textContent = "Comparing declared capabilities and owner-scoped open workload…";
+  $("#task-routing-results").innerHTML = "";
+  try {
+    const result = await api("/api/tasks/"+encodeURIComponent(taskId)+"/routing-preview");
+    renderTaskRoutingPreview(result.routing);
+    notice.textContent = "Preview completed at "+new Date(result.routing.generated_at).toLocaleString()+". No assignment was created; execution and automatic routing remain disabled.";
+  } catch (error) {
+    notice.textContent = "Routing preview unavailable: "+error.message;
+  } finally { button.disabled = false; }
+};
+$("#task-routing-run").addEventListener("click", runTaskRoutingPreview);
+$("#task-routing-select").addEventListener("change", () => {
+  $("#task-routing-run").disabled = !$("#task-routing-select").value;
+  $("#task-routing-results").innerHTML = "";
+  $("#task-routing-notice").textContent = "Preview uses declared capability matches and current open assignment counts only.";
+});
 const filterWorkforce = () => {
   const query = state.query.trim().toLowerCase();
-  for (const selector of ["#agent-directory", "#agent-assignments", "#agent-events"]) {
+  for (const selector of ["#agent-directory", "#agent-performance", "#agent-assignments", "#agent-events"]) {
     const container = $(selector);
     for (const item of container.children) item.hidden = Boolean(query) && !item.textContent.toLowerCase().includes(query);
   }
@@ -614,6 +985,20 @@ const maintainKnowledgeIndex = async () => {
     button.disabled = false;
   }
 };
+const renderKnowledgeFreshness = (report) => {
+  const summary = report.summary || {};
+  $("#knowledge-freshness-summary").innerHTML = [
+    ["PUBLISHED", summary.total_documents || 0],
+    ["FRESH", summary.fresh_documents || 0],
+    ["REVIEW SOON · 60+ DAYS", summary.aging_documents || 0],
+    ["STALE · 90+ DAYS", summary.stale_documents || 0]
+  ].map(([label,value]) => '<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
+  const items = report.review_queue || [];
+  $("#knowledge-freshness-list").innerHTML = items.length ? items.map((item) =>
+    '<article class="integration-row"><div><strong>'+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.source_type)+' · Version '+escapeHtml(item.current_version)+' · Updated '+escapeHtml(item.updated_at)+'</small><small>'+escapeHtml(item.days_since_update)+' days since update · '+escapeHtml(item.freshness.toUpperCase())+'</small></div><button class="secondary-button" type="button" data-knowledge-edit="'+escapeHtml(item.id)+'">Review document</button></article>'
+  ).join("") : '<div class="integration-empty">No published documents need a freshness review.</div>';
+  if (report.review_queue_truncated) $("#knowledge-freshness-list").insertAdjacentHTML("beforeend", '<p class="field-help">Showing the 25 oldest documents in the review queue. Summary counts include all published documents.</p>');
+};
 const loadKnowledge = async () => {
   const notice = $("#knowledge-notice");
   try {
@@ -623,6 +1008,13 @@ const loadKnowledge = async () => {
     state.knowledge = result.documents || [];
     renderKnowledge();
     notice.textContent = "";
+    try {
+      const freshness = await api("/api/knowledge/freshness");
+      renderKnowledgeFreshness(freshness.freshness || {});
+    } catch (freshnessError) {
+      $("#knowledge-freshness-summary").innerHTML = '<div class="integration-empty">Freshness report unavailable: '+escapeHtml(freshnessError.message)+'</div>';
+      $("#knowledge-freshness-list").innerHTML = "";
+    }
     await loadKnowledgeIndexStatus();
   } catch (error) {
     notice.textContent = error.message + " If migration 0010 has not been approved and applied, the Knowledge library is not available yet.";
@@ -661,6 +1053,47 @@ const renderMonitoringIncidents = (incidents) => {
         : "";
     return '<article class="monitoring-incident"><div class="monitoring-incident-top"><span class="monitoring-severity severity-'+escapeHtml(incident.severity)+'">'+escapeHtml(incident.severity.toUpperCase())+'</span><span class="integration-state state-'+escapeHtml(incident.status)+'">'+escapeHtml(incident.status.toUpperCase())+'</span></div><h4>'+escapeHtml(incident.issue_code.replaceAll("_"," "))+'</h4><p>'+escapeHtml(incident.summary)+'</p><small>First seen '+escapeHtml(new Date(incident.first_seen_at+"Z").toLocaleString())+' · Last seen '+escapeHtml(new Date(incident.last_seen_at+"Z").toLocaleString())+' · Count '+escapeHtml(incident.occurrence_count)+'</small><div class="monitoring-incident-actions">'+actions+'<button class="secondary-button" type="button" data-incident-events="'+escapeHtml(incident.id)+'">Event history</button></div><div id="incident-events-'+escapeHtml(incident.id)+'" class="monitoring-incident-events" hidden></div></article>';
   }).join("") : '<div class="integration-empty">No incidents recorded yet. Use “Evaluate & record incidents” to persist the current health signals.</div>';
+};
+const loadEmergencyOperations = async () => {
+  const notice = $("#emergency-notice");
+  notice.textContent = "Loading owner-scoped incident and approval signals…";
+  try {
+    const [monitoringResult, incidentResult, approvalResult] = await Promise.all([
+      api("/api/monitoring/overview"),
+      api("/api/monitoring/incidents"),
+      api("/api/approvals")
+    ]);
+    const monitoring = monitoringResult.monitoring;
+    const incidents = (incidentResult.incidents || []).filter((incident) => incident.status === "open" || incident.status === "acknowledged");
+    const now = Date.now();
+    const pendingApprovals = (approvalResult.approvals || []).filter((approval) =>
+      approval.status === "pending" && Date.parse(approval.expires_at) > now
+    );
+    const criticalSignals = (monitoring.issues || []).filter((issue) => issue.severity === "critical").reduce((sum, issue) => sum + Number(issue.count || 0), 0);
+    const summary = [
+      ["MONITORING STATUS", String(monitoring.status || "unknown").toUpperCase()],
+      ["ACTIVE INCIDENTS", incidents.length],
+      ["CRITICAL SIGNALS", criticalSignals],
+      ["PENDING APPROVALS", pendingApprovals.length],
+      ["FAILED TASK RUNS · 24H", monitoring.checks.failedTaskRuns24h],
+      ["OVERDUE TASKS", monitoring.checks.overdueTasks]
+    ];
+    $("#emergency-summary").innerHTML = summary.map(([label, value]) =>
+      '<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>'
+    ).join("");
+    $("#emergency-incidents").innerHTML = incidents.length ? incidents.map((incident) =>
+      '<article class="monitoring-incident"><div class="monitoring-incident-top"><span class="monitoring-severity severity-'+escapeHtml(incident.severity)+'">'+escapeHtml(String(incident.severity).toUpperCase())+'</span><span class="integration-state state-'+escapeHtml(incident.status)+'">'+escapeHtml(String(incident.status).toUpperCase())+'</span></div><h4>'+escapeHtml(incident.issue_code.replaceAll("_"," "))+'</h4><p>'+escapeHtml(incident.summary)+'</p><small>Occurrences: '+escapeHtml(incident.occurrence_count)+' · Last seen '+escapeHtml(new Date(incident.last_seen_at+"Z").toLocaleString())+'</small><div class="monitoring-incident-actions"><button class="secondary-button" type="button" data-view="monitoring">Open incident controls</button></div></article>'
+    ).join("") : '<div class="integration-empty">No open or acknowledged incidents.</div>';
+    $("#emergency-approvals").innerHTML = pendingApprovals.length ? pendingApprovals.map((approval) =>
+      '<article class="integration-row"><div><strong>'+escapeHtml(approval.action.replaceAll("_"," "))+'</strong><small>'+escapeHtml(approval.target_type)+' · '+escapeHtml(approval.target_id)+' · '+escapeHtml(approval.environment)+'</small><small>Risk: '+escapeHtml(approval.risk_level)+' · Expires '+escapeHtml(new Date(approval.expires_at).toLocaleString())+'</small></div><span class="integration-state state-pending">PENDING</span></article>'
+    ).join("") : '<div class="integration-empty">No unexpired pending approvals.</div>';
+    notice.textContent = "Signals refreshed at "+new Date(monitoring.generatedAt).toLocaleString()+". All actions remain manual and owner-controlled.";
+  } catch (error) {
+    notice.textContent = "Emergency operations data is unavailable: "+error.message+". Open Monitoring or Approvals to inspect each source directly.";
+    $("#emergency-summary").innerHTML = '<div class="integration-empty">Operational signals could not be loaded.</div>';
+    $("#emergency-incidents").innerHTML = '<div class="integration-empty">Incident data unavailable.</div>';
+    $("#emergency-approvals").innerHTML = '<div class="integration-empty">Approval data unavailable.</div>';
+  }
 };
 const loadMonitoring = async () => {
   const notice = $("#monitoring-notice");
@@ -721,12 +1154,23 @@ const renderAnalyticsSnapshots = (snapshots) => {
 const loadAnalytics = async () => {
   const notice = $("#analytics-notice");
   try {
-    const [result, history] = await Promise.all([
+    const [result, history, projectAnalytics, projectList] = await Promise.all([
       api("/api/analytics/overview"),
-      api("/api/analytics/snapshots")
+      api("/api/analytics/snapshots"),
+      api("/api/analytics/projects"),
+      api("/api/projects")
     ]);
+    const impactSelect = $("#impact-project-select");
+    const availableProjects = projectList.projects || [];
+    impactSelect.innerHTML = '<option value="">Choose a project</option>' + availableProjects.map((project) => '<option value="'+escapeHtml(project.id)+'">'+escapeHtml(project.name)+'</option>').join("");
+    $("#impact-project-run").disabled = availableProjects.length === 0;
     state.analytics = result.analytics;
     renderAnalyticsSnapshots(history.snapshots || []);
+    const projects = projectAnalytics.projects || [];
+    $("#project-analytics").innerHTML = projects.length ? projects.map((project) => {
+      const rate = project.completion_rate === null ? "No eligible tasks" : Number(project.completion_rate).toFixed(1) + "% complete";
+      return '<article class="project-analytics-row"><div class="project-analytics-heading"><strong>'+escapeHtml(project.project_name)+'</strong><span class="integration-state state-'+escapeHtml(project.project_status)+'">'+escapeHtml(project.project_status.toUpperCase())+'</span></div><div class="project-analytics-metrics"><span>'+escapeHtml(project.total_tasks)+' tasks</span><span>'+escapeHtml(project.open_tasks)+' open</span><span>'+escapeHtml(project.blocked_tasks)+' blocked</span><span>'+escapeHtml(project.overdue_tasks)+' overdue</span><span>'+escapeHtml(project.completed_tasks)+' completed</span><span>'+escapeHtml(project.cancelled_tasks)+' cancelled</span></div><div class="project-analytics-foot"><strong>'+escapeHtml(rate)+'</strong><small>Last task activity: '+escapeHtml(project.last_task_activity || "No task activity")+'</small></div></article>';
+    }).join("") : '<div class="integration-empty">No projects are available for analytics.</div>';
     const totals = state.analytics.totals;
     $("#analytics-summary").innerHTML = [
       ["TASKS", totals.tasks], ["OPEN TASKS", totals.openTasks],
@@ -754,15 +1198,78 @@ const loadAnalytics = async () => {
     notice.textContent = error.message + " Required domain migrations must be applied before Analytics can aggregate every module.";
   }
 };
+const renderProjectImpact = (impact) => {
+  const rows = impact.impacted_projects || [];
+  $("#impact-project-results").innerHTML = '<div class="integration-summary">'+[
+    ["DIRECT DEPENDENTS", impact.direct_dependents],
+    ["TRANSITIVE DEPENDENTS", impact.transitive_dependents],
+    ["TOTAL IMPACTED", impact.total_impacted_projects]
+  ].map(([label,value]) => '<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("")+'</div>' +
+  (rows.length ? rows.map((item) => '<article class="project-impact-row"><div><strong>'+escapeHtml(item.name)+'</strong><small>'+escapeHtml(item.kind)+' · '+escapeHtml(item.status)+' · '+(item.dependency_depth===1?'Direct dependent':'Depth '+escapeHtml(item.dependency_depth))+'</small></div><span class="integration-state state-'+(item.impact_type==="direct"?'attention':'catalog')+'">'+escapeHtml(item.impact_type.toUpperCase())+'</span></article>').join("") : '<div class="integration-empty">No other workspace currently depends on this project.</div>');
+};
+const runProjectImpactAnalysis = async () => {
+  const projectId = $("#impact-project-select").value;
+  const notice = $("#impact-project-notice");
+  if (!projectId) { notice.textContent = "Choose a workspace before running impact analysis."; return; }
+  const button = $("#impact-project-run");
+  button.disabled = true;
+  notice.textContent = "Analyzing owner-scoped dependency relationships…";
+  $("#impact-project-results").innerHTML = "";
+  try {
+    const result = await api("/api/projects/"+encodeURIComponent(projectId)+"/impact");
+    renderProjectImpact(result.impact);
+    notice.textContent = "Read-only analysis completed at "+new Date(result.impact.generated_at).toLocaleString()+". No workspace records were changed.";
+  } catch (error) {
+    notice.textContent = "Impact analysis unavailable: "+error.message;
+  } finally { button.disabled = false; }
+};
+$("#impact-project-run").addEventListener("click", runProjectImpactAnalysis);
+$("#impact-project-select").addEventListener("change", () => {
+  $("#impact-project-run").disabled = !$("#impact-project-select").value;
+  $("#impact-project-results").innerHTML = "";
+  $("#impact-project-notice").textContent = "Run analysis to inspect direct and transitive dependents.";
+});
 const filterAnalytics = () => {
   const query = state.query.trim().toLowerCase();
   for (const item of $("#analytics-breakdowns").children) item.hidden = Boolean(query) && !item.textContent.toLowerCase().includes(query);
+  for (const item of $("#project-analytics").children) item.hidden = Boolean(query) && !item.textContent.toLowerCase().includes(query);
 };
 const ORCHESTRATION_NEXT_STATUSES = {
   draft: ["draft", "ready", "cancelled"],
   ready: ["ready", "completed", "cancelled"],
   completed: ["completed"],
   cancelled: ["cancelled"]
+};
+const renderOrchestrationSimulation = (simulation) => {
+  const panel = $("#orchestration-simulation-panel");
+  const target = $("#orchestration-simulation");
+  if (!panel || !target) return;
+  panel.hidden = false;
+  const summary = [
+    ["ORDERED", simulation.ordered_count],
+    ["WAITING", simulation.waiting_count],
+    ["BLOCKED", simulation.blocked_count],
+    ["COMPLETED", simulation.completed_count]
+  ];
+  const summaryHtml = '<div class="integration-summary">'+summary.map(([label,value]) =>
+    '<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>'
+  ).join("")+'</div>';
+  const readiness = '<div class="workforce-boundary"><strong>'+ (simulation.can_mark_ready ? "Readiness checks pass" : "Readiness blocked") +'</strong><span>'+
+    (simulation.can_mark_ready ? "The plan satisfies current readiness checks. This preview does not change its status." : "Resolve the listed blockers before the plan can be marked ready.")+
+    (simulation.can_complete ? " All plan tasks are already completed." : "")+'</span></div>';
+  const issues = simulation.issues.length
+    ? '<ul class="orchestration-simulation-issues">'+simulation.issues.map((issue) =>
+        '<li><strong>'+escapeHtml(issue.code.replaceAll("_"," "))+'</strong><span>'+escapeHtml(issue.message)+'</span></li>'
+      ).join("")+'</ul>'
+    : '<p class="field-help">No readiness blockers were detected.</p>';
+  const steps = simulation.steps.length
+    ? '<ol class="orchestration-steps">'+simulation.steps.map((step) =>
+        '<li><span class="orchestration-position">'+(Number(step.position)+1)+'</span><div><strong>'+escapeHtml(step.task_title)+'</strong><small>'+escapeHtml(step.task_status.replaceAll("_"," "))+' · '+escapeHtml(step.state)+'</small>'+
+        (step.waiting_for.length ? '<small>Waiting for: '+escapeHtml(step.waiting_for.join(", "))+'</small>' : '')+
+        (step.blockers.length ? '<small>'+escapeHtml(step.blockers.join(" "))+'</small>' : '')+'</div></li>'
+      ).join("")+'</ol>'
+    : '<div class="integration-empty">This plan has no tasks to simulate.</div>';
+  target.innerHTML = '<p class="field-help">Plan: '+escapeHtml(simulation.plan_title)+' · Simulated '+escapeHtml(simulation.simulated_at)+'</p>'+summaryHtml+readiness+issues+steps;
 };
 const loadOrchestrator = async () => {
   const notice = $("#orchestrator-notice");
@@ -786,7 +1293,7 @@ const loadOrchestrator = async () => {
       const steps = (plan.steps || []).map((step) =>
         '<li><span class="orchestration-position">'+(Number(step.position)+1)+'</span><div><strong>'+escapeHtml(step.task_title)+'</strong><small>'+escapeHtml(step.task_status.replaceAll("_"," "))+'</small></div></li>'
       ).join("");
-      return '<article class="orchestration-card"><div class="agent-card-top"><span class="agent-type">'+(plan.step_count || 0)+' TASKS</span><span class="integration-state state-'+escapeHtml(plan.status)+'">'+escapeHtml(plan.status.toUpperCase())+'</span></div><h3>'+escapeHtml(plan.title)+'</h3>'+(plan.description?'<p>'+escapeHtml(plan.description)+'</p>':'')+'<ol class="orchestration-steps">'+steps+'</ol><div class="orchestration-actions"><label><span>PLAN STATUS</span><select data-orchestration-status="'+escapeHtml(plan.id)+'">'+options+'</select></label></div></article>';
+      return '<article class="orchestration-card"><div class="agent-card-top"><span class="agent-type">'+(plan.step_count || 0)+' TASKS</span><span class="integration-state state-'+escapeHtml(plan.status)+'">'+escapeHtml(plan.status.toUpperCase())+'</span></div><h3>'+escapeHtml(plan.title)+'</h3>'+(plan.description?'<p>'+escapeHtml(plan.description)+'</p>':'')+'<ol class="orchestration-steps">'+steps+'</ol><div class="orchestration-actions"><button type="button" class="secondary-button" data-simulate-orchestration="'+escapeHtml(plan.id)+'">Simulate</button><label><span>PLAN STATUS</span><select data-orchestration-status="'+escapeHtml(plan.id)+'">'+options+'</select></label></div></article>';
     }).join("") : '<div class="integration-empty">No orchestration plans yet. Create a plan from existing Task Engine records.</div>';
     filterOrchestrator();
     notice.textContent = "";
@@ -996,19 +1503,22 @@ const loadAutomation = async () => {
     const result = await api("/api/automations");
     state.automationWorkflows = result.workflows || [];
     const workflowEntries = await mapWithConcurrency(state.automationWorkflows, 4, async (workflow) => {
-      const [runs, versions] = await Promise.allSettled([
+      const [runs, versions, events] = await Promise.allSettled([
         api("/api/automations/" + encodeURIComponent(workflow.id) + "/runs"),
-        api("/api/automations/" + encodeURIComponent(workflow.id) + "/versions")
+        api("/api/automations/" + encodeURIComponent(workflow.id) + "/versions"),
+        api("/api/automations/" + encodeURIComponent(workflow.id) + "/events")
       ]);
       return [workflow.id, {
         runs: runs.status === "fulfilled" ? runs.value.runs || [] : [],
         versions: versions.status === "fulfilled" ? versions.value.versions || [] : [],
-        partial: runs.status === "rejected" || versions.status === "rejected"
+        events: events.status === "fulfilled" ? events.value.events || [] : [],
+        partial: runs.status === "rejected" || versions.status === "rejected" || events.status === "rejected"
       }];
     });
     const validWorkflowEntries = workflowEntries.filter((item) => Array.isArray(item));
     state.automationRuns = Object.fromEntries(validWorkflowEntries.map(([id, data]) => [id, data.runs]));
     state.automationVersions = Object.fromEntries(validWorkflowEntries.map(([id, data]) => [id, data.versions]));
+    state.automationEvents = Object.fromEntries(validWorkflowEntries.map(([id, data]) => [id, data.events]));
     const workflowHistoryIssues = workflowEntries.filter((item) => !Array.isArray(item) || item[1].partial).length;
     state.automationHistoryPartial = Object.fromEntries(validWorkflowEntries.map(([id,data]) => [id, data.partial]));
     const runs = Object.values(state.automationRuns).flat();
@@ -1025,11 +1535,13 @@ const loadAutomation = async () => {
       const statusOptions = ["draft","ready","paused","archived"].map((value)=>'<option value="'+value+'" '+(workflow.status===value?"selected":"")+'>'+value.toUpperCase()+'</option>').join("");
       const workflowRuns = state.automationRuns[workflow.id] || [];
       const versions = state.automationVersions[workflow.id] || [];
+      const events = state.automationEvents[workflow.id] || [];
+      const eventRows = events.map((event)=>'<div class="automation-version-row"><strong>'+escapeHtml(event.event_type.replaceAll("."," · "))+'</strong><small>'+escapeHtml(event.created_at)+' · Actor '+escapeHtml(event.actor_id)+'</small>'+(event.run_id?'<small>Run '+escapeHtml(event.run_id)+'</small>':'')+'<small>'+escapeHtml(JSON.stringify(event.details || {}))+'</small></div>').join("");
       const versionRows = versions.map((version)=>'<div class="automation-version-row"><strong>Version '+escapeHtml(version.version_number)+'</strong><small>'+escapeHtml(version.definition_hash)+' · '+escapeHtml(version.created_at)+'</small></div>').join("");
       const runRows = workflowRuns.length ? workflowRuns.map((run)=>
         '<article class="automation-run"><div><strong>Dry-run plan · '+escapeHtml(run.status.toUpperCase())+'</strong><small>Version '+escapeHtml(run.version_number)+' · '+escapeHtml(run.step_count)+' steps · '+escapeHtml(run.created_at)+'</small><small>'+(Number(run.requires_approval)===1?"Approval required before any future execution.":"Read-only plan; no action executed.")+'</small></div><div class="automation-run-actions"><button class="mini-button" type="button" data-inspect-automation-run="'+escapeHtml(run.id)+'">Inspect</button>'+(run.status==="planned"?'<button class="mini-button" type="button" data-cancel-automation-run="'+escapeHtml(run.id)+'">Cancel</button>':'')+'</div><div class="automation-run-steps" data-automation-run-steps="'+escapeHtml(run.id)+'" hidden></div></article>'
       ).join("") : '<div class="integration-empty">No dry-run plans recorded.</div>';
-      return '<article class="automation-workflow-card" data-automation-card="'+escapeHtml(workflow.id)+'"><div class="automation-workflow-heading"><div><span class="agent-type">VERSION '+escapeHtml(workflow.current_version)+'</span><h3>'+escapeHtml(workflow.name)+'</h3><p>'+escapeHtml(workflow.description || "No description provided.")+'</p></div><span class="integration-state state-'+escapeHtml(workflow.status)+'">'+escapeHtml(workflow.status.toUpperCase())+'</span></div>'+(state.automationHistoryPartial?.[workflow.id]?'<p class="command-data-note">Some run or version history is unavailable for this workflow.</p>':'')+'<div class="automation-step-list">'+steps.map((step,index)=>'<div class="automation-step"><span>'+(index+1)+'</span><div><strong>'+escapeHtml(step.action_type)+'</strong><small>'+escapeHtml(step.risk_level)+' · '+escapeHtml(step.timeout_ms)+' ms · '+escapeHtml(step.retry_limit)+' retries</small></div><span class="integration-state '+(step.risk_level==="read"?"state-connected":"state-blocked")+'">'+(step.risk_level==="read"?"PLAN":"BLOCKED")+'</span></div>').join("")+'</div><div class="automation-workflow-controls"><label><span>WORKFLOW STATUS</span><select data-automation-status="'+escapeHtml(workflow.id)+'">'+statusOptions+'</select></label><button class="mini-button" type="button" data-plan-automation="'+escapeHtml(workflow.id)+'" '+(workflow.status!=="ready"?"disabled":"") +'>Create dry-run plan</button></div><details class="automation-version-history"><summary>Version history ('+versions.length+')</summary><div class="automation-version-list">'+versionRows+'</div></details><details class="automation-version-editor"><summary>Create immutable next version</summary><form class="automation-version-form" data-automation-version-form="'+escapeHtml(workflow.id)+'"><textarea name="steps_json" rows="8" spellcheck="false">'+escapeHtml(JSON.stringify(steps,null,2))+'</textarea><button class="mini-button" type="submit" '+(!["draft","paused"].includes(workflow.status)?"disabled":"")+'>Save next version</button><small>Only draft or paused workflows can receive a new version.</small></form></details><form class="automation-trigger-form" data-automation-trigger-form="'+escapeHtml(workflow.id)+'"><select name="trigger_type"><option value="manual">Manual trigger</option><option value="schedule">Schedule trigger</option><option value="event">Event trigger</option></select><input name="config_json" maxlength="2000" value="{}" aria-label="Trigger configuration JSON"><button class="mini-button" type="submit">Add disabled trigger</button></form><div class="automation-runs"><strong>Run history</strong>'+runRows+'</div></article>';
+      return '<article class="automation-workflow-card" data-automation-card="'+escapeHtml(workflow.id)+'"><div class="automation-workflow-heading"><div><span class="agent-type">VERSION '+escapeHtml(workflow.current_version)+'</span><h3>'+escapeHtml(workflow.name)+'</h3><p>'+escapeHtml(workflow.description || "No description provided.")+'</p></div><span class="integration-state state-'+escapeHtml(workflow.status)+'">'+escapeHtml(workflow.status.toUpperCase())+'</span></div>'+(state.automationHistoryPartial?.[workflow.id]?'<p class="command-data-note">Some run or version history is unavailable for this workflow.</p>':'')+'<div class="automation-step-list">'+steps.map((step,index)=>'<div class="automation-step"><span>'+(index+1)+'</span><div><strong>'+escapeHtml(step.action_type)+'</strong><small>'+escapeHtml(step.risk_level)+' · '+escapeHtml(step.timeout_ms)+' ms · '+escapeHtml(step.retry_limit)+' retries</small></div><span class="integration-state '+(step.risk_level==="read"?"state-connected":"state-blocked")+'">'+(step.risk_level==="read"?"PLAN":"BLOCKED")+'</span></div>').join("")+'</div><div class="automation-workflow-controls"><label><span>WORKFLOW STATUS</span><select data-automation-status="'+escapeHtml(workflow.id)+'">'+statusOptions+'</select></label><button class="mini-button" type="button" data-plan-automation="'+escapeHtml(workflow.id)+'" '+(workflow.status!=="ready"?"disabled":"") +'>Create dry-run plan</button></div><details class="automation-version-history"><summary>Version history ('+versions.length+')</summary><div class="automation-version-list">'+versionRows+'</div></details><details class="automation-version-editor"><summary>Create immutable next version</summary><form class="automation-version-form" data-automation-version-form="'+escapeHtml(workflow.id)+'"><textarea name="steps_json" rows="8" spellcheck="false">'+escapeHtml(JSON.stringify(steps,null,2))+'</textarea><button class="mini-button" type="submit" '+(!["draft","paused"].includes(workflow.status)?"disabled":"")+'>Save next version</button><small>Only draft or paused workflows can receive a new version.</small></form></details><form class="automation-trigger-form" data-automation-trigger-form="'+escapeHtml(workflow.id)+'"><select name="trigger_type"><option value="manual">Manual trigger</option><option value="schedule">Schedule trigger</option><option value="event">Event trigger</option></select><input name="config_json" maxlength="2000" value="{}" aria-label="Trigger configuration JSON"><button class="mini-button" type="submit">Add disabled trigger</button></form><div class="automation-runs"><strong>Run history</strong>'+runRows+'</div><details class="automation-version-history"><summary>Audit history ('+events.length+')</summary><div class="automation-version-list">'+(eventRows || '<p class="field-help">No audit events recorded yet.</p>')+'</div></details></article>';
     }).join("") : '<div class="integration-empty">No automation workflows defined. Save a workflow to begin versioned planning.</div>';
     filterAutomation();
     notice.textContent = workflowHistoryIssues ? workflowHistoryIssues+" workflow history record set(s) could not be fully loaded. Other workflows remain available; refresh to retry." : "";
@@ -1066,12 +1578,17 @@ const loadAIProviders = async () => {
     }).join("") : '<div class="integration-empty">No AI provider connections configured.</div>';
     const connectionOptions = connections.map((item)=>'<option value="'+escapeHtml(item.id)+'">'+escapeHtml(item.display_name)+' · '+escapeHtml(item.provider_key)+'</option>').join("");
     $("#ai-model-profile-form").elements.connection_id.innerHTML = '<option value="">Choose a connection</option>'+connectionOptions;
+    const providerFilter = $("#ai-model-provider-filter");
+    const selectedProvider = providerFilter.value;
+    const modelProviders = [...new Map(models.map((item)=>[item.provider_key, item.provider_name || item.provider_key])).entries()].sort((a,b)=>String(a[1]).localeCompare(String(b[1])));
+    providerFilter.innerHTML = '<option value="">All configured providers</option>'+modelProviders.map(([key,name])=>'<option value="'+escapeHtml(key)+'">'+escapeHtml(name)+'</option>').join("");
+    providerFilter.value = modelProviders.some(([key])=>key===selectedProvider) ? selectedProvider : "";
     const modelOptions = models.map((item)=>'<option value="'+escapeHtml(item.id)+'">'+escapeHtml(item.display_name)+' · '+escapeHtml(item.model_key)+'</option>').join("");
     $("#ai-routing-profile-form").elements.primary_model_profile_id.innerHTML = '<option value="">Choose primary model</option>'+modelOptions;
     $("#ai-routing-profile-form").elements.fallback_profile_ids.innerHTML = modelOptions;
     $("#ai-model-profiles").innerHTML = models.length ? models.map((model)=>{
       const capabilities = model.capabilities || [];
-      return '<article class="ai-model-profile-card"><div><strong>'+escapeHtml(model.display_name)+'</strong><small>'+escapeHtml(model.provider_name)+' · '+escapeHtml(model.model_key)+'</small><div class="ai-provider-capabilities">'+capabilities.map((cap)=>'<span>'+escapeHtml(cap.replaceAll("_"," "))+'</span>').join("")+'</div></div><span class="integration-state state-'+escapeHtml(model.status)+'">'+escapeHtml(model.status.toUpperCase())+'</span><small>'+escapeHtml(model.context_window || "Context window not set")+' · EXECUTION DISABLED</small></article>';
+      return '<article class="ai-model-profile-card" data-model-provider="'+escapeHtml(model.provider_key)+'" data-model-capabilities="'+escapeHtml(capabilities.join(" "))+'"><div><strong>'+escapeHtml(model.display_name)+'</strong><small>'+escapeHtml(model.provider_name)+' · '+escapeHtml(model.model_key)+'</small><div class="ai-provider-capabilities">'+capabilities.map((cap)=>'<span>'+escapeHtml(cap.replaceAll("_"," "))+'</span>').join("")+'</div></div><span class="integration-state state-'+escapeHtml(model.status)+'">'+escapeHtml(model.status.toUpperCase())+'</span><small>'+escapeHtml(model.context_window || "Context window not set")+' · EXECUTION DISABLED</small></article>';
     }).join("") : '<div class="integration-empty">No model profiles configured.</div>';
     $("#ai-routing-profiles").innerHTML = routes.length ? routes.map((route)=>
       '<article class="ai-routing-profile-card"><div><strong>'+escapeHtml(route.name)+'</strong><small>'+escapeHtml(route.purpose)+' · Version '+escapeHtml(route.version_number)+'</small></div><span class="integration-state state-'+escapeHtml(route.status)+'">'+escapeHtml(route.status.toUpperCase())+'</span><small>Primary: '+escapeHtml(models.find((model)=>model.id===route.primary_model_profile_id)?.display_name || route.primary_model_profile_id)+' · '+escapeHtml((route.fallback_profile_ids || []).length)+' fallback(s) · EXECUTION DISABLED</small><button class="mini-button" type="button" data-preview-ai-route="'+escapeHtml(route.id)+'">Preview route</button></article>'
@@ -1087,8 +1604,20 @@ const loadAIProviders = async () => {
 };
 const filterAIProviders = () => {
   const query = state.query.trim().toLowerCase();
-  for (const selector of ["#ai-provider-catalog","#ai-provider-connections","#ai-model-profiles","#ai-routing-profiles","#ai-provider-events"]) {
+  const modelQuery = $("#ai-model-search").value.trim().toLowerCase();
+  const provider = $("#ai-model-provider-filter").value;
+  const capability = $("#ai-model-capability-filter").value;
+  for (const selector of ["#ai-provider-catalog","#ai-provider-connections","#ai-routing-profiles","#ai-provider-events"]) {
     for (const item of $(selector).children) item.hidden = Boolean(query) && !item.textContent.toLowerCase().includes(query);
+  }
+  for (const item of $("#ai-model-profiles").children) {
+    const text = item.textContent.toLowerCase();
+    const matchesGlobal = !query || text.includes(query);
+    const matchesModel = !modelQuery || text.includes(modelQuery);
+    const matchesProvider = !provider || item.dataset.modelProvider === provider;
+    const capabilities = (item.dataset.modelCapabilities || "").split(/\s+/);
+    const matchesCapability = !capability || capabilities.includes(capability);
+    item.hidden = !(matchesGlobal && matchesModel && matchesProvider && matchesCapability);
   }
 };
 const loadMCPRegistry = async () => {
@@ -1125,6 +1654,84 @@ const loadMCPRegistry = async () => {
     notice.textContent = "";
   } catch (error) {
     notice.textContent = error.message + " Confirm migration 0021 is available before using MCP.";
+  }
+};
+const loadGitHubWorkspace = async () => {
+  const notice = $("#github-workspace-notice");
+  try {
+    const [connectionsResult, syncResult] = await Promise.all([
+      api("/api/provider-connections"),
+      api("/api/provider-sync-state")
+    ]);
+    const connections = (connectionsResult.connections || []).filter((item)=>item.provider_key==="github");
+    const repositories = [];
+    let offset = 0, total = 0, inventoryComplete = false;
+    for (let page = 0; page < 100; page++) {
+      const result = await api("/api/resources?provider=github&type=repository&limit=100&offset="+offset);
+      total = Number(result.total || 0);
+      repositories.push(...(result.resources || []).filter((item)=>item.resource_type==="repository"));
+      if (result.next_offset === null || result.next_offset === undefined) { inventoryComplete = true; break; }
+      const next = Number(result.next_offset);
+      if (!Number.isSafeInteger(next) || next <= offset || next > 10000) break;
+      offset = next;
+    }
+    const sync = (syncResult.sync || []).filter((item)=>item.provider_key==="github");
+    state.githubWorkspaceData = { connections, repositories, sync, inventoryComplete };
+    $("#github-workspace-summary").innerHTML = [
+      ["CONNECTED ORGANIZATIONS",connections.filter((item)=>item.status==="connected").length],
+      ["DISCOVERED REPOSITORIES",total],
+      ["SYNC RECORDS",sync.length]
+    ].map(([label,value])=>'<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
+    $("#github-connections").innerHTML = connections.length ? connections.map((item)=>
+      '<article class="integration-row"><div><strong>'+escapeHtml(item.display_name)+'</strong><small>'+escapeHtml(item.external_account_id)+' · GitHub App installation</small></div><div class="provider-discovery-actions"><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(String(item.status).replaceAll("_"," ").toUpperCase())+'</span>'+(item.status==="connected"?'<button class="mini-button" type="button" data-github-discover="repository" data-connection="'+escapeHtml(item.id)+'">Discover repositories</button>':'')+'<button class="mini-button" type="button" data-view="integrations">Manage connection</button></div></article>'
+    ).join("") : '<div class="integration-empty">No GitHub organization is connected. Open Integrations to install or reconnect the GitHub App.</div>';
+    $("#github-repository-count").textContent = total+" repositories";
+    $("#github-repositories").innerHTML = repositories.length ? repositories.map((item)=>{
+      const href = safeHttpUrl(item.canonical_url);
+      const link = href && new URL(href).protocol === "https:" ? '<a href="'+escapeHtml(href)+'" target="_blank" rel="noopener noreferrer">Open repository ↗</a>' : "";
+      return '<article class="integration-row"><div><strong>'+escapeHtml(item.display_name)+'</strong><small>'+escapeHtml(item.workspace_name || "Unassigned workspace")+' · '+escapeHtml(item.environment)+' · Updated '+escapeHtml(item.last_synced_at || "not synced")+'</small></div><div class="provider-discovery-actions"><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(item.status.toUpperCase())+'</span>'+link+'<button class="mini-button" type="button" data-view="integrations">Open engineering review</button></div></article>';
+    }).join("") : '<div class="integration-empty">No repositories have been discovered yet. Connect a GitHub organization and run repository discovery.</div>';
+    notice.textContent = (inventoryComplete ? "Complete" : "Partial, capped") + " read-only GitHub inventory loaded. Pull requests, branches, commits and workflow runs are available in Integrations; write operations are not enabled.";
+  } catch (error) {
+    notice.textContent = error.message + " GitHub organization inventory could not be loaded.";
+    $("#github-connections").textContent = "GitHub connections unavailable.";
+    $("#github-repositories").textContent = "Repository inventory unavailable.";
+  }
+};
+const loadOrganization = async () => {
+  const notice = $("#organization-notice");
+  try {
+    const result = await api("/api/admin");
+    state.adminData = result;
+    const profile = result.profile || {};
+    const members = result.members || [];
+    const roles = (result.roles || []).reduce((groups, item) => {
+      const existing = groups.find((group) => group.role === item.role);
+      if (existing) existing.permissions.push(item.permission_key);
+      else groups.push({ role: item.role, permissions: [item.permission_key] });
+      return groups;
+    }, []);
+    $("#organization-summary").innerHTML = [
+      ["MEMBERSHIP RECORDS", members.length],
+      ["DEFINED ROLES", roles.length],
+      ["MEMBER MANAGEMENT", result.membership_management_enabled ? "ENABLED" : "NOT AVAILABLE"]
+    ].map(([label,value])=>'<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
+    $("#organization-profile").innerHTML = '<article class="integration-row"><div><strong>'+escapeHtml(profile.organization_display_name || "Organization name not set")+'</strong><small>Timezone: '+escapeHtml(profile.timezone || "Not configured")+' · Contact: '+escapeHtml(profile.contact_label || "Not configured")+'</small></div><span class="integration-state state-catalog">OWNER SCOPE</span></article>';
+    $("#organization-members").innerHTML = members.length ? members.map((member)=>
+      '<article class="integration-row"><div><strong>'+(member.role === "owner" ? "Workspace owner" : "Workspace member")+'</strong><small>Membership created '+escapeHtml(member.created_at || "date unavailable")+'</small></div><span class="integration-state state-'+(member.status==="active"?"healthy":"attention")+'">'+escapeHtml(String(member.role).toUpperCase())+' · '+escapeHtml(String(member.status).toUpperCase())+'</span></article>'
+    ).join("") : '<div class="integration-empty">No membership records are available.</div>';
+    $("#organization-membership-status").textContent = result.membership_management_enabled
+      ? "Membership lifecycle controls are available."
+      : "Additional members, invitations and delegated roles are not available yet. The application currently scopes data by individual Cloudflare Access subject; a shared organization tenant and trusted dynamic member directory are still required.";
+    $("#organization-roles").innerHTML = roles.length ? roles.map((group)=>
+      '<article class="integration-row"><div><strong>'+escapeHtml(group.role.toUpperCase())+'</strong><small>'+escapeHtml(group.permissions.join(" · "))+'</small></div><span class="integration-state state-catalog">'+escapeHtml(group.permissions.length)+' PERMISSIONS</span></article>'
+    ).join("") : '<div class="integration-empty">No role permissions are configured.</div>';
+    notice.textContent = "Organization profile and current owner-scoped membership loaded. This is not yet a shared multi-member organization.";
+  } catch (error) {
+    notice.textContent = error.message + " Organization data could not be loaded.";
+    $("#organization-profile").textContent = "Organization profile unavailable.";
+    $("#organization-members").textContent = "Membership data unavailable.";
+    $("#organization-roles").textContent = "Role catalog unavailable.";
   }
 };
 const loadAdmin = async () => {
@@ -1258,8 +1865,15 @@ const filterMCP = () => {
 };
 const setView = (view) => {
   state.view = view;
-  document.querySelectorAll("[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === view));
+  document.querySelectorAll("[data-view]").forEach((button) => {
+    const active = button.dataset.view === view;
+    button.classList.toggle("active", active);
+    if (active) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  });
   $("#mobile-more-toggle").classList.toggle("active", !["all", "favorites", "recent", "integrations", "approvals"].includes(view));
+  const organization = view === "organization";
+  const github = view === "github";
   const integrations = view === "integrations";
   const approvals = view === "approvals";
   const tasks = view === "tasks";
@@ -1267,6 +1881,7 @@ const setView = (view) => {
   const orchestrator = view === "orchestrator";
   const analytics = view === "analytics";
   const monitoring = view === "monitoring";
+  const emergency = view === "emergency";
   const knowledge = view === "knowledge";
   const centralAgent = view === "central-agent";
   const aiOffices = view === "ai-offices";
@@ -1282,6 +1897,8 @@ const setView = (view) => {
   $(".overview").hidden = !portfolioView;
   $(".operations-section").hidden = !portfolioView;
   $(".projects-section").hidden = !portfolioView;
+  $("#organization-section").hidden = !organization;
+  $("#github-section").hidden = !github;
   $("#integrations-section").hidden = !integrations;
   $("#approvals-section").hidden = !approvals;
   $("#task-section").hidden = !tasks;
@@ -1289,6 +1906,7 @@ const setView = (view) => {
   $("#orchestrator-section").hidden = !orchestrator;
   $("#analytics-section").hidden = !analytics;
   $("#monitoring-section").hidden = !monitoring;
+  $("#emergency-section").hidden = !emergency;
   $("#knowledge-section").hidden = !knowledge;
   $("#central-agent-section").hidden = !centralAgent;
   $("#ai-offices-section").hidden = !aiOffices;
@@ -1298,7 +1916,7 @@ const setView = (view) => {
   $("#mcp-section").hidden = !mcp;
   $("#admin-section").hidden = !admin;
   $("#security-section").hidden = !security;
-  $("#add-project").hidden = integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || knowledge || centralAgent || aiOffices || messenger || automation || aiProviders || mcp || admin || security;
+  $("#add-project").hidden = organization || github || integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || emergency || knowledge || centralAgent || aiOffices || messenger || automation || aiProviders || mcp || admin || security;
   $("#add-task").hidden = !tasks;
   $("#add-agent").hidden = !workforce;
   $("#add-orchestration-plan").hidden = !orchestrator;
@@ -1309,6 +1927,8 @@ const setView = (view) => {
   $("#add-automation").hidden = !automation;
   $("#add-ai-provider").hidden = !aiProviders;
   $("#add-mcp-server").hidden = !mcp;
+  if (organization) { loadOrganization(); return; }
+  if (github) { loadGitHubWorkspace(); return; }
   if (integrations) { loadIntegrations(); return; }
   if (approvals) { loadApprovals(); return; }
   if (tasks) { loadTasks(); return; }
@@ -1316,6 +1936,7 @@ const setView = (view) => {
   if (orchestrator) { loadOrchestrator(); return; }
   if (analytics) { loadAnalytics(); return; }
   if (monitoring) { loadMonitoring(); return; }
+  if (emergency) { loadEmergencyOperations(); return; }
   if (knowledge) { loadKnowledge(); return; }
   if (centralAgent) { loadCentralAgent(); return; }
   if (aiOffices) { loadAIOffices(); return; }
@@ -1400,6 +2021,19 @@ const render = () => {
   const roots = state.projects.filter((project) => included.has(project.id) && (!project.parent_id || !included.has(project.parent_id)));
   grid.innerHTML = roots.map((project) => renderNode(project)).join("");
 };
+window.__xuqLoadView = (view) => {
+  const loaders = {
+    organization: loadOrganization, github: loadGitHubWorkspace, integrations: loadIntegrations,
+    approvals: loadApprovals, tasks: loadTasks, workforce: loadWorkforce, orchestrator: loadOrchestrator,
+    analytics: loadAnalytics, monitoring: loadMonitoring, emergency: loadEmergencyOperations, knowledge: loadKnowledge,
+    "central-agent": loadCentralAgent, "ai-offices": loadAIOffices, messenger: loadMessenger,
+    automation: loadAutomation, "ai-providers": loadAIProviders, mcp: loadMCPRegistry,
+    admin: loadAdmin, security: loadSecurity
+  };
+  if (loaders[view]) return loaders[view]();
+  if (["all", "favorites", "recent"].includes(view)) return load();
+  throw new Error("workspace_view_unavailable");
+};
 const reorder = async (items, currentId, direction, endpoint) => {
   const ordered = [...items].sort((a,b)=>a.sort_order-b.sort_order);
   const index = ordered.findIndex((item)=>item.id===currentId), targetIndex=index+direction;
@@ -1409,11 +2043,17 @@ const reorder = async (items, currentId, direction, endpoint) => {
   await Promise.all(ordered.map((item,order)=>api(endpoint(item.id),{method:"PATCH",body:JSON.stringify({sort_order:order})})));
   await load();
 };
-$("#search").addEventListener("input", (event) => { state.query = event.target.value; renderGlobalSearch(event.target.value); if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else if (state.view === "orchestrator") filterOrchestrator(); else if (state.view === "analytics") filterAnalytics(); else if (state.view === "monitoring") filterMonitoring(); else if (state.view === "knowledge") renderKnowledge(); else if (state.view === "central-agent") loadCentralAgent(); else if (state.view === "ai-offices") filterAIOffices(); else if (state.view === "messenger") filterMessenger(); else if (state.view === "automation") filterAutomation(); else if (state.view === "ai-providers") filterAIProviders(); else if (state.view === "mcp") filterMCP(); else if (state.view === "admin") filterAdmin(); else if (state.view === "security") filterSecurity(); else render(); });
+$("#search").addEventListener("input", (event) => { state.query = event.target.value.trim().startsWith(">") || isNaturalLanguageCommandIntent(event.target.value) ? "" : event.target.value; renderGlobalSearch(event.target.value); if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else if (state.view === "orchestrator") filterOrchestrator(); else if (state.view === "analytics") filterAnalytics(); else if (state.view === "monitoring") filterMonitoring(); else if (state.view === "knowledge") renderKnowledge(); else if (state.view === "central-agent") loadCentralAgent(); else if (state.view === "ai-offices") filterAIOffices(); else if (state.view === "messenger") filterMessenger(); else if (state.view === "automation") filterAutomation(); else if (state.view === "ai-providers") filterAIProviders(); else if (state.view === "mcp") filterMCP(); else if (state.view === "admin") filterAdmin(); else if (state.view === "security") filterSecurity(); else render(); });
 $("#category-filter").addEventListener("change", (event) => { state.category = event.target.value; render(); });
 $("#environment-filter").addEventListener("change", (event) => { state.environment = event.target.value; render(); });
 $("#refresh-operations").addEventListener("click", loadOperations);
 $("#refresh-integrations").addEventListener("click", () => { state._resourceRows = null; state.resourceOffset = 0; loadIntegrations(); });
+$("#resource-inventory-search").addEventListener("change", () => { state._resourceRows = null; state.resourceOffset = 0; loadIntegrations(); });
+$("#resource-provider-filter").addEventListener("change", () => { state._resourceRows = null; state.resourceOffset = 0; loadIntegrations(); });
+$("#resource-status-filter").addEventListener("change", () => { state._resourceRows = null; state.resourceOffset = 0; loadIntegrations(); });
+$("#resource-lifecycle-filter").addEventListener("change", () => { state._resourceRows = null; state.resourceOffset = 0; loadIntegrations(); });
+$("#resource-environment-filter").addEventListener("change", () => { state._resourceRows = null; state.resourceOffset = 0; loadIntegrations(); });
+$("#resource-inventory-search").addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); state._resourceRows = null; state.resourceOffset = 0; loadIntegrations(); } });
 $("#refresh-approvals").addEventListener("click", loadApprovals);
 $("#refresh-tasks").addEventListener("click", loadTasks);
 $("#refresh-workforce").addEventListener("click", loadWorkforce);
@@ -1422,8 +2062,37 @@ $("#refresh-ai-offices").addEventListener("click", loadAIOffices);
 $("#refresh-messenger").addEventListener("click", loadMessenger);
 $("#refresh-automation").addEventListener("click", loadAutomation);
 $("#refresh-ai-providers").addEventListener("click", loadAIProviders);
+for (const selector of ["#ai-model-search", "#ai-model-provider-filter", "#ai-model-capability-filter"]) {
+  $(selector).addEventListener("input", filterAIProviders);
+  $(selector).addEventListener("change", filterAIProviders);
+}
 $("#refresh-mcp").addEventListener("click", loadMCPRegistry);
 $("#refresh-admin").addEventListener("click", loadAdmin);
+$("#export-audit-events").addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/audit-events/export?limit=5000", {
+      credentials: "same-origin",
+      headers: { accept: "text/csv" }
+    });
+    if (!response.ok) throw new Error("Audit export failed with HTTP " + response.status);
+    const blob = await response.blob();
+    const downloadUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = downloadUrl;
+    link.download = "xuq-security-audit-export.csv";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+    $("#security-notice").textContent = "Owner-scoped audit CSV export prepared. Sensitive metadata fields are excluded.";
+  } catch (error) {
+    $("#security-notice").textContent = "Audit export unavailable: " + error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
 $("#refresh-security").addEventListener("click", loadSecurity);
 $("#refresh-knowledge").addEventListener("click", loadKnowledge);
 $("#knowledge-index-maintain").addEventListener("click", maintainKnowledgeIndex);
@@ -1539,6 +2208,33 @@ providerDialog.addEventListener("close", () => {
   $("#cloudflare-account-field").hidden=true;
   $("#cloudflare-connect-submit").disabled=true;
 });
+$("#github-connections").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-github-discover]");
+  if (!button) return;
+  const connectionId = button.dataset.connection;
+  button.disabled = true;
+  const original = button.textContent;
+  button.textContent = "Discovering…";
+  try {
+    let cursor = null, discovered = 0, complete = false, pages = 0;
+    while (!complete && pages < 10) {
+      const result = await api("/api/provider-connections/"+encodeURIComponent(connectionId)+"/discover",{
+        method:"POST",body:JSON.stringify({resource_type:"repository",cursor})
+      });
+      discovered += result.discovered || 0;
+      cursor = result.next_cursor;
+      complete = Boolean(result.complete);
+      pages++;
+    }
+    $("#github-workspace-notice").textContent = (complete ? "Repository discovery completed: " : "Repository discovery paused at the safe page limit: ")+discovered+" repositories across "+pages+" page(s).";
+    await loadGitHubWorkspace();
+  } catch (error) {
+    $("#github-workspace-notice").textContent = error.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = original;
+  }
+});
 $("#provider-connections").addEventListener("click", async (event) => {
   const disconnectButton=event.target.closest("[data-disconnect-connection]");
   if (disconnectButton) {
@@ -1577,10 +2273,87 @@ $("#provider-connections").addEventListener("click", async (event) => {
       const result=await api("/api/provider-connections/"+encodeURIComponent(connectionId)+"/discover",{method:"POST",body:JSON.stringify({resource_type:resourceType,cursor})});
       discovered+=result.discovered||0; cursor=result.next_cursor; complete=Boolean(result.complete); pages++;
     }
-    showNotice((complete?"Cloudflare discovery completed: ":"Cloudflare discovery paused after the page limit; run discovery again to continue: ")+discovered+" "+(resourceType==="worker"?"Workers":"D1 databases")+" found across "+pages+" page(s).");
+    const resourceLabel=({worker:"Workers",d1_database:"D1 databases",r2_bucket:"R2 buckets",kv_namespace:"Workers KV namespaces",organization:"organizations",repository:"repositories",team:"teams",user:"accounts",project:"projects"})[resourceType]||resourceType.replaceAll("_"," ");
+    showNotice((complete?"Provider discovery completed: ":"Provider discovery paused after the page limit; run discovery again to continue: ")+discovered+" "+resourceLabel+" found across "+pages+" page(s).");
     await loadIntegrations();
   } catch(error) { showNotice(error.message); }
   finally { button.disabled=false; button.textContent=original; }
+});
+
+
+$("#resource-inventory").addEventListener("click", async (event) => {
+  const lifecycleButton = event.target.closest("[data-update-lifecycle]");
+  if (lifecycleButton) {
+    const resourceId = lifecycleButton.dataset.updateLifecycle;
+    const row = lifecycleButton.closest("tr");
+    const lifecycle = row?.querySelector("[data-resource-lifecycle]")?.value;
+    if (!resourceId || !lifecycle) return;
+    lifecycleButton.disabled = true;
+    try {
+      await api("/api/resources/"+encodeURIComponent(resourceId)+"/lifecycle",{method:"PATCH",body:JSON.stringify({lifecycle})});
+      $("#integrations-notice").textContent = "Resource inventory lifecycle updated. This does not change the resource at its provider.";
+      await loadIntegrations();
+    } catch(error) {
+      $("#integrations-notice").textContent = error.message;
+    } finally {
+      lifecycleButton.disabled = false;
+    }
+    return;
+  }
+  const assignButton = event.target.closest("[data-assign-resource]");
+  if (assignButton) {
+    const resourceId = assignButton.dataset.assignResource;
+    const row = assignButton.closest("tr");
+    const workspace = row?.querySelector("[data-resource-workspace]");
+    if (!resourceId || !workspace) return;
+    assignButton.disabled = true;
+    try {
+      await api("/api/resources/"+encodeURIComponent(resourceId)+"/workspace",{method:"PATCH",body:JSON.stringify({workspace_id:workspace.value||null})});
+      $("#integrations-notice").textContent = "Resource workspace assignment saved.";
+      await loadIntegrations();
+    } catch(error) {
+      $("#integrations-notice").textContent = error.message;
+    } finally {
+      assignButton.disabled = false;
+    }
+    return;
+  }
+  const button = event.target.closest("[data-github-pulls], [data-github-insight]");
+  if (!button) return;
+  const repository = button.dataset.repository || "";
+  const kind = button.dataset.githubInsight || "pull_requests";
+  if (!/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]{1,100}$/.test(repository) || !["pull_requests", "branches", "commits", "workflow_runs", "dependabot_alerts", "codeowners"].includes(kind)) {
+    $("#integrations-notice").textContent = "This repository reference is invalid. Run GitHub repository discovery again.";
+    return;
+  }
+  state.githubPullRequests = {
+    connectionId: button.dataset.connection,
+    repository,
+    kind,
+    state: $("#github-pull-request-state").value,
+    items: [],
+    nextPage: 1
+  };
+  $("#github-pull-requests-panel").hidden = false;
+  $("#github-pull-requests-title").textContent = kind === "pull_requests" ? "GitHub pull request review" : kind === "branches" ? "GitHub branch inventory" : kind === "commits" ? "GitHub commit history" : kind === "workflow_runs" ? "GitHub CI/CD workflow runs" : "GitHub dependency security alerts";
+  $("#github-pull-requests-context").textContent = repository+" · Read-only repository intelligence";
+  $("#github-pull-request-controls").hidden = kind !== "pull_requests";
+  $("#github-pull-requests-list").innerHTML = '<div class="loading">Loading '+kind.replaceAll("_"," ")+'…</div>';
+  $("#github-pull-requests-panel").scrollIntoView({ behavior: "smooth", block: "start" });
+  await loadGitHubPullRequests(false);
+});
+
+$("#github-pull-request-state").addEventListener("change", async () => {
+  if (!state.githubPullRequests || state.githubPullRequests.kind !== "pull_requests") return;
+  state.githubPullRequests.state = $("#github-pull-request-state").value;
+  state.githubPullRequests.pullRequests = [];
+  state.githubPullRequests.nextPage = 1;
+  await loadGitHubPullRequests(false);
+});
+$("#github-pull-requests-load-more").addEventListener("click", () => loadGitHubPullRequests(true));
+$("#github-pull-requests-close").addEventListener("click", () => {
+  $("#github-pull-requests-panel").hidden = true;
+  state.githubPullRequests = null;
 });
 
 $("#load-more-resources").addEventListener("click", () => loadIntegrations(true));
@@ -1628,7 +2401,22 @@ const refreshParentOptions = (selected = "", exclude = "") => {
   select.innerHTML='<option value="">Top-level workspace</option>'+options;
   select.value=selected || "";
 };
-$("#add-project").addEventListener("click", () => { $("#project-form").reset(); refreshParentOptions(); $("#project-dialog-title").textContent="Add project"; $("#project-form").dataset.mode="create"; delete $("#project-form").dataset.id; projectDialog.showModal(); });
+const refreshDependencyOptions = (selected = [], exclude = "") => {
+  const select = $("#project-dependencies");
+  const chosen = new Set(selected);
+  select.innerHTML = state.projects.filter((item)=>item.id!==exclude).map((item)=>
+    '<option value="'+escapeHtml(item.id)+'"'+(chosen.has(item.id)?' selected':'')+'>'+escapeHtml(item.name)+'</option>'
+  ).join("");
+};
+$("#add-project").addEventListener("click", () => {
+  $("#project-form").reset();
+  refreshParentOptions();
+  refreshDependencyOptions();
+  $("#project-dialog-title").textContent="Add project";
+  $("#project-form").dataset.mode="create";
+  delete $("#project-form").dataset.id;
+  projectDialog.showModal();
+});
 $("#add-mcp-server").addEventListener("click", () => {
   $("#mcp-server-form").elements.name.focus();
   $("#mcp-server-form").scrollIntoView({ behavior: "smooth", block: "center" });
@@ -2180,6 +2968,10 @@ $("#knowledge-list").addEventListener("click", async (event) => {
     ).join("") : '<div class="integration-empty">No versions are available.</div>';
   } catch (error) { panel.textContent = error.message; }
 });
+$("#knowledge-freshness-list").addEventListener("click", async (event) => {
+  const edit = event.target.closest("[data-knowledge-edit]");
+  if (edit) await openKnowledgeEditor(edit.dataset.knowledgeEdit);
+});
 $("#knowledge-list").addEventListener("change", async (event) => {
   const select = event.target.closest("[data-knowledge-status]");
   if (!select) return;
@@ -2287,6 +3079,20 @@ $("#orchestration-form").addEventListener("submit", async (event) => {
     await loadOrchestrator();
   } catch (error) { $("#orchestrator-notice").textContent = error.message; }
 });
+$("#orchestration-plans").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-simulate-orchestration]");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    const result = await api("/api/orchestration-plans/" + encodeURIComponent(button.dataset.simulateOrchestration) + "/simulation");
+    renderOrchestrationSimulation(result.simulation);
+    $("#orchestrator-notice").textContent = "Read-only simulation complete. No tasks or external systems were executed.";
+  } catch (error) {
+    $("#orchestrator-notice").textContent = "Simulation failed: " + error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
 $("#orchestration-plans").addEventListener("change", async (event) => {
   const select = event.target.closest("[data-orchestration-status]");
   if (!select) return;
@@ -2298,6 +3104,23 @@ $("#orchestration-plans").addEventListener("change", async (event) => {
     await loadOrchestrator();
   } catch (error) { $("#orchestrator-notice").textContent = error.message; await loadOrchestrator(); }
   finally { select.disabled = false; }
+});
+$("#load-more-agent-events").addEventListener("click", async () => {
+  const button = $("#load-more-agent-events");
+  button.disabled = true;
+  try {
+    const page = await api("/api/agent-events?limit=50&offset=" + state.agentEventOffset);
+    const incoming = page.events || [];
+    state.agentEvents = state.agentEvents.concat(incoming);
+    state.agentEventOffset += incoming.length;
+    state.agentEventsHasMore = Boolean(page.page?.has_more);
+    renderAgentEvents();
+    filterWorkforce();
+  } catch (error) {
+    $("#workforce-notice").textContent = "Older workforce activity could not be loaded: " + error.message;
+  } finally {
+    button.disabled = false;
+  }
 });
 $("#add-agent").addEventListener("click", () => {
   $("#agent-form").reset();
@@ -2341,11 +3164,6 @@ $("#agent-assignments").addEventListener("change", async (event) => {
     await loadWorkforce();
   } catch (error) { $("#workforce-notice").textContent = error.message; await loadWorkforce(); }
   finally { select.disabled = false; }
-});
-$("#add-task").addEventListener("click", () => {
-  $("#task-form").reset();
-  $("#task-workspace").innerHTML = '<option value="">Unassigned workspace</option>' + state.projects.map((item) => '<option value="'+escapeHtml(item.id)+'">'+escapeHtml(item.name)+'</option>').join("");
-  taskDialog.showModal();
 });
 $("#task-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -2628,12 +3446,22 @@ $("#task-template-list").addEventListener("click", async (event) => {
   finally { button.disabled = false; }
 });
 $("#project-form").addEventListener("submit", async (event) => {
-  event.preventDefault(); const form = new FormData(event.currentTarget);
+  event.preventDefault();
+  const formElement = event.currentTarget;
+  const form = new FormData(formElement);
   try {
     const payload = Object.fromEntries(form.entries());
-    if (event.currentTarget.dataset.mode === "edit") await api("/api/projects/"+event.currentTarget.dataset.id,{method:"PATCH",body:JSON.stringify(payload)});
-    else await api("/api/projects",{method:"POST",body:JSON.stringify(payload)});
-    projectDialog.close(); showNotice("Project saved."); await load();
+    const dependencyIds = [...formElement.elements.dependencies.selectedOptions].map((option)=>option.value);
+    delete payload.dependencies;
+    let projectId = formElement.dataset.id || "";
+    if (formElement.dataset.mode === "edit") {
+      await api("/api/projects/"+encodeURIComponent(projectId),{method:"PATCH",body:JSON.stringify(payload)});
+    } else {
+      const created = await api("/api/projects",{method:"POST",body:JSON.stringify(payload)});
+      projectId = created.id;
+    }
+    await api("/api/projects/"+encodeURIComponent(projectId)+"/dependencies",{method:"PUT",body:JSON.stringify({dependency_ids:dependencyIds})});
+    projectDialog.close(); showNotice("Project and dependency settings saved."); await load();
   } catch(error) { showNotice(error.message); }
 });
 $("#shortcut-form").addEventListener("submit", async (event) => {
@@ -2659,7 +3487,10 @@ grid.addEventListener("click", async (event) => {
       select.value=project.id; form.dataset.mode="create"; delete form.dataset.id;
       $("#shortcut-dialog-title").textContent="Add shortcut"; shortcutDialog.showModal();
     } else if (button.classList.contains("edit-project")) {
-      const form=$("#project-form"); form.reset(); form.elements.name.value=project.name; form.elements.description.value=project.description; form.elements.notes.value=project.notes || ""; form.elements.icon.value=project.icon; form.elements.kind.value=project.kind || "project"; form.elements.status.value=project.status || "active"; refreshParentOptions(project.parent_id || "", project.id); form.dataset.mode="edit"; form.dataset.id=project.id; $("#project-dialog-title").textContent="Edit project"; projectDialog.showModal();
+      const form=$("#project-form"); form.reset(); form.elements.name.value=project.name; form.elements.description.value=project.description; form.elements.notes.value=project.notes || ""; form.elements.icon.value=project.icon; form.elements.kind.value=project.kind || "project"; form.elements.status.value=project.status || "active"; refreshParentOptions(project.parent_id || "", project.id); form.dataset.mode="edit"; form.dataset.id=project.id; $("#project-dialog-title").textContent="Edit project";
+      const dependencyData = await api("/api/projects/"+encodeURIComponent(project.id)+"/dependencies");
+      refreshDependencyOptions((dependencyData.dependencies || []).map((item)=>item.depends_on_project_id), project.id);
+      projectDialog.showModal();
     } else if (button.classList.contains("delete-project")) {
       const children = state.projects.filter((item)=>item.parent_id===project.id);
       if (children.length) showNotice("Move or delete the "+children.length+" direct child workspace(s) before deleting this workspace.");
@@ -2844,17 +3675,17 @@ $("#search").addEventListener("keydown", (event) => {
     return;
   }
   if(event.key==="Enter"&&!$("#global-search-results").hidden){
-    const first=$("#global-search-results").querySelector("[data-global-search-result]");
+    const first=$("#global-search-results").querySelector("[data-global-search-result], [data-command-result]");
     if(first){event.preventDefault();first.click();}
   }
   if(event.key==="ArrowDown"&&!$("#global-search-results").hidden){
-    const first=$("#global-search-results").querySelector("[data-global-search-result]");
+    const first=$("#global-search-results").querySelector("[data-global-search-result], [data-command-result]");
     if(first){event.preventDefault();first.focus();}
   }
 });
 $("#global-search-results").addEventListener("keydown", (event) => {
   if(!["ArrowDown","ArrowUp"].includes(event.key))return;
-  const results=[...$("#global-search-results").querySelectorAll("[data-global-search-result]")];
+  const results=[...$("#global-search-results").querySelectorAll("[data-global-search-result], [data-command-result]")];
   const current=results.indexOf(document.activeElement);
   if(event.key==="ArrowUp"&&current===0){event.preventDefault();$("#search").focus();return;}
   const next=event.key==="ArrowDown"?Math.min(results.length-1,current+1):Math.max(0,current-1);
@@ -2865,14 +3696,20 @@ $("#security-section").addEventListener("click", (event) => {
   if(target)setView(target.dataset.securityView);
 });
 $("#global-search-results").addEventListener("click", (event) => {
+  const commandResult=event.target.closest("[data-command-result]");
+  if(commandResult){
+    const command=state._visibleCommandResults?.[Number(commandResult.dataset.commandResult)];
+    if(command)runUniversalCommand(command);
+    return;
+  }
   const result=event.target.closest("[data-global-search-result]");
   if(!result)return;
   const item=state._visibleGlobalSearch?.[Number(result.dataset.globalSearchResult)];
   if(!item)return;
   $("#global-search-results").hidden=true;
   $("#search").setAttribute("aria-expanded","false");
-  $("#search").value="";
-  state.query="";
+  $("#search").value=item.title;
+  state.query=item.title;
   setView(item.view);
 });
 $("#command-center").addEventListener("click", (event) => {

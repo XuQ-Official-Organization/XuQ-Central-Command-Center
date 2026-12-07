@@ -21,6 +21,7 @@ export interface CreateApprovalInput {
   environment: ApprovalEnvironment;
   justification?: string;
   now?: number;
+  ttlMs?: number;
 }
 
 const clean = (value: string, max: number): string => value.trim().slice(0, max);
@@ -41,7 +42,7 @@ export async function createActionApproval(env: Env, input: CreateApprovalInput)
   const now = input.now ?? Date.now();
   const id = crypto.randomUUID();
   const requestedAt = new Date(now).toISOString();
-  const expiresAt = new Date(now + 86_400_000).toISOString();
+  const expiresAt = new Date(now + approvalTtl(input.ttlMs)).toISOString();
   await env.DB.prepare(
     "INSERT INTO action_approvals (id, owner_id, requester_id, action, target_type, target_id, provider_key, risk_level, environment, justification, status, requested_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)"
   ).bind(

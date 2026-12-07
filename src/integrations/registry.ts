@@ -16,8 +16,8 @@ const PROVIDERS: readonly ProviderDefinition[] = [
   {
     key: "cloudflare",
     name: "Cloudflare",
-    description: "Cloudflare Workers and D1 database inventory.",
-    resourceTypes: ["worker", "d1_database"],
+    description: "Cloudflare Workers, D1 databases, R2 buckets, and Workers KV namespace inventory.",
+    resourceTypes: ["worker", "d1_database", "r2_bucket", "kv_namespace"],
     connectionMode: "api_token",
     implementationStatus: "read_only"
   },

@@ -87,7 +87,22 @@ test("Cloudflare Workers discovery normalizes safe fields and returns a bounded 
     requested = String(url);
     return response({
       success: true,
-      result: [{ id: "worker-one", created_on: "2026-12-01T00:00:00Z", modified_on: "2026-12-02T00:00:00Z", secret_token: "must-not-leak" }],
+      result: [{
+        id: "worker-one",
+        created_on: "2026-12-01T00:00:00Z",
+        modified_on: "2026-12-02T00:00:00Z",
+        usage_model: "standard",
+        compatibility_date: "2026-12-02",
+        compatibility_flags: ["nodejs_compat"],
+        handlers: ["fetch"],
+        has_assets: false,
+        has_modules: true,
+        logpush: false,
+        last_deployed_from: "api",
+        observability: { enabled: true },
+        bindings: [{ name: "PRIVATE_SECRET", text: "must-not-leak" }],
+        secret_token: "must-not-leak"
+      }],
       result_info: { page: 1, total_pages: 3 }
     });
   };
@@ -96,6 +111,11 @@ test("Cloudflare Workers discovery normalizes safe fields and returns a bounded 
     assert.equal(result.resources.length, 1);
     assert.equal(result.resources[0].providerKey, "cloudflare");
     assert.equal(result.resources[0].externalResourceId, "worker-one");
+    assert.equal(result.resources[0].metadata.compatibility_date, "2026-12-02");
+    assert.equal(result.resources[0].metadata.compatibility_flags, "nodejs_compat");
+    assert.equal(result.resources[0].metadata.handlers, "fetch");
+    assert.equal(result.resources[0].metadata.has_modules, true);
+    assert.equal(result.resources[0].metadata.observability_enabled, true);
     assert.equal(result.nextCursor, "2");
     assert.equal(result.complete, false);
     assert.doesNotMatch(JSON.stringify(result), /must-not-leak|secret_token/);
@@ -133,7 +153,7 @@ test("Cloudflare D1 discovery normalizes database metadata and rejects unsupport
     calls++;
     return response({
       success: true,
-      result: [{ uuid: "db-uuid", name: "workspace-db", version: "production", num_tables: 12, api_token: "must-not-leak" }],
+      result: [{ uuid: "db-uuid", name: "workspace-db", version: "production", jurisdiction: "global", num_tables: 12, file_size: 1048576, api_token: "must-not-leak" }],
       result_info: { page: 1, total_pages: 1 }
     });
   };
@@ -142,10 +162,69 @@ test("Cloudflare D1 discovery normalizes database metadata and rejects unsupport
     assert.equal(result.resources[0].resourceType, "d1_database");
     assert.equal(result.resources[0].displayName, "workspace-db");
     assert.equal(result.resources[0].metadata.num_tables, 12);
+    assert.equal(result.resources[0].metadata.jurisdiction, "global");
+    assert.equal(result.resources[0].metadata.file_size, 1048576);
     assert.equal(result.complete, true);
     assert.doesNotMatch(JSON.stringify(result), /must-not-leak|api_token/);
-    await assert.rejects(() => adapter.discoverCloudflareResources("D".repeat(32), "account_123", "r2_bucket", null), /cloudflare_resource_type_unsupported/);
+    await assert.rejects(() => adapter.discoverCloudflareResources("D".repeat(32), "account_123", "unknown_resource", null), /cloudflare_resource_type_unsupported/);
     assert.equal(calls, 1);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Cloudflare R2 bucket discovery follows opaque cursors and returns only safe metadata", async () => {
+  const adapter = await loadAdapter();
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    calls.push(String(url));
+    if (calls.length === 1) return response({
+      success: true,
+      result: {
+        buckets: [{ name: "assets", creation_date: "2026-12-01T00:00:00Z", location: "WNAM", storage_class: "Standard", credentials: "must-not-leak" }],
+      },
+      result_info: { cursor: "opaque-next_cursor" }
+    });
+    return response({ success: true, result: { buckets: [{ name: "archives" }] }, result_info: { cursor: null } });
+  };
+  try {
+    const first = await adapter.discoverCloudflareResources("G".repeat(32), "account_123", "r2_bucket", null);
+    assert.equal(first.resources[0].resourceType, "r2_bucket");
+    assert.equal(first.resources[0].displayName, "assets");
+    assert.equal(first.resources[0].metadata.location, "WNAM");
+    assert.equal(first.resources[0].metadata.storage_class, "Standard");
+    assert.equal(first.nextCursor, "r2:opaque-next_cursor");
+    assert.equal(first.complete, false);
+    assert.doesNotMatch(JSON.stringify(first), /must-not-leak|credentials/);
+    const second = await adapter.discoverCloudflareResources("G".repeat(32), "account_123", "r2_bucket", first.nextCursor);
+    assert.equal(second.resources[0].displayName, "archives");
+    assert.equal(second.nextCursor, null);
+    assert.equal(second.complete, true);
+    assert.match(calls[0], /r2\/buckets\?per_page=50/);
+    assert.match(calls[1], /cursor=opaque-next_cursor/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Cloudflare KV namespace discovery normalizes safe metadata and keeps pagination bounded", async () => {
+  const adapter = await loadAdapter();
+  const originalFetch = globalThis.fetch;
+  let requested = "";
+  globalThis.fetch = async (url) => {
+    requested = String(url);
+    return response({
+      success: true,
+      result: [{ id: "namespace-1", title: "cache", supports_url_encoding: true, secret: "must-not-leak" }],
+      result_info: { page: 1, total_pages: 2 }
+    });
+  };
+  try {
+    const result = await adapter.discoverCloudflareResources("H".repeat(32), "account_123", "kv_namespace", null);
+    assert.equal(result.resources[0].resourceType, "kv_namespace");
+    assert.equal(result.resources[0].externalResourceId, "namespace-1");
+    assert.equal(result.resources[0].metadata.supports_url_encoding, true);
+    assert.equal(result.nextCursor, "2");
+    assert.equal(result.complete, false);
+    assert.doesNotMatch(JSON.stringify(result), /must-not-leak|secret/);
+    assert.match(requested, /storage\/kv\/namespaces\?page=1&per_page=50/);
   } finally { globalThis.fetch = originalFetch; }
 });
 

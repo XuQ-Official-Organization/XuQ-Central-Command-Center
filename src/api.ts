@@ -3,24 +3,26 @@ import type { Env, Project } from "./types";
 import { getProviderDefinition, listProviderDefinitions } from "./integrations/registry";
 import { deleteProviderCredential, loadProviderCredential, storeProviderCredential } from "./integrations/credential-vault";
 import { createCloudflareAdapter, verifyCloudflareToken } from "./integrations/cloudflare-adapter";
-import { createGitHubAdapter } from "./integrations/github-adapter";
+import { createGitHubAdapter, listGitHubActionsArtifacts, listGitHubBranches, listGitHubCodeScanningAlerts, listGitHubCommits, listGitHubDependabotAlerts, getGitHubDefaultBranchProtection, getGitHubCodeOwners, listGitHubPullRequests, listGitHubWorkflowRuns, listGitHubWorkflows } from "./integrations/github-adapter";
 import { createGitHubInstallationToken, fetchGitHubInstallation } from "./integrations/github-app-auth";
 import { createSupabaseAdapter, verifySupabaseToken } from "./integrations/supabase-adapter";
 import { createVercelAdapter, verifyVercelToken } from "./integrations/vercel-adapter";
 import { createActionApproval, decideActionApproval } from "./operations/approval-service";
 import { authorizeControlPlaneChange } from "./operations/control-plane-authorization";
 import { addTaskDependency, createManualTaskRun, createTask, listTaskDependencies, listTaskEvents, listTaskRunEvents, listTaskRuns, listTasks, updateTask, updateTaskRunStatus } from "./operations/task-service";
+import { getProjectImpactReport, listProjectDependencies, replaceProjectDependencies } from "./operations/project-dependency-service";
 import type { TaskPriority, TaskRunStatus, TaskStatus } from "./operations/task-service";
 import { createTaskComment, createTaskFromTemplate, createTaskTemplateFromTask, deleteTaskTemplate, listTaskComments, listTaskTemplates } from "./operations/task-enhancements-service";
-import { assignAgentToTask, createAgent, listAgentAssignments, listAgentEvents, listAgents, updateAgentAssignment, updateAgentStatus } from "./operations/agent-service";
+import { assignAgentToTask, createAgent, getAgentPerformanceOverview, getTaskRoutingPreview, listAgentAssignments, listAgentEvents, listAgents, updateAgentAssignment, updateAgentStatus } from "./operations/agent-service";
 import type { AgentOperatingMode, AgentType, AgentStatus, AssignmentStatus } from "./operations/agent-service";
-import { backfillKnowledgeSearchIndex, createKnowledgeDocument, getKnowledgeDocument, getKnowledgeSearchIndexStatus, listKnowledgeDocuments, listKnowledgeEvents, listKnowledgeVersions, updateKnowledgeDocument, verifyKnowledgeSearchIndex } from "./operations/knowledge-service";
-import { getAnalyticsOverview } from "./operations/analytics-service";
+import { serializeAuditEventsCsv } from "./operations/audit-export";
+import { backfillKnowledgeSearchIndex, createKnowledgeDocument, getKnowledgeDocument, getKnowledgeFreshnessReport, getKnowledgeSearchIndexStatus, listKnowledgeDocuments, listKnowledgeEvents, listKnowledgeVersions, updateKnowledgeDocument, verifyKnowledgeSearchIndex } from "./operations/knowledge-service";
+import { getAnalyticsOverview, getProjectAnalytics } from "./operations/analytics-service";
 import { captureAnalyticsSnapshot, listAnalyticsSnapshots } from "./operations/analytics-snapshot-service";
 import { getMonitoringOverview } from "./operations/monitoring-service";
 import { evaluateMonitoringIncidents, listMonitoringIncidents, listMonitoringIncidentEvents, updateMonitoringIncident } from "./operations/monitoring-incident-service";
 import type { MonitoringIncidentStatus } from "./operations/monitoring-incident-service";
-import { createOrchestrationPlan, listOrchestrationEvents, listOrchestrationPlans, updateOrchestrationPlanStatus } from "./operations/orchestration-service";
+import { createOrchestrationPlan, listOrchestrationEvents, listOrchestrationPlans, simulateOrchestrationPlan, updateOrchestrationPlanStatus } from "./operations/orchestration-service";
 import type { OrchestrationStatus } from "./operations/orchestration-service";
 import type { KnowledgeSourceType, KnowledgeStatus } from "./operations/knowledge-service";
 import { hasBoundedJsonBody, isSameOriginJson } from "./security/request-guards";
@@ -28,7 +30,7 @@ import { getCentralAgentContext, getCentralAgentProfile, listCentralAgentIntakes
 import { addAIOfficeMember, createAIOffice, createAIOfficeHandoff, listAIOfficeEvents, listAIOfficeMembers, listAIOfficeResources, listAIOffices, listAIOfficeHandoffs, linkAIOfficeResource, updateAIOfficeHandoffStatus, updateAIOfficeMemberStatus, updateAIOfficeStatus } from "./operations/ai-office-service";
 import type { AIOfficeHandoffStatus, AIOfficeMembershipStatus, AIOfficeResourceType, AIOfficeRole, AIOfficeStatus } from "./operations/ai-office-service";
 import { createConversation, listConversations, listConversationEvents, listConversationMessages, markConversationRead, sendConversationMessage, updateConversationStatus } from "./operations/messenger-service";
-import { cancelAutomationRun, createAutomationTrigger, createAutomationVersion, createAutomationWorkflow, listAutomationVersions, listAutomationRunSteps, listAutomationRuns, listAutomationWorkflows, planAutomationRun, updateAutomationWorkflowStatus } from "./operations/automation-service";
+import { cancelAutomationRun, createAutomationTrigger, createAutomationVersion, createAutomationWorkflow, listAutomationVersions, listAutomationEvents, listAutomationRunSteps, listAutomationRuns, listAutomationWorkflows, planAutomationRun, updateAutomationWorkflowStatus } from "./operations/automation-service";
 import type { AutomationStepInput, AutomationTriggerType, AutomationWorkflowStatus } from "./operations/automation-service";
 import { createAIModelProfile, createAIProviderConnection, createAIRoutingProfile, listAIProviderControlPlane, previewAIRoutingProfile, revokeAIProviderCredential, storeAIProviderCredential } from "./ai/providers/service";
 import { getAIProviderDefinition } from "./ai/providers/registry";
@@ -475,6 +477,15 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     }
   }
 
+  const taskRoutingPreviewMatch = path.match(/^\/api\/tasks\/([\w-]+)\/routing-preview$/);
+  if (taskRoutingPreviewMatch && request.method === "GET") {
+    try {
+      return json({ routing: await getTaskRoutingPreview(env, ownerId, taskRoutingPreviewMatch[1]!) });
+    } catch (error) {
+      return json({ error: error instanceof Error && error.message === "task_not_found" ? "Task not found." : "Task routing preview is unavailable." }, 404);
+    }
+  }
+
   const taskMatch = path.match(/^\/api\/tasks\/([\w-]+)$/);
   if (taskMatch && request.method === "PATCH") {
     const body = await readSmallJson(request);
@@ -584,6 +595,10 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         ? "The current analytics report is too large to snapshot."
         : "Analytics snapshot could not be recorded. Confirm migration 0014 is available." }, 503);
     }
+  }
+
+  if (request.method === "GET" && path === "/api/analytics/projects") {
+    return json({ projects: await getProjectAnalytics(env, ownerId) });
   }
 
   if (request.method === "GET" && path === "/api/analytics/overview") {
@@ -898,6 +913,14 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       };
       return json({ error: messages[code] ?? "The automation workflow could not be created." }, 400);
     }
+  }
+
+  const automationEventsMatch = path.match(/^\/api\/automations\/([\w-]+)\/events$/);
+  if (automationEventsMatch && request.method === "GET") {
+    const workflow = await env.DB.prepare("SELECT id FROM automation_workflows WHERE id = ? AND owner_id = ?")
+      .bind(automationEventsMatch[1], ownerId).first<{ id: string }>();
+    if (!workflow) return json({ error: "Automation workflow not found." }, 404);
+    return json({ events: await listAutomationEvents(env, ownerId, workflow.id) });
   }
 
   const automationRunsMatch = path.match(/^\/api\/automations\/([\w-]+)\/runs$/);
@@ -1341,6 +1364,12 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     }
   }
 
+  const orchestrationSimulationMatch = path.match(/^\/api\/orchestration-plans\/([\w-]+)\/simulation$/);
+  if (orchestrationSimulationMatch && request.method === "GET") {
+    const simulation = await simulateOrchestrationPlan(env, ownerId, orchestrationSimulationMatch[1]);
+    return simulation ? json({ simulation }) : json({ error: "Orchestration plan not found." }, 404);
+  }
+
   const orchestrationEventsMatch = path.match(/^\/api\/orchestration-plans\/([\w-]+)\/events$/);
   if (orchestrationEventsMatch && request.method === "GET") {
     const plan = await env.DB.prepare("SELECT id FROM orchestration_plans WHERE id = ? AND owner_id = ?")
@@ -1410,13 +1439,27 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     }
   }
 
+  if (request.method === "GET" && path === "/api/agent-performance") {
+    return json({ agents: await getAgentPerformanceOverview(env, ownerId), scope: "assignment_outcomes_only" });
+  }
+
   if (request.method === "GET" && path === "/api/agent-assignments") {
     const taskId = cleanText(url.searchParams.get("task_id"), 128) || undefined;
     return json({ assignments: await listAgentAssignments(env, ownerId, taskId) });
   }
 
   if (request.method === "GET" && path === "/api/agent-events") {
-    return json({ events: await listAgentEvents(env, ownerId) });
+    const requestedLimit = Number(url.searchParams.get("limit") ?? 50);
+    const requestedOffset = Number(url.searchParams.get("offset") ?? 0);
+    const limit = Number.isSafeInteger(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 100) : 50;
+    const offset = Number.isSafeInteger(requestedOffset) ? Math.min(Math.max(requestedOffset, 0), 1_000_000) : 0;
+    const [events, total] = await Promise.all([
+      listAgentEvents(env, ownerId, limit, offset),
+      env.DB.prepare("SELECT COUNT(*) AS total FROM agent_events WHERE owner_id = ?")
+        .bind(ownerId).first<{ total: number }>()
+    ]);
+    const totalCount = Number(total?.total ?? 0);
+    return json({ events, page: { limit, offset, total: totalCount, has_more: offset + events.length < totalCount } });
   }
 
   const agentMatch = path.match(/^\/api\/agents\/([\w-]+)$/);
@@ -1474,6 +1517,10 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       };
       return json({ error: messages[code] ?? "The assignment could not be updated." }, code === "agent_assignment_conflict" ? 409 : 400);
     }
+  }
+
+  if (request.method === "GET" && path === "/api/knowledge/freshness") {
+    return json({ freshness: await getKnowledgeFreshnessReport(env, ownerId) });
   }
 
   if (request.method === "GET" && path === "/api/knowledge/index/status") {
@@ -1747,6 +1794,114 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     return Response.redirect(new URL("/?github_install=connected", url.origin), 303);
   }
 
+
+
+  if (request.method === "GET" && path === "/api/github/repository-insights") {
+    const connectionId = cleanText(url.searchParams.get("connection_id"), 80);
+    const repository = cleanText(url.searchParams.get("repository"), 220);
+    const [repositoryOwner, repositoryName, ...extra] = repository.split("/");
+    const kind = cleanText(url.searchParams.get("kind"), 20);
+    const pageValue = Number(url.searchParams.get("page") ?? 1);
+    if (!connectionId || !repositoryOwner || !repositoryName || extra.length || !["branches", "commits", "workflow_runs", "workflows", "branch_protection", "artifacts", "dependabot_alerts", "code_scanning_alerts", "codeowners"].includes(kind) || !Number.isSafeInteger(pageValue) || pageValue < 1 || pageValue > 10000) {
+      return json({ error: "Provide a connected GitHub account, owner/repository, supported insight type, and page." }, 400);
+    }
+    const connection = await env.DB.prepare(
+      "SELECT id, external_account_id FROM provider_connections WHERE id = ? AND owner_id = ? AND provider_key = 'github' AND status = 'connected'"
+    ).bind(connectionId, ownerId).first<{ id: string; external_account_id: string }>();
+    if (!connection) return json({ error: "Connected GitHub organization not found." }, 404);
+    if (repositoryOwner.toLowerCase() !== connection.external_account_id.toLowerCase()) {
+      return json({ error: "The repository must belong to the connected GitHub organization." }, 403);
+    }
+    try {
+      const payload = await loadProviderCredential(env, ownerId, connection.id);
+      if (!payload) return json({ error: "GitHub installation credentials are unavailable. Reconnect the organization." }, 503);
+      const installationId = String((JSON.parse(payload) as { installationId?: unknown }).installationId ?? "");
+      if (!/^\d{1,20}$/.test(installationId)) return json({ error: "GitHub installation credentials are invalid. Reconnect the organization." }, 503);
+      const installation = await createGitHubInstallationToken(env, installationId);
+      if (kind === "branches") {
+        const result = await listGitHubBranches(installation.token, repositoryOwner, repositoryName, pageValue);
+        return json({ repository, kind, items: result.branches, next_page: result.nextPage });
+      }
+      if (kind === "commits") {
+        const result = await listGitHubCommits(installation.token, repositoryOwner, repositoryName, pageValue);
+        return json({ repository, kind, items: result.commits, next_page: result.nextPage });
+      }
+      if (kind === "workflow_runs") {
+        const result = await listGitHubWorkflowRuns(installation.token, repositoryOwner, repositoryName, pageValue);
+        return json({ repository, kind, items: result.workflowRuns, next_page: result.nextPage });
+      }
+      if (kind === "workflows") {
+        const result = await listGitHubWorkflows(installation.token, repositoryOwner, repositoryName, pageValue);
+        return json({ repository, kind, items: result.workflows, next_page: result.nextPage });
+      }
+      if (kind === "branch_protection") {
+        const result = await getGitHubDefaultBranchProtection(installation.token, repositoryOwner, repositoryName);
+        return json({ repository, kind, protection: result });
+      }
+      if (kind === "artifacts") {
+        const result = await listGitHubActionsArtifacts(installation.token, repositoryOwner, repositoryName, pageValue);
+        return json({ repository, kind, items: result.artifacts, next_page: result.nextPage });
+      }
+      if (kind === "codeowners") {
+        const result = await getGitHubCodeOwners(installation.token, repositoryOwner, repositoryName);
+        return json({
+          repository, kind, items: result.rules, next_page: null,
+          codeowners_path: result.path, default_branch: result.defaultBranch, message: result.message
+        });
+      }
+      if (kind === "code_scanning_alerts") {
+        const result = await listGitHubCodeScanningAlerts(installation.token, repositoryOwner, repositoryName, pageValue);
+        return json({ repository, kind, items: result.alerts, next_page: result.nextPage });
+      }
+      const result = await listGitHubDependabotAlerts(installation.token, repositoryOwner, repositoryName, pageValue);
+      return json({ repository, kind, items: result.alerts, next_page: result.nextPage });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const status = code === "github_authorization_failed" ? 403 : code === "github_resource_not_found" ? 404 : code === "github_codeowners_too_large" ? 413 : code === "github_repository_invalid" || code === "github_cursor_invalid" ? 400 : 502;
+      const message = code === "github_authorization_failed" ? "GitHub installation cannot read this repository insight. Confirm the required GitHub App repository permission and that the security feature is enabled." :
+        code === "github_resource_not_found" ? "GitHub repository was not found." :
+        code === "github_codeowners_too_large" ? "The CODEOWNERS file exceeds the safe inspection limit." :
+        code === "github_provider_unavailable" ? "GitHub is temporarily unavailable. Try again later." :
+        "GitHub repository insights could not be loaded.";
+      return json({ error: message }, status);
+    }
+  }
+
+  if (request.method === "GET" && path === "/api/github/pull-requests") {
+    const connectionId = cleanText(url.searchParams.get("connection_id"), 80);
+    const repository = cleanText(url.searchParams.get("repository"), 220);
+    const [repositoryOwner, repositoryName, ...extra] = repository.split("/");
+    const stateValue = cleanText(url.searchParams.get("state"), 12) || "open";
+    const pageValue = Number(url.searchParams.get("page") ?? 1);
+    if (!connectionId || !repositoryOwner || !repositoryName || extra.length || !["open", "closed", "all"].includes(stateValue) || !Number.isSafeInteger(pageValue) || pageValue < 1 || pageValue > 10000) {
+      return json({ error: "Provide a connected GitHub account, owner/repository, valid state, and page." }, 400);
+    }
+    const connection = await env.DB.prepare(
+      "SELECT id, external_account_id FROM provider_connections WHERE id = ? AND owner_id = ? AND provider_key = 'github' AND status = 'connected'"
+    ).bind(connectionId, ownerId).first<{ id: string; external_account_id: string }>();
+    if (!connection) return json({ error: "Connected GitHub organization not found." }, 404);
+    if (repositoryOwner.toLowerCase() !== connection.external_account_id.toLowerCase()) {
+      return json({ error: "The repository must belong to the connected GitHub organization." }, 403);
+    }
+    try {
+      const payload = await loadProviderCredential(env, ownerId, connection.id);
+      if (!payload) return json({ error: "GitHub installation credentials are unavailable. Reconnect the organization." }, 503);
+      const installationId = String((JSON.parse(payload) as { installationId?: unknown }).installationId ?? "");
+      if (!/^\d{1,20}$/.test(installationId)) return json({ error: "GitHub installation credentials are invalid. Reconnect the organization." }, 503);
+      const installation = await createGitHubInstallationToken(env, installationId);
+      const result = await listGitHubPullRequests(installation.token, repositoryOwner, repositoryName, stateValue as "open" | "closed" | "all", pageValue);
+      return json({ repository, state: stateValue, pull_requests: result.pullRequests, next_page: result.nextPage });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const status = code === "github_authorization_failed" ? 403 : code === "github_resource_not_found" ? 404 : code === "github_repository_invalid" || code === "github_pull_request_state_invalid" || code === "github_cursor_invalid" ? 400 : 502;
+      const message = code === "github_authorization_failed" ? "GitHub installation cannot read this repository." :
+        code === "github_resource_not_found" ? "GitHub repository was not found." :
+        code === "github_provider_unavailable" ? "GitHub is temporarily unavailable. Try again later." :
+        "GitHub pull requests could not be loaded.";
+      return json({ error: message }, status);
+    }
+  }
+
   if (request.method === "GET" && path === "/api/provider-connections") {
     const result = await env.DB.prepare(
       "SELECT id, provider_key, display_name, external_account_id, status, scopes_json, last_checked_at, created_at, updated_at FROM provider_connections WHERE owner_id = ? ORDER BY provider_key, display_name LIMIT 200"
@@ -1999,6 +2154,52 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     }
   }
 
+
+
+  const resourceWorkspaceMatch = path.match(/^\/api\/resources\/([\w-]+)\/workspace$/);
+  if (resourceWorkspaceMatch && request.method === "PATCH") {
+    if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request);
+    if (!body || !(body.workspace_id === null || typeof body.workspace_id === "string")) return json({ error: "Choose a valid workspace or unassign this resource." }, 400);
+    const resourceId = resourceWorkspaceMatch[1]!;
+    const existing = await env.DB.prepare(
+      "SELECT id, workspace_id FROM resource_inventory WHERE id = ? AND owner_id = ?"
+    ).bind(resourceId, ownerId).first<{ id: string; workspace_id: string | null }>();
+    if (!existing) return json({ error: "Resource not found." }, 404);
+    const workspaceId = typeof body.workspace_id === "string" ? cleanText(body.workspace_id, 80) : null;
+    if (workspaceId && !(await ownsProject(env, ownerId, workspaceId))) return json({ error: "Choose a workspace in your own portfolio." }, 400);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE resource_inventory SET workspace_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?").bind(workspaceId, resourceId, ownerId),
+      env.DB.prepare("INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(
+        crypto.randomUUID(), ownerId, ownerId, "resource.workspace.assigned", "resource_inventory", resourceId, "succeeded",
+        JSON.stringify({ previous_workspace_id: existing.workspace_id, workspace_id: workspaceId })
+      )
+    ]);
+    return json({ resource_id: resourceId, workspace_id: workspaceId });
+  }
+
+
+  const resourceLifecycleMatch = path.match(/^\/api\/resources\/([\w-]+)\/lifecycle$/);
+  if (resourceLifecycleMatch && request.method === "PATCH") {
+    if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request);
+    const lifecycle = cleanText(body?.lifecycle, 24);
+    if (!body || !["active", "paused", "archived"].includes(lifecycle)) return json({ error: "Choose active, paused, or archived inventory status." }, 400);
+    const resourceId = resourceLifecycleMatch[1]!;
+    const existing = await env.DB.prepare(
+      "SELECT id, lifecycle FROM resource_inventory WHERE id = ? AND owner_id = ?"
+    ).bind(resourceId, ownerId).first<{ id: string; lifecycle: string }>();
+    if (!existing) return json({ error: "Resource not found." }, 404);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE resource_inventory SET lifecycle = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?").bind(lifecycle, resourceId, ownerId),
+      env.DB.prepare("INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(
+        crypto.randomUUID(), ownerId, ownerId, "resource.lifecycle.updated", "resource_inventory", resourceId, "succeeded",
+        JSON.stringify({ previous_lifecycle: existing.lifecycle, lifecycle })
+      )
+    ]);
+    return json({ resource_id: resourceId, lifecycle });
+  }
+
   if (request.method === "GET" && path === "/api/resources") {
     const limitValue = Number(url.searchParams.get("limit") ?? 50);
     const offsetValue = Number(url.searchParams.get("offset") ?? 0);
@@ -2006,11 +2207,17 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     const offset = Number.isSafeInteger(offsetValue) ? Math.min(Math.max(offsetValue, 0), 10000) : 0;
     const filters: string[] = ["r.owner_id = ?"];
     const values: Array<string | number> = [ownerId];
+    const searchTerm = cleanText(url.searchParams.get("q"), 120);
+    if (searchTerm) {
+      filters.push("(instr(lower(r.display_name), lower(?)) > 0 OR instr(lower(r.description), lower(?)) > 0 OR instr(lower(r.resource_type), lower(?)) > 0 OR instr(lower(r.provider_key), lower(?)) > 0)");
+      values.push(searchTerm, searchTerm, searchTerm, searchTerm);
+    }
     for (const [parameter, column, max] of [
       ["provider", "r.provider_key", 64],
       ["type", "r.resource_type", 100],
       ["status", "r.status", 24],
       ["environment", "r.environment", 24],
+      ["lifecycle", "r.lifecycle", 24],
       ["workspace_id", "r.workspace_id", 80]
     ] as const) {
       const value = cleanText(url.searchParams.get(parameter), max);
@@ -2019,14 +2226,28 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     const where = filters.join(" AND ");
     const [items, count] = await Promise.all([
       env.DB.prepare(
-        "SELECT r.id, r.workspace_id, p.name AS workspace_name, r.connection_id, r.provider_key, r.resource_type, r.external_resource_id, r.display_name, r.description, r.canonical_url, r.environment, r.lifecycle, r.status, r.capabilities_json, r.last_synced_at, r.updated_at FROM resource_inventory r LEFT JOIN projects p ON p.id = r.workspace_id AND p.owner_id = r.owner_id WHERE " + where + " ORDER BY r.updated_at DESC, r.id LIMIT ? OFFSET ?"
+        "SELECT r.id, r.workspace_id, p.name AS workspace_name, r.connection_id, r.provider_key, r.resource_type, r.external_resource_id, r.display_name, r.description, r.canonical_url, r.environment, r.lifecycle, r.status, r.capabilities_json, r.metadata_json, r.last_synced_at, r.updated_at FROM resource_inventory r LEFT JOIN projects p ON p.id = r.workspace_id AND p.owner_id = r.owner_id WHERE " + where + " ORDER BY r.updated_at DESC, r.id LIMIT ? OFFSET ?"
       ).bind(...values, limit, offset).all<Record<string, unknown>>(),
       env.DB.prepare("SELECT COUNT(*) AS total FROM resource_inventory r WHERE " + where).bind(...values).first<{ total: number }>()
     ]);
     const resources = items.results.map((row) => ({
       ...row,
       canonical_url: safeProviderUrl(row.canonical_url),
-      capabilities: (() => { try { const value = JSON.parse(String(row.capabilities_json ?? "[]")); return Array.isArray(value) ? value.filter((item) => typeof item === "string").slice(0, 100) : []; } catch { return []; } })()
+      capabilities: (() => { try { const value = JSON.parse(String(row.capabilities_json ?? "[]")); return Array.isArray(value) ? value.filter((item) => typeof item === "string").slice(0, 100) : []; } catch { return []; } })(),
+      metadata: (() => {
+        try {
+          const parsed = JSON.parse(String(row.metadata_json ?? "{}")) as unknown;
+          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+          const safe: Record<string, string | number | boolean | null> = {};
+          for (const [key, value] of Object.entries(parsed as Record<string, unknown>).slice(0, 24)) {
+            if (!/^[a-z][a-z0-9_]{0,63}$/.test(key) || /token|secret|credential|password|private|authorization|access_key|signing_key/i.test(key)) continue;
+            if (typeof value === "string") safe[key] = value.slice(0, 240);
+            else if (typeof value === "number" && Number.isFinite(value)) safe[key] = value;
+            else if (typeof value === "boolean" || value === null) safe[key] = value;
+          }
+          return safe;
+        } catch { return {}; }
+      })()
     }));
     return json({ resources, total: count?.total ?? 0, limit, offset, next_offset: offset + resources.length < (count?.total ?? 0) ? offset + resources.length : null });
   }
@@ -2036,6 +2257,25 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       "SELECT s.id, s.connection_id, c.provider_key, c.display_name AS connection_name, s.resource_type, s.status, s.last_attempt_at, s.last_success_at, s.last_error_code, s.updated_at FROM provider_sync_state s JOIN provider_connections c ON c.id = s.connection_id AND c.owner_id = s.owner_id WHERE s.owner_id = ? ORDER BY s.updated_at DESC LIMIT 100"
     ).bind(ownerId).all<Record<string, unknown>>();
     return json({ sync: result.results });
+  }
+
+  if (request.method === "GET" && path === "/api/audit-events/export") {
+    const requestUrl = new URL(request.url);
+    const requestedLimit = Number(requestUrl.searchParams.get("limit") || 1000);
+    const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(Math.trunc(requestedLimit), 1), 5000) : 1000;
+    const result = await env.DB.prepare(
+      "SELECT created_at, action, target_type, target_id, provider_key, result, correlation_id FROM audit_events WHERE owner_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+    ).bind(ownerId, limit).all<{
+      created_at: string; action: string; target_type: string; target_id: string;
+      provider_key: string | null; result: string; correlation_id: string | null;
+    }>();
+    return new Response(serializeAuditEventsCsv(result.results), {
+      headers: {
+        "content-type": "text/csv; charset=utf-8",
+        "content-disposition": 'attachment; filename="xuq-security-audit-export.csv"',
+        "cache-control": "no-store"
+      }
+    });
   }
 
   if (request.method === "GET" && path === "/api/audit-events") {
@@ -2069,6 +2309,45 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       },
       integrity: { status: integrityIssues === 0 ? "healthy" : "attention", ownership_violations: ownership?.total ?? 0, hierarchy_cycles: hierarchyCycles?.total ?? 0 }
     });
+  }
+
+
+  const projectImpactMatch = path.match(/^\/api\/projects\/([\w-]+)\/impact$/);
+  if (projectImpactMatch && request.method === "GET") {
+    try {
+      return json({ impact: await getProjectImpactReport(env, ownerId, projectImpactMatch[1]!) });
+    } catch (error) {
+      return json({ error: error instanceof Error && error.message === "project_not_found" ? "Project not found." : "Project impact report is unavailable." }, 404);
+    }
+  }
+
+  const projectDependenciesMatch = path.match(/^\/api\/projects\/([\w-]+)\/dependencies$/);
+  if (projectDependenciesMatch && request.method === "GET") {
+    try {
+      const dependencies = await listProjectDependencies(env, ownerId, projectDependenciesMatch[1]!);
+      return json({ dependencies });
+    } catch (error) {
+      return json({ error: error instanceof Error && error.message === "project_not_found" ? "Project not found." : "Project dependencies are unavailable." }, 404);
+    }
+  }
+  if (projectDependenciesMatch && request.method === "PUT") {
+    if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request, 16_384);
+    if (!body || !Array.isArray(body.dependency_ids)) return json({ error: "Provide a list of project dependency IDs." }, 400);
+    try {
+      const dependencies = await replaceProjectDependencies(env, ownerId, ownerId, projectDependenciesMatch[1]!, body.dependency_ids);
+      return json({ dependencies });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const status = code === "project_not_found" || code === "project_dependency_not_found" ? 404 : code === "project_dependency_cycle" ? 409 : 400;
+      const message = code === "project_not_found" ? "Project not found." :
+        code === "project_dependency_not_found" ? "One or more dependency projects were not found in this workspace." :
+        code === "project_dependency_cycle" ? "These dependencies would create a circular project dependency." :
+        code === "project_dependency_self" ? "A project cannot depend on itself." :
+        code === "project_dependencies_duplicate" ? "Remove duplicate dependency selections." :
+        "Provide up to 100 valid project dependency IDs.";
+      return json({ error: message }, status);
+    }
   }
 
   if (request.method === "GET" && path === "/api/projects") {

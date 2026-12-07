@@ -191,3 +191,318 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Dark and light theme secondary text contrast has regression coverage against the WCAG AA 4.5:1 small-text threshold.
 - [x] Canonical/public browser JavaScript and CSS assets are checked for synchronization.
 - [ ] These are source-level regression checks, not a substitute for authenticated production browser testing, assistive-technology testing, or independent accessibility certification.
+
+
+## Implementation progress — 2026-12-07 — critical task-action resilience
+
+### New Task click-path hardening
+- [x] Confirmed the Task Engine toolbar button is initially hidden and is revealed only when the Tasks view is selected.
+- [x] Confirmed a module-specific click handler was previously registered late in application initialization. A JavaScript exception earlier in startup could leave the visible button without its click handler.
+- [x] Moved New Task handling into the early delegated document click handler, before feature-specific initialization.
+- [x] Added defensive checks for the form, workspace selector, dialog, and native `showModal` support; failures now produce a visible notice instead of a silent no-op.
+- [x] Populate workspace options using DOM `Option` nodes rather than interpolating project names/IDs into HTML.
+- [x] Removed the duplicate late-bound New Task click handler.
+- [x] Synchronized canonical `src/assets/app.js.txt` and public `public/app.js` source.
+- [x] Added a regression test requiring early delegation and guarding against reintroducing the late-only handler.
+- [x] Branch CI passed: typecheck, all 344 tests, browser JavaScript syntax, and whitespace validation.
+- [ ] Reproduce and verify the actual owner-session click path on authenticated Android and desktop browsers. This source-level hardening is not yet proof of the user's observed runtime root cause.
+- [ ] Continue the wider route/control interaction inventory; do not infer that New Task is the only broken control.
+
+**Evidence branch:** `work/complete-frontend-and-feature-parity`  
+**Latest commit at audit update:** pending documentation commit  
+**Safety boundary:** no production deployment, production DB/settings/secrets change, merge, paid AI activation, or external MCP execution performed.
+
+
+### PR #82 verification result
+- Pull request: https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/82
+- Candidate head: `f7da2822a6d7b61ff03422c94031321f32fa8585`
+- CI Typecheck and tests: **success**.
+- Full Node test suite: **344 passed, 0 failed**.
+- Browser JavaScript syntax validation: **success**.
+- Git whitespace validation: **success**.
+- Production Worker dry-run build artifact: **success** (no deployment).
+- Dependency audit: **success**.
+- Secret scanning: **success**.
+- Merge status: open draft PR; not merged.
+- Production status: unchanged; no deployment performed.
+- Runtime caveat: no authenticated production browser session was available, so the reported New Task issue is not yet reproduced/closed in the actual owner browser.
+
+
+### Follow-up control inventory — 2026-12-07
+- [x] Enumerated all **45 ID-addressable buttons** in the current browser HTML.
+- [x] Confirmed each of the 45 has a direct event binding or a specifically documented delegated/form-submit binding; the three non-direct cases are New Task, Cloudflare provider form submission, and Android More toggle.
+- [x] Added a regression test that fails if any ID-addressable button lacks a direct or explicitly delegated interaction binding.
+- [x] CI passed for candidate `2cac735baed073ce52e5e76a08313704c8a50a02`: **345 tests passed, 0 failed**, typecheck, browser JS syntax, whitespace, dependency audit, secret scan, and Worker build dry-run.
+- [ ] This is a source-level wiring audit, not a full browser interaction test. Controls without IDs and dynamically rendered controls still require broader inventory and runtime coverage.
+- [ ] Reproduce the original report in an authenticated owner session, on Android and desktop, before claiming the user's visible New Task issue is resolved.
+
+**Latest control-audit CI run:** https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/actions/runs/47759562927  
+**No merge or production deployment performed.**
+
+
+### Owner action queue coverage — 2026-12-07
+- [x] Surface active monitoring incidents (`open` and `acknowledged`) as actionable owner review items, distinguishing critical incidents.
+- [x] Surface accepted Central Agent intakes for owner review and explicitly disclose that autonomous execution is disabled.
+- [x] Include Central Agent and incident source failures in the action-queue completeness count; do not show a clean action state when these sources are unavailable.
+- [x] Add source-level regression coverage for both new action categories and incomplete-source reporting.
+- [ ] Run branch CI and verify the rendered queue in an authenticated owner browser session.
+
+ 
+### Operational source failure routing — 2026-12-07
+- [x] Convert each rejected operational dashboard request into a source-specific action with a destination module.
+- [x] Distinguish unavailable source state from a healthy/empty result; explicitly state that the dashboard cannot confirm current state.
+- [x] Keep the aggregate incomplete-data warning and add regression coverage for all six operational sources.
+- [ ] Await CI and perform authenticated owner-session runtime verification.
+
+ 
+### Recent activity timestamp clarity — 2026-12-07
+- [x] Show relative record age beside each activity item.
+- [x] Handle absent and invalid timestamps explicitly instead of presenting them as current.
+- [x] Add regression assertions for minute/hour age and unknown timestamps.
+- [ ] Await CI and validate timestamps against authenticated production API records before claiming feed freshness.
+
+ 
+### Activity feed ordering resilience — 2026-12-07
+- [x] Normalize invalid/missing activity timestamps to a deterministic oldest sort key.
+- [x] Prevent invalid date parsing from returning NaN in the activity comparator.
+- [x] Add regression assertions for finite timestamp handling.
+- [ ] Confirm ordering against real authenticated API responses during runtime verification.
+
+ 
+### Global search destination filtering — 2026-12-07
+- [x] Preserve the selected result title in the workspace search state when opening its destination module.
+- [x] Keep the selected record title in the search input so the destination module can narrow its visible records.
+- [x] Add a regression test for the state transition order.
+- [ ] Verify each result kind against live authenticated module data; direct record deep-linking remains unverified.
+
+ 
+### Desktop sidebar reachability — 2026-12-07
+- [x] Make the desktop navigation column independently scrollable within the fixed-height sidebar.
+- [x] Preserve the sidebar's bounded height and contain scroll gestures within the navigation list.
+- [x] Add regression coverage confirming every lower workspace destination remains present alongside the scroll behavior.
+- [ ] Verify navigation scrolling and destination selection in authenticated desktop and Android browser sessions.
+
+ 
+### Navigation accessibility and module route integrity — 2026-12-07
+- [x] Expose the active destination on all desktop, mobile-tab, and mobile-module navigation buttons with `aria-current="page"`.
+- [x] Clear stale active-page semantics when navigating to another module.
+- [x] Add regression coverage requiring every sidebar module to have a content section and data loader.
+- [ ] Verify active navigation announcements with assistive technology in authenticated browser sessions.
+
+ 
+### Global search inventory completeness — 2026-12-07
+- [x] Follow the resource inventory API's `next_offset` cursor instead of indexing only the first 100 resources.
+- [x] Stop safely at the API's 10,000 offset ceiling and report incomplete search coverage instead of silently presenting a complete result set.
+- [x] Treat malformed/non-advancing cursors as incomplete and surface the existing partial-source warning.
+- [x] Add regression coverage for pagination and incomplete-result signaling.
+- [ ] Verify searches against an authenticated account with more than 100 resources and confirm all pages are indexed.
+
+ 
+### Latest verified continuation snapshot — 2026-12-07
+- [x] Confirm PR #82 remains open, Draft, and unmerged at `94297234193891be0518a92af60a562c44528f1e`.
+- [x] Confirm canonical/public JavaScript and CSS bundles are synchronized.
+- [x] Pass all four CI checks: typecheck/tests, dependency audit, secret scanning, and Worker/static-assets build without deployment.
+- [x] Verify global search now traverses resource inventory pages and signals capped/incomplete coverage.
+- [ ] Complete authenticated browser testing for every desktop/mobile navigation destination and New Task interaction.
+- [ ] Continue the 224-capability assessment; current matrix has 9 Partial and 215 Unverified rows.
+
+ 
+### Static button interaction inventory — 2026-12-07
+- [x] Audit all 125 static button elements in the HTML shell by ID, route, command action, form submission, or dialog-close behavior.
+- [x] Add a regression guard that rejects unclassified static buttons and requires handlers for command navigation and dialog close actions.
+- [ ] Continue verifying dynamically rendered buttons against their owning module workflows and authenticated runtime behavior.
+
+ 
+### GitHub pull request review — 2026-12-07
+- [x] Add a read-only paginated pull request reader using the server-side GitHub App installation token.
+- [x] Restrict pull request requests to a connected, owner-scoped GitHub organization and repositories whose owner matches that connection.
+- [x] Add state filter (open/closed/all), safe normalized response fields, and pagination.
+- [x] Add repository inventory action and responsive review panel; no write, review, approval, or merge actions are exposed.
+- [x] Add adapter, API-scope, and frontend regression tests.
+- [x] Pass typecheck/tests, dependency audit, secret scanning, and Worker/static-assets build (no deployment).
+- [ ] Verify against the authenticated live GitHub installation and a repository with multiple pull-request pages.
+- [ ] Implement remaining GitHub engineering workflows: branch/commit/change history, CI checks, code ownership, security/dependency alerts, release provenance, and compliance.
+
+ 
+### GitHub branches and commit history — 2026-12-07
+- [x] Add paginated read-only branch discovery with protected status and latest commit SHA.
+- [x] Add paginated read-only commit history with message, author, timestamp and safe GitHub links.
+- [x] Expose both through owner-scoped, connected-organization-bound GET API routes.
+- [x] Add repository inventory controls and a shared review panel for pull requests, branches and commits.
+- [x] Add adapter/API/frontend regression tests; keep the canonical source and public JavaScript bundle synchronized.
+- [x] Pass typecheck/tests, dependency audit, secret scanning, and Worker/static-assets build (no deployment).
+- [ ] Verify branch and commit data using the authenticated live GitHub installation.
+- [ ] Implement code ownership, CI/CD monitoring, artifact verification, code quality, dependency alerts, technical debt, release provenance, engineering risk and compliance workflows.
+
+ 
+### GitHub CI/CD monitoring — 2026-12-07
+- [x] Add paginated read-only GitHub Actions workflow-run discovery.
+- [x] Normalize workflow name, status/conclusion, branch, event, actor and timestamps; provider links are restricted to GitHub HTTPS URLs.
+- [x] Reuse the owner-scoped, organization-bound repository-insights API and shared repository review panel.
+- [x] Add adapter, API-scope and UI regression coverage.
+- [x] Pass typecheck/tests, dependency audit, secret scanning and Worker/static-assets build (no deployment).
+- [ ] Verify the installed GitHub App has Actions read permission and validate live workflow run responses.
+- [ ] Implement workflow artifact verification, dispatch/cancellation (subject to approval), CI repair, and broader release provenance.
+
+ 
+### Resource ownership and inventory lifecycle — 2026-12-07
+- [x] Add same-origin, owner-scoped resource-to-workspace assignment with validation that the target workspace belongs to the same owner.
+- [x] Record previous and new workspace assignment in append-only audit history.
+- [x] Add active/paused/archived inventory lifecycle updates with allowlisted values and append-only audit events.
+- [x] Add resource row controls for workspace assignment and inventory lifecycle; explicitly state that these controls do not mutate upstream provider resources.
+- [x] Add lifecycle filtering to the resource inventory API.
+- [x] Add API/frontend regression coverage and synchronize canonical/public JavaScript and CSS bundles.
+- [ ] Verify assignment and lifecycle controls in an authenticated runtime against a non-production test resource.
+- [ ] Implement provider-side lifecycle workflows only where the provider API, permissions, approval policy and rollback behavior are explicitly designed.
+
+ 
+### Project dependency management — 2026-12-07
+- [x] Add migration 0026 for owner-scoped project dependency edges, indexes, foreign keys, uniqueness and cross-owner integrity triggers.
+- [x] Add owner-scoped dependency list and atomic replacement service with duplicate/self/cross-owner validation.
+- [x] Reject transitive dependency cycles before writes.
+- [x] Record dependency replacements in append-only audit events.
+- [x] Add GET/PUT project dependency API with same-origin write guard.
+- [x] Add multi-select dependency editor to the project dialog and persist dependencies on project save.
+- [x] Add fresh migration integrity, forward-upgrade preservation, cycle-graph, API and frontend regression tests.
+- [x] Pass typecheck/tests, dependency audit, secret scanning and Worker/static-assets build (no deployment).
+- [ ] Apply migration 0026 only after explicit production database approval and Agent Lee coordination.
+- [ ] Verify project dependency edits and cycle rejection in an authenticated runtime.
+- [ ] Extend into milestone/critical-path scheduling, dependency impact analysis and cross-project task rollups.
+
+ 
+### Organization module foundation — 2026-12-07
+- [x] Add dedicated desktop sidebar and mobile module navigation.
+- [x] Add Organization view backed by the owner-scoped Administration API.
+- [x] Display organization profile, current membership records, role/permission catalog and explicit member-management availability.
+- [x] Clearly disclose that current data scope is per Cloudflare Access subject and does not represent a shared organization tenant.
+- [x] Add frontend regression coverage and pass all four CI checks.
+- [ ] Complete shared tenant identity, dynamic Cloudflare account membership integration, invitation/lifecycle workflows and API-enforced delegated roles before marking Organization complete.
+
+ 
+### Dedicated GitHub workspace — 2026-12-07
+- [x] Add desktop sidebar and mobile module navigation for GitHub.
+- [x] Add a focused GitHub view showing connected organizations, repository inventory and sync summary.
+- [x] Add paginated repository inventory loading with explicit partial/capped state.
+- [x] Add repository discovery action using the existing owner-scoped GitHub App installation API.
+- [x] Route users to the existing detailed read-only pull request, branch, commit and CI workflow review surface in Integrations.
+- [x] Add frontend regression coverage and pass all four CI checks.
+- [ ] Verify discovery and inventory using the authenticated live GitHub App installation.
+- [ ] Complete repository settings, branch protection, code ownership, CI artifacts, security alerts, release lifecycle and write actions under explicit approval gates.
+
+ 
+### GitHub dependency vulnerability monitoring — 2026-12-07
+- [x] Add paginated read-only open Dependabot alert discovery.
+- [x] Normalize severity, advisory ID/summary, package, ecosystem, manifest path, vulnerable range and first patched version.
+- [x] Expose alerts through the owner-scoped, connected-organization-bound repository-insights API.
+- [x] Add a Security alerts action and severity-aware review rows in the repository review panel.
+- [x] Add adapter/API/frontend regression tests and pass all four CI checks.
+- [ ] Confirm GitHub App Dependabot alerts read permission on the live installation; no app permissions were changed here.
+- [ ] Add alert lifecycle, fix PR tracking, risk rollups and authenticated runtime verification.
+
+ 
+### Resource inventory search and lifecycle — 2026-12-07
+- [x] Add parameterized server-side search across resource name, description, type and provider.
+- [x] Add an accessible search control to the Unified Resource Inventory; Enter or field change submits a new search and resets pagination.
+- [x] Add owner-scoped lifecycle transitions (active, paused, archived) with same-origin JSON protection and append-only audit events.
+- [x] Keep resource-to-workspace assignment owner-scoped and audited; the database trigger enforces tenant match.
+- [x] Synchronize canonical frontend JavaScript and CSS with public assets.
+- [x] Add regression coverage for search, lifecycle transitions and workspace assignment.
+- [ ] Verify search, lifecycle and workspace assignment in the authenticated production browser after an approved release.
+- [ ] Add external provider lifecycle reconciliation, cross-tenant transfer governance, resource graph and provider-specific management actions.
+### Resource inventory filters — 2026-12-07
+- [x] Add provider, status, lifecycle and environment filters to the inventory search controls.
+- [x] Bind filter values to the owner-scoped resource API query parameters; reset pagination when filters change.
+- [x] Keep all filter inputs parameterized and bounded by the API allowlisted filter columns.
+- [x] Add regression coverage for the supported filters and public controls.
+- [ ] Verify combined search/filter/pagination behavior in the authenticated production browser after an approved release.
+
+
+### Sidebar navigation exception recovery — 2026-12-07
+- [x] Confirmed the early capture-phase navigation handler stopped propagation before invoking the primary view transition; an exception in that transition could therefore leave the click without a recovery path.
+- [x] Added a local fallback view transition when the primary navigation function throws, preserving the requested module section and portfolio visibility.
+- [x] Kept desktop/mobile navigation state synchronized and exposed the active destination with `aria-current="page"` in the fallback path.
+- [x] Synchronized `src/assets/app.js.txt` and `public/app.js`; verified their full contents match at branch head `41962fa5ee940dd6d1b6596982aa5636ed5c98ec`.
+- [x] Added a source-level regression test for exception recovery and accessible active-navigation state.
+- [ ] Confirm CI, browser bundle syntax, security checks and Worker build on the final branch head.
+- [ ] Verify every sidebar destination in the authenticated Android and desktop runtime; source-level fallback coverage is not a substitute for this check.
+
+
+### Cloudflare provider inventory enrichment — 2026-12-07
+- [x] Worker inventory exposes bounded compatibility date/flags, handler names, asset/module indicators, logpush state, deployment source and observability-enabled state.
+- [x] D1 inventory exposes jurisdiction and file-size metadata.
+- [x] Sensitive Worker binding data and secret values are deliberately excluded from normalized inventory output.
+- [x] Regression tests include sensitive provider fields and verify they do not leak.
+- [x] Typecheck, complete tests, browser syntax, whitespace, dependency audit, secret scan and Worker build passed at `0d64c85e2d56f63b8ba5d4eeb97a1b2231400da6`.
+- [ ] Authenticated Android/desktop runtime verification remains open.
+- [ ] Worker/D1 operations beyond read-only inventory remain unimplemented; no management capability is implied by this metadata enrichment.
+
+
+### Resource inventory technical details disclosure — 2026-12-07
+- [x] The owner-scoped resource inventory now parses only bounded scalar metadata from `metadata_json`; raw JSON is not returned.
+- [x] Sensitive metadata keys are excluded before serialization.
+- [x] The resource table now offers an escaped, per-resource “Technical details” disclosure.
+- [x] Regression tests cover API projection, sensitive-key filtering, and the UI disclosure.
+- [x] Typecheck, full test suite, browser JavaScript syntax, whitespace, dependency audit, secret scan and Worker build passed on `7ad4120b58b3df9bd0508cd708fd81b0c7611d69`.
+- [ ] Real authenticated Android and desktop acceptance remains outstanding.
+
+
+### Security audit CSV export — 2026-12-07
+- [x] Add a bounded owner-scoped audit export endpoint (1–5,000 events).
+- [x] Export only an explicit safe column allowlist; raw details JSON and actor identifiers are excluded.
+- [x] Quote CSV cells, escape embedded quotes/newlines and neutralize spreadsheet formula prefixes.
+- [x] Add a Security-view download action using same-origin credentials.
+- [x] Add tests for CSV encoding, formula safety, raw-metadata exclusion and owner scoping.
+- [ ] Verify CSV download and opening behavior in authenticated Android and desktop sessions.
+- [ ] Signed evidence bundles and scheduled exports remain incomplete.
+
+### Knowledge documentation freshness monitoring — 2026-12-07
+- [x] Add a read-only freshness report for published Knowledge documents.
+- [x] Classify documents as fresh, review soon (60+ days), or stale (90+ days); future/invalid timestamps are handled safely.
+- [x] Exclude drafts and archived documents from freshness counts.
+- [x] Add an oldest-first review queue capped at 25 items with direct document review links.
+- [x] Add tests for date thresholds and owner-scoped published-only queries.
+- [ ] Verify the report in authenticated Android and desktop sessions and complete a manual document-review workflow.
+- [ ] Automated source validation and background freshness checks remain incomplete.
+
+### Emergency Operations response visibility — 2026-12-07
+- [x] Add a dedicated Emergency Ops view in the primary navigation.
+- [x] Aggregate owner-scoped Monitoring overview, active incidents and pending approval requests.
+- [x] Show critical signals, failed task runs, overdue tasks and incident/approval context.
+- [x] Add a manual response-review checklist and links to existing Monitoring and Approvals controls.
+- [x] Explicitly state that the view does not stop services, dispatch agents, execute tasks or perform automated containment.
+- [ ] Verify the view in authenticated Android and desktop sessions and exercise it against a controlled test incident.
+- [ ] Multi-operator response coordination and automated containment remain incomplete and disabled.
+
+### Orchestrator read-only plan simulation — 2026-12-07
+- [x] Add a read-only, owner-scoped simulation endpoint for existing orchestration plans.
+- [x] Calculate ordered, waiting, blocked and completed task states from current task status and dependency edges.
+- [x] Detect cancelled tasks, invalid in-plan dependency order and unresolved external dependencies.
+- [x] Add a Simulate action and accessible dry-run results panel to the Orchestrator view.
+- [x] Add tests for dependency ordering, blockers, empty/completed plans and owner-scoped reads; assert that simulation performs no writes.
+- [ ] Verify the simulation panel in authenticated Android and desktop sessions.
+- [ ] Cross-project/provider simulation, resource estimates and governed execution remain incomplete; no work is dispatched.
+
+### Deterministic natural-language command matching — 2026-12-07
+- [x] Recognize safe command-intent prefixes including open, show, view, create, new, add, switch, toggle, change, refresh and reload.
+- [x] Map supported phrases to existing navigation, create-dialog entry points, theme switching or read-only refresh; suggestions require an explicit user selection.
+- [x] Reject unsupported/destructive intents rather than converting them into a workspace action.
+- [x] Add parser tests for English and Filipino navigation, task creation dialog, theme, refresh and delete-intent rejection.
+- [ ] Verify English/Filipino natural-language suggestions and keyboard/touch acceptance in authenticated Android and desktop sessions.
+- [ ] Multilingual parsing and model-based reasoning remain out of scope until separately authorized and secured; this parser is deterministic, not an AI inference service.
+
+### Universal Command Interface — 2026-12-07
+- [x] Add a searchable command mode to the existing global search using the `>` prefix; ordinary search behavior remains unchanged.
+- [x] Provide deterministic commands for all current module destinations, portfolio views, supported create-dialog entry points, theme switching and workspace refresh.
+- [x] Restrict commands to an explicit allowlist; create commands only open forms and do not submit records or start execution.
+- [x] Add keyboard result navigation for both search results and command results; command mode does not filter the active module's records.
+- [x] Add regression tests that validate every command destination and button target against the actual HTML and reject non-allowlisted action types.
+- [ ] Verify command discovery and keyboard/touch operation in authenticated Android and desktop sessions.
+- [ ] Add natural-language interpretation only after provider authorization, privacy, cost controls and owner approval; deterministic commands are not represented as AI execution.
+
+### Static button interaction coverage — 2026-12-07
+- [x] Source audit counted 133 static buttons and 47 unique static button IDs.
+- [x] All 47 IDs are referenced by browser interaction code; none were unreferenced.
+- [x] Added regression coverage to prevent unreferenced static button IDs from being introduced.
+- [x] Existing classification test continues to require view routing, form submission or dialog-close semantics for static buttons without IDs.
+- [x] CI and Worker build passed on code head `2266d7e908a64362335f027c27e602ba470d4ab8`.
+- [ ] Authenticated Android and desktop click-through remains outstanding.

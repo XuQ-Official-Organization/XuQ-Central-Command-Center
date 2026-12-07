@@ -15,6 +15,202 @@ const [html, js, publicJs, css, canonicalCss, apiSource, serviceWorker, workerSo
   readFile(new URL("src/index.ts", root), "utf8")
 ]);
 
+test("Universal Command Interface exposes searchable owner-safe navigation and dialog commands", () => {
+  const start = js.indexOf("const universalCommandCatalog = [");
+  const end = js.indexOf("\n];", start) + 3;
+  assert.ok(start >= 0 && end > start, "command catalog exists");
+  const catalogContext = {};
+  const catalogSource = js.slice(start, end).replace("const universalCommandCatalog =", "globalThis.universalCommandCatalog =");
+  new Script(catalogSource, { filename: "universal-command-catalog.js" }).runInNewContext(catalogContext);
+  const commands = catalogContext.universalCommandCatalog;
+  assert.ok(commands.length >= 25, "module navigation and safe owner actions are discoverable");
+  const destinations = new Set([...html.matchAll(/data-view="([^"]+)"/g)].map((match) => match[1]));
+  const elementIds = new Set([...html.matchAll(/id="([^"]+)"/g)].map((match) => match[1]));
+  for (const command of commands) {
+    if (command.view) assert.ok(destinations.has(command.view), "command destination exists: " + command.title);
+    if (command.button) assert.ok(elementIds.has(command.button.slice(1)), "command target exists: " + command.button);
+    assert.ok(["view", "dialog", "theme", "refresh"].includes(command.action), "command action is allowlisted");
+  }
+  assert.ok(js.includes('rawQuery.startsWith(">")'));
+  assert.ok(js.includes("data-command-result="));
+  assert.ok(js.includes('const commandResult=event.target.closest("[data-command-result]")'));
+  assert.match(html, /type >, or try/);
+  assert.doesNotMatch(catalogSource, /execute[-_ ]?(agent|automation|mcp|provider)|deploy|delete|merge/i);
+});
+
+test("Universal Command Interface supports keyboard selection without filtering the active module", () => {
+  assert.ok(js.includes('querySelector("[data-global-search-result], [data-command-result]")'));
+  assert.ok(js.includes('querySelectorAll("[data-global-search-result], [data-command-result]")'));
+  assert.ok(js.includes('state.query = event.target.value.trim().startsWith(">") || isNaturalLanguageCommandIntent(event.target.value) ? "" : event.target.value'));
+  assert.ok(js.includes('if (command.action === "dialog")'));
+  assert.ok(js.includes('if (command.action === "refresh")'));
+  assert.ok(js.includes("loadOperations()"));
+});
+
+test("Natural-language command intent parsing offers deterministic safe command suggestions", () => {
+  const catalogStart = js.indexOf("const universalCommandCatalog = [");
+  const catalogEnd = js.indexOf("\n];", catalogStart) + 3;
+  const parserStart = js.indexOf("const isNaturalLanguageCommandIntent =", catalogEnd);
+  const parserEnd = js.indexOf("\nconst renderGlobalSearch", parserStart);
+  assert.ok(catalogStart >= 0 && catalogEnd > catalogStart && parserStart > catalogEnd && parserEnd > parserStart);
+  const catalogSource = js.slice(catalogStart, catalogEnd).replace("const universalCommandCatalog =", "globalThis.universalCommandCatalog =");
+  const parserSource = js.slice(parserStart, parserEnd) + "\nglobalThis.isNaturalLanguageCommandIntent = isNaturalLanguageCommandIntent; globalThis.matchNaturalLanguageCommands = matchNaturalLanguageCommands;";
+  const context = {};
+  new Script(catalogSource + "\n" + parserSource, { filename: "natural-language-command-parser.js" }).runInNewContext(context);
+  assert.equal(context.isNaturalLanguageCommandIntent("please open tasks"), true);
+  assert.equal(context.isNaturalLanguageCommandIntent("search tasks"), false);
+  assert.equal(context.matchNaturalLanguageCommands("open task engine")[0].view, "tasks");
+  assert.equal(context.matchNaturalLanguageCommands("create a task")[0].button, "#add-task");
+  assert.equal(context.matchNaturalLanguageCommands("switch to dark theme")[0].action, "theme");
+  assert.equal(context.matchNaturalLanguageCommands("refresh workspace")[0].action, "refresh");
+  assert.equal(context.matchNaturalLanguageCommands("delete project").length, 0);
+  assert.equal(context.isNaturalLanguageCommandIntent("buksan ang tasks"), true);
+  assert.equal(context.matchNaturalLanguageCommands("buksan ang tasks")[0].view, "tasks");
+  assert.equal(context.matchNaturalLanguageCommands("gumawa ng task")[0].button, "#add-task");
+  assert.equal(context.matchNaturalLanguageCommands("palitan ang theme")[0].action, "theme");
+});
+
+test("Emergency Operations consolidates owner-scoped incidents and approvals without automated containment", () => {
+  assert.match(html, /data-view="emergency"/);
+  assert.match(html, /id="emergency-section"/);
+  assert.match(html, /id="emergency-summary"/);
+  assert.match(html, /id="emergency-incidents"/);
+  assert.match(html, /id="emergency-approvals"/);
+  assert.match(html, /Manual owner control only/);
+  assert.ok(js.includes('const loadEmergencyOperations = async'));
+  assert.ok(js.includes('api("/api/monitoring/overview")'));
+  assert.ok(js.includes('api("/api/monitoring/incidents")'));
+  assert.ok(js.includes('api("/api/approvals")'));
+  assert.ok(js.includes('if (emergency) { loadEmergencyOperations(); return; }'));
+  assert.ok(js.includes('emergency: loadEmergencyOperations'));
+  assert.ok(js.includes('does not stop services') === false || html.includes('does not stop services'));
+});
+
+test("Knowledge freshness report is visible, owner-scoped and review-only", () => {
+  assert.match(html, /id="knowledge-freshness-title"/);
+  assert.match(html, /id="knowledge-freshness-summary"/);
+  assert.match(html, /id="knowledge-freshness-list"/);
+  assert.match(html, /Published documents only/);
+  assert.ok(js.includes('api("/api/knowledge/freshness")'));
+  assert.ok(js.includes("renderKnowledgeFreshness"));
+  assert.ok(js.includes('data-knowledge-edit="'));
+  assert.ok(js.includes('$("#knowledge-freshness-list").addEventListener("click"'));
+});
+
+test("Security view exposes a safe owner-scoped audit CSV export", () => {
+  assert.match(html, /id="export-audit-events"/);
+  assert.ok(js.includes('fetch("/api/audit-events/export?limit=5000"'));
+  assert.ok(js.includes('credentials: "same-origin"'));
+  assert.ok(js.includes('link.download = "xuq-security-audit-export.csv"'));
+  assert.ok(js.includes("Sensitive metadata fields are excluded"));
+});
+
+test("New Task uses an early delegated handler and does not depend on late feature initialization", () => {
+  const earlyHandler = js.indexOf('const addTaskButton = target?.closest("#add-task")');
+  const stateDeclaration = js.indexOf("const state = {");
+  const laterInitializers = js.indexOf('$("#refresh-operations").addEventListener');
+  assert.ok(earlyHandler > 0 && earlyHandler < stateDeclaration, "task click delegation is installed before application feature initialization");
+  assert.ok(laterInitializers > stateDeclaration, "the normal feature initializer remains later in startup");
+  assert.match(js, /form\.reset\(\);[\s\S]*?workspace\.replaceChildren\(new Option\("Unassigned workspace", ""\)\)/);
+  assert.match(js, /if \(!dialog\.open\) dialog\.showModal\(\)/);
+  assert.match(js, /Task creation is unavailable because the task form could not be initialized/);
+  assert.doesNotMatch(js, /\$\("#add-task"\)\.addEventListener\("click"/);
+});
+
+test("New Task click opens the real dialog and populates workspace options", () => {
+  const start = js.indexOf("(() => {", js.indexOf("// Capture navigation clicks"));
+  const end = js.indexOf("\n})();", start) + "\n})();".length;
+  assert.ok(start >= 0 && end > start, "early delegated navigation handler is present");
+  const handler = js.slice(start, end);
+  const listeners = {};
+  class FakeElement {}
+  class FakeOption {
+    constructor(text, value) { this.text = text; this.value = value; }
+  }
+  const form = { resetCount: 0, reset() { this.resetCount += 1; } };
+  const workspace = {
+    children: [],
+    replaceChildren(...items) { this.children = [...items]; },
+    add(item) { this.children.push(item); }
+  };
+  const dialog = { open: false, showCount: 0, showModal() { this.open = true; this.showCount += 1; } };
+  const notice = { textContent: "" };
+  const document = {
+    addEventListener(type, callback) { listeners[type] = callback; },
+    querySelector(selector) {
+      return ({ "#task-form": form, "#task-workspace": workspace, "#task-dialog": dialog, "#tasks-notice": notice })[selector] || null;
+    }
+  };
+  const context = { document, Element: FakeElement, Option: FakeOption, window: {}, console: { error() {} } };
+  new Script(handler + "\nconst state = { projects: [{ id: 'p1', name: 'Portfolio' }, { id: 'p2', name: 'Operations' }] };").runInNewContext(context);
+  const target = new FakeElement();
+  target.closest = (selector) => selector === "#add-task" ? target : null;
+  const event = {
+    target,
+    prevented: false,
+    stopped: false,
+    preventDefault() { this.prevented = true; },
+    stopImmediatePropagation() { this.stopped = true; }
+  };
+  listeners.click(event);
+  assert.equal(event.prevented, true);
+  assert.equal(event.stopped, true);
+  assert.equal(form.resetCount, 1);
+  assert.equal(workspace.children.length, 3);
+  assert.deepEqual(workspace.children.map((item) => [item.text, item.value]), [
+    ["Unassigned workspace", ""], ["Portfolio", "p1"], ["Operations", "p2"]
+  ]);
+  assert.equal(dialog.showCount, 1);
+  assert.equal(dialog.open, true);
+});
+
+test("New Task reports an actionable error when dialog support is unavailable", () => {
+  const start = js.indexOf("(() => {", js.indexOf("// Capture navigation clicks"));
+  const end = js.indexOf("\n})();", start) + "\n})();".length;
+  const listeners = {};
+  class FakeElement {}
+  const notice = { textContent: "" };
+  const document = {
+    addEventListener(type, callback) { listeners[type] = callback; },
+    querySelector(selector) {
+      if (selector === "#task-form" || selector === "#task-workspace") return {};
+      if (selector === "#task-dialog") return {};
+      if (selector === "#tasks-notice") return notice;
+      return null;
+    }
+  };
+  const target = new FakeElement();
+  target.closest = (selector) => selector === "#add-task" ? target : null;
+  const context = { document, Element: FakeElement, Option: class {}, window: {}, console: { error() {} } };
+  new Script(js.slice(start, end) + "\nconst state = { projects: [] };").runInNewContext(context);
+  listeners.click({ target, preventDefault() {}, stopImmediatePropagation() {} });
+  assert.match(notice.textContent, /task form could not be initialized/i);
+});
+
+test("every ID-addressable browser button has a direct or explicitly delegated interaction binding", () => {
+  const buttonIds = [...html.matchAll(/<button\b[^>]*\bid="([^"]+)"[^>]*>/g)].map((match) => match[1]);
+  const delegatedBindings = new Map([
+    ["add-task", 'const addTaskButton = target?.closest("#add-task")'],
+    ["cloudflare-connect-submit", '$("#cloudflare-connect-form").addEventListener("submit"'],
+    ["mobile-more-toggle", 'mobileMoreToggle.addEventListener("click"']
+  ]);
+  const unbound = buttonIds.filter((id) => {
+    const direct = js.includes('$("' + "#" + id + '").addEventListener') ||
+      js.includes('getElementById("' + id + '").addEventListener') ||
+      js.includes('querySelector("' + "#" + id + '").addEventListener');
+    return !direct && !js.includes(delegatedBindings.get(id) || "__no_delegated_binding__");
+  });
+  assert.deepEqual(unbound, [], "Every ID-addressable button must have a click or form-submit binding");
+});
+
+test("early navigation recovery includes every operational module, including Emergency Ops", () => {
+  const start = js.indexOf("const sections = {");
+  const end = js.indexOf("\n  };", start);
+  assert.ok(start >= 0 && end > start, "early navigation fallback section map exists");
+  const sectionMap = js.slice(start, end);
+  assert.match(sectionMap, /emergency:\s*"#emergency-section"/);
+});
+
 test("mobile More menu exposes every desktop destination outside the primary tabs", () => {
   const desktopViews = new Set(
     [...html.matchAll(/<button class="nav-item(?: active)?" data-view="([^"]+)"/g)].map((match) => match[1])
@@ -71,7 +267,7 @@ test("every desktop navigation destination has a routed module view", () => {
 
 test("every user-facing literal backend route has a browser UI caller", () => {
   const backendRoutes = new Set([...apiSource.matchAll(/path === ["'`]([^"'`]+)["'`]/g)].map((match) => match[1]));
-  const browserRoutes = new Set([...js.matchAll(/api\(\s*["'`]([^"'`]+)["'`]/g)].map((match) => match[1].split("?")[0]));
+  const browserRoutes = new Set([...js.matchAll(/(?:api|fetch)\(\s*"([^"]+)"/g)].map((match) => match[1].split("?")[0]));
   const internalOrAlias = new Set(["/api/health","/api/github/installations/callback","/api/admin/overview"]);
   const uncovered = [...backendRoutes].filter((path) => !browserRoutes.has(path) && !internalOrAlias.has(path));
   assert.deepEqual(uncovered, []);
@@ -225,6 +421,41 @@ test("owner command center exposes live, actionable cross-module signals", () =>
   assert.match(js, /operational source\(s\) could not be checked/);
 });
 
+test("owner action queue surfaces active incidents and accepted Central Agent intakes", () => {
+  assert.ok(js.includes('const activeIncidents = incidentsResult.status === "fulfilled"'));
+  assert.ok(js.includes('["open", "acknowledged"].includes(item.status)'));
+  assert.ok(js.includes('criticalIncidents ? "CRITICAL INCIDENT" : "OPEN INCIDENT"'));
+  assert.ok(js.includes('const centralAgentIntakes = centralAgentResult.status === "fulfilled"'));
+  assert.ok(js.includes('item.status === "accepted"'));
+  assert.ok(js.includes("No autonomous execution is enabled"));
+  assert.ok(js.includes("centralAgentResult,incidentsResult"));
+});
+test("recent activity sorts invalid timestamps last without a NaN comparator", () => {
+  assert.match(js, /const aTime=Date\.parse\(a\.created_at\|\|""\)/);
+  assert.match(js, /const bTime=Date\.parse\(b\.created_at\|\|""\)/);
+  assert.match(js, /Number\.isFinite\(aTime\)\?aTime:0/);
+  assert.match(js, /Number\.isFinite\(bTime\)\?bTime:0/);
+  assert.match(js, /return safeBTime-safeATime/);
+});
+
+test("recent activity exposes record age and handles missing or invalid timestamps", () => {
+  assert.match(js, /const formatActivityAge = \(value\) => \{/);
+  assert.match(js, /if \(!value\) return "Timestamp unavailable"/);
+  assert.match(js, /if \(!Number\.isFinite\(timestamp\)\) return "Timestamp unavailable"/);
+  assert.match(js, /Recorded " \+ minutes \+ "m ago"/);
+  assert.match(js, /Recorded " \+ hours \+ "h ago"/);
+  assert.match(js, /formatActivityAge\(item\.created_at\)/);
+});
+
+test("owner action queue routes each unavailable operational source to its module", () => {
+  assert.ok(js.includes("const unavailableOperationalSources = ["));
+  for (const source of ["Monitoring overview", "Approval requests", "Task register", "Provider connections", "Central Agent intake", "Monitoring incidents"]) {
+    assert.ok(js.includes('label: "' + source + '"'));
+  }
+  assert.ok(js.includes('state: "CHECK SOURCE"'));
+  assert.ok(js.includes("The dashboard cannot confirm its current state."));
+});
+
 test("owner command center is the first operational section after the hero", () => {
   const heroIndex = html.indexOf('<section class="hero"');
   const commandIndex = html.indexOf('<section id="command-center"');
@@ -243,11 +474,19 @@ test("global search exposes a cross-module owner-scoped search index", () => {
     assert.ok(js.includes(endpoint), "global search includes " + endpoint);
   }
   assert.match(html, /id="global-search-results"/);
-  assert.match(html, /Search everything across your XûQ workspace/);
+  assert.match(html, /Search, type >, or try/);
   assert.match(js, /Promise\.allSettled\(uniquePaths/);
   assert.match(js, /safeGlobalSearchText/);
   assert.match(js, /details_json/);
   assert.match(js, /Results may be incomplete/);
+});
+
+test("global search selection preserves the record title as the destination module filter", () => {
+  const handler = js.slice(js.indexOf('$("#global-search-results").addEventListener("click"'));
+  assert.ok(handler.includes('$("#search").value=item.title;'));
+  assert.ok(handler.includes("state.query=item.title;"));
+  assert.ok(handler.includes("setView(item.view);"));
+  assert.ok(handler.indexOf("state.query=item.title;") < handler.indexOf("setView(item.view);"));
 });
 
 test("global search cache refreshes after writes and supports keyboard result navigation", () => {
@@ -313,4 +552,136 @@ test("PWA manifest, standalone metadata, icon and service worker are exposed wit
   assert.doesNotMatch(serviceWorker, /cache\.put\([^)]*\/api\//);
   assert.match(js, /serviceWorker\.register\("\/sw\.js"/);
   assert.match(css, /@media\s*\(max-width:900px\),\s*\(pointer:coarse\)\s*\{/);
+});
+
+test("desktop sidebar navigation remains scrollable so lower modules stay reachable on short screens", () => {
+  assert.match(css, /\.sidebar\{[^}]*min-height:0/);
+  assert.match(css, /\.primary-nav\{[^}]*flex:1 1 auto;[^}]*min-height:0;[^}]*overflow-y:auto/);
+  assert.match(css, /\.primary-nav\{[^}]*overscroll-behavior:contain/);
+  const desktopNav = html.match(/<nav class="primary-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] || "";
+  for (const view of ["tasks","workforce","central-agent","orchestrator","automation","ai-offices","messenger","knowledge","integrations","ai-providers","mcp","security","monitoring","analytics","approvals","admin"]) {
+    assert.match(desktopNav, new RegExp('data-view="' + view + '"'));
+  }
+});
+
+test("active workspace navigation is exposed to assistive technology", () => {
+  assert.match(js, /button\.classList\.toggle\("active", active\);[\s\S]*?button\.setAttribute\("aria-current", "page"\);[\s\S]*?button\.removeAttribute\("aria-current"\)/);
+});
+
+test("early sidebar navigation recovers visually when the primary view transition throws", () => {
+  assert.match(js, /const showFallbackView = \(\) => \{/);
+  assert.match(js, /try \{\s*navigate\(view\);\s*\} catch \(error\) \{[\s\S]*?showFallbackView\(\);/);
+  assert.match(js, /showFallbackView\(\);\s*\}\s*const dialog = document\.querySelector\("#mobile-more-dialog"\)/);
+  assert.match(js, /const active = item\.dataset\.view === view;[\s\S]*?item\.setAttribute\("aria-current", "page"\);[\s\S]*?item\.removeAttribute\("aria-current"\)/);
+  assert.match(js, /const fallbackLoader = window\.__xuqLoadView/);
+  assert.match(js, /Promise\.resolve\(fallbackLoader\(view\)\)\.catch/);
+  assert.match(js, /The module view is visible, but its data loader did not initialize/);
+  assert.match(js, /window\.__xuqLoadView = \(view\) =>/);
+  for (const loader of ["loadOrganization","loadGitHubWorkspace","loadTasks","loadWorkforce","loadCentralAgent","loadOrchestrator","loadAutomation","loadAIOffices","loadMessenger","loadKnowledge","loadIntegrations","loadAIProviders","loadMCPRegistry","loadSecurity","loadMonitoring","loadAnalytics","loadApprovals","loadAdmin"]) {
+    assert.ok(js.includes(loader), loader + " must be available to the recovery loader");
+  }
+});
+
+test("every sidebar module has a matching content section and data loader", () => {
+  const routes = {
+    tasks: ["task-section", "loadTasks"],
+    workforce: ["workforce-section", "loadWorkforce"],
+    "central-agent": ["central-agent-section", "loadCentralAgent"],
+    orchestrator: ["orchestrator-section", "loadOrchestrator"],
+    automation: ["automation-section", "loadAutomation"],
+    "ai-offices": ["ai-offices-section", "loadAIOffices"],
+    messenger: ["messenger-section", "loadMessenger"],
+    knowledge: ["knowledge-section", "loadKnowledge"],
+    integrations: ["integrations-section", "loadIntegrations"],
+    "ai-providers": ["ai-providers-section", "loadAIProviders"],
+    mcp: ["mcp-section", "loadMCPRegistry"],
+    security: ["security-section", "loadSecurity"],
+    monitoring: ["monitoring-section", "loadMonitoring"],
+    analytics: ["analytics-section", "loadAnalytics"],
+    approvals: ["approvals-section", "loadApprovals"],
+    admin: ["admin-section", "loadAdmin"]
+  };
+  for (const [view, [section, loader]] of Object.entries(routes)) {
+    assert.match(html, new RegExp('id="' + section + '"'), view + " must have a content section");
+    assert.match(js, new RegExp('if \\(' + (view === "central-agent" ? "centralAgent" : view === "ai-offices" ? "aiOffices" : view === "ai-providers" ? "aiProviders" : view) + '\\) \\{ ' + loader + '\\(\\); return; \\}'), view + " must load its data");
+  }
+});
+
+test("global search traverses every resource inventory page and reports capped or invalid pagination", () => {
+  assert.match(js, /const loadAllGlobalSearchResources = async \(\) =>/);
+  assert.match(js, /api\("\/api\/resources\?limit=100&offset=" \+ offset\)/);
+  assert.match(js, /result\.next_offset === null \|\| result\.next_offset === undefined/);
+  assert.match(js, /next <= offset \|\| next > 10000/);
+  assert.match(js, /result\.value\?\.incomplete\s*===\s*true/);
+});
+
+test("every static browser button belongs to a registered interaction workflow", () => {
+  const buttons = [...html.matchAll(/<button\b([^>]*)>/g)].map((match) => match[1]);
+  const unclassified = buttons.filter((attributes) => {
+    const hasId = /\bid=/.test(attributes);
+    const hasViewRoute = /\bdata-view=|\bdata-command-view=/.test(attributes);
+    const submitsForm = /\btype="submit"/.test(attributes);
+    const closesDialog = /\bclose-dialog\b/.test(attributes);
+    return !hasId && !hasViewRoute && !submitsForm && !closesDialog;
+  });
+  assert.deepEqual(unclassified, [], "Static buttons without IDs must declare a route, form submission, or dialog-close workflow");
+  const staticIds = buttons.map((attributes) => attributes.match(/\bid="([^"]+)"/)?.[1]).filter(Boolean);
+  const unreferencedIds = [...new Set(staticIds.filter((id) => !js.includes(id)))];
+  assert.deepEqual(unreferencedIds, [], "Every static button ID must be referenced by the browser interaction code");
+  assert.match(js, /document\.querySelectorAll\("\.close-dialog"\)/);
+  assert.match(js, /document\.addEventListener\("click"[\s\S]*?target\.dataset\.commandView/);
+  assert.match(js, /document\.addEventListener\("click"[\s\S]*?new-project/);
+});
+
+test("project dialog exposes and persists owner-scoped project dependencies", async () => {
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  assert.match(html, /id="project-dependencies"[^>]*multiple/);
+  assert.match(js, /const refreshDependencyOptions/);
+  assert.match(js, /api\("\/api\/projects\/".*\/dependencies/);
+  assert.match(js, /dependency_ids:dependencyIds/);
+  assert.match(html, /Circular dependencies are blocked/);
+});
+
+test("Organization is a real desktop and mobile view backed by current owner membership data", () => {
+  assert.match(html, /data-view="organization"/);
+  assert.match(html, /id="organization-section"/);
+  assert.match(html, /id="organization-members"/);
+  assert.match(html, /id="organization-roles"/);
+  assert.match(js, /organization: "#organization-section"/);
+  assert.match(js, /const loadOrganization = async/);
+  assert.match(js, /api\("\/api\/admin"\)/);
+  assert.match(js, /result\.membership_management_enabled/);
+  assert.match(js, /shared organization tenant and trusted dynamic member directory are still required/);
+});
+
+test("GitHub has a dedicated desktop and mobile workspace backed by paginated owner-scoped inventory", () => {
+  assert.match(html, /data-view="github"/);
+  assert.match(html, /id="github-section"/);
+  assert.match(html, /id="github-connections"/);
+  assert.match(html, /id="github-repositories"/);
+  assert.match(js, /github: "#github-section"/);
+  assert.match(js, /const loadGitHubWorkspace = async/);
+  assert.match(js, /api\("\/api\/resources\?provider=github&type=repository&limit=100&offset="/);
+  assert.match(js, /data-github-discover="repository"/);
+  assert.match(js, /inventoryComplete/);
+});
+
+test("GitHub repository review exposes Dependabot and CodeQL alerts as read-only insights", () => {
+  assert.match(js, /data-github-insight="dependabot_alerts"/);
+  assert.match(js, /data-github-insight="code_scanning_alerts"/);
+  assert.match(js, /Code scanning/);
+  assert.match(js, /GitHub dependency security alerts/);
+  assert.match(js, /firstPatchedVersion/);
+  assert.match(js, /ruleDescription/);
+  assert.match(js, /severity\.toUpperCase\(\)/);
+});
+
+test("Cloudflare storage discovery is reachable from the provider connection UI", () => {
+  assert.match(js, /data-discover="r2_bucket"/);
+  assert.match(js, /data-discover="kv_namespace"/);
+  assert.match(js, /Discover R2 buckets/);
+  assert.match(js, /Discover Workers KV/);
+  assert.match(js, /r2_bucket:"R2 buckets"/);
+  assert.match(js, /kv_namespace:"Workers KV namespaces"/);
+  assert.equal(publicJs, js, "published browser bundle matches the canonical source asset");
 });

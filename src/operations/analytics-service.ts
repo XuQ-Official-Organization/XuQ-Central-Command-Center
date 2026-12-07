@@ -93,3 +93,57 @@ export async function getAnalyticsOverview(env: Env, ownerId: string): Promise<A
     resourcesByProvider: resourcesByProvider.results
   };
 }
+
+export interface ProjectAnalyticsRecord {
+  project_id: string;
+  project_name: string;
+  project_status: string;
+  total_tasks: number;
+  open_tasks: number;
+  blocked_tasks: number;
+  overdue_tasks: number;
+  completed_tasks: number;
+  cancelled_tasks: number;
+  completion_rate: number | null;
+  last_task_activity: string | null;
+}
+
+/** Owner-scoped project metrics derived from canonical project and Task Engine records. */
+export async function getProjectAnalytics(env: Env, ownerId: string): Promise<ProjectAnalyticsRecord[]> {
+  const result = await env.DB.prepare(
+    `SELECT p.id AS project_id, p.name AS project_name, p.status AS project_status,
+      COUNT(t.id) AS total_tasks,
+      SUM(CASE WHEN t.id IS NOT NULL AND t.status NOT IN ('completed','cancelled') THEN 1 ELSE 0 END) AS open_tasks,
+      SUM(CASE WHEN t.status = 'blocked' THEN 1 ELSE 0 END) AS blocked_tasks,
+      SUM(CASE WHEN t.due_at IS NOT NULL AND julianday(t.due_at) < julianday('now') AND t.status NOT IN ('completed','cancelled') THEN 1 ELSE 0 END) AS overdue_tasks,
+      SUM(CASE WHEN t.status = 'completed' THEN 1 ELSE 0 END) AS completed_tasks,
+      SUM(CASE WHEN t.status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled_tasks,
+      MAX(t.updated_at) AS last_task_activity
+     FROM projects p
+     LEFT JOIN tasks t ON t.workspace_id = p.id AND t.owner_id = p.owner_id
+     WHERE p.owner_id = ?
+     GROUP BY p.id, p.name, p.status, p.sort_order
+     ORDER BY p.sort_order, p.name COLLATE NOCASE`
+  ).bind(ownerId).all<{
+    project_id: string; project_name: string; project_status: string;
+    total_tasks: number; open_tasks: number; blocked_tasks: number;
+    overdue_tasks: number; completed_tasks: number; cancelled_tasks: number;
+    last_task_activity: string | null;
+  }>();
+  return result.results.map((row) => {
+    const total = Number(row.total_tasks || 0);
+    const completed = Number(row.completed_tasks || 0);
+    const cancelled = Number(row.cancelled_tasks || 0);
+    const eligible = total - cancelled;
+    return {
+      ...row,
+      total_tasks: total,
+      open_tasks: Number(row.open_tasks || 0),
+      blocked_tasks: Number(row.blocked_tasks || 0),
+      overdue_tasks: Number(row.overdue_tasks || 0),
+      completed_tasks: completed,
+      cancelled_tasks: cancelled,
+      completion_rate: eligible > 0 ? Math.round((completed / eligible) * 1000) / 10 : null
+    };
+  });
+}

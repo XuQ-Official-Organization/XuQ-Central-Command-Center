@@ -13,7 +13,7 @@ async function migrationNames() {
 
 test("incremental upgrade preserves existing production-baseline workspace records", async () => {
   const names = await migrationNames();
-  assert.equal(names.length, 25);
+  assert.equal(names.length, 26);
 
   const database = new DatabaseSync(":memory:");
   try {
@@ -67,6 +67,7 @@ test("incremental upgrade preserves existing production-baseline workspace recor
       provider: "",
     });
 
+    assert.ok(database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get("project_dependencies"));
     assert.deepEqual(database.prepare("PRAGMA foreign_key_check").all(), []);
   } finally {
     database.close();
