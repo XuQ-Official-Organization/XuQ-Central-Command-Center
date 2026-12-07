@@ -182,7 +182,7 @@ test("GitHub pull request API is owner-scoped, organization-bound and read-only"
   assert.match(route, /listGitHubPullRequests\(installation\.token/);
   assert.match(route, /request\.method === "GET"/);
   assert.doesNotMatch(route, /POST|PUT|PATCH|DELETE/);
-  assert.match(api, /import \{ createGitHubAdapter, listGitHubBranches, listGitHubCommits, listGitHubDependabotAlerts, listGitHubPullRequests, listGitHubWorkflowRuns \}/);
+  assert.match(api, /import \{ createGitHubAdapter, listGitHubBranches, listGitHubCommits, listGitHubDependabotAlerts, listGitHubPullRequests, listGitHubWorkflowRuns, listGitHubWorkflows \}/);
 });
 
 test("GitHub pull request review is reachable from repository inventory and remains read-only", async () => {
@@ -196,6 +196,8 @@ test("GitHub pull request review is reachable from repository inventory and rema
   assert.match(app, /data-github-insight="branches"/);
   assert.match(app, /data-github-insight="commits"/);
   assert.match(app, /data-github-insight="workflow_runs"/);
+  assert.match(app, /data-github-insight="workflows"/);
+  assert.match(app, /Workflow catalog/);
   assert.match(app, /GitHub CI\/CD workflow runs/);
   assert.match(app, /api\("\/api\/github\/repository-insights\?"/);
   assert.match(app, /api\("\/api\/github\/pull-requests\?"/);
@@ -218,7 +220,8 @@ test("GitHub branch and commit insight API is read-only and bound to the connect
   assert.match(route, /listGitHubWorkflowRuns\(installation\.token/);
   assert.match(route, /listGitHubDependabotAlerts\(installation\.token/);
   assert.match(route, /listGitHubWorkflowRuns\(installation\.token/);
-  assert.match(route, /\["branches", "commits", "workflow_runs", "dependabot_alerts"\]/);
+  assert.match(route, /\["branches", "commits", "workflow_runs", "workflows", "dependabot_alerts"\]/);
+  assert.match(route, /listGitHubWorkflows\(installation\.token/);
   assert.doesNotMatch(route, /POST|PUT|PATCH|DELETE/);
 });
 
