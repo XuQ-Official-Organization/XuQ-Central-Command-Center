@@ -1203,3 +1203,8 @@ input::placeholder,textarea::placeholder{color:#71819b}
 .chart-empty strong{color:var(--text);font-size:12px}
 @media(max-width:700px){.analytics-chart-grid{grid-template-columns:1fr;gap:9px}.analytics-chart-wide{grid-column:auto}.analytics-chart-card{padding:13px}.analytics-chart-heading{gap:8px}.chart-source{font-size:7px}.analytics-donut-layout{grid-template-columns:132px minmax(0,1fr);gap:10px}.analytics-donut-svg{width:132px}.chart-legend{gap:7px}.chart-legend-item{font-size:9px}.analytics-line-svg{min-width:440px}.analytics-chart:has(.analytics-line-svg){justify-content:flex-start;overflow-x:auto}}
 @media(prefers-reduced-motion:no-preference){.analytics-chart-card{transition:border-color .18s ease,transform .18s ease}.analytics-chart-card:hover{border-color:var(--accent);transform:translateY(-1px)}}
+
+/* Compact analytics charts on the command home */
+.command-chart-grid{margin-top:14px}
+.command-chart-grid .analytics-chart-card{background:var(--panel)}
+.command-chart-grid .analytics-chart-heading p{max-width:520px}
