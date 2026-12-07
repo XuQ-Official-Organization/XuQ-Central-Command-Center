@@ -1967,7 +1967,7 @@ const loadOrganizationMembers = async () => {
         '<small>Access subject: ' + escapeHtml(subject) + '</small>' +
         '<small>Joined: ' + escapeHtml(member.joined_at || "Not recorded") + '</small></div>' +
         (editable
-          ? '<div class="admin-form"><label>Role<select data-organization-member-role>' + roleOptions + '</select></label>' +
+          ? '<div class="organization-member-controls"><label>Role<select data-organization-member-role>' + roleOptions + '</select></label>' +
             '<label>Status<select data-organization-member-status>' + statusOptions + '</select></label>' +
             '<button class="secondary-button" type="button" data-save-organization-member>Save membership</button></div>'
           : '<span class="integration-state state-catalog">NO DIRECT EDIT</span>') +
