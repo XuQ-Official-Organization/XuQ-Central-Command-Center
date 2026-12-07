@@ -23,6 +23,7 @@ This section is the current source of truth. Older dated snapshots and PR notes 
 ### Release gates — do not mark complete without evidence
 
 - [ ] Reconcile and audit all 224 capability rows against current source, APIs, migrations, authorization, failure handling, tests, documentation, and runtime evidence.
+- [ ] Complete route-wide authorization inventory for all 54 API paths; verify Cloudflare Access organization-owner policy, stable tenant identity, dynamic membership lifecycle, and adversarial cross-tenant tests. See `API_AUTHORIZATION_AUDIT_2026-12-07.md`.
 - [ ] Run typecheck, full test suite, security/dependency/secret checks, and Worker build on the exact release SHA; retain successful run IDs and artifact digest.
 - [ ] Perform browser-level Android and desktop acceptance of every route, sidebar item, button, dialog, form, filter, search action, and API-backed workflow.
 - [ ] Resolve or explicitly approve documented blockers, including Organization tenant/membership architecture and provider lifecycle scope.
