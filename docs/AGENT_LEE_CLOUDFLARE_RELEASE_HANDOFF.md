@@ -26,9 +26,9 @@ Do not assume these values remain current. Re-read Cloudflare state before any r
 ## GitHub candidate currently under review
 
 - Main implementation PR: https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/82
-- Latest verified candidate head at handoff update: `978865919ef9ad51892ebfa610f9a27d85cdc6c2`
+- Latest verified candidate head at handoff update: `044572dd0260016085ced543c6309a5093bf00cc`
 - PR #82 is open, Draft, unmerged.
-- Latest candidate checks on the cited head: 395 tests passed, 0 failed; typecheck, browser JavaScript syntax, whitespace checks, dependency audit, secret scanning, Repository Security and Worker/static-assets build artifact passed. Candidate approval requests default to 15 minutes and are clamped to 1 minute–24 hours. The capability matrix currently records 149 Partial, 75 Unverified and 0 Verified; automated checks do not establish complete capability acceptance.
+- Latest candidate checks on the cited head: 396 tests passed, 0 failed; typecheck, browser JavaScript syntax, whitespace checks, dependency audit, secret scanning, Repository Security and Worker/static-assets build artifact passed. Candidate approval requests default to 15 minutes and are clamped to 1 minute–24 hours. The capability matrix currently records 150 Partial, 74 Unverified and 0 Verified; automated checks do not establish complete capability acceptance.
 - Documentation-only README PR: https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/84
 - PR #84 is open, Draft, unmerged.
 - The candidate build workflow creates a Worker/static-assets artifact; it does **not** deploy to Cloudflare.
