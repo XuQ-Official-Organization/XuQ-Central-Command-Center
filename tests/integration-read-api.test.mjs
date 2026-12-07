@@ -182,7 +182,7 @@ test("GitHub pull request API is owner-scoped, organization-bound and read-only"
   assert.match(route, /listGitHubPullRequests\(installation\.token/);
   assert.match(route, /request\.method === "GET"/);
   assert.doesNotMatch(route, /POST|PUT|PATCH|DELETE/);
-  assert.match(api, /import \{ createGitHubAdapter, listGitHubBranches, listGitHubCommits, listGitHubDependabotAlerts, getGitHubDefaultBranchProtection, listGitHubPullRequests, listGitHubWorkflowRuns, listGitHubWorkflows \}/);
+  assert.match(api, /import \{ createGitHubAdapter, listGitHubActionsArtifacts, listGitHubBranches, listGitHubCommits, listGitHubDependabotAlerts, getGitHubDefaultBranchProtection, listGitHubPullRequests, listGitHubWorkflowRuns, listGitHubWorkflows \}/);
 });
 
 test("GitHub pull request review is reachable from repository inventory and remains read-only", async () => {
@@ -198,6 +198,8 @@ test("GitHub pull request review is reachable from repository inventory and rema
   assert.match(app, /data-github-insight="workflow_runs"/);
   assert.match(app, /data-github-insight="workflows"/);
   assert.match(app, /data-github-insight="branch_protection"/);
+  assert.match(app, /data-github-insight="artifacts"/);
+  assert.match(app, /Build artifacts/);
   assert.match(app, /Default branch protection/);
   assert.match(app, /Workflow catalog/);
   assert.match(app, /GitHub CI\/CD workflow runs/);
@@ -222,7 +224,8 @@ test("GitHub branch and commit insight API is read-only and bound to the connect
   assert.match(route, /listGitHubWorkflowRuns\(installation\.token/);
   assert.match(route, /listGitHubDependabotAlerts\(installation\.token/);
   assert.match(route, /listGitHubWorkflowRuns\(installation\.token/);
-  assert.match(route, /\["branches", "commits", "workflow_runs", "workflows", "branch_protection", "dependabot_alerts"\]/);
+  assert.match(route, /\["branches", "commits", "workflow_runs", "workflows", "branch_protection", "artifacts", "dependabot_alerts"\]/);
+  assert.match(route, /listGitHubActionsArtifacts\(installation\.token/);
   assert.match(route, /getGitHubDefaultBranchProtection\(installation\.token/);
   assert.match(route, /listGitHubWorkflows\(installation\.token/);
   assert.doesNotMatch(route, /POST|PUT|PATCH|DELETE/);
