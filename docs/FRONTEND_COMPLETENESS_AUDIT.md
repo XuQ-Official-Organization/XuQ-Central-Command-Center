@@ -444,3 +444,12 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Regression tests cover API projection, sensitive-key filtering, and the UI disclosure.
 - [x] Typecheck, full test suite, browser JavaScript syntax, whitespace, dependency audit, secret scan and Worker build passed on `7ad4120b58b3df9bd0508cd708fd81b0c7611d69`.
 - [ ] Real authenticated Android and desktop acceptance remains outstanding.
+
+
+### Static button interaction coverage — 2026-12-07
+- [x] Source audit counted 133 static buttons and 47 unique static button IDs.
+- [x] All 47 IDs are referenced by browser interaction code; none were unreferenced.
+- [x] Added regression coverage to prevent unreferenced static button IDs from being introduced.
+- [x] Existing classification test continues to require view routing, form submission or dialog-close semantics for static buttons without IDs.
+- [x] CI and Worker build passed on code head `2266d7e908a64362335f027c27e602ba470d4ab8`.
+- [ ] Authenticated Android and desktop click-through remains outstanding.
