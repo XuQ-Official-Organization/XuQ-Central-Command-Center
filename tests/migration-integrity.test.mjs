@@ -44,6 +44,18 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
     assert.ok(migrationTables.includes("automation_workflows"));
     assert.ok(migrationTables.includes("api_rate_limit_buckets"));
     assert.ok(migrationTables.includes("backup_restore_receipts"));
+
+    database.prepare(
+      "INSERT INTO backup_restore_receipts (id, owner_id, idempotency_key, source_sha256, result_json) VALUES (?, ?, ?, ?, ?)"
+    ).run("receipt-test", "owner-test", "restore-idempotency-0001", "a".repeat(64), "{}");
+    assert.throws(
+      () => database.prepare("UPDATE backup_restore_receipts SET result_json = ? WHERE id = ?").run("{}", "receipt-test"),
+      /backup restore receipts are immutable/
+    );
+    assert.throws(
+      () => database.prepare("DELETE FROM backup_restore_receipts WHERE id = ?").run("receipt-test"),
+      /backup restore receipts are immutable/
+    );
   } finally {
     database.close();
   }
