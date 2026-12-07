@@ -22,6 +22,14 @@ const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" })[char]);
+const safeHttpUrl = (value) => {
+  try {
+    const url = new URL(String(value ?? ""));
+    return ["https:", "http:"].includes(url.protocol) && url.hostname && !url.username && !url.password
+      ? url.href
+      : null;
+  } catch { return null; }
+};
 const api = async (path, options = {}) => {
   const response = await fetch(path, { ...options, headers: { "Content-Type": "application/json", ...(options.headers || {}) } });
   if (response.status === 401) throw new Error("Your private Cloudflare Access session is missing or has expired. Sign in, then reload this page.");
@@ -161,7 +169,7 @@ const renderGlobalSearch = async (value) => {
     const index=await buildGlobalSearchIndex();
     if(input.value.trim().toLowerCase()!==query)return;
     const matches=index.items.filter((item)=>(item.title+" "+item.detail+" "+item.kind+" "+item.search).toLowerCase().includes(query)).slice(0,12);
-    panel.innerHTML=(matches.length?matches.map((item,i)=>'<button class="global-search-result" type="button" role="option" aria-selected="false" data-global-search-result="'+i+'"><span class="global-search-type">'+escapeHtml(item.kind)+'</span><span class="global-search-copy"><strong>'+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.detail)+'</small></span><span class="global-search-arrow" aria-hidden="true">↗</span></button>').join(""):'<div class="global-search-empty">No matching records found in the available workspace data.</div>')+(index.unavailable?'<div class="global-search-note">'+index.unavailable+' module data source(s) were unavailable. Results may be incomplete.</div>':'');
+    panel.innerHTML=(matches.length?matches.map((item,i)=>'<button class="global-search-result" type="button" role="option" aria-selected="false" data-global-search-result="'+i+'"><span class="global-search-type">'+escapeHtml(item.kind)+'</span><span class="global-search-copy"><strong>'+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.detail)+'</small></span><span class="global-search-arrow" aria-hidden="true">↗</span></button>').join(""):'<div class="global-search-empty">No matching records found in the available workspace data.</div>')+(index.unavailable?'<div class="global-search-note">'+escapeHtml(index.unavailable)+' module data source(s) were unavailable. Results may be incomplete.</div>':'');
     state._visibleGlobalSearch=matches;
   }catch(error){
     panel.innerHTML='<div class="global-search-empty">Global search is unavailable: '+escapeHtml(error.message)+'</div>';
@@ -225,7 +233,7 @@ const loadCommandOverview = async () => {
     {label:"Approvals",value:approvalsResult.status==="fulfilled"?pendingApprovals.length+" pending":"UNAVAILABLE",detail:approvalsResult.status==="fulfilled"?approvals.length+" recorded requests":"Approval data could not be loaded",view:"approvals",ok:approvalsResult.status==="fulfilled"&&pendingApprovals.length===0},
     {label:"Task register",value:tasksResult.status==="fulfilled"?tasks.length+" tracked":"UNAVAILABLE",detail:tasksResult.status==="fulfilled"?blockedTasks.length+" blocked · "+overdueTasks.length+" overdue":"Task data could not be loaded",view:"tasks",ok:tasksResult.status==="fulfilled"&&!blockedTasks.length&&!overdueTasks.length}
   ];
-  pulse.innerHTML = pulseRows.map((item)=>'<button class="command-pulse-row" type="button" data-command-view="'+item.view+'"><span class="command-pulse-dot '+(item.ok?"good":"attention")+'"></span><span class="command-pulse-copy"><strong>'+escapeHtml(item.label)+'</strong><small>'+escapeHtml(item.detail)+'</small></span><span class="command-pulse-value">'+escapeHtml(item.value)+'</span><span aria-hidden="true">↗</span></button>').join("");
+  pulse.innerHTML = pulseRows.map((item)=>'<button class="command-pulse-row" type="button" data-command-view="'+escapeHtml(item.view)+'"><span class="command-pulse-dot '+(item.ok?"good":"attention")+'"></span><span class="command-pulse-copy"><strong>'+escapeHtml(item.label)+'</strong><small>'+escapeHtml(item.detail)+'</small></span><span class="command-pulse-value">'+escapeHtml(item.value)+'</span><span aria-hidden="true">↗</span></button>').join("");
   const activityRows=[];
   if(auditResult.status==="fulfilled")for(const item of events)activityRows.push({title:item.action||"Integration event",detail:[item.provider_key,item.target_type,item.target_id,item.result].filter(Boolean).join(" · "),created_at:item.created_at,kind:"AUDIT"});
   if(approvalEventsResult.status==="fulfilled")for(const item of approvalEventsResult.value.events||[]){const detail=item.details||{};activityRows.push({title:detail.action||item.event_type||"Approval event",detail:["Approval",detail.target_type,detail.target_id,item.event_type].filter(Boolean).join(" · "),created_at:item.created_at,kind:"APPROVAL"});}
@@ -1079,7 +1087,7 @@ const loadSecurity = async () => {
     {module:"Knowledge",state:"OWNER LIBRARY",detail:"Owner-scoped documents, search, and immutable versions are supported; external source fetching is not automatic.",view:"knowledge"},
     {module:"AI Offices",state:"COORDINATION METADATA",detail:"Office membership, resource links, and handoffs are stored; cross-application execution is not enabled.",view:"ai-offices"}
   ];
-  $("#security-capability-boundaries").innerHTML=capabilityBoundaries.map((item)=>'<article class="security-control-card"><div><strong>'+escapeHtml(item.module)+'</strong><small>'+escapeHtml(item.detail)+'</small></div><span class="security-state unknown">'+escapeHtml(item.state)+'</span><button class="mini-button" type="button" data-security-view="'+item.view+'" aria-label="Open '+escapeHtml(item.module)+'">↗</button></article>').join("");
+  $("#security-capability-boundaries").innerHTML=capabilityBoundaries.map((item)=>'<article class="security-control-card"><div><strong>'+escapeHtml(item.module)+'</strong><small>'+escapeHtml(item.detail)+'</small></div><span class="security-state unknown">'+escapeHtml(item.state)+'</span><button class="mini-button" type="button" data-security-view="'+escapeHtml(item.view)+'" aria-label="Open '+escapeHtml(item.module)+'">↗</button></article>').join("");
   const [operationsResult,adminResult,approvalsResult,connectionsResult,mcpResult,monitoringResult,auditResult,approvalEventsResult]=await Promise.allSettled([
     api("/api/operations"),api("/api/admin"),api("/api/approvals"),api("/api/provider-connections"),
     api("/api/mcp"),api("/api/monitoring/overview"),api("/api/audit-events"),api("/api/approval-events")
@@ -1259,7 +1267,11 @@ const render = () => {
   $("#section-title").textContent = ({all:"All projects",favorites:"Favorites",recent:"Recently opened"})[state.view];
   $("#section-subtitle").textContent = ({all:"A structured view of everything you are building.",favorites:"The destinations you have marked as important.",recent:"Pick up where you left off."})[state.view];
   const pinned = state.projects.flatMap((project) => (project.shortcuts || []).filter((shortcut) => shortcut.favorite).map((shortcut) => ({...shortcut, projectName:project.name}))).slice(0,6);
-  $("#quick-links").innerHTML = pinned.length ? pinned.map((shortcut) => '<a class="quick-link" href="'+escapeHtml(shortcut.url)+'" target="_blank" rel="noopener noreferrer" title="'+escapeHtml(shortcut.projectName)+'">'+escapeHtml(shortcut.title)+'</a>').join("") : '<span class="quick-empty">Mark a shortcut as a favorite to pin it here.</span>';
+  const pinnedLinks = pinned.map((shortcut) => {
+    const href = safeHttpUrl(shortcut.url);
+    return href ? '<a class="quick-link" href="'+escapeHtml(href)+'" target="_blank" rel="noopener noreferrer" title="'+escapeHtml(shortcut.projectName)+'">'+escapeHtml(shortcut.title)+'</a>' : "";
+  }).filter(Boolean).join("");
+  $("#quick-links").innerHTML = pinnedLinks || '<span class="quick-empty">Mark a shortcut as a favorite to pin it here.</span>';
   if (!included.size) { grid.innerHTML = '<div class="empty">No matching projects or shortcuts yet.<br>Add a project, save a favorite, or adjust your search.</div>'; return; }
 
   const renderNode = (project, depth = 0) => {
@@ -1273,7 +1285,11 @@ const render = () => {
       if (state.category && item.category !== state.category) return false;
       if (state.environment && (item.environment || "other") !== state.environment) return false;
       return !q || [item.title,item.url,item.category,item.environment,item.provider,item.description].join(" ").toLowerCase().includes(q);
-    }).map((s) => '<div class="shortcut" data-shortcut="'+escapeHtml(s.id)+'"><a class="shortcut-main" href="'+escapeHtml(s.url)+'" target="_blank" rel="noopener noreferrer"><span class="shortcut-title">'+escapeHtml(s.title)+'</span><span class="shortcut-meta">'+escapeHtml(s.category)+' · '+escapeHtml(s.environment || "other")+(s.provider?" · "+escapeHtml(s.provider):"")+' · '+escapeHtml(s.description || new URL(s.url).hostname)+'</span></a><button class="mini-button shortcut-star '+(s.favorite?"on":"")+'" aria-label="'+(s.favorite?"Remove from favorites":"Add to favorites")+'" title="Favorite">'+(s.favorite?"★":"☆")+'</button><button class="mini-button move-shortcut-up" aria-label="Move shortcut up" title="Move up">↑</button><button class="mini-button move-shortcut-down" aria-label="Move shortcut down" title="Move down">↓</button><button class="mini-button edit-shortcut" aria-label="Edit shortcut" title="Edit">✎</button><button class="shortcut-delete" aria-label="Delete shortcut" title="Delete">×</button></div>').join("");
+    }).map((s) => {
+      const href = safeHttpUrl(s.url);
+      if (!href) return "";
+      return '<div class="shortcut" data-shortcut="'+escapeHtml(s.id)+'"><a class="shortcut-main" href="'+escapeHtml(href)+'" target="_blank" rel="noopener noreferrer"><span class="shortcut-title">'+escapeHtml(s.title)+'</span><span class="shortcut-meta">'+escapeHtml(s.category)+' · '+escapeHtml(s.environment || "other")+(s.provider?" · "+escapeHtml(s.provider):"")+' · '+escapeHtml(s.description || new URL(href).hostname)+'</span></a><button class="mini-button shortcut-star '+(s.favorite?"on":"")+'" aria-label="'+(s.favorite?"Remove from favorites":"Add to favorites")+'" title="Favorite">'+(s.favorite?"★":"☆")+'</button><button class="mini-button move-shortcut-up" aria-label="Move shortcut up" title="Move up">↑</button><button class="mini-button move-shortcut-down" aria-label="Move shortcut down" title="Move down">↓</button><button class="mini-button edit-shortcut" aria-label="Edit shortcut" title="Edit">✎</button><button class="shortcut-delete" aria-label="Delete shortcut" title="Delete">×</button></div>';
+    }).filter(Boolean).join("");
     const parent = project.parent_id ? projectById.get(project.parent_id) : null;
     const card = '<article class="project-card" data-project="'+escapeHtml(project.id)+'" data-depth="'+depth+'" style="--tree-depth:'+depth+'"><div class="project-head"><div class="project-icon">'+escapeHtml(project.icon || "◇")+'</div><div class="project-info"><div class="project-labels"><span class="project-kind">'+escapeHtml(({business:"BUSINESS",project:"PROJECT",system:"SYSTEM"})[project.kind] || "PROJECT")+'</span><span class="project-status status-'+escapeHtml(project.status || "active")+'">'+escapeHtml(project.status || "active")+'</span>'+(parent?'<span class="project-parent">↳ '+escapeHtml(parent.name)+'</span>':'')+(children.length?'<span class="project-parent">'+children.length+' sub-workspaces</span>':'')+'</div><h3>'+escapeHtml(project.name)+'</h3><p>'+escapeHtml(project.description)+'</p></div><div class="card-actions">'+(children.length?'<button class="mini-button collapse-project" title="Expand or collapse descendants" aria-label="'+(collapsed?"Expand":"Collapse")+' child workspaces" aria-expanded="'+(!collapsed)+'">'+(collapsed?"＋":"−")+'</button>':'')+'<button class="mini-button move-project-up" title="Move project up" aria-label="Move project up">↑</button><button class="mini-button move-project-down" title="Move project down" aria-label="Move project down">↓</button><button class="mini-button edit-project" title="Edit project" aria-label="Edit '+escapeHtml(project.name)+'">✎</button><button class="mini-button delete-project" title="Delete project" aria-label="Delete project">×</button></div></div>'+(collapsed?'':'<div class="project-body">'+(project.notes?'<p class="project-note">'+escapeHtml(project.notes)+'</p>':'')+'<div class="shortcut-list">'+shortcuts+'</div><button class="add-shortcut">＋ Add shortcut</button></div>')+'</article>';
     const nested = !collapsed && children.length ? '<div class="project-children" role="group">'+children.map((child) => renderNode(child, depth + 1)).join("")+'</div>' : '';
