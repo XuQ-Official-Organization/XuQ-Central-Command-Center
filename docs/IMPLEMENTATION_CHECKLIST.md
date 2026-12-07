@@ -567,3 +567,13 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 - [x] Confirmed all static buttons without IDs must declare a registered view route, form submission or dialog-close workflow.
 - [x] Latest code head `2266d7e908a64362335f027c27e602ba470d4ab8`: CI, typecheck, 383-test suite, browser syntax, whitespace, dependency audit, secret scan and Worker build artifact passed.
 - [ ] Authenticated Android/desktop click-through remains required; static source coverage does not prove live touch behavior or Access-session runtime behavior.
+
+
+### Command and Control capability evidence audit — 2026-12-07
+
+- [x] Reconciled capabilities 1, 4, 5, 6, 8, 10, 11, and 12 against the actual browser bundle, API routes, D1 schema/services, authorization boundaries, and automated test suites; moved these eight rows from Unverified to Partial with explicit remaining gaps.
+- [x] Kept Universal Command Interface, Natural Language Command Processing, and Operation Simulation unverified; the current product does not provide a complete universal command console, NLP execution pipeline, or simulation engine.
+- [x] Kept Emergency Operations unverified; monitoring incident acknowledgement/resolution is not a full emergency command and response capability.
+- [x] Current matrix totals after this audit: 34 Partial, 190 Unverified, 0 Verified (224 total).
+- [ ] Complete authenticated Android/desktop runtime acceptance, broader command/action lifecycle, notifications delivery, full event timeline and cross-system operational coverage before any affected capability can be marked Verified.
+
