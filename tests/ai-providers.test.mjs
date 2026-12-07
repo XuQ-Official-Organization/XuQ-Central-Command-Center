@@ -59,8 +59,9 @@ test("AI Provider service encrypts credentials, scopes profiles by owner, and ne
   assert.match(source, /SELECT MAX\(version_number\) AS version_number FROM ai_routing_profiles WHERE owner_id = \? AND name = \?/);
   assert.match(source, /version_number: versionNumber/);
   assert.match(source, /ai_provider\.routing\.profile\.version\.created/);
-  assert.match(source, /execution_allowed: false/);
-  assert.match(source, /ai_model_execution_disabled/);
+  const routingPreview = await readFile(new URL("../src/ai/providers/routing-preview.ts", import.meta.url), "utf8");
+  assert.match(routingPreview, /execution_allowed: false/);
+  assert.match(routingPreview, /ai_model_execution_disabled/);
   assert.match(source, /cloudflare_workers_ai/);
   assert.doesNotMatch(source, /fetch\(|invokeModel|runInference|generateText|chatCompletion/);
 });
@@ -91,6 +92,10 @@ test("AI Providers workspace keeps secret entry password-only and clearly disabl
   assert.ok(app.includes("loadAIProviders"));
   assert.ok(app.includes("Credential encrypted and stored"));
   assert.ok(app.includes("model execution remain disabled"));
+  assert.ok(app.includes("configuration_ready"));
+  assert.ok(app.includes("readiness_issues"));
+  assert.ok(app.includes("cross_provider_fallback_available"));
+  assert.ok(app.includes("LIVE HEALTH NOT VERIFIED"));
   assert.equal(app, appSource);
   assert.ok(styles.includes(".ai-provider-form"));
   assert.equal(styles, styleSource);
