@@ -282,3 +282,15 @@ test("project dependency API is owner-scoped, same-origin guarded and rejects cy
   assert.match(service, /project_dependency_owner_mismatch|project_dependency_not_found/);
   assert.match(service, /project\.dependencies\.replaced/);
 });
+
+test("project dependency routes are registered for reads and same-origin replacement", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const route = api.slice(api.indexOf("const projectDependenciesMatch = path.match"), api.indexOf('if (request.method === "GET" && path === "/api/projects")'));
+  assert.match(route, /request\.method === "GET"/);
+  assert.match(route, /request\.method === "PUT"/);
+  assert.match(route, /isSameOriginJson\(request, url\)/);
+  assert.match(route, /body\.dependency_ids/);
+  assert.match(route, /project_dependency_cycle/);
+  assert.match(route, /listProjectDependencies/);
+  assert.match(route, /replaceProjectDependencies/);
+});
