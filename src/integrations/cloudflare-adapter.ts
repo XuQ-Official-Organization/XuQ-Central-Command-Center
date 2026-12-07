@@ -89,6 +89,11 @@ export async function discoverCloudflareResources(
     if (resourceType === "worker") {
       const name = typeof row.id === "string" ? row.id.slice(0, 160) : "";
       if (!name) return [];
+      const observabilityEnabled = typeof row.observability === "object"
+        && row.observability !== null
+        && typeof (row.observability as Record<string, unknown>).enabled === "boolean"
+        ? (row.observability as Record<string, unknown>).enabled === true
+        : undefined;
       return [{
         providerKey: "cloudflare",
         resourceType: "worker",
@@ -110,8 +115,7 @@ export async function discoverCloudflareResources(
           ...(typeof row.has_modules === "boolean" ? { has_modules: row.has_modules } : {}),
           ...(typeof row.logpush === "boolean" ? { logpush: row.logpush } : {}),
           ...(typeof row.last_deployed_from === "string" ? { last_deployed_from: row.last_deployed_from.slice(0, 40) } : {}),
-          ...(typeof row.observability === "object" && row.observability !== null && typeof (row.observability as Record<string, unknown>).enabled === "boolean"
-            ? { observability_enabled: (row.observability as Record<string, unknown>).enabled } : {})
+          ...(typeof observabilityEnabled === "boolean" ? { observability_enabled: observabilityEnabled } : {})
         }
       }];
     }
