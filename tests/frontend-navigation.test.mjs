@@ -262,6 +262,14 @@ test("owner action queue surfaces active incidents and accepted Central Agent in
   assert.ok(js.includes("No autonomous execution is enabled"));
   assert.ok(js.includes("centralAgentResult,incidentsResult"));
 });
+test("recent activity sorts invalid timestamps last without a NaN comparator", () => {
+  assert.match(js, /const aTime=Date\.parse\(a\.created_at\|\|""\)/);
+  assert.match(js, /const bTime=Date\.parse\(b\.created_at\|\|""\)/);
+  assert.match(js, /Number\.isFinite\(aTime\)\?aTime:0/);
+  assert.match(js, /Number\.isFinite\(bTime\)\?bTime:0/);
+  assert.match(js, /return safeBTime-safeATime/);
+});
+
 test("recent activity exposes record age and handles missing or invalid timestamps", () => {
   assert.match(js, /const formatActivityAge = \(value\) => \{/);
   assert.match(js, /if \(!value\) return "Timestamp unavailable"/);
