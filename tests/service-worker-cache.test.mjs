@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 const serviceWorker = await readFile(new URL("../src/assets/sw.js.txt", import.meta.url), "utf8");
 
 test("service worker advances the shell cache version to invalidate stale navigation assets", () => {
-  assert.match(serviceWorker, /CACHE_NAME\s*=\s*["']xuq-central-command-center-shell-v2["']/);
+  assert.match(serviceWorker, /CACHE_NAME\s*=\s*["']xuq-central-command-center-shell-v3["']/);
 });
 
 test("service worker revalidates navigation documents instead of serving an old cached page first", () => {
