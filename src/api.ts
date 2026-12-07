@@ -885,7 +885,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         automation_status_transition_invalid: "That workflow status transition is not allowed.",
         automation_status_conflict: "The workflow changed in another request. Refresh and try again."
       };
-      return json({ error: messages[code] ?? "The workflow status could not be updated." }, 400);
+      return json({ error: messages[code] ?? "The workflow status could not be updated." }, code === "automation_status_conflict" ? 409 : 400);
     }
   }
 

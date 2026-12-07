@@ -105,15 +105,6 @@ const validateAutomationReferences = async (env: Env, ownerId: string, steps: No
   }
 };
 
-const appendAutomationEvent = async (
-  env: Env, ownerId: string, workflowId: string, actorId: string,
-  eventType: string, details: Record<string, unknown>, runId: string | null = null
-): Promise<void> => {
-  await env.DB.prepare(
-    "INSERT INTO automation_events (id, owner_id, workflow_id, run_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, ?, ?)"
-  ).bind(crypto.randomUUID(), ownerId, workflowId, runId, actorId, eventType, JSON.stringify(details)).run();
-};
-
 export async function createAutomationWorkflow(
   env: Env, ownerId: string, actorId: string,
   input: { name: string; description?: string; steps: AutomationStepInput[] }
@@ -138,9 +129,12 @@ export async function createAutomationWorkflow(
     ).bind(versionId, ownerId, workflowId, definitionJson, definitionHash, actorId),
     env.DB.prepare(
       "INSERT INTO automation_triggers (id, owner_id, workflow_id, trigger_type, config_json, enabled, created_by) VALUES (?, ?, ?, 'manual', '{}', 0, ?)"
-    ).bind(crypto.randomUUID(), ownerId, workflowId, actorId)
+    ).bind(crypto.randomUUID(), ownerId, workflowId, actorId),
+    env.DB.prepare(
+      "INSERT INTO automation_events (id, owner_id, workflow_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, workflowId, actorId, "automation.workflow.created",
+      JSON.stringify({ version: 1, step_count: steps.length }))
   ]);
-  await appendAutomationEvent(env, ownerId, workflowId, actorId, "automation.workflow.created", { version: 1, step_count: steps.length });
   const workflow = await env.DB.prepare("SELECT * FROM automation_workflows WHERE id = ? AND owner_id = ?")
     .bind(workflowId, ownerId).first<Record<string, unknown>>();
   if (!workflow) throw new Error("automation_create_failed");
@@ -199,10 +193,15 @@ export async function updateAutomationWorkflowStatus(
   if (!current) return null;
   if (status !== current.status && !canTransitionAutomationWorkflow(current.status, status)) throw new Error("automation_status_transition_invalid");
   if (status !== current.status) {
-    const result = await env.DB.prepare("UPDATE automation_workflows SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?")
-      .bind(status, workflowId, ownerId, current.status).run();
-    if ((result.meta?.changes ?? 0) !== 1) throw new Error("automation_status_conflict");
-    await appendAutomationEvent(env, ownerId, workflowId, actorId, "automation.workflow.status.changed", { from: current.status, to: status });
+    const results = await env.DB.batch([
+      env.DB.prepare("UPDATE automation_workflows SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?")
+        .bind(status, workflowId, ownerId, current.status),
+      env.DB.prepare(
+        "INSERT INTO automation_events (id, owner_id, workflow_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+      ).bind(crypto.randomUUID(), ownerId, workflowId, actorId, "automation.workflow.status.changed",
+        JSON.stringify({ from: current.status, to: status }))
+    ]);
+    if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("automation_status_conflict");
   }
   return await env.DB.prepare("SELECT * FROM automation_workflows WHERE id = ? AND owner_id = ?")
     .bind(workflowId, ownerId).first<Record<string, unknown>>();
@@ -218,10 +217,15 @@ export async function createAutomationTrigger(
     .bind(workflowId, ownerId).first<{ id: string }>();
   if (!workflow) throw new Error("automation_workflow_not_found");
   const id = crypto.randomUUID();
-  await env.DB.prepare(
-    "INSERT INTO automation_triggers (id, owner_id, workflow_id, trigger_type, config_json, enabled, created_by) VALUES (?, ?, ?, ?, ?, 0, ?)"
-  ).bind(id, ownerId, workflowId, triggerType, JSON.stringify(config), actorId).run();
-  await appendAutomationEvent(env, ownerId, workflowId, actorId, "automation.trigger.created", { trigger_id: id, trigger_type: triggerType, enabled: false });
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO automation_triggers (id, owner_id, workflow_id, trigger_type, config_json, enabled, created_by) VALUES (?, ?, ?, ?, ?, 0, ?)"
+    ).bind(id, ownerId, workflowId, triggerType, JSON.stringify(config), actorId),
+    env.DB.prepare(
+      "INSERT INTO automation_events (id, owner_id, workflow_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, workflowId, actorId, "automation.trigger.created",
+      JSON.stringify({ trigger_id: id, trigger_type: triggerType, enabled: false }))
+  ]);
   return await env.DB.prepare("SELECT * FROM automation_triggers WHERE id = ? AND owner_id = ?")
     .bind(id, ownerId).first<Record<string, unknown>>() ?? {};
 }
@@ -307,10 +311,14 @@ export async function cancelAutomationRun(
     .bind(runId, ownerId).first<Record<string, unknown> & { status: "planned" | "cancelled"; workflow_id: string }>();
   if (!current) return null;
   if (current.status === "cancelled") return current;
-  const result = await env.DB.prepare("UPDATE automation_runs SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = 'planned'")
-    .bind(runId, ownerId).run();
-  if ((result.meta?.changes ?? 0) !== 1) throw new Error("automation_run_status_conflict");
-  await appendAutomationEvent(env, ownerId, current.workflow_id, actorId, "automation.run.cancelled", {}, runId);
+  const results = await env.DB.batch([
+    env.DB.prepare("UPDATE automation_runs SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = 'planned'")
+      .bind(runId, ownerId),
+    env.DB.prepare(
+      "INSERT INTO automation_events (id, owner_id, workflow_id, run_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, current.workflow_id, runId, actorId, "automation.run.cancelled", "{}")
+  ]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("automation_run_status_conflict");
   return await env.DB.prepare("SELECT * FROM automation_runs WHERE id = ? AND owner_id = ?")
     .bind(runId, ownerId).first<Record<string, unknown>>();
 }
