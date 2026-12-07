@@ -9,7 +9,7 @@ interface CloudflareEnvelope<T> {
   success?: boolean;
   errors?: Array<{ code?: number; message?: string }>;
   result?: T;
-  result_info?: { page?: number; per_page?: number; total_pages?: number; count?: number; total_count?: number };
+  result_info?: { page?: number; per_page?: number; total_pages?: number; count?: number; total_count?: number; cursor?: string };
 }
 export interface CloudflareAccount {
   id: string;
@@ -148,7 +148,8 @@ export async function discoverCloudflareResources(
         metadata: {
           ...(typeof row.creation_date === "string" ? { creation_date: row.creation_date.slice(0, 40) } : {}),
           ...(typeof row.location === "string" ? { location: row.location.slice(0, 40) } : {}),
-          ...(typeof row.storage_class === "string" ? { storage_class: row.storage_class.slice(0, 40) } : {})
+          ...(typeof row.storage_class === "string" ? { storage_class: row.storage_class.slice(0, 40) } : {}),
+          ...(typeof row.jurisdiction === "string" ? { jurisdiction: row.jurisdiction.slice(0, 40) } : {})
         }
       }];
     }
@@ -189,9 +190,9 @@ export async function discoverCloudflareResources(
     }];
   });
   if (isR2) {
-    const next = typeof r2Result?.cursor === "string" && r2Result.cursor.length <= 2048 ? r2Result.cursor : null;
-    const hasMore = r2Result?.truncated === true && Boolean(next);
-    return { resources, nextCursor: hasMore ? "r2:" + next : null, complete: !hasMore };
+    const next = typeof envelope.result_info?.cursor === "string" && envelope.result_info.cursor.length <= 2048
+      ? envelope.result_info.cursor : null;
+    return { resources, nextCursor: next ? "r2:" + next : null, complete: !next };
   }
   const totalPages = Number(envelope.result_info?.total_pages ?? page);
   const hasMore = Number.isFinite(totalPages) && totalPages > page;
