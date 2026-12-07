@@ -11,7 +11,10 @@ const source = app.slice(start, end) + "\nglobalThis.renderAnalyticsCharts = ren
 const elements = Object.fromEntries([
   "#analytics-status-bar",
   "#analytics-status-donut",
-  "#analytics-history-line"
+  "#analytics-history-line",
+  "#command-analytics-status-bar",
+  "#command-analytics-status-donut",
+  "#command-analytics-history-line"
 ].map((selector) => [selector, { innerHTML: "" }]));
 const context = {
   $: (selector) => elements[selector] || null,
@@ -77,4 +80,18 @@ test("chart labels are escaped before insertion into SVG text", () => {
   render({ tasksByStatus: [{ status: "<script>alert(1)</script>", count: 1 }] }, []);
   assert.match(elements["#analytics-status-bar"].innerHTML, /&lt;script&gt;/);
   assert.doesNotMatch(elements["#analytics-status-bar"].innerHTML, /<script>/);
+});
+
+test("command home can render the same charts into its own dashboard targets", () => {
+  render({ tasksByStatus: [{ status: "ready", count: 7 }, { status: "blocked", count: 1 }] }, [
+    { captured_at: "2026-12-06 10:00:00", metrics: { totals: { tasks: 6, openTasks: 3, activityEvents7d: 4 } } },
+    { captured_at: "2026-12-07 10:00:00", metrics: { totals: { tasks: 8, openTasks: 4, activityEvents7d: 9 } } }
+  ], {
+    bar: "#command-analytics-status-bar",
+    donut: "#command-analytics-status-donut",
+    trend: "#command-analytics-history-line"
+  });
+  assert.match(elements["#command-analytics-status-bar"].innerHTML, /Tasks by status/);
+  assert.match(elements["#command-analytics-status-donut"].innerHTML, /Task status mix/);
+  assert.match(elements["#command-analytics-history-line"].innerHTML, /Workspace historical trends/);
 });
