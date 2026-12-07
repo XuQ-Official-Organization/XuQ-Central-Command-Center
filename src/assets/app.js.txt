@@ -2952,8 +2952,8 @@ $("#global-search-results").addEventListener("click", (event) => {
   if(!item)return;
   $("#global-search-results").hidden=true;
   $("#search").setAttribute("aria-expanded","false");
-  $("#search").value="";
-  state.query="";
+  $("#search").value=item.title;
+  state.query=item.title;
   setView(item.view);
 });
 $("#command-center").addEventListener("click", (event) => {
