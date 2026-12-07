@@ -813,3 +813,5 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 - [x] Exclude raw metadata and actor identifiers; escape CSV and neutralize formula prefixes.
 - [x] Add a Security view export control and automated regression tests.
 - [ ] Verify download behavior in authenticated Android and desktop sessions.
+
+- [ ] Complete provider credential lifecycle and live-provider acceptance: upstream token revocation, operational v1/v2 key rotation, least-privilege scope verification, concurrency/recovery tests, stale-resource reconciliation, and disposable-account live tests. See `PROVIDER_INTEGRATION_AND_CREDENTIAL_LIFECYCLE_AUDIT_2026-12-07.md`.
