@@ -141,6 +141,18 @@ export async function validateBackupV2Envelope(value: unknown): Promise<BackupV2
   if (datasetCount === 0 || datasetCount > BACKUP_V2_MAX_DATASETS) errors.push("backup_dataset_limit_exceeded");
   if (Object.keys(value.manifest).length !== datasetCount) errors.push("backup_manifest_dataset_mismatch");
 
+  // Enforce aggregate record limits before canonicalization or digest work.
+  // This keeps an oversized parsed object from triggering unbounded CPU work.
+  for (const name of datasetNames) {
+    const rows = value.datasets[name];
+    if (Array.isArray(rows)) recordCount += rows.length;
+  }
+  if (recordCount > BACKUP_V2_MAX_RECORDS) {
+    errors.push("backup_record_limit_exceeded");
+    return { valid: false, errors, recordCount, datasetCount, canonicalByteCount };
+  }
+  recordCount = 0;
+
   for (const name of datasetNames) {
     if (!PORTABLE_DATASETS.has(name)) {
       errors.push("backup_dataset_not_allowlisted:" + name);
