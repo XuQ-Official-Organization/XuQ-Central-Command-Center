@@ -372,6 +372,12 @@
             <label>Capabilities<select name="capabilities" multiple size="4"><option value="text">Text</option><option value="structured_output">Structured output</option><option value="tool_use">Tool use</option><option value="vision">Vision</option><option value="embeddings">Embeddings</option><option value="audio">Audio</option><option value="image_generation">Image generation</option></select></label>
             <button class="primary-button" type="submit">＋ Save model profile</button>
           </form>
+          <div class="ai-model-discovery-controls" aria-label="Discover configured model profiles">
+            <label>Search configured models<input id="ai-model-search" type="search" maxlength="120" placeholder="Search model, provider, or capability"></label>
+            <label>Provider<select id="ai-model-provider-filter"><option value="">All configured providers</option></select></label>
+            <label>Capability<select id="ai-model-capability-filter"><option value="">All capabilities</option><option value="text">Text</option><option value="structured_output">Structured output</option><option value="tool_use">Tool use</option><option value="vision">Vision</option><option value="embeddings">Embeddings</option><option value="audio">Audio</option><option value="image_generation">Image generation</option></select></label>
+            <span class="field-help">Configured profiles only. Live provider model discovery is unavailable while external provider requests remain disabled.</span>
+          </div>
           <div id="ai-model-profiles" class="ai-model-profiles"><div class="loading">Loading model profiles…</div></div>
         </section>
         <section class="integration-block" aria-labelledby="ai-routing-profiles-title">
