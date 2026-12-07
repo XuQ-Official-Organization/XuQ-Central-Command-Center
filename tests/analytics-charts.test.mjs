@@ -7,14 +7,15 @@ const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8")
 const start = app.indexOf("const analyticsChartPalette = [");
 const end = app.indexOf("\nconst renderAnalyticsSnapshots", start);
 assert.ok(start >= 0 && end > start, "analytics chart renderer exists");
-const source = app.slice(start, end) + "\nglobalThis.renderAnalyticsCharts = renderAnalyticsCharts;";
+const source = app.slice(start, end) + "\nglobalThis.renderAnalyticsCharts = renderAnalyticsCharts; globalThis.renderProjectAnalyticsChart = renderProjectAnalyticsChart;";
 const elements = Object.fromEntries([
   "#analytics-status-bar",
   "#analytics-status-donut",
   "#analytics-history-line",
   "#command-analytics-status-bar",
   "#command-analytics-status-donut",
-  "#command-analytics-history-line"
+  "#command-analytics-history-line",
+  "#analytics-project-grouped-bar"
 ].map((selector) => [selector, { innerHTML: "" }]));
 const context = {
   $: (selector) => elements[selector] || null,
@@ -94,4 +95,24 @@ test("command home can render the same charts into its own dashboard targets", (
   assert.match(elements["#command-analytics-status-bar"].innerHTML, /Tasks by status/);
   assert.match(elements["#command-analytics-status-donut"].innerHTML, /Task status mix/);
   assert.match(elements["#command-analytics-history-line"].innerHTML, /Workspace historical trends/);
+});
+
+test("project analytics renders a grouped bar comparison for open, completed and cancelled work", () => {
+  context.renderProjectAnalyticsChart([
+    { project_name: "Website", total_tasks: 12, open_tasks: 5, completed_tasks: 6, cancelled_tasks: 1 },
+    { project_name: "Operations", total_tasks: 8, open_tasks: 3, completed_tasks: 4, cancelled_tasks: 1 }
+  ]);
+  const chart = elements["#analytics-project-grouped-bar"].innerHTML;
+  assert.match(chart, /Project workload mix/);
+  assert.match(chart, /Website/);
+  assert.match(chart, /Operations/);
+  assert.match(chart, /Open/);
+  assert.match(chart, /Completed/);
+  assert.match(chart, /Cancelled/);
+  assert.match(chart, /<rect/);
+});
+
+test("project analytics grouped bar shows a real empty state when no projects exist", () => {
+  context.renderProjectAnalyticsChart([]);
+  assert.match(elements["#analytics-project-grouped-bar"].innerHTML, /No project task records/);
 });
