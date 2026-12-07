@@ -186,10 +186,10 @@ test("every ID-addressable browser button has a direct or explicitly delegated i
 
 test("early navigation recovery includes every operational module, including Emergency Ops", () => {
   const start = js.indexOf("const sections = {");
-  const end = js.indexOf("\\n  };", start);
+  const end = js.indexOf("\n  };", start);
   assert.ok(start >= 0 && end > start, "early navigation fallback section map exists");
   const sectionMap = js.slice(start, end);
-  assert.match(sectionMap, /emergency:\\s*"#emergency-section"/);
+  assert.match(sectionMap, /emergency:\s*"#emergency-section"/);
 });
 
 test("mobile More menu exposes every desktop destination outside the primary tabs", () => {
