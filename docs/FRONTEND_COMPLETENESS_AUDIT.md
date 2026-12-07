@@ -333,3 +333,13 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Pass typecheck/tests, dependency audit, secret scanning, and Worker/static-assets build (no deployment).
 - [ ] Verify branch and commit data using the authenticated live GitHub installation.
 - [ ] Implement code ownership, CI/CD monitoring, artifact verification, code quality, dependency alerts, technical debt, release provenance, engineering risk and compliance workflows.
+
+ 
+### GitHub CI/CD monitoring — 2026-12-07
+- [x] Add paginated read-only GitHub Actions workflow-run discovery.
+- [x] Normalize workflow name, status/conclusion, branch, event, actor and timestamps; provider links are restricted to GitHub HTTPS URLs.
+- [x] Reuse the owner-scoped, organization-bound repository-insights API and shared repository review panel.
+- [x] Add adapter, API-scope and UI regression coverage.
+- [x] Pass typecheck/tests, dependency audit, secret scanning and Worker/static-assets build (no deployment).
+- [ ] Verify the installed GitHub App has Actions read permission and validate live workflow run responses.
+- [ ] Implement workflow artifact verification, dispatch/cancellation (subject to approval), CI repair, and broader release provenance.
