@@ -354,4 +354,17 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Add API/frontend regression coverage and synchronize canonical/public JavaScript and CSS bundles.
 - [ ] Verify assignment and lifecycle controls in an authenticated runtime against a non-production test resource.
 - [ ] Implement provider-side lifecycle workflows only where the provider API, permissions, approval policy and rollback behavior are explicitly designed.
+
  
+### Project dependency management — 2026-12-07
+- [x] Add migration 0026 for owner-scoped project dependency edges, indexes, foreign keys, uniqueness and cross-owner integrity triggers.
+- [x] Add owner-scoped dependency list and atomic replacement service with duplicate/self/cross-owner validation.
+- [x] Reject transitive dependency cycles before writes.
+- [x] Record dependency replacements in append-only audit events.
+- [x] Add GET/PUT project dependency API with same-origin write guard.
+- [x] Add multi-select dependency editor to the project dialog and persist dependencies on project save.
+- [x] Add fresh migration integrity, forward-upgrade preservation, cycle-graph, API and frontend regression tests.
+- [x] Pass typecheck/tests, dependency audit, secret scanning and Worker/static-assets build (no deployment).
+- [ ] Apply migration 0026 only after explicit production database approval and Agent Lee coordination.
+- [ ] Verify project dependency edits and cycle rejection in an authenticated runtime.
+- [ ] Extend into milestone/critical-path scheduling, dependency impact analysis and cross-project task rollups.
