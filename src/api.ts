@@ -2102,6 +2102,28 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     return json({ resource_id: resourceId, workspace_id: workspaceId });
   }
 
+
+  const resourceLifecycleMatch = path.match(/^\/api\/resources\/([\w-]+)\/lifecycle$/);
+  if (resourceLifecycleMatch && request.method === "PATCH") {
+    if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request);
+    const lifecycle = cleanText(body?.lifecycle, 24);
+    if (!body || !["active", "paused", "archived"].includes(lifecycle)) return json({ error: "Choose active, paused, or archived inventory status." }, 400);
+    const resourceId = resourceLifecycleMatch[1]!;
+    const existing = await env.DB.prepare(
+      "SELECT id, lifecycle FROM resource_inventory WHERE id = ? AND owner_id = ?"
+    ).bind(resourceId, ownerId).first<{ id: string; lifecycle: string }>();
+    if (!existing) return json({ error: "Resource not found." }, 404);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE resource_inventory SET lifecycle = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?").bind(lifecycle, resourceId, ownerId),
+      env.DB.prepare("INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(
+        crypto.randomUUID(), ownerId, ownerId, "resource.lifecycle.updated", "resource_inventory", resourceId, "succeeded",
+        JSON.stringify({ previous_lifecycle: existing.lifecycle, lifecycle })
+      )
+    ]);
+    return json({ resource_id: resourceId, lifecycle });
+  }
+
   if (request.method === "GET" && path === "/api/resources") {
     const limitValue = Number(url.searchParams.get("limit") ?? 50);
     const offsetValue = Number(url.searchParams.get("offset") ?? 0);
@@ -2114,6 +2136,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       ["type", "r.resource_type", 100],
       ["status", "r.status", 24],
       ["environment", "r.environment", 24],
+      ["lifecycle", "r.lifecycle", 24],
       ["workspace_id", "r.workspace_id", 80]
     ] as const) {
       const value = cleanText(url.searchParams.get(parameter), max);
