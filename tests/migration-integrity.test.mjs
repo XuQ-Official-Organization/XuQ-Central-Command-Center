@@ -9,7 +9,7 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
     .filter((name) => /^\d{4}_[a-z0-9_]+\.sql$/.test(name))
     .sort();
 
-  assert.equal(names.length, 25, "migration sequence should include all 25 checked-in migrations");
+  assert.equal(names.length, 26, "migration sequence should include all 26 checked-in migrations");
   assert.deepEqual(names, names.map((name, index) => {
     const expected = String(index + 1).padStart(4, "0");
     assert.equal(name.slice(0, 4), expected, "migration numbering must be contiguous");
@@ -44,6 +44,23 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
     assert.ok(migrationTables.includes("automation_workflows"));
     assert.ok(migrationTables.includes("api_rate_limit_buckets"));
     assert.ok(migrationTables.includes("backup_restore_receipts"));
+    assert.ok(migrationTables.includes("project_dependencies"));
+
+    database.prepare("INSERT INTO projects (id, owner_id, name) VALUES (?, ?, ?)").run("project-a", "owner-a", "Project A");
+    database.prepare("INSERT INTO projects (id, owner_id, name) VALUES (?, ?, ?)").run("project-b", "owner-a", "Project B");
+    database.prepare("INSERT INTO projects (id, owner_id, name) VALUES (?, ?, ?)").run("project-foreign", "owner-b", "Foreign Project");
+    database.prepare("INSERT INTO project_dependencies (id, owner_id, project_id, depends_on_project_id, created_by) VALUES (?, ?, ?, ?, ?)")
+      .run("dependency-a-b", "owner-a", "project-a", "project-b", "owner-a");
+    assert.throws(
+      () => database.prepare("INSERT INTO project_dependencies (id, owner_id, project_id, depends_on_project_id, created_by) VALUES (?, ?, ?, ?, ?)")
+        .run("dependency-a-foreign", "owner-a", "project-a", "project-foreign", "owner-a"),
+      /project dependency owner mismatch/
+    );
+    assert.throws(
+      () => database.prepare("INSERT INTO project_dependencies (id, owner_id, project_id, depends_on_project_id, created_by) VALUES (?, ?, ?, ?, ?)")
+        .run("dependency-self", "owner-a", "project-a", "project-a", "owner-a"),
+      /CHECK constraint failed/
+    );
 
     database.prepare(
       "INSERT INTO backup_restore_receipts (id, owner_id, idempotency_key, source_sha256, result_json) VALUES (?, ?, ?, ?, ?)"
