@@ -659,8 +659,9 @@
             <label class="filter-control"><span>STATUS</span><select id="status-filter" aria-label="Filter by lifecycle status"><option value="">All statuses</option><option value="active">Active</option><option value="paused">Paused</option><option value="archived">Archived</option></select></label>
             <label class="filter-control"><span>RESOURCE TYPE</span><select id="category-filter" aria-label="Filter resources by type"><option value="">All resources</option><option>Website</option><option>Admin</option><option>GitHub</option><option>Cloudflare</option><option>Vercel</option><option>Supabase</option><option>Other</option></select></label>
             <label class="filter-control"><span>ENVIRONMENT</span><select id="environment-filter" aria-label="Filter resources by environment"><option value="">All environments</option><option value="production">Production</option><option value="staging">Staging</option><option value="development">Development</option><option value="administration">Administration</option><option value="documentation">Documentation</option><option value="other">Other</option></select></label>
-            <button id="export-data" class="secondary-button"><span>↓</span> Export backup</button>
-            <label class="secondary-button import-button"><span>↑</span> Import backup<input id="import-file" type="file" accept="application/json"></label>
+            <button id="export-data" class="secondary-button"><span>↓</span> Export legacy backup (v1)</button>
+            <button id="export-data-v2" class="secondary-button"><span>↓</span> Export full backup (v2)</button>
+            <label class="secondary-button import-button"><span>↑</span> Import / preview backup<input id="import-file" type="file" accept="application/json"></label>
           </div>
         </div>
         <div id="notice" class="notice" role="status" aria-live="polite"></div>
