@@ -311,7 +311,7 @@ test("resource lifecycle transitions are owner-scoped, same-origin guarded and a
   assert.match(route, /resource\.lifecycle\.updated/);
   const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
   assert.match(app, /data-resource-lifecycle/);
-  assert.match(app, /data-save-resource-lifecycle/);
+  assert.match(app, /data-update-lifecycle/);
   assert.match(app, /\/api\/resources\/".*\/lifecycle/);
 });
 test("resource inventory search is parameterized and available in the UI", async () => {
