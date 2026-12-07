@@ -2041,11 +2041,15 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     if (url.searchParams.get("version") === "2") {
       try {
         return json(await buildBackupV2Envelope(env, ownerId));
-      } catch {
+      } catch (error) {
+        const rejectedBySafetyContract = error instanceof Error &&
+          error.message.startsWith("backup_export_validation_failed:");
         return json({
-          error: "The v2 backup could not be generated because data did not satisfy the portable export safety contract.",
-          code: "backup_export_not_ready"
-        }, 422);
+          error: rejectedBySafetyContract
+            ? "The v2 backup was blocked because one or more records did not satisfy the portable export safety contract."
+            : "The v2 backup service is temporarily unavailable.",
+          code: rejectedBySafetyContract ? "backup_export_not_ready" : "backup_export_unavailable"
+        }, rejectedBySafetyContract ? 422 : 503);
       }
     }
     return json({ version: 1, exported_at: new Date().toISOString(), projects: await listProjects(env, ownerId) });
