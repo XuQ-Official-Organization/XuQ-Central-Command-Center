@@ -533,3 +533,13 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 - [x] Add regression fixtures containing deliberately sensitive fields and assert they do not appear in normalized output.
 - [x] Pass TypeScript typecheck, full test suite, browser JavaScript syntax, whitespace checks, dependency audit, secret scan and Worker build artifact on branch head `0d64c85e2d56f63b8ba5d4eeb97a1b2231400da6`.
 - [ ] Complete authenticated runtime acceptance for connected Cloudflare accounts; this inventory remains read-only and does not implement provider-side management actions.
+
+
+### Provider inventory technical details — 2026-12-07
+- [x] Include `metadata_json` in the owner-scoped resource inventory query without returning the raw JSON column.
+- [x] Parse only bounded scalar metadata values; reject malformed JSON, arrays/objects, invalid keys and sensitive key names containing token/secret/credential/password/private/authorization/access-key/signing-key terms.
+- [x] Render an accessible per-resource “Technical details” disclosure in the inventory table using escaped key/value text.
+- [x] Keep canonical and public JavaScript bundles identical.
+- [x] Update regression tests for the sanitized metadata projection and details disclosure.
+- [x] Final branch head `7ad4120b58b3df9bd0508cd708fd81b0c7611d69`: CI typecheck/tests, browser syntax and whitespace passed; dependency audit, secret scan and Worker production build artifact passed.
+- [ ] Authenticated production Android/desktop acceptance remains open; no production deployment was performed.
