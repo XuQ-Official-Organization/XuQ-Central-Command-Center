@@ -204,6 +204,29 @@ test("GitHub workflow run reader returns safe CI status metadata with pagination
   assert.equal(requests[0].method, "GET");
 });
 
+test("GitHub workflow catalog reader returns bounded read-only workflow metadata and pagination", async () => {
+  const { listGitHubWorkflows } = await loadAdapter();
+  const requests = [];
+  const result = await listGitHubWorkflows("token", "xuq-official", "Agent-auXQent", 1, async (url, init) => {
+    requests.push({ url: String(url), method: init.method, authorization: init.headers.Authorization });
+    return response({ total_count: 1, workflows: [{
+      id: 812, name: "Continuous Integration", path: ".github/workflows/ci.yml", state: "active",
+      html_url: "https://github.com/xuq-official/Agent-auXQent/actions/workflows/ci.yml",
+      badge_url: "https://github.com/xuq-official/Agent-auXQent/actions/workflows/ci.yml/badge.svg",
+      created_at: "2026-12-07T06:00:00Z", updated_at: "2026-12-07T06:05:00Z"
+    }] }, { Link: '<https://api.github.com/repos/xuq-official/Agent-auXQent/actions/workflows?per_page=50&page=2>; rel="next"' });
+  });
+  assert.equal(result.workflows.length, 1);
+  assert.equal(result.workflows[0].id, 812);
+  assert.equal(result.workflows[0].path, ".github/workflows/ci.yml");
+  assert.equal(result.workflows[0].state, "active");
+  assert.match(result.workflows[0].badgeUrl, /^https:\/\/github\.com\//);
+  assert.equal(result.nextPage, 2);
+  assert.equal(requests[0].method, "GET");
+  assert.match(requests[0].url, /\/actions\/workflows\?/);
+  assert.equal(requests[0].authorization, "Bearer token");
+});
+
 test("GitHub Dependabot alert reader returns normalized open vulnerability metadata and pagination", async () => {
   const { listGitHubDependabotAlerts } = await loadAdapter();
   const requests = [];
