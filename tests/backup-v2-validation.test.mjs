@@ -95,7 +95,7 @@ test("rejects non-object rows and invalid numeric values", async () => {
   assert.ok((await validateBackupV2Envelope(invalidRows)).errors.includes("backup_record_invalid:projects"));
 
   const invalidNumber = await makeEnvelope({ projects: [{ id: "p-1", name: "Project One", sort_order: Number.NaN }] });
-  assert.ok((await validateBackupV2Envelope(invalidNumber)).errors.includes("backup_record_fields_invalid:projects"));
+  assert.ok((await validateBackupV2Envelope(invalidNumber)).errors.includes("backup_record_value_invalid:projects"));
 });
 
 test("rejects oversized aggregate record counts before checksum work", async () => {
