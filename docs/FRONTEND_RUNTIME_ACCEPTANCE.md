@@ -11,12 +11,12 @@
 |---|---|---|
 | Repository source audit | TESTED | Main files and analytics service/API contracts inspected |
 | Analytics chart source changes | IMPLEMENTED | `public/index.html`, `public/app.js`, `public/styles.css` on the implementation branch |
-| Branch CI | NOT STARTED | CI workflow triggers for pull requests targeting main; no run exists yet |
-| TypeScript check | NOT STARTED | Must be run by PR CI |
-| Automated tests | NOT STARTED | Must be run by PR CI |
-| Browser JavaScript syntax | NOT STARTED | Must be run by PR CI |
-| Worker dry-run build | NOT STARTED | Production build workflow runs on PR; it does not deploy |
-| Dependency/security audit | NOT STARTED | Must be run by PR CI/build workflow |
+| Branch CI | TESTED | PR #91 CI run `47852319467` passed at commit `b03c7d4161fc5b7e20f8ff81f21a5789edb68f0a` |
+| TypeScript check | TESTED | PR #91 CI Typecheck step passed |
+| Automated tests | TESTED | 446/446 tests passed, 0 failed; includes `tests/analytics-charts.test.mjs` |
+| Browser JavaScript syntax | TESTED | PR #91 CI `node --check public/app.js` passed |
+| Worker dry-run build | TESTED | PR #91 build run `47852319190` passed; `wrangler deploy --dry-run --outdir dist` completed, bundle 989.68 KiB / gzip 187.37 KiB; no deployment |
+| Dependency/security audit | TESTED | Dependency audit and Gitleaks secret scanning passed in PR #91 Repository Security run `47852319073` |
 | Android authenticated runtime | BLOCKED | Requires owner signed-in browser acceptance after approved deployment |
 | Desktop authenticated runtime | BLOCKED | Requires owner signed-in browser acceptance after approved deployment |
 | Production deployment of this branch | BLOCKED | Not authorized by this implementation branch; separate approval required |
@@ -26,7 +26,7 @@
 
 The preceding production release action created Worker version 13 from main commit `414dbb996b936dd4054bc067f19345651bc24f56`, with 100% traffic assigned to the new deployment. This establishes that the Worker version was deployed; it does not establish authenticated end-to-end acceptance of the entire application.
 
-The analytics chart changes in this branch are not part of that production version.
+The analytics chart changes in this branch are not part of that production version. PR #91 remains open, draft, unmerged and undeployed.
 
 ## Required runtime procedure
 
@@ -40,4 +40,4 @@ The analytics chart changes in this branch are not part of that production versi
 8. Verify keyboard navigation, visible focus, screen-reader labels, reduced motion and both dark/light themes.
 9. Record the exact production Worker version, deployment ID, source commit and observed results.
 
-**Current conclusion:** Analytics chart source changes are implemented on a non-production branch. Runtime acceptance and production release remain outstanding.
+**Current conclusion:** Analytics chart source changes are TESTED on a non-production branch. Authenticated Android/desktop runtime acceptance, review/merge authorization, production deployment authorization and post-deployment acceptance remain outstanding.
