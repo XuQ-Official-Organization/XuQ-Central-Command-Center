@@ -505,3 +505,21 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 - [ ] **GitHub engineering workflows:** pull request intelligence, commit/change tracking, branch management, code ownership, CI/CD monitoring, artifact verification, code-quality intelligence, dependency vulnerability monitoring, technical debt, release provenance, engineering risk, and repository compliance remain unverified/not implemented as a complete workflow.
 - [ ] **Cloudflare management:** current provider adapter discovers Workers and D1 metadata read-only; Worker deployment/configuration and external D1 lifecycle operations are not implemented by that adapter.
 - Do not solve these gaps by adding navigation-only placeholders. Each new module must have a real service/API/data contract, authorization and audit behavior, UI workflows, regression tests, and runtime evidence.
+
+
+## Cloudflare production audit — 2026-12-07
+
+- [x] Confirmed the intended Cloudflare account and exact Worker/D1 resources through read-only Cloudflare API inspection.
+- [x] Confirmed Worker version 12 is serving 100% traffic from `main` commit `5015e7f0f951e4a84d248109242711fb1f370754`.
+- [x] Confirmed the active Worker is `xuq-central-command-center` and Workers.dev is enabled.
+- [x] Confirmed production D1 has migrations `0001` through `0025` applied.
+- [x] Confirmed migration `0026_project_dependencies.sql` exists only on the implementation branch and is not applied in production.
+- [x] Added `docs/CLOUDFLARE_PRODUCTION_AUDIT_2026-12-07.md` with deployment, binding, migration, and release-gate evidence.
+- [x] Confirmed production secrets by binding names only; no secret values were read.
+- [ ] Review and complete PR #82; no merge or deployment performed.
+- [ ] Review migration 0026 and obtain explicit production database-change approval before applying it.
+- [ ] Complete authenticated Android/desktop owner-session acceptance and live Worker log review.
+- [ ] Reconcile all 224 capability rows; current branch assessment is 27 Partial, 197 Unverified, 0 Verified.
+- [ ] Obtain action-specific approval before PR merge, production mutation, or production deployment.
+
+**Safety:** This audit used read-only Cloudflare API calls and SELECT-only D1 queries. No production resource or data was modified.
