@@ -20,10 +20,11 @@
 | Feature | Frontend | Backend/API | Persistence | Authorization | Loading/error | Mobile/a11y | Tests | Runtime | Status |
 |---|---|---|---|---|---|---|---|---|---|
 | Analytics overview KPI cards | Existing implementation | `GET /api/analytics/overview` | D1 aggregate read model | Authenticated owner-scoped API | Existing error notice | Existing responsive summary | Existing analytics tests | Pending authenticated acceptance | IN PROGRESS |
-| Task status horizontal bar chart | Implemented in `public/app.js` for both command home and Analytics | `tasksByStatus` from analytics overview | Existing D1 task records | Owner-scoped query | Empty state included; load failure handled by Analytics notice | SVG title/description; responsive card | `tests/analytics-charts.test.mjs`; PR #91 CI passed (449/449 suite at `5565afd45d253cd1a585fc1f74071b667ba9aff3`) | Not deployed | TESTED |
+| Task status horizontal bar chart | Implemented in `public/app.js` for both command home and Analytics | `tasksByStatus` from analytics overview | Existing D1 task records | Owner-scoped query | Empty state included; load failure handled by Analytics notice | SVG title/description; responsive card | `tests/analytics-charts.test.mjs`; PR #91 CI passed (449/449 suite at `dab108c0fe9b4d066e9b7a105d5bd6f9c02ace3b`) | Not deployed | TESTED |
 | Task status donut chart | Implemented in `public/app.js` | `tasksByStatus` from analytics overview | Existing D1 task records | Owner-scoped query | Empty state included | SVG title/description and textual legend | `tests/analytics-charts.test.mjs`; PR #91 CI passed (449/449 suite) | Not deployed | TESTED |
-| Historical multi-line trend chart | Implemented in `public/app.js` for both command home and Analytics | `GET /api/analytics/snapshots` | Immutable D1 snapshots | Owner-scoped query | 7/30/90-day range selector; insufficient-data state | Responsive SVG; textual legend | `tests/analytics-charts.test.mjs`; PR #91 CI passed (455/455 suite) | Not deployed | TESTED |
-| Project grouped bar chart | Implemented in `public/app.js` on Analytics | `GET /api/analytics/projects` | Existing owner-scoped project/task aggregates | Owner-scoped query | Empty and error states | `tests/analytics-charts.test.mjs`; PR #91 CI passed (455/455 suite) | Not deployed | TESTED |
+| Historical multi-line trend chart | Implemented in `public/app.js` for both command home and Analytics | `GET /api/analytics/snapshots` | Immutable D1 snapshots | Owner-scoped query | 7/30/90-day range selector; insufficient-data state | Responsive SVG; textual legend | `tests/analytics-charts.test.mjs`; PR #91 CI passed (458/458 suite) | Not deployed | TESTED |
+| Project grouped bar chart | Implemented in `public/app.js` on Analytics | `GET /api/analytics/projects` | Existing owner-scoped project/task aggregates | Owner-scoped query | Empty and error states | `tests/analytics-charts.test.mjs`; PR #91 CI passed (458/458 suite) | Not deployed | TESTED |
+| Provider connection 100% stacked bar | Implemented in `public/app.js` on Analytics | `analytics.connectionsByProvider` from `GET /api/analytics/overview` | Existing provider connection records | Owner-scoped query | Empty and error states | `tests/analytics-charts.test.mjs`; PR #91 CI passed (458/458 suite) | Not deployed | TESTED |
 | Analytics snapshot capture | Existing implementation | `POST /api/analytics/snapshots` | D1 snapshot insert | Authenticated owner-scoped API | Button pending/error feedback | Existing control | Existing analytics tests | Pending authenticated acceptance | IN PROGRESS |
 | Project performance breakdown | Existing implementation | `GET /api/analytics/projects` and `GET /api/projects` | Project/task records | Owner-scoped query | Existing empty/error feedback | Existing responsive list | Existing analytics tests | Pending authenticated acceptance | IN PROGRESS |
 | Ecosystem impact analysis | Existing implementation | Existing project impact endpoint | Project dependency records | Owner-scoped API | Existing result/notice areas | Pending full accessibility review | Existing project dependency tests | Pending authenticated acceptance | IN PROGRESS |
@@ -74,10 +75,10 @@ Do not add arbitrary demo data to make these chart types appear populated.
 
 - [ ] Latest main and branch SHAs recorded.
 - [x] Branch CI typecheck passes (PR #91, commit `655c1a76bdab6dd0c5f391d9b89fda9a4153aa2b`).
-- [x] Full automated test suite passes — 452/452, 0 failures (PR #91 CI run `47855957933`).
+- [x] Full automated test suite passes — 452/452, 0 failures (PR #91 CI run `47857538394`).
 - [x] Browser JavaScript syntax check passes (PR #91 CI).
-- [x] Worker dry-run build passes (PR #91 build run `47855958055`; 997.10 KiB / 188.87 KiB gzip).
-- [x] Dependency audit and secret scanning pass (PR #91 security run `47855957801`).
+- [x] Worker dry-run build passes (PR #91 build run `47857538586`; 1000.17 KiB / 189.45 KiB gzip).
+- [x] Dependency audit and secret scanning pass (PR #91 security run `47857538373`).
 - [ ] PR reviewed; no merge performed without explicit approval.
 - [ ] Pending D1 migrations reviewed and separately approved before production writes.
 - [ ] Provider lifecycle, org tenant identity, and authorization blockers closed.
