@@ -9,6 +9,8 @@ import { createSupabaseAdapter, verifySupabaseToken } from "./integrations/supab
 import { createVercelAdapter, verifyVercelToken } from "./integrations/vercel-adapter";
 import { createActionApproval, decideActionApproval } from "./operations/approval-service";
 import { authorizeControlPlaneChange } from "./operations/control-plane-authorization";
+import { authorizeActiveOrganizationPermission } from "./operations/organization-membership-service";
+import { acceptOrganizationInvitation, createOrganizationInvitation, listOrganizationInvitations, revokeOrganizationInvitation } from "./operations/organization-invitation-service";
 import { addTaskDependency, createManualTaskRun, createTask, listTaskDependencies, listTaskEvents, listTaskRunEvents, listTaskRuns, listTasks, updateTask, updateTaskRunStatus } from "./operations/task-service";
 import { getProjectImpactReport, listProjectDependencies, replaceProjectDependencies } from "./operations/project-dependency-service";
 import type { TaskPriority, TaskRunStatus, TaskStatus } from "./operations/task-service";
@@ -136,7 +138,7 @@ const providerError = (error: unknown): string => {
   } as Record<string, string>)[code] ?? "The provider request could not be completed.";
 };
 
-export async function handleApi(request: Request, env: Env, ownerId: string): Promise<Response> {
+export async function handleApi(request: Request, env: Env, ownerId: string, authenticatedEmail?: string): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
   if (request.method === "GET" && path === "/api/health") {
@@ -270,6 +272,63 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       }, 400);
     }
     return json({ ...preview, execution_available: env.BACKUP_V2_RESTORE_ENABLED === "true" && await backupRestoreSchemaReady(env) });
+  }
+
+  // Organization invitation lifecycle is tenant-scoped and uses the verified Access subject/email.
+  const invitationCollection = path.match(/^\\/api\\/organizations\\/([^/]{16,80})\\/invitations$/);
+  if (invitationCollection && request.method === "GET") {
+    try {
+      const invitations = await listOrganizationInvitations(env, invitationCollection[1]!, ownerId);
+      return json({ invitations });
+    } catch (error) {
+      const denied = error instanceof Error && error.message === "organization_permission_denied";
+      return json({ error: denied ? "Organization administrator permission is required." : "Invitations could not be loaded." }, denied ? 403 : 503);
+    }
+  }
+  if (invitationCollection && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid invitation request is required." }, 400);
+    try {
+      const invitation = await createOrganizationInvitation(env, {
+        organizationId: invitationCollection[1]!,
+        actorSubject: ownerId,
+        inviteeEmail: cleanText(body.email, 254),
+        role: cleanText(body.role, 24) as "administrator" | "operator" | "viewer",
+        ...(body.expires_in_hours === undefined ? {} : { expiresInHours: Number(body.expires_in_hours) })
+      });
+      return json({ invitation, delivery: "manual", token_notice: "Copy this one-time token now. It is not stored in plaintext and cannot be retrieved later." }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const status = code === "organization_permission_denied" ? 403 : code.startsWith("organization_invitation_") ? 400 : 503;
+      return json({ error: status === 403 ? "Organization administrator permission is required." : status === 400 ? "The invitation details are invalid." : "The invitation could not be created." }, status);
+    }
+  }
+  const invitationRevoke = path.match(/^\\/api\\/organizations\\/([^/]{16,80})\\/invitations\\/([^/]{1,80})$/);
+  if (invitationRevoke && request.method === "DELETE") {
+    try {
+      const revoked = await revokeOrganizationInvitation(env, {
+        organizationId: invitationRevoke[1]!, invitationId: invitationRevoke[2]!, actorSubject: ownerId
+      });
+      return revoked ? json({ revoked: true }) : json({ error: "The invitation is no longer pending or does not exist." }, 404);
+    } catch (error) {
+      const denied = error instanceof Error && error.message === "organization_permission_denied";
+      return json({ error: denied ? "Organization administrator permission is required." : "The invitation could not be revoked." }, denied ? 403 : 503);
+    }
+  }
+  if (request.method === "POST" && path === "/api/organization-invitations/accept") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid invitation acceptance request is required." }, 400);
+    if (!authenticatedEmail) return json({ error: "The authenticated identity has no verified email claim." }, 403);
+    try {
+      const membership = await acceptOrganizationInvitation(env, {
+        token: cleanText(body.token, 64),
+        authenticatedSubject: ownerId,
+        authenticatedEmail
+      });
+      return json({ accepted: true, membership });
+    } catch {
+      return json({ error: "The invitation is invalid, expired, already used, or does not match this signed-in email." }, 400);
+    }
   }
 
   // Apply the mutation budget before owner bootstrap can perform additional D1 work.
