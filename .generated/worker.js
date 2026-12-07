@@ -3889,6 +3889,494 @@ async function enforceApiRateLimit(env, ownerId, path, now = Date.now()) {
 }
 __name(enforceApiRateLimit, "enforceApiRateLimit");
 
+// src/operations/backup-v2-validation.ts
+var BACKUP_V2_FORMAT = "xuq-central-command-center-backup";
+var BACKUP_V2_VERSION = 2;
+var BACKUP_V2_MAX_BYTES = 5 * 1024 * 1024;
+var BACKUP_V2_MAX_DATASETS = 40;
+var BACKUP_V2_MAX_RECORDS = 2e4;
+var BACKUP_V2_MAX_RESTORE_RECORDS = 900;
+var BACKUP_V2_RESTORE_INSERT_CHUNK_SIZE = 60;
+var BACKUP_V2_MAX_DEPTH = 16;
+var BACKUP_V2_MAX_STRING_LENGTH = 1e5;
+var ENVELOPE_KEYS = /* @__PURE__ */ new Set(["format", "version", "created_at", "source_app", "schema_version", "manifest", "datasets", "excluded", "compatibility"]);
+var MANIFEST_ENTRY_KEYS = /* @__PURE__ */ new Set(["record_count", "byte_count", "sha256"]);
+var COMPATIBILITY_KEYS = /* @__PURE__ */ new Set(["minimum_schema_version", "maximum_schema_version"]);
+var PORTABLE_DATASETS = /* @__PURE__ */ new Set([
+  // Conservative data-only allowlist. Provider connections, executable
+  // definitions, collaboration identities, approvals, histories and policies
+  // remain excluded until they have separately reviewed restore contracts.
+  "projects",
+  "shortcuts",
+  "tasks",
+  "agent_profiles",
+  "knowledge_documents",
+  "task_templates",
+  "admin_account_profiles",
+  "admin_preferences",
+  "admin_notification_preferences"
+]);
+var DATASET_FIELDS = {
+  projects: /* @__PURE__ */ new Set(["id", "name", "description", "notes", "icon", "color", "sort_order", "kind", "parent_id", "status"]),
+  shortcuts: /* @__PURE__ */ new Set(["id", "project_id", "title", "url", "category", "description", "favorite", "sort_order", "environment", "provider"]),
+  tasks: /* @__PURE__ */ new Set(["id", "workspace_id", "title", "description", "priority", "due_at", "sort_order", "status"]),
+  agent_profiles: /* @__PURE__ */ new Set(["id", "display_name", "role", "description", "agent_type", "status", "provider_key", "model_key", "capabilities_json", "operating_mode"]),
+  knowledge_documents: /* @__PURE__ */ new Set(["id", "title", "description", "content", "source_type", "source_url", "status", "tags_json", "current_version"]),
+  task_templates: /* @__PURE__ */ new Set(["id", "title", "description", "priority", "due_offset_days"]),
+  admin_account_profiles: /* @__PURE__ */ new Set(["organization_display_name", "contact_label", "timezone"]),
+  admin_preferences: /* @__PURE__ */ new Set(["theme", "density", "date_format", "default_landing_view"]),
+  admin_notification_preferences: /* @__PURE__ */ new Set(["in_app_tasks", "in_app_approvals", "in_app_security", "in_app_automation"])
+};
+var DATASET_ENUMS = {
+  projects: { kind: /* @__PURE__ */ new Set(["business", "project", "system"]), status: /* @__PURE__ */ new Set(["active", "paused", "archived"]) },
+  shortcuts: { environment: /* @__PURE__ */ new Set(["production", "staging", "development", "administration", "documentation", "other"]) },
+  tasks: { priority: /* @__PURE__ */ new Set(["low", "normal", "high", "urgent"]), status: /* @__PURE__ */ new Set(["inbox"]) },
+  agent_profiles: { agent_type: /* @__PURE__ */ new Set(["ai", "human", "system"]), status: /* @__PURE__ */ new Set(["draft"]), operating_mode: /* @__PURE__ */ new Set(["manual_only"]) },
+  knowledge_documents: { source_type: /* @__PURE__ */ new Set(["note", "link"]), status: /* @__PURE__ */ new Set(["draft"]) },
+  task_templates: { priority: /* @__PURE__ */ new Set(["low", "normal", "high", "urgent"]) },
+  admin_preferences: {
+    theme: /* @__PURE__ */ new Set(["system", "dark", "light"]),
+    density: /* @__PURE__ */ new Set(["comfortable", "compact"]),
+    date_format: /* @__PURE__ */ new Set(["YYYY-MM-DD", "DD/MM/YYYY", "MM/DD/YYYY"]),
+    default_landing_view: /* @__PURE__ */ new Set(["all", "favorites", "recent"])
+  }
+};
+var DATASET_REQUIRED = {
+  projects: /* @__PURE__ */ new Set(["id", "name"]),
+  shortcuts: /* @__PURE__ */ new Set(["id", "project_id", "title", "url"]),
+  tasks: /* @__PURE__ */ new Set(["id", "title", "status"]),
+  agent_profiles: /* @__PURE__ */ new Set(["id", "display_name", "role", "status", "operating_mode"]),
+  knowledge_documents: /* @__PURE__ */ new Set(["id", "title", "content", "status", "current_version"]),
+  task_templates: /* @__PURE__ */ new Set(["id", "title", "priority"]),
+  admin_account_profiles: /* @__PURE__ */ new Set(["organization_display_name", "contact_label", "timezone"]),
+  admin_preferences: /* @__PURE__ */ new Set(["theme", "density", "date_format", "default_landing_view"]),
+  admin_notification_preferences: /* @__PURE__ */ new Set(["in_app_tasks", "in_app_approvals", "in_app_security", "in_app_automation"])
+};
+var DATASET_STRING_LIMITS = {
+  projects: { id: 128, name: 80, description: 4e3, notes: 1e4, icon: 32, color: 16, parent_id: 128 },
+  shortcuts: { id: 128, project_id: 128, title: 80, url: 2048, category: 80, description: 2e3, provider: 80 },
+  tasks: { id: 128, workspace_id: 128, title: 120, description: 4e3, due_at: 40 },
+  agent_profiles: { id: 128, display_name: 100, role: 80, description: 2e3, provider_key: 80, model_key: 120, capabilities_json: 4096 },
+  knowledge_documents: { id: 128, title: 160, description: 2e3, content: 5e4, source_url: 2048, tags_json: 4096 },
+  task_templates: { id: 128, title: 120, description: 4e3 },
+  admin_account_profiles: { organization_display_name: 120, contact_label: 120, timezone: 80 }
+};
+function validateDatasetRecord(dataset, row) {
+  const fields = DATASET_FIELDS[dataset];
+  const required = DATASET_REQUIRED[dataset];
+  if (Object.keys(row).some((key) => FORBIDDEN_KEY.test(key) || key.toLowerCase() === "owner_id")) return "backup_forbidden_field";
+  if (!fields || !required || Object.keys(row).some((key) => !fields.has(key)) || [...required].some((key) => !(key in row))) return "backup_record_fields_invalid";
+  for (const [key, value] of Object.entries(row)) {
+    const limit = DATASET_STRING_LIMITS[dataset]?.[key];
+    if (limit !== void 0 && value !== null && (typeof value !== "string" || value.length > limit)) return "backup_record_value_invalid";
+    if (typeof value === "string" && FORBIDDEN_VALUE.test(value)) return "backup_forbidden_value";
+    const allowed = DATASET_ENUMS[dataset]?.[key];
+    if (allowed && (typeof value !== "string" || !allowed.has(value))) return "backup_record_state_unsafe";
+    if (["sort_order", "favorite", "current_version", "due_offset_days", "in_app_tasks", "in_app_approvals", "in_app_security", "in_app_automation"].includes(key)) {
+      if (value === null && key === "due_offset_days") continue;
+      if (typeof value !== "number" || !Number.isSafeInteger(value)) return "backup_record_value_invalid";
+    }
+    if (["id", "project_id", "workspace_id", "parent_id"].includes(key) && value !== null && (typeof value !== "string" || value.length < 1 || value.length > 128)) return "backup_record_value_invalid";
+  }
+  if (dataset === "shortcuts") {
+    try {
+      const url = new URL(String(row.url));
+      if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) return "backup_record_value_invalid";
+    } catch {
+      return "backup_record_value_invalid";
+    }
+    if (typeof row.favorite === "number" && ![0, 1].includes(row.favorite)) return "backup_record_value_invalid";
+  }
+  if (dataset === "tasks" && row.status !== "inbox") return "backup_record_state_unsafe";
+  if (dataset === "agent_profiles" && (row.status !== "draft" || row.operating_mode !== "manual_only")) return "backup_record_state_unsafe";
+  if (dataset === "agent_profiles") {
+    if (row.provider_key !== void 0 && row.provider_key !== null && (typeof row.provider_key !== "string" || !/^[a-z0-9][a-z0-9_-]{0,39}$/i.test(row.provider_key))) return "backup_record_value_invalid";
+    if (row.model_key !== void 0 && row.model_key !== null && (typeof row.model_key !== "string" || !/^[a-z0-9][a-z0-9._:/-]{0,99}$/i.test(row.model_key))) return "backup_record_value_invalid";
+  }
+  if (dataset === "knowledge_documents" && (row.status !== "draft" || row.current_version !== 1)) return "backup_record_state_unsafe";
+  if (dataset === "task_templates" && row.due_offset_days !== void 0 && row.due_offset_days !== null && (Number(row.due_offset_days) < 0 || Number(row.due_offset_days) > 365)) return "backup_record_value_invalid";
+  if (dataset === "admin_notification_preferences" && Object.values(row).some((value) => typeof value !== "number" || ![0, 1].includes(value))) return "backup_record_value_invalid";
+  if (dataset === "admin_account_profiles") {
+    try {
+      new Intl.DateTimeFormat("en", { timeZone: String(row.timezone) });
+    } catch {
+      return "backup_record_value_invalid";
+    }
+  }
+  for (const key of ["capabilities_json", "tags_json"]) {
+    if (row[key] !== void 0) {
+      if (typeof row[key] !== "string") return "backup_record_value_invalid";
+      try {
+        const parsed = JSON.parse(row[key]);
+        const maxItems = key === "capabilities_json" ? 20 : 20;
+        const maxItemLength = key === "capabilities_json" ? 120 : 40;
+        if (!Array.isArray(parsed) || parsed.length > maxItems || parsed.some((item) => typeof item !== "string" || item.length > maxItemLength || FORBIDDEN_VALUE.test(item))) {
+          return "backup_record_value_invalid";
+        }
+      } catch {
+        return "backup_record_value_invalid";
+      }
+    }
+  }
+  if (dataset === "knowledge_documents" && row.source_url !== void 0 && row.source_url !== null) {
+    try {
+      const url = new URL(String(row.source_url));
+      if (url.protocol !== "https:" || !url.hostname || url.username || url.password) return "backup_record_value_invalid";
+    } catch {
+      return "backup_record_value_invalid";
+    }
+  }
+  if (dataset === "knowledge_documents" && row.source_type === "link" && (typeof row.source_url !== "string" || row.source_url.length === 0)) return "backup_record_value_invalid";
+  return null;
+}
+__name(validateDatasetRecord, "validateDatasetRecord");
+function validateDatasetRelationships(datasets) {
+  const errors = [];
+  const projects = datasets.projects ?? [];
+  const projectIds = /* @__PURE__ */ new Set();
+  for (const row of projects) {
+    const id = String(row.id);
+    if (projectIds.has(id)) errors.push("backup_duplicate_id:projects");
+    projectIds.add(id);
+  }
+  const parentMap = /* @__PURE__ */ new Map();
+  for (const row of projects) {
+    if (typeof row.parent_id !== "string" || row.parent_id.length === 0) continue;
+    if (!projectIds.has(row.parent_id)) errors.push("backup_reference_missing:projects.parent_id");
+    else if (row.parent_id === row.id) errors.push("backup_hierarchy_cycle:projects");
+    else parentMap.set(String(row.id), row.parent_id);
+  }
+  for (const start of parentMap.keys()) {
+    const seen = /* @__PURE__ */ new Set();
+    let current = start;
+    while (current && parentMap.has(current)) {
+      if (seen.has(current)) {
+        errors.push("backup_hierarchy_cycle:projects");
+        break;
+      }
+      seen.add(current);
+      current = parentMap.get(current);
+    }
+  }
+  const shortcutIds = /* @__PURE__ */ new Set();
+  for (const row of datasets.shortcuts ?? []) {
+    const id = String(row.id);
+    if (shortcutIds.has(id)) errors.push("backup_duplicate_id:shortcuts");
+    shortcutIds.add(id);
+    if (!projectIds.has(String(row.project_id))) errors.push("backup_reference_missing:shortcuts.project_id");
+  }
+  const taskIds = /* @__PURE__ */ new Set();
+  for (const row of datasets.tasks ?? []) {
+    const id = String(row.id);
+    if (taskIds.has(id)) errors.push("backup_duplicate_id:tasks");
+    taskIds.add(id);
+    if (row.workspace_id !== null && row.workspace_id !== void 0 && !projectIds.has(String(row.workspace_id))) errors.push("backup_reference_missing:tasks.workspace_id");
+  }
+  for (const dataset of ["agent_profiles", "knowledge_documents", "task_templates", "admin_account_profiles", "admin_preferences", "admin_notification_preferences"]) {
+    const ids = /* @__PURE__ */ new Set();
+    for (const row of datasets[dataset] ?? []) {
+      const key = typeof row.id === "string" ? row.id : JSON.stringify(row);
+      if (ids.has(key)) errors.push("backup_duplicate_id:" + dataset);
+      ids.add(key);
+    }
+  }
+  return [...new Set(errors)];
+}
+__name(validateDatasetRelationships, "validateDatasetRelationships");
+var FORBIDDEN_KEY = /(?:secret|token|password|passwd|ciphertext|private[_-]?key|credential|session|cookie|authorization|access[_-]?key|refresh[_-]?token|api[_-]?key)/i;
+var FORBIDDEN_VALUE = /(?:-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|\bgh[pousr]_[A-Za-z0-9]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b|\bxox[baprs]-[A-Za-z0-9-]{10,}\b|\bAKIA[0-9A-Z]{16}\b|\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}\b|\bBearer\s+[A-Za-z0-9._~+/-]{16,}|\b(?:api[_-]?key|access[_-]?token|client[_-]?secret)\s*[:=]\s*[^\s,;]{8,})/i;
+function isRecord(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+__name(isRecord, "isRecord");
+function canonicalize(value, depth = 0) {
+  if (depth > BACKUP_V2_MAX_DEPTH) throw new Error("backup_nesting_too_deep");
+  if (value === null || typeof value === "boolean" || typeof value === "string") {
+    if (typeof value === "string" && value.length > BACKUP_V2_MAX_STRING_LENGTH) {
+      throw new Error("backup_string_too_long");
+    }
+    return JSON.stringify(value) ?? "null";
+  }
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw new Error("backup_number_invalid");
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return "[" + value.map((item) => canonicalize(item, depth + 1)).join(",") + "]";
+  }
+  if (!isRecord(value)) throw new Error("backup_value_invalid");
+  const keys = Object.keys(value).sort();
+  return "{" + keys.map((key) => {
+    if (FORBIDDEN_KEY.test(key) || key.toLowerCase() === "owner_id") {
+      throw new Error("backup_forbidden_field");
+    }
+    return JSON.stringify(key) + ":" + canonicalize(value[key], depth + 1);
+  }).join(",") + "}";
+}
+__name(canonicalize, "canonicalize");
+async function sha256Hex(value) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+__name(sha256Hex, "sha256Hex");
+async function createBackupV2ManifestEntry(rows) {
+  const canonical = canonicalize(rows);
+  return {
+    record_count: rows.length,
+    byte_count: new TextEncoder().encode(canonical).byteLength,
+    sha256: await sha256Hex(canonical)
+  };
+}
+__name(createBackupV2ManifestEntry, "createBackupV2ManifestEntry");
+function isNonNegativeSafeInteger(value) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+__name(isNonNegativeSafeInteger, "isNonNegativeSafeInteger");
+async function validateBackupV2Envelope(value) {
+  const errors = [];
+  let recordCount = 0;
+  let canonicalByteCount = 0;
+  let datasetCount = 0;
+  if (!isRecord(value)) {
+    return { valid: false, errors: ["backup_envelope_invalid"], recordCount, datasetCount, canonicalByteCount };
+  }
+  if (Object.keys(value).some((key) => !ENVELOPE_KEYS.has(key)) || Object.keys(value).length !== ENVELOPE_KEYS.size) errors.push("backup_envelope_fields_invalid");
+  if (value.format !== BACKUP_V2_FORMAT) errors.push("backup_format_unsupported");
+  if (value.version !== BACKUP_V2_VERSION) errors.push("backup_version_unsupported");
+  if (value.source_app !== "X\xFBQ Central Command Center") errors.push("backup_source_invalid");
+  if (typeof value.created_at !== "string" || !Number.isFinite(Date.parse(value.created_at))) errors.push("backup_created_at_invalid");
+  if (!isNonNegativeSafeInteger(value.schema_version)) errors.push("backup_schema_version_invalid");
+  const compatibility = value.compatibility;
+  if (!isRecord(compatibility) || Object.keys(compatibility).some((key) => !COMPATIBILITY_KEYS.has(key)) || Object.keys(compatibility).length !== COMPATIBILITY_KEYS.size || !isNonNegativeSafeInteger(compatibility.minimum_schema_version) || !isNonNegativeSafeInteger(compatibility.maximum_schema_version) || compatibility.minimum_schema_version > compatibility.maximum_schema_version) {
+    errors.push("backup_compatibility_invalid");
+  } else if (isNonNegativeSafeInteger(value.schema_version) && (value.schema_version < compatibility.minimum_schema_version || value.schema_version > compatibility.maximum_schema_version)) {
+    errors.push("backup_schema_outside_compatibility");
+  }
+  if (!isRecord(value.datasets) || !isRecord(value.manifest)) {
+    errors.push("backup_datasets_or_manifest_invalid");
+    return { valid: false, errors, recordCount, datasetCount, canonicalByteCount };
+  }
+  const datasetNames = Object.keys(value.datasets);
+  datasetCount = datasetNames.length;
+  if (datasetCount === 0 || datasetCount > BACKUP_V2_MAX_DATASETS) errors.push("backup_dataset_limit_exceeded");
+  if (Object.keys(value.manifest).length !== datasetCount) errors.push("backup_manifest_dataset_mismatch");
+  for (const name of datasetNames) {
+    const rows = value.datasets[name];
+    if (Array.isArray(rows)) recordCount += rows.length;
+  }
+  if (recordCount > BACKUP_V2_MAX_RECORDS) {
+    errors.push("backup_record_limit_exceeded");
+    return { valid: false, errors, recordCount, datasetCount, canonicalByteCount };
+  }
+  recordCount = 0;
+  for (const name of datasetNames) {
+    if (!PORTABLE_DATASETS.has(name)) {
+      errors.push("backup_dataset_not_allowlisted:" + name);
+      continue;
+    }
+    const rows = value.datasets[name];
+    const manifest = value.manifest[name];
+    if (!Array.isArray(rows) || !isRecord(manifest)) {
+      errors.push("backup_dataset_shape_invalid:" + name);
+      continue;
+    }
+    recordCount += rows.length;
+    if (Object.keys(manifest).some((key) => !MANIFEST_ENTRY_KEYS.has(key)) || Object.keys(manifest).length !== MANIFEST_ENTRY_KEYS.size || !isNonNegativeSafeInteger(manifest.record_count) || !isNonNegativeSafeInteger(manifest.byte_count) || typeof manifest.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(manifest.sha256)) {
+      errors.push("backup_manifest_entry_invalid:" + name);
+      continue;
+    }
+    if (manifest.record_count !== rows.length) errors.push("backup_record_count_mismatch:" + name);
+    try {
+      for (const row of rows) {
+        if (!isRecord(row)) throw new Error("backup_record_invalid");
+        const recordError = validateDatasetRecord(name, row);
+        if (recordError) throw new Error(recordError);
+      }
+      const canonical = canonicalize(rows);
+      const byteCount = new TextEncoder().encode(canonical).byteLength;
+      canonicalByteCount += byteCount;
+      if (manifest.byte_count !== byteCount) errors.push("backup_byte_count_mismatch:" + name);
+      if (await sha256Hex(canonical) !== manifest.sha256) errors.push("backup_checksum_mismatch:" + name);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "backup_dataset_invalid";
+      errors.push(code + ":" + name);
+    }
+  }
+  if (recordCount > BACKUP_V2_MAX_RECORDS) errors.push("backup_record_limit_exceeded");
+  for (const relationshipError of validateDatasetRelationships(
+    Object.fromEntries(Object.entries(value.datasets).filter((entry) => Array.isArray(entry[1])))
+  )) errors.push(relationshipError);
+  if (!Array.isArray(value.excluded) || value.excluded.some(
+    (entry) => !isRecord(entry) || Object.keys(entry).some((key) => key !== "category" && key !== "reason") || Object.keys(entry).length !== 2 || typeof entry.category !== "string" || typeof entry.reason !== "string" || entry.category.length > 120 || entry.reason.length > 500
+  )) {
+    errors.push("backup_excluded_metadata_invalid");
+  }
+  try {
+    canonicalByteCount = new TextEncoder().encode(canonicalize(value)).byteLength;
+    if (canonicalByteCount > BACKUP_V2_MAX_BYTES) errors.push("backup_size_limit_exceeded");
+  } catch (error) {
+    const code = error instanceof Error ? error.message : "backup_envelope_invalid";
+    errors.push(code);
+  }
+  return {
+    valid: errors.length === 0,
+    errors,
+    recordCount,
+    datasetCount,
+    canonicalByteCount
+  };
+}
+__name(validateBackupV2Envelope, "validateBackupV2Envelope");
+async function createBackupV2RestorePreview(value, targetSchemaVersion = 23) {
+  const validation = await validateBackupV2Envelope(value);
+  const empty = {
+    valid: false,
+    preview_only: true,
+    restore_ready: false,
+    execution_enabled: false,
+    target_schema_version: targetSchemaVersion,
+    source_schema_version: null,
+    total_records: validation.recordCount,
+    restore_capacity: { max_records: BACKUP_V2_MAX_RESTORE_RECORDS, within_limit: false, estimated_batch_statements: 0 },
+    dataset_counts: {},
+    new_ids_required: {},
+    owner_bound_records: {},
+    relationships: { project_parent_links: 0, shortcut_project_links: 0, task_workspace_links: 0 },
+    excluded: [],
+    transformations: [],
+    errors: [...validation.errors]
+  };
+  if (!validation.valid || !isRecord(value) || !isRecord(value.datasets)) return empty;
+  const compatibility = value.compatibility;
+  if (!isRecord(compatibility) || !isNonNegativeSafeInteger(compatibility.minimum_schema_version) || !isNonNegativeSafeInteger(compatibility.maximum_schema_version) || targetSchemaVersion < compatibility.minimum_schema_version || targetSchemaVersion > compatibility.maximum_schema_version) {
+    return { ...empty, errors: ["backup_target_schema_incompatible"] };
+  }
+  const datasets = value.datasets;
+  const datasetCounts = {};
+  for (const [name, rows] of Object.entries(datasets)) datasetCounts[name] = rows.length;
+  const estimatedBatchStatements = 2 + Object.values(datasetCounts).reduce((total, count) => total + Math.ceil(count / BACKUP_V2_RESTORE_INSERT_CHUNK_SIZE), 0);
+  const idDatasets = ["projects", "shortcuts", "tasks", "agent_profiles", "knowledge_documents", "task_templates"];
+  const newIdsRequired = {};
+  for (const name of idDatasets) newIdsRequired[name] = (datasets[name] ?? []).length;
+  const ownerBoundRecords = {
+    admin_account_profiles: (datasets.admin_account_profiles ?? []).length,
+    admin_preferences: (datasets.admin_preferences ?? []).length,
+    admin_notification_preferences: (datasets.admin_notification_preferences ?? []).length
+  };
+  const preview = {
+    ...empty,
+    valid: true,
+    source_schema_version: value.schema_version,
+    total_records: validation.recordCount,
+    restore_capacity: {
+      max_records: BACKUP_V2_MAX_RESTORE_RECORDS,
+      within_limit: validation.recordCount <= BACKUP_V2_MAX_RESTORE_RECORDS,
+      estimated_batch_statements: estimatedBatchStatements
+    },
+    dataset_counts: datasetCounts,
+    new_ids_required: newIdsRequired,
+    owner_bound_records: ownerBoundRecords,
+    relationships: {
+      project_parent_links: (datasets.projects ?? []).filter((row) => typeof row.parent_id === "string" && row.parent_id.length > 0).length,
+      shortcut_project_links: (datasets.shortcuts ?? []).length,
+      task_workspace_links: (datasets.tasks ?? []).filter((row) => typeof row.workspace_id === "string" && row.workspace_id.length > 0).length
+    },
+    excluded: Array.isArray(value.excluded) ? value.excluded : [],
+    transformations: [
+      "Generate fresh destination IDs for every imported record with an ID.",
+      "Bind owner-scoped rows to the authenticated destination owner; never trust owner identifiers from the backup.",
+      "Remap project parent, shortcut project, and task workspace relationships through the generated ID map.",
+      "Keep tasks in inbox, agents in draft/manual-only, and knowledge documents in draft/version 1.",
+      "Keep credentials, provider connections, approvals, memberships, audit history, automation execution, and external MCP execution excluded."
+    ],
+    errors: []
+  };
+  return preview;
+}
+__name(createBackupV2RestorePreview, "createBackupV2RestorePreview");
+
+// src/operations/backup-v2-export.ts
+var readRows = /* @__PURE__ */ __name(async (env, sql, ownerId) => {
+  const result = await env.DB.prepare(sql).bind(ownerId).all();
+  return result.results;
+}, "readRows");
+var excludedEntry = /* @__PURE__ */ __name((category, count, reason) => ({
+  category,
+  reason: count > 0 ? `Excluded ${count} record(s): ${reason}` : reason
+}), "excludedEntry");
+async function buildBackupV2Envelope(env, ownerId) {
+  const [
+    projects,
+    shortcuts,
+    allTasks,
+    allAgents,
+    allKnowledge,
+    taskTemplates,
+    accountProfiles,
+    preferences,
+    notificationPreferences
+  ] = await Promise.all([
+    readRows(env, "SELECT id, name, description, notes, icon, color, sort_order, kind, parent_id, status FROM projects WHERE owner_id = ? ORDER BY sort_order, id", ownerId),
+    readRows(env, "SELECT s.id, s.project_id, s.title, s.url, s.category, s.description, s.favorite, s.sort_order, s.environment, s.provider FROM shortcuts s JOIN projects p ON p.id = s.project_id WHERE p.owner_id = ? ORDER BY s.project_id, s.sort_order, s.id", ownerId),
+    readRows(env, "SELECT id, workspace_id, title, description, priority, due_at, sort_order, status FROM tasks WHERE owner_id = ? ORDER BY created_at, id", ownerId),
+    readRows(env, "SELECT id, display_name, role, description, agent_type, status, provider_key, model_key, capabilities_json, operating_mode FROM agent_profiles WHERE owner_id = ? ORDER BY display_name, id", ownerId),
+    readRows(env, "SELECT id, title, description, content, source_type, source_url, status, tags_json, current_version FROM knowledge_documents WHERE owner_id = ? ORDER BY updated_at, id", ownerId),
+    readRows(env, "SELECT id, title, description, priority, due_offset_days FROM task_templates WHERE owner_id = ? ORDER BY created_at, id", ownerId),
+    readRows(env, "SELECT organization_display_name, contact_label, timezone FROM admin_account_profiles WHERE owner_id = ?", ownerId),
+    readRows(env, "SELECT theme, density, date_format, default_landing_view FROM admin_preferences WHERE owner_id = ?", ownerId),
+    readRows(env, "SELECT in_app_tasks, in_app_approvals, in_app_security, in_app_automation FROM admin_notification_preferences WHERE owner_id = ?", ownerId)
+  ]);
+  const tasks = allTasks.filter((row) => row.status === "inbox");
+  const agents = allAgents.filter((row) => row.status === "draft" && row.operating_mode === "manual_only");
+  const knowledge = allKnowledge.filter((row) => row.status === "draft" && row.current_version === 1);
+  const datasets = {
+    projects,
+    shortcuts,
+    tasks,
+    agent_profiles: agents,
+    knowledge_documents: knowledge,
+    task_templates: taskTemplates,
+    admin_account_profiles: accountProfiles.slice(0, 1),
+    admin_preferences: preferences.slice(0, 1),
+    admin_notification_preferences: notificationPreferences.slice(0, 1)
+  };
+  const manifest = {};
+  for (const [name, rows] of Object.entries(datasets)) {
+    manifest[name] = await createBackupV2ManifestEntry(rows);
+  }
+  const excluded = [
+    excludedEntry("task_lifecycle", allTasks.length - tasks.length, "Only inbox tasks are portable; active, completed, and cancelled task state is excluded."),
+    excludedEntry("agent_lifecycle", allAgents.length - agents.length, "Only draft/manual-only agent profiles are portable; active profiles and assignments are excluded."),
+    excludedEntry("knowledge_lifecycle", allKnowledge.length - knowledge.length, "Only draft version-1 documents are portable; published, archived, and versioned documents are excluded."),
+    { category: "provider_credentials", reason: "Credentials, provider connections, and secret references are never exported." },
+    { category: "provider_resource_inventory", reason: "Provider connections, synchronized external resource inventory, and credential references are not portable in this backup." },
+    { category: "approvals_and_memberships", reason: "Approval decisions, memberships, and access authority are never exported." },
+    { category: "collaboration_and_messaging", reason: "AI Office membership/resources, conversations, messages, and collaboration events are not included." },
+    { category: "orchestration_and_monitoring", reason: "Central Agent intakes, orchestration plans, analytics snapshots, monitoring incidents, and operational events are not included." },
+    { category: "automation_and_mcp", reason: "Executable automation definitions, triggers, credentials, and external MCP configuration are never exported." },
+    { category: "audit_and_history", reason: "Append-only events, execution history, and audit records are never exported." }
+  ];
+  const envelope = {
+    format: BACKUP_V2_FORMAT,
+    version: BACKUP_V2_VERSION,
+    created_at: (/* @__PURE__ */ new Date()).toISOString(),
+    source_app: "X\xFBQ Central Command Center",
+    schema_version: 23,
+    manifest,
+    datasets,
+    excluded,
+    compatibility: { minimum_schema_version: 23, maximum_schema_version: 23 }
+  };
+  const validation = await validateBackupV2Envelope(envelope);
+  if (!validation.valid) {
+    throw new Error("backup_export_validation_failed:" + validation.errors.join(","));
+  }
+  return envelope;
+}
+__name(buildBackupV2Envelope, "buildBackupV2Envelope");
+
 // src/api.ts
 var json = /* @__PURE__ */ __name((data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } }), "json");
 var cleanText = /* @__PURE__ */ __name((value, max) => typeof value === "string" ? value.trim().slice(0, max) : "", "cleanText");
@@ -3993,7 +4481,10 @@ async function handleApi(request4, env, ownerId) {
   }, "authorizeCredentialChange");
   if (!["GET", "HEAD", "OPTIONS"].includes(request4.method)) {
     if (!isSameOriginJson(request4, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
-    if (!await hasBoundedJsonBody(request4)) return json({ error: "The request body is invalid or exceeds the 1 MiB limit." }, 413);
+    const bodyLimit = path === "/api/import/preview" ? 5 * 1024 * 1024 : 1048576;
+    if (!await hasBoundedJsonBody(request4, bodyLimit)) {
+      return json({ error: `The request body is invalid or exceeds the ${Math.floor(bodyLimit / 1048576)} MiB limit.` }, 413);
+    }
   }
   if (!["GET", "HEAD", "OPTIONS"].includes(request4.method)) {
     try {
@@ -4007,6 +4498,23 @@ async function handleApi(request4, env, ownerId) {
     } catch {
       return json({ error: "The mutation rate-limit service is unavailable until migration 0023 is applied." }, 503);
     }
+  }
+  if (request4.method === "POST" && path === "/api/import/preview") {
+    let backup;
+    try {
+      backup = await request4.json();
+    } catch {
+      return json({ error: "Backup preview requires valid JSON.", code: "backup_json_invalid" }, 400);
+    }
+    const preview = await createBackupV2RestorePreview(backup, 23);
+    if (!preview.valid) {
+      return json({
+        error: "The backup is invalid or incompatible with this workspace schema.",
+        code: "backup_preview_invalid",
+        errors: preview.errors.slice(0, 50)
+      }, 400);
+    }
+    return json(preview);
   }
   await ensureOwnerData(env, ownerId);
   if (path === "/api/tasks" && request4.method === "GET") {
@@ -5864,7 +6372,8 @@ async function handleApi(request4, env, ownerId) {
       }
       return cleanText(body[key], key === "url" ? 2048 : key === "title" ? 80 : key === "provider" ? 80 : key === "category" ? 40 : 160);
     });
-    await env.DB.prepare(`UPDATE shortcuts SET ${assignments}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`).bind(...values, id).run();
+    await env.DB.prepare(`UPDATE shortcuts SET ${assignments}, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ? AND project_id IN (SELECT id FROM projects WHERE owner_id = ?)`).bind(...values, id, ownerId).run();
     return json({ ok: true });
   }
   if (shortcutMatch && request4.method === "DELETE") {
@@ -5876,6 +6385,17 @@ async function handleApi(request4, env, ownerId) {
     return json({ ok: true });
   }
   if (request4.method === "GET" && path === "/api/export") {
+    if (url.searchParams.get("version") === "2") {
+      try {
+        return json(await buildBackupV2Envelope(env, ownerId));
+      } catch (error) {
+        const rejectedBySafetyContract = error instanceof Error && error.message.startsWith("backup_export_validation_failed:");
+        return json({
+          error: rejectedBySafetyContract ? "The v2 backup was blocked because one or more records did not satisfy the portable export safety contract." : "The v2 backup service is temporarily unavailable.",
+          code: rejectedBySafetyContract ? "backup_export_not_ready" : "backup_export_unavailable"
+        }, rejectedBySafetyContract ? 422 : 503);
+      }
+    }
     return json({ version: 1, exported_at: (/* @__PURE__ */ new Date()).toISOString(), projects: await listProjects(env, ownerId) });
   }
   if (request4.method === "POST" && path === "/api/import") {
@@ -6032,8 +6552,8 @@ async function handleApi(request4, env, ownerId) {
 __name(handleApi, "handleApi");
 
 // src/index.ts
-import indexHtml from "./5f2ad895afc4af9f73dd0f4d80b49d399cda999d-index.html";
-import appJs from "./e56c2467b59d2ad46786ec3ce57a728fc406d89f-app.js.txt";
+import indexHtml from "./917e2ba9a849bd3e587507cd7bb530b9c3a3a7d9-index.html";
+import appJs from "./39c2ca2769f93f4fb7e22ffc3a79e3221e5d8a74-app.js.txt";
 import stylesCss from "./0cf7e3b1d1866b1f67fdfdbfef6b1c60e4c6c35c-styles.css.txt";
 import serviceWorker from "./eeba727db4ce5e2d2cc0a4e59eb707a03b55bd02-sw.js.txt";
 var securityHeaders = {
