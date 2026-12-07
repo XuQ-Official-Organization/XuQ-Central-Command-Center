@@ -39,6 +39,7 @@ import type { MCPServerStatus, MCPToolRisk, MCPTransport, MCPTrustLevel } from "
 import { getAdminControlPlane, updateAdminNotifications, updateAdminPreferences, updateAdminProfile } from "./operations/admin-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
 import { enforceApiRateLimit } from "./security/rate-limit";
+import { createBackupV2RestorePreview } from "./operations/backup-v2-validation";
 
 const json = (data: unknown, status = 200): Response =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -148,7 +149,10 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   // Apply one CSRF boundary to every state-changing API route, including workspace and backup operations.
   if (!["GET", "HEAD", "OPTIONS"].includes(request.method)) {
     if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
-    if (!(await hasBoundedJsonBody(request))) return json({ error: "The request body is invalid or exceeds the 1 MiB limit." }, 413);
+    const bodyLimit = path === "/api/import/preview" ? 5 * 1024 * 1024 : 1_048_576;
+    if (!(await hasBoundedJsonBody(request, bodyLimit))) {
+      return json({ error: `The request body is invalid or exceeds the ${Math.floor(bodyLimit / 1_048_576)} MiB limit.` }, 413);
+    }
   }
   if (!["GET", "HEAD", "OPTIONS"].includes(request.method)) {
     try {
@@ -163,6 +167,26 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       return json({ error: "The mutation rate-limit service is unavailable until migration 0023 is applied." }, 503);
     }
   }
+  // Restore preview is intentionally handled before owner bootstrap: it must not
+  // create workspace records or perform any restore-side database writes.
+  if (request.method === "POST" && path === "/api/import/preview") {
+    let backup: unknown;
+    try {
+      backup = await request.json();
+    } catch {
+      return json({ error: "Backup preview requires valid JSON.", code: "backup_json_invalid" }, 400);
+    }
+    const preview = await createBackupV2RestorePreview(backup, 23);
+    if (!preview.valid) {
+      return json({
+        error: "The backup is invalid or incompatible with this workspace schema.",
+        code: "backup_preview_invalid",
+        errors: preview.errors.slice(0, 50)
+      }, 400);
+    }
+    return json(preview);
+  }
+
   // Apply the mutation budget before owner bootstrap can perform additional D1 work.
   await ensureOwnerData(env, ownerId);
 
