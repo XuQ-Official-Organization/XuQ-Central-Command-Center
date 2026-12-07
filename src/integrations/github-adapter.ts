@@ -369,6 +369,45 @@ export async function listGitHubWorkflows(
   return { workflows, nextPage };
 }
 
+export interface GitHubActionsArtifact {
+  id: number;
+  name: string;
+  sizeInBytes: number;
+  expired: boolean;
+  createdAt: string | null;
+  expiresAt: string | null;
+  workflowRunId: number | null;
+  htmlUrl: string | null;
+}
+export async function listGitHubActionsArtifacts(
+  token: string, owner: string, repository: string, page: number, fetcher: typeof fetch = fetch
+): Promise<{ artifacts: GitHubActionsArtifact[]; nextPage: number | null }> {
+  if (!token) throw new Error("github_credential_unavailable");
+  if (!validOwner(owner) || !/^[A-Za-z0-9_.-]{1,100}$/.test(repository) || repository === "." || repository === "..") throw new Error("github_repository_invalid");
+  if (!Number.isSafeInteger(page) || page < 1 || page > 10000) throw new Error("github_cursor_invalid");
+  const result = await githubRequest<{ artifacts?: Array<{
+    id: number; name?: string; size_in_bytes?: number; expired?: boolean; created_at?: string; expires_at?: string;
+    workflow_run?: { id?: number }; archive_download_url?: string;
+  }> }>(
+    token, "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/actions/artifacts?per_page=" + PAGE_SIZE + "&page=" + page, fetcher
+  );
+  if (!Array.isArray(result.data?.artifacts)) throw new Error("github_response_invalid");
+  const artifacts = result.data.artifacts.slice(0, PAGE_SIZE).flatMap((item): GitHubActionsArtifact[] => {
+    if (!Number.isSafeInteger(item.id) || !item.id || typeof item.name !== "string" || !Number.isSafeInteger(item.size_in_bytes) || item.size_in_bytes! < 0) return [];
+    const workflowRunId = Number.isSafeInteger(item.workflow_run?.id) ? item.workflow_run!.id! : null;
+    const htmlUrl = workflowRunId ? "https://github.com/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/actions/runs/" + workflowRunId : null;
+    return [{
+      id: item.id, name: item.name.slice(0, 200), sizeInBytes: item.size_in_bytes!,
+      expired: Boolean(item.expired),
+      createdAt: typeof item.created_at === "string" ? item.created_at.slice(0, 40) : null,
+      expiresAt: typeof item.expires_at === "string" ? item.expires_at.slice(0, 40) : null,
+      workflowRunId, htmlUrl
+    }];
+  });
+  const nextPage = result.nextPage && result.nextPage > page && result.nextPage <= 10000 ? result.nextPage : null;
+  return { artifacts, nextPage };
+}
+
 export interface GitHubBranchProtection {
   branch: string;
   protected: boolean;
