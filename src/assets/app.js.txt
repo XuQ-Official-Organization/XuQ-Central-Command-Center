@@ -1344,7 +1344,12 @@ const filterMCP = () => {
 };
 const setView = (view) => {
   state.view = view;
-  document.querySelectorAll("[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === view));
+  document.querySelectorAll("[data-view]").forEach((button) => {
+    const active = button.dataset.view === view;
+    button.classList.toggle("active", active);
+    if (active) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  });
   $("#mobile-more-toggle").classList.toggle("active", !["all", "favorites", "recent", "integrations", "approvals"].includes(view));
   const integrations = view === "integrations";
   const approvals = view === "approvals";
