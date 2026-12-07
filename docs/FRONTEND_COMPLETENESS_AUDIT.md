@@ -368,3 +368,12 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [ ] Apply migration 0026 only after explicit production database approval and Agent Lee coordination.
 - [ ] Verify project dependency edits and cycle rejection in an authenticated runtime.
 - [ ] Extend into milestone/critical-path scheduling, dependency impact analysis and cross-project task rollups.
+
+ 
+### Organization module foundation — 2026-12-07
+- [x] Add dedicated desktop sidebar and mobile module navigation.
+- [x] Add Organization view backed by the owner-scoped Administration API.
+- [x] Display organization profile, current membership records, role/permission catalog and explicit member-management availability.
+- [x] Clearly disclose that current data scope is per Cloudflare Access subject and does not represent a shared organization tenant.
+- [x] Add frontend regression coverage and pass all four CI checks.
+- [ ] Complete shared tenant identity, dynamic Cloudflare account membership integration, invitation/lifecycle workflows and API-enforced delegated roles before marking Organization complete.
