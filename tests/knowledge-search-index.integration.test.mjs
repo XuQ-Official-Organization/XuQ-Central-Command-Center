@@ -231,3 +231,30 @@ test("Knowledge create, update, and LIKE search remain available when migration 
     database.close();
   }
 });
+
+test("Knowledge CRUD remains available after a search-index schema rollback", async () => {
+  const { database, env, service } = await createHarness();
+  try {
+    database.exec(`
+      DROP TRIGGER IF EXISTS knowledge_search_tokens_owner_insert;
+      DROP TRIGGER IF EXISTS knowledge_search_tokens_owner_immutable;
+      DROP TRIGGER IF EXISTS knowledge_search_index_documents_owner_insert;
+      DROP TRIGGER IF EXISTS knowledge_search_index_documents_owner_immutable;
+      DROP INDEX IF EXISTS idx_knowledge_search_owner_token;
+      DROP INDEX IF EXISTS idx_knowledge_search_owner_document;
+      DROP INDEX IF EXISTS idx_knowledge_search_index_documents_owner_version;
+      DROP TABLE IF EXISTS knowledge_search_index_documents;
+      DROP TABLE IF EXISTS knowledge_search_tokens;
+    `);
+    const created = await service.createKnowledgeDocument(env, "owner-a", "owner-a", {
+      title: "Rollback-safe document", content: "search migration removed"
+    });
+    const updated = await service.updateKnowledgeDocument(env, "owner-a", "owner-a", created.id, {
+      content: "rollback fallback works"
+    });
+    assert.equal(updated.current_version, 2);
+    assert.deepEqual((await service.listKnowledgeDocuments(env, "owner-a", "rollback", null, 10)).map((row) => row.id), [created.id]);
+  } finally {
+    database.close();
+  }
+});
