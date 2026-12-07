@@ -131,7 +131,7 @@ test("rejects credential-like values embedded in portable text", async () => {
     id: "a-1", display_name: "Agent", role: "reviewer", status: "draft",
     operating_mode: "manual_only", capabilities_json: "[\\"api_key=abcdefghijklmno\\"]"
   }] });
-  assert.ok((await validateBackupV2Envelope(nestedJson)).errors.includes("backup_record_value_invalid:agent_profiles"));
+  assert.ok((await validateBackupV2Envelope(nestedJson)).errors.includes("backup_forbidden_value:agent_profiles"));
 });
 
 test("validator source has no database, network, or restore side effects", async () => {
