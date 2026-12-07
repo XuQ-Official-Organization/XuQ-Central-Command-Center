@@ -2581,7 +2581,7 @@ $("#export-data-v2").addEventListener("click", async () => {
     const link=document.createElement("a"); link.href=URL.createObjectURL(blob);
     link.download="xuq-central-command-center-backup-v2.json"; link.click();
     setTimeout(()=>URL.revokeObjectURL(link.href),1000);
-    showNotice("Full v2 backup exported. Review its excluded-record summary before storing it.");
+    showNotice("Portable v2 backup exported. Review the exclusions list before storing it.");
   } catch(error) { showNotice(error.message); }
 });
 $("#import-file").addEventListener("change", async (event) => {
