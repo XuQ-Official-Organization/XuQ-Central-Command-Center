@@ -135,7 +135,7 @@ function validateDatasetRecord(dataset: string, row: Record<string, unknown>): s
 }
 
 const FORBIDDEN_KEY = /(?:secret|token|password|passwd|ciphertext|private[_-]?key|credential|session|cookie|authorization|access[_-]?key|refresh[_-]?token|api[_-]?key)/i;
-const FORBIDDEN_VALUE = /(?:-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|\\bgh[pousr]_[A-Za-z0-9]{20,}\\b|\\bgithub_pat_[A-Za-z0-9_]{20,}\\b|\\bxox[baprs]-[A-Za-z0-9-]{10,}\\b|\\bAKIA[0-9A-Z]{16}\\b|\\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}\\b|\\bBearer\\s+[A-Za-z0-9._~+/-]{16,}|\\b(?:api[_-]?key|access[_-]?token|client[_-]?secret)\\s*[:=]\\s*[^\\s,;]{8,})/i;
+const FORBIDDEN_VALUE = /(?:-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|\bgh[pousr]_[A-Za-z0-9]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b|\bxox[baprs]-[A-Za-z0-9-]{10,}\b|\bAKIA[0-9A-Z]{16}\b|\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}\b|\bBearer\s+[A-Za-z0-9._~+/-]{16,}|\b(?:api[_-]?key|access[_-]?token|client[_-]?secret)\s*[:=]\s*[^\s,;]{8,})/i;
 
 export interface BackupV2ManifestEntry {
   record_count: number;
