@@ -1162,6 +1162,7 @@ const loadAnalytics = async () => {
 const filterAnalytics = () => {
   const query = state.query.trim().toLowerCase();
   for (const item of $("#analytics-breakdowns").children) item.hidden = Boolean(query) && !item.textContent.toLowerCase().includes(query);
+  for (const item of $("#project-analytics").children) item.hidden = Boolean(query) && !item.textContent.toLowerCase().includes(query);
 };
 const ORCHESTRATION_NEXT_STATUSES = {
   draft: ["draft", "ready", "cancelled"],
