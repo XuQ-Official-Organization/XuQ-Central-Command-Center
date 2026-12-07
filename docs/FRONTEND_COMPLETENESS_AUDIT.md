@@ -446,6 +446,15 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [ ] Real authenticated Android and desktop acceptance remains outstanding.
 
 
+### Security audit CSV export — 2026-12-07
+- [x] Add a bounded owner-scoped audit export endpoint (1–5,000 events).
+- [x] Export only an explicit safe column allowlist; raw details JSON and actor identifiers are excluded.
+- [x] Quote CSV cells, escape embedded quotes/newlines and neutralize spreadsheet formula prefixes.
+- [x] Add a Security-view download action using same-origin credentials.
+- [x] Add tests for CSV encoding, formula safety, raw-metadata exclusion and owner scoping.
+- [ ] Verify CSV download and opening behavior in authenticated Android and desktop sessions.
+- [ ] Signed evidence bundles and scheduled exports remain incomplete.
+
 ### Knowledge documentation freshness monitoring — 2026-12-07
 - [x] Add a read-only freshness report for published Knowledge documents.
 - [x] Classify documents as fresh, review soon (60+ days), or stale (90+ days); future/invalid timestamps are handled safely.
