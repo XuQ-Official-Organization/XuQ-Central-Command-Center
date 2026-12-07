@@ -30,7 +30,7 @@ const fakeEnv = (options = {}) => {
   return { env, calls };
 };
 
-test("approval requests are owner-scoped, bounded, pending by default, and expire within one day", async () => {
+test("approval requests are owner-scoped, bounded, pending by default, and expire after the secure default window", async () => {
   const service = await loadService();
   const { env, calls } = fakeEnv();
   const id = await service.createActionApproval(env, {
@@ -51,7 +51,7 @@ test("approval requests are owner-scoped, bounded, pending by default, and expir
   assert.match(calls[0].sql, /'pending'/);
   assert.equal(calls[0].values[1], "owner-1");
   assert.equal(calls[0].values[2], "agent-1");
-  assert.equal(Date.parse(calls[0].values.at(-1)) - Date.parse(calls[0].values.at(-2)), 86_400_000);
+  assert.equal(Date.parse(calls[0].values.at(-1)) - Date.parse(calls[0].values.at(-2)), 900_000);
 });
 
 test("approval request TTL is configurable but clamped to the one-minute to one-day safety window", async () => {
