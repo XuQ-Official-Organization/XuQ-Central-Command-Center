@@ -298,8 +298,7 @@ export async function listKnowledgeDocuments(
   if (status && !KNOWLEDGE_STATUSES.has(status)) throw new Error("knowledge_status_invalid");
   const safeQuery = query.trim().slice(0, 120);
   const safeLimit = Math.max(1, Math.min(100, Number.isFinite(limit) ? Math.trunc(limit) : 100));
-  const pattern = "%" + safeQuery.replace(/[\\%_]/g, "\\  const pattern = "%" + safeQuery.replace(/[\\%_]/g, "\\  const pattern = "%" + safeQuery.replace(/[\\%_]/g, "\\$&") + "%";
-  const sql = status") + "%";") + "%";
+  const pattern = "%" + safeQuery.replace(/[\\%_]/g, "\\$&") + "%";
   if (safeQuery) {
     try {
       const indexStatus = await getKnowledgeSearchIndexStatus(env, ownerId);
