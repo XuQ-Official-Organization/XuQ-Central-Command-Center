@@ -21,7 +21,7 @@ import { captureAnalyticsSnapshot, listAnalyticsSnapshots } from "./operations/a
 import { getMonitoringOverview } from "./operations/monitoring-service";
 import { evaluateMonitoringIncidents, listMonitoringIncidents, listMonitoringIncidentEvents, updateMonitoringIncident } from "./operations/monitoring-incident-service";
 import type { MonitoringIncidentStatus } from "./operations/monitoring-incident-service";
-import { createOrchestrationPlan, listOrchestrationEvents, listOrchestrationPlans, updateOrchestrationPlanStatus } from "./operations/orchestration-service";
+import { createOrchestrationPlan, listOrchestrationEvents, listOrchestrationPlans, simulateOrchestrationPlan, updateOrchestrationPlanStatus } from "./operations/orchestration-service";
 import type { OrchestrationStatus } from "./operations/orchestration-service";
 import type { KnowledgeSourceType, KnowledgeStatus } from "./operations/knowledge-service";
 import { hasBoundedJsonBody, isSameOriginJson } from "./security/request-guards";
@@ -1340,6 +1340,12 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       };
       return json({ error: messages[code] ?? "The orchestration plan could not be created." }, code === "orchestration_task_not_found" ? 404 : 400);
     }
+  }
+
+  const orchestrationSimulationMatch = path.match(/^\\/api\\/orchestration-plans\\/([\\w-]+)\\/simulation$/);
+  if (orchestrationSimulationMatch && request.method === "GET") {
+    const simulation = await simulateOrchestrationPlan(env, ownerId, orchestrationSimulationMatch[1]);
+    return simulation ? json({ simulation }) : json({ error: "Orchestration plan not found." }, 404);
   }
 
   const orchestrationEventsMatch = path.match(/^\/api\/orchestration-plans\/([\w-]+)\/events$/);
