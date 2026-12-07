@@ -415,3 +415,13 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Keep all filter inputs parameterized and bounded by the API allowlisted filter columns.
 - [x] Add regression coverage for the supported filters and public controls.
 - [ ] Verify combined search/filter/pagination behavior in the authenticated production browser after an approved release.
+
+
+### Sidebar navigation exception recovery — 2026-12-07
+- [x] Confirmed the early capture-phase navigation handler stopped propagation before invoking the primary view transition; an exception in that transition could therefore leave the click without a recovery path.
+- [x] Added a local fallback view transition when the primary navigation function throws, preserving the requested module section and portfolio visibility.
+- [x] Kept desktop/mobile navigation state synchronized and exposed the active destination with `aria-current="page"` in the fallback path.
+- [x] Synchronized `src/assets/app.js.txt` and `public/app.js`; verified their full contents match at branch head `41962fa5ee940dd6d1b6596982aa5636ed5c98ec`.
+- [x] Added a source-level regression test for exception recovery and accessible active-navigation state.
+- [ ] Confirm CI, browser bundle syntax, security checks and Worker build on the final branch head.
+- [ ] Verify every sidebar destination in the authenticated Android and desktop runtime; source-level fallback coverage is not a substitute for this check.
