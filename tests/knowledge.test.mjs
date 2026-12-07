@@ -210,3 +210,13 @@ test("Knowledge index writes are conditional on the additive search migration be
   assert.match(service, /await hasKnowledgeSearchIndex\(env\)/);
   assert.match(service, /versionChanged && await hasKnowledgeSearchIndex\(env\)/);
 });
+
+
+test("Knowledge index readiness UI accurately reports that verified indexed search is active", async () => {
+  const app = await readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8");
+  const publicApp = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /Verified indexed search is active for this owner/);
+  assert.match(app, /search safely falls back to the existing database search/);
+  assert.doesNotMatch(app, /Indexed search remains disabled until its separate search integration is released/);
+  assert.equal(publicApp, app, "browser bundle must match the canonical source");
+});
