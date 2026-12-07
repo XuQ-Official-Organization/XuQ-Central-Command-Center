@@ -82,7 +82,9 @@ test("provider inventory omits raw metadata JSON and rejects unsafe provider URL
   assert.match(api, /parsed\.protocol !== "https:"/);
   assert.match(api, /parsed\.username \|\| parsed\.password/);
   assert.match(api, /canonical_url: safeProviderUrl\(row\.canonical_url\)/);
-  assert.doesNotMatch(api, /SELECT[^\n]*r\.metadata_json/);
+  assert.match(api, /r\.metadata_json/);
+  assert.match(api, /metadata: \(\(\) => \{/);
+  assert.doesNotMatch(api, /metadata_json:\s*row\.metadata_json/);
   assert.match(api, /Math\.min\(Math\.max\(offsetValue, 0\), 10000\)/);
 });
 
