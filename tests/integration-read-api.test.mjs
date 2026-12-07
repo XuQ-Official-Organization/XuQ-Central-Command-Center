@@ -323,9 +323,17 @@ test("resource inventory search is parameterized and available in the UI", async
   assert.match(route, /searchTerm = cleanText\(url\.searchParams\.get\("q"\), 120\)/);
   assert.match(route, /instr\(lower\(r\.display_name\), lower\(\?\)\)/);
   assert.match(route, /values\.push\(searchTerm, searchTerm, searchTerm, searchTerm\)/);
+  assert.match(route, /\["provider", "r\.provider_key"/);
+  assert.match(route, /\["status", "r\.status"/);
+  assert.match(route, /\["environment", "r\.environment"/);
+  assert.match(route, /\["lifecycle", "r\.lifecycle"/);
   const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
   const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
   assert.match(html, /id="resource-inventory-search"/);
+  assert.match(html, /id="resource-provider-filter"/);
+  assert.match(html, /id="resource-status-filter"/);
+  assert.match(html, /id="resource-lifecycle-filter"/);
+  assert.match(html, /id="resource-environment-filter"/);
   assert.match(app, /encodeURIComponent\(\$\("#resource-inventory-search"\)\?\.value \|\| ""\)/);
   assert.match(app, /resource-inventory-search.*addEventListener/);
 });
