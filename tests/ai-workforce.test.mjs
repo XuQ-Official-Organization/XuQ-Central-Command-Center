@@ -97,6 +97,41 @@ test("AI Workforce activity history is owner-scoped, append-only, paginated and 
   assert.equal(browserSource, app, "the canonical and public browser bundles must remain identical");
 });
 
+test("AI Workforce event pagination clamps inputs and binds the authenticated owner", async () => {
+  const source = await readFile(new URL("../src/operations/agent-service.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const service = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+  const calls = [];
+  const env = {
+    DB: {
+      prepare(sql) {
+        const statement = {
+          sql, values: [],
+          bind(...values) { this.values = values; return this; },
+          async all() {
+            calls.push({ sql: this.sql, values: this.values });
+            return { results: [{ id: "event-1", details_json: '{"source":"assignment"}' }] };
+          }
+        };
+        return statement;
+      }
+    }
+  };
+
+  const events = await service.listAgentEvents(env, "owner-a", 500, -25);
+  assert.equal(calls[0].values[0], "owner-a");
+  assert.equal(calls[0].values[1], 100);
+  assert.equal(calls[0].values[2], 0);
+  assert.deepEqual(events[0].details, { source: "assignment" });
+
+  await service.listAgentEvents(env, "owner-b", 0, 2_000_000);
+  assert.equal(calls[1].values[0], "owner-b");
+  assert.equal(calls[1].values[1], 1);
+  assert.equal(calls[1].values[2], 1_000_000);
+});
+
 test("AI Workforce API exposes owner-scoped registry and task assignment without execution routes", async () => {
   const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
   const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
