@@ -101,6 +101,10 @@ test("Task Engine API and UI are owner-scoped, auditable, and do not execute tas
   assert.match(api, /addTaskDependency\(env, ownerId, ownerId/);
   assert.match(api, /createManualTaskRun\(env, ownerId, ownerId/);
   assert.match(api, /updateTaskRunStatus\(env, ownerId, ownerId/);
+  assert.match(api, /task_update_conflict: "This task changed in another request/);
+  assert.match(api, /task_run_status_conflict: "This task run changed in another request/);
+  assert.ok(api.includes('code === "task_run_status_conflict" ? 409 : 400'));
+  assert.ok(api.includes('code === "task_update_conflict" ? 409 : 400'));
   assert.match(api, /task_run_execution_disabled/);
   assert.match(api, /Only manual task runs can be updated through this endpoint/);
   assert.match(api, /Agent and automation execution are disabled/);
