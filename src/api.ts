@@ -275,7 +275,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
   }
 
   // Organization invitation lifecycle is tenant-scoped and uses the verified Access subject/email.
-  const invitationCollection = path.match(/^\\/api\\/organizations\\/([^/]{16,80})\\/invitations$/);
+  const invitationCollection = path.match(/^\/api\/organizations\/([^/]{16,80})\/invitations$/);
   if (invitationCollection && request.method === "GET") {
     try {
       const invitations = await listOrganizationInvitations(env, invitationCollection[1]!, ownerId);
@@ -303,7 +303,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       return json({ error: status === 403 ? "Organization administrator permission is required." : status === 400 ? "The invitation details are invalid." : "The invitation could not be created." }, status);
     }
   }
-  const invitationRevoke = path.match(/^\\/api\\/organizations\\/([^/]{16,80})\\/invitations\\/([^/]{1,80})$/);
+  const invitationRevoke = path.match(/^\/api\/organizations\/([^/]{16,80})\/invitations\/([^/]{1,80})$/);
   if (invitationRevoke && request.method === "DELETE") {
     try {
       const revoked = await revokeOrganizationInvitation(env, {
