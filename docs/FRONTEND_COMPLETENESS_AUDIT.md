@@ -343,3 +343,15 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Pass typecheck/tests, dependency audit, secret scanning and Worker/static-assets build (no deployment).
 - [ ] Verify the installed GitHub App has Actions read permission and validate live workflow run responses.
 - [ ] Implement workflow artifact verification, dispatch/cancellation (subject to approval), CI repair, and broader release provenance.
+
+ 
+### Resource ownership and inventory lifecycle — 2026-12-07
+- [x] Add same-origin, owner-scoped resource-to-workspace assignment with validation that the target workspace belongs to the same owner.
+- [x] Record previous and new workspace assignment in append-only audit history.
+- [x] Add active/paused/archived inventory lifecycle updates with allowlisted values and append-only audit events.
+- [x] Add resource row controls for workspace assignment and inventory lifecycle; explicitly state that these controls do not mutate upstream provider resources.
+- [x] Add lifecycle filtering to the resource inventory API.
+- [x] Add API/frontend regression coverage and synchronize canonical/public JavaScript and CSS bundles.
+- [ ] Verify assignment and lifecycle controls in an authenticated runtime against a non-production test resource.
+- [ ] Implement provider-side lifecycle workflows only where the provider API, permissions, approval policy and rollback behavior are explicitly designed.
+ 
