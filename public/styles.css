@@ -1125,3 +1125,9 @@ input::placeholder,textarea::placeholder{color:#71819b}
   button,a,[role="button"]{touch-action:manipulation}
   .light .mobile-nav{background:#fbfcfffa;border-color:#dce3ef}
 }
+
+/* Keep every desktop workspace destination reachable on short screens. */
+.sidebar{min-height:0}
+.primary-nav{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.primary-nav::-webkit-scrollbar{width:6px}
+.primary-nav::-webkit-scrollbar-thumb{border-radius:8px;background:var(--line)}
