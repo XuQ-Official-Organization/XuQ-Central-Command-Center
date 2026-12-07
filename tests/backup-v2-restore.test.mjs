@@ -288,5 +288,7 @@ test("restore UI requires preview, explicit approval request, approval check, an
   assert.match(app, /source_sha256/);
   assert.match(app, /risk_level: "production"/);
   assert.match(app, /api\("\/api\/import\/restore"/);
+  assert.match(app, /file\.size > 6 \* 1024 \* 1024/);
+  assert.match(app, /Date\.parse\(approval\.expires_at\) > Date\.now\(\)/);
   assert.equal(publicApp, app);
 });
