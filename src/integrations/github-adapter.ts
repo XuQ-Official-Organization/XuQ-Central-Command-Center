@@ -369,6 +369,74 @@ export async function listGitHubWorkflows(
   return { workflows, nextPage };
 }
 
+export interface GitHubBranchProtection {
+  branch: string;
+  protected: boolean;
+  requiredApprovingReviewCount: number | null;
+  dismissStaleReviews: boolean | null;
+  requireCodeOwnerReviews: boolean | null;
+  requiredStatusChecks: string[] | null;
+  strictStatusChecks: boolean | null;
+  enforceAdmins: boolean | null;
+  allowForcePushes: boolean | null;
+  allowDeletions: boolean | null;
+  requiredConversationResolution: boolean | null;
+  message: string;
+}
+export async function getGitHubDefaultBranchProtection(
+  token: string, owner: string, repository: string, fetcher: typeof fetch = fetch
+): Promise<GitHubBranchProtection> {
+  if (!token) throw new Error("github_credential_unavailable");
+  if (!validOwner(owner) || !/^[A-Za-z0-9_.-]{1,100}$/.test(repository) || repository === "." || repository === "..") throw new Error("github_repository_invalid");
+  const repoResult = await githubRequest<{ default_branch?: string }>(
+    token, "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository), fetcher
+  );
+  const branch = typeof repoResult.data?.default_branch === "string" ? repoResult.data.default_branch.slice(0, 200) : "";
+  if (!branch) throw new Error("github_response_invalid");
+  try {
+    const result = await githubRequest<{
+      required_pull_request_reviews?: { required_approving_review_count?: number; dismiss_stale_reviews?: boolean; require_code_owner_reviews?: boolean };
+      required_status_checks?: { contexts?: string[]; strict?: boolean; checks?: Array<{ context?: string }> };
+      enforce_admins?: { enabled?: boolean };
+      allow_force_pushes?: { enabled?: boolean };
+      allow_deletions?: { enabled?: boolean };
+      required_conversation_resolution?: { enabled?: boolean };
+    }>(
+      token, "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/branches/" + encodeURIComponent(branch) + "/protection", fetcher
+    );
+    const data = result.data;
+    const contexts = Array.isArray(data.required_status_checks?.checks)
+      ? data.required_status_checks.checks.flatMap((check) => typeof check.context === "string" ? [check.context.slice(0, 160)] : [])
+      : Array.isArray(data.required_status_checks?.contexts)
+        ? data.required_status_checks.contexts.filter((item): item is string => typeof item === "string").slice(0, 100).map((item) => item.slice(0, 160))
+        : [];
+    return {
+      branch, protected: true,
+      requiredApprovingReviewCount: Number.isSafeInteger(data.required_pull_request_reviews?.required_approving_review_count) ? data.required_pull_request_reviews!.required_approving_review_count! : null,
+      dismissStaleReviews: typeof data.required_pull_request_reviews?.dismiss_stale_reviews === "boolean" ? data.required_pull_request_reviews.dismiss_stale_reviews : null,
+      requireCodeOwnerReviews: typeof data.required_pull_request_reviews?.require_code_owner_reviews === "boolean" ? data.required_pull_request_reviews.require_code_owner_reviews : null,
+      requiredStatusChecks: data.required_status_checks ? contexts : null,
+      strictStatusChecks: typeof data.required_status_checks?.strict === "boolean" ? data.required_status_checks.strict : null,
+      enforceAdmins: typeof data.enforce_admins?.enabled === "boolean" ? data.enforce_admins.enabled : null,
+      allowForcePushes: typeof data.allow_force_pushes?.enabled === "boolean" ? data.allow_force_pushes.enabled : null,
+      allowDeletions: typeof data.allow_deletions?.enabled === "boolean" ? data.allow_deletions.enabled : null,
+      requiredConversationResolution: typeof data.required_conversation_resolution?.enabled === "boolean" ? data.required_conversation_resolution.enabled : null,
+      message: "Protection settings are read-only. No repository settings were changed."
+    };
+  } catch (error) {
+    if (error instanceof Error && error.message === "github_resource_not_found") {
+      return {
+        branch, protected: false, requiredApprovingReviewCount: null, dismissStaleReviews: null,
+        requireCodeOwnerReviews: null, requiredStatusChecks: null, strictStatusChecks: null,
+        enforceAdmins: null, allowForcePushes: null, allowDeletions: null,
+        requiredConversationResolution: null,
+        message: "No branch protection configuration was found for the default branch."
+      };
+    }
+    throw error;
+  }
+}
+
 export interface GitHubDependabotAlert {
   number: number;
   state: string;
