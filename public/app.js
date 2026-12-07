@@ -1953,6 +1953,31 @@ $("#refresh-automation").addEventListener("click", loadAutomation);
 $("#refresh-ai-providers").addEventListener("click", loadAIProviders);
 $("#refresh-mcp").addEventListener("click", loadMCPRegistry);
 $("#refresh-admin").addEventListener("click", loadAdmin);
+$("#export-audit-events").addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/audit-events/export?limit=5000", {
+      credentials: "same-origin",
+      headers: { accept: "text/csv" }
+    });
+    if (!response.ok) throw new Error("Audit export failed with HTTP " + response.status);
+    const blob = await response.blob();
+    const downloadUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = downloadUrl;
+    link.download = "xuq-security-audit-export.csv";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+    $("#security-notice").textContent = "Owner-scoped audit CSV export prepared. Sensitive metadata fields are excluded.";
+  } catch (error) {
+    $("#security-notice").textContent = "Audit export unavailable: " + error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
 $("#refresh-security").addEventListener("click", loadSecurity);
 $("#refresh-knowledge").addEventListener("click", loadKnowledge);
 $("#knowledge-index-maintain").addEventListener("click", maintainKnowledgeIndex);
