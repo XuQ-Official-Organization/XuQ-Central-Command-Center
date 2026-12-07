@@ -28,6 +28,7 @@ Every actor is taken from the Cloudflare Access subject validated by the Worker.
 - Revoked memberships are terminal; re-entry requires a new invitation and acceptance.
 - Invitation acceptance remains the only membership creation path.
 - The database trigger prevents demotion, suspension, or deletion of the last active owner.
+- Membership changes revalidate the actor's active tenant membership and current role in the mutation SQL, preventing a stale authorization check from surviving a concurrent suspension or role change.
 - Membership changes and their audit events are written in one D1 batch.
 - Audit events are append-only and the database requires the audit actor to be an active member.
 
@@ -36,6 +37,7 @@ Every actor is taken from the Cloudflare Access subject validated by the Worker.
 - SQLite-backed tests execute migration 0027 and verify tenant-scoped member listing.
 - Role tests verify administrator restrictions and owner-only privileged role assignment.
 - Last-owner tests verify the migration trigger and ensure failed changes leave no audit event.
+- A race regression test suspends the administrator after the initial authorization read but before the write batch, verifying that the target membership remains unchanged and no audit event is appended.
 - Revoked-membership tests verify that revoked records cannot be silently reactivated.
 - API tests verify that routes use the authenticated Access subject and do not expose a direct deletion or invitation bypass.
 
