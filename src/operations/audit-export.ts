@@ -10,7 +10,7 @@ export interface AuditExportEvent {
 
 const safeCsvCell = (value: unknown): string => {
   let text = value === null || value === undefined ? "" : String(value);
-  if (/^[=+@\\-\\t\\r]/.test(text)) text = "'" + text;
+  if (/^[=+\-@\t\r]/.test(text)) text = "'" + text;
   return '"' + text.replaceAll('"', '""') + '"';
 };
 
@@ -20,5 +20,5 @@ export function serializeAuditEventsCsv(events: AuditExportEvent[]): string {
   ];
   const header = columns.map((column) => safeCsvCell(column)).join(",");
   const rows = events.map((event) => columns.map((column) => safeCsvCell(event[column])).join(","));
-  return [header, ...rows].join("\\r\\n") + "\\r\\n";
+  return [header, ...rows].join("\r\n") + "\r\n";
 }
