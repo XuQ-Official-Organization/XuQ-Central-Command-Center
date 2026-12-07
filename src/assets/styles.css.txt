@@ -1152,3 +1152,11 @@ input::placeholder,textarea::placeholder{color:#71819b}
 .ai-model-discovery-controls input,.ai-model-discovery-controls select{min-height:38px;max-width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text);font:inherit}
 .ai-model-discovery-controls .field-help{flex:1 1 100%;margin:0}
 @media(max-width:640px){.ai-model-discovery-controls label,.ai-model-discovery-controls label:first-child{flex:1 1 100%;min-width:0}.ai-model-discovery-controls input,.ai-model-discovery-controls select{width:100%}}
+
+.project-analytics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px}
+.project-analytics-row{min-width:0;padding:14px;border:1px solid var(--line);border-radius:11px;background:var(--panel)}
+.project-analytics-heading,.project-analytics-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.project-analytics-heading strong{overflow-wrap:anywhere}
+.project-analytics-metrics{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}
+.project-analytics-metrics span{padding:5px 8px;border:1px solid var(--line);border-radius:7px;color:var(--muted);font-size:11px}
+.project-analytics-foot small{color:var(--muted);font-size:11px}
