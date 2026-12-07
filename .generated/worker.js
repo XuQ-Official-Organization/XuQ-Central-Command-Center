@@ -155,8 +155,8 @@ var PROVIDERS = [
   {
     key: "cloudflare",
     name: "Cloudflare",
-    description: "Cloudflare Workers and D1 database inventory.",
-    resourceTypes: ["worker", "d1_database"],
+    description: "Cloudflare Workers, D1 databases, R2 buckets, and Workers KV namespace inventory.",
+    resourceTypes: ["worker", "d1_database", "r2_bucket", "kv_namespace"],
     connectionMode: "api_token",
     implementationStatus: "read_only"
   },
@@ -373,19 +373,35 @@ __name(verifyCloudflareToken, "verifyCloudflareToken");
 async function discoverCloudflareResources(tokenValue, accountId, resourceType, cursor) {
   const token = typeof tokenValue === "string" ? tokenValue : "";
   if (!token || !/^[A-Za-z0-9_-]{1,128}$/.test(accountId)) throw new Error("cloudflare_connection_invalid");
-  if (cursor !== null && !/^\d{1,6}$/.test(cursor)) throw new Error("cloudflare_cursor_invalid");
-  const page = cursor === null ? 1 : Number(cursor);
-  if (!Number.isSafeInteger(page) || page < 1 || page > 1e4) throw new Error("cloudflare_cursor_invalid");
+  const isR2 = resourceType === "r2_bucket";
+  const isKV = resourceType === "kv_namespace";
+  if (isR2) {
+    if (cursor !== null && (!cursor.startsWith("r2:") || cursor.length > 2050 || /[\u0000-\u001f]/.test(cursor))) {
+      throw new Error("cloudflare_cursor_invalid");
+    }
+  } else if (cursor !== null && !/^\d{1,6}$/.test(cursor)) {
+    throw new Error("cloudflare_cursor_invalid");
+  }
+  const page = cursor === null || isR2 ? 1 : Number(cursor);
+  if (!isR2 && (!Number.isSafeInteger(page) || page < 1 || page > 1e4)) throw new Error("cloudflare_cursor_invalid");
   let path;
   if (resourceType === "worker") path = `/accounts/${encodeURIComponent(accountId)}/workers/scripts?page=${page}&per_page=${PAGE_SIZE}`;
   else if (resourceType === "d1_database") path = `/accounts/${encodeURIComponent(accountId)}/d1/database?page=${page}&per_page=${PAGE_SIZE}`;
-  else throw new Error("cloudflare_resource_type_unsupported");
+  else if (isKV) path = `/accounts/${encodeURIComponent(accountId)}/storage/kv/namespaces?page=${page}&per_page=${PAGE_SIZE}`;
+  else if (isR2) {
+    const params = new URLSearchParams();
+    params.set("per_page", String(PAGE_SIZE));
+    if (cursor) params.set("cursor", cursor.slice(3));
+    path = `/accounts/${encodeURIComponent(accountId)}/r2/buckets?${params.toString()}`;
+  } else throw new Error("cloudflare_resource_type_unsupported");
   const envelope = await request(token, path);
-  const rows = Array.isArray(envelope.result) ? envelope.result : [];
+  const r2Result = isR2 && typeof envelope.result === "object" && envelope.result !== null ? envelope.result : null;
+  const rows = isR2 ? Array.isArray(r2Result?.buckets) ? r2Result.buckets : [] : Array.isArray(envelope.result) ? envelope.result : [];
   const resources = rows.slice(0, PAGE_SIZE).flatMap((row) => {
     if (resourceType === "worker") {
       const name2 = typeof row.id === "string" ? row.id.slice(0, 160) : "";
       if (!name2) return [];
+      const observabilityEnabled = typeof row.observability === "object" && row.observability !== null && typeof row.observability.enabled === "boolean" ? row.observability.enabled === true : void 0;
       return [{
         providerKey: "cloudflare",
         resourceType: "worker",
@@ -399,7 +415,55 @@ async function discoverCloudflareResources(tokenValue, accountId, resourceType, 
         metadata: {
           ...typeof row.created_on === "string" ? { created_on: row.created_on.slice(0, 40) } : {},
           ...typeof row.modified_on === "string" ? { modified_on: row.modified_on.slice(0, 40) } : {},
-          ...typeof row.usage_model === "string" ? { usage_model: row.usage_model.slice(0, 40) } : {}
+          ...typeof row.usage_model === "string" ? { usage_model: row.usage_model.slice(0, 40) } : {},
+          ...typeof row.compatibility_date === "string" ? { compatibility_date: row.compatibility_date.slice(0, 20) } : {},
+          ...Array.isArray(row.compatibility_flags) ? { compatibility_flags: row.compatibility_flags.filter((value) => typeof value === "string").slice(0, 16).map((value) => value.slice(0, 60)).join(",") } : {},
+          ...Array.isArray(row.handlers) ? { handlers: row.handlers.filter((value) => typeof value === "string").slice(0, 12).map((value) => value.slice(0, 40)).join(",") } : {},
+          ...typeof row.has_assets === "boolean" ? { has_assets: row.has_assets } : {},
+          ...typeof row.has_modules === "boolean" ? { has_modules: row.has_modules } : {},
+          ...typeof row.logpush === "boolean" ? { logpush: row.logpush } : {},
+          ...typeof row.last_deployed_from === "string" ? { last_deployed_from: row.last_deployed_from.slice(0, 40) } : {},
+          ...typeof observabilityEnabled === "boolean" ? { observability_enabled: observabilityEnabled } : {}
+        }
+      }];
+    }
+    if (isR2) {
+      const name2 = typeof row.name === "string" ? row.name.slice(0, 160) : "";
+      if (!name2) return [];
+      return [{
+        providerKey: "cloudflare",
+        resourceType: "r2_bucket",
+        externalResourceId: name2,
+        displayName: name2,
+        description: "Cloudflare R2 object-storage bucket",
+        canonicalUrl: null,
+        environment: "production",
+        status: "unknown",
+        capabilities: ["read", "inspect"],
+        metadata: {
+          ...typeof row.creation_date === "string" ? { creation_date: row.creation_date.slice(0, 40) } : {},
+          ...typeof row.location === "string" ? { location: row.location.slice(0, 40) } : {},
+          ...typeof row.storage_class === "string" ? { storage_class: row.storage_class.slice(0, 40) } : {},
+          ...typeof row.jurisdiction === "string" ? { jurisdiction: row.jurisdiction.slice(0, 40) } : {}
+        }
+      }];
+    }
+    if (isKV) {
+      const id2 = typeof row.id === "string" ? row.id.slice(0, 160) : "";
+      const title = typeof row.title === "string" ? row.title.slice(0, 160) : "";
+      if (!id2 || !title) return [];
+      return [{
+        providerKey: "cloudflare",
+        resourceType: "kv_namespace",
+        externalResourceId: id2,
+        displayName: title,
+        description: "Cloudflare Workers KV namespace",
+        canonicalUrl: null,
+        environment: "production",
+        status: "unknown",
+        capabilities: ["read", "inspect"],
+        metadata: {
+          ...typeof row.supports_url_encoding === "boolean" ? { supports_url_encoding: row.supports_url_encoding } : {}
         }
       }];
     }
@@ -419,10 +483,16 @@ async function discoverCloudflareResources(tokenValue, accountId, resourceType, 
       metadata: {
         ...typeof row.version === "string" ? { version: row.version.slice(0, 40) } : {},
         ...typeof row.created_at === "string" ? { created_at: row.created_at.slice(0, 40) } : {},
-        ...typeof row.num_tables === "number" && Number.isFinite(row.num_tables) ? { num_tables: row.num_tables } : {}
+        ...typeof row.jurisdiction === "string" ? { jurisdiction: row.jurisdiction.slice(0, 40) } : {},
+        ...typeof row.num_tables === "number" && Number.isFinite(row.num_tables) ? { num_tables: row.num_tables } : {},
+        ...typeof row.file_size === "number" && Number.isFinite(row.file_size) ? { file_size: row.file_size } : {}
       }
     }];
   });
+  if (isR2) {
+    const next = typeof envelope.result_info?.cursor === "string" && envelope.result_info.cursor.length <= 2048 ? envelope.result_info.cursor : null;
+    return { resources, nextCursor: next ? "r2:" + next : null, complete: !next };
+  }
   const totalPages = Number(envelope.result_info?.total_pages ?? page);
   const hasMore = Number.isFinite(totalPages) && totalPages > page;
   return { resources, nextCursor: hasMore ? String(page + 1) : null, complete: !hasMore };
@@ -573,6 +643,367 @@ function createGitHubAdapter(resolveInstallationToken, definition, fetcher = fet
   };
 }
 __name(createGitHubAdapter, "createGitHubAdapter");
+async function listGitHubPullRequests(token, owner, repository, state, page, fetcher = fetch) {
+  if (!token) throw new Error("github_credential_unavailable");
+  if (!validOwner(owner) || !/^[A-Za-z0-9_.-]{1,100}$/.test(repository) || repository === "." || repository === "..") {
+    throw new Error("github_repository_invalid");
+  }
+  if (!["open", "closed", "all"].includes(state)) throw new Error("github_pull_request_state_invalid");
+  if (!Number.isSafeInteger(page) || page < 1 || page > 1e4) throw new Error("github_cursor_invalid");
+  const result = await githubRequest(
+    token,
+    "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/pulls?state=" + state + "&per_page=" + PAGE_SIZE2 + "&page=" + page,
+    fetcher
+  );
+  if (!Array.isArray(result.data)) throw new Error("github_response_invalid");
+  const pullRequests = result.data.slice(0, PAGE_SIZE2).flatMap((item) => {
+    if (!Number.isSafeInteger(item.id) || !item.id || !Number.isSafeInteger(item.number) || !item.number || typeof item.title !== "string") return [];
+    const htmlUrl = typeof item.html_url === "string" && item.html_url.startsWith("https://github.com/") ? item.html_url : null;
+    return [{
+      id: item.id,
+      number: item.number,
+      title: item.title.slice(0, 500),
+      state: item.state === "closed" ? "closed" : "open",
+      draft: Boolean(item.draft),
+      htmlUrl,
+      author: typeof item.user?.login === "string" ? item.user.login.slice(0, 80) : null,
+      createdAt: typeof item.created_at === "string" ? item.created_at.slice(0, 40) : null,
+      updatedAt: typeof item.updated_at === "string" ? item.updated_at.slice(0, 40) : null,
+      mergedAt: typeof item.merged_at === "string" ? item.merged_at.slice(0, 40) : null,
+      headBranch: typeof item.head?.ref === "string" ? item.head.ref.slice(0, 120) : null,
+      baseBranch: typeof item.base?.ref === "string" ? item.base.ref.slice(0, 120) : null
+    }];
+  });
+  const nextPage = result.nextPage && result.nextPage > page && result.nextPage <= 1e4 ? result.nextPage : null;
+  return { pullRequests, nextPage };
+}
+__name(listGitHubPullRequests, "listGitHubPullRequests");
+async function listGitHubBranches(token, owner, repository, page, fetcher = fetch) {
+  if (!token) throw new Error("github_credential_unavailable");
+  if (!validOwner(owner) || !/^[A-Za-z0-9_.-]{1,100}$/.test(repository) || repository === "." || repository === "..") throw new Error("github_repository_invalid");
+  if (!Number.isSafeInteger(page) || page < 1 || page > 1e4) throw new Error("github_cursor_invalid");
+  const result = await githubRequest(
+    token,
+    "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/branches?per_page=" + PAGE_SIZE2 + "&page=" + page,
+    fetcher
+  );
+  if (!Array.isArray(result.data)) throw new Error("github_response_invalid");
+  const branches = result.data.slice(0, PAGE_SIZE2).flatMap((item) => {
+    if (typeof item.name !== "string" || !item.name || typeof item.commit?.sha !== "string" || !/^[a-f0-9]{7,64}$/i.test(item.commit.sha)) return [];
+    return [{ name: item.name.slice(0, 200), protected: Boolean(item.protected), commitSha: item.commit.sha, htmlUrl: "https://github.com/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/tree/" + item.name.split("/").map(encodeURIComponent).join("/") }];
+  });
+  const nextPage = result.nextPage && result.nextPage > page && result.nextPage <= 1e4 ? result.nextPage : null;
+  return { branches, nextPage };
+}
+__name(listGitHubBranches, "listGitHubBranches");
+async function listGitHubCommits(token, owner, repository, page, fetcher = fetch) {
+  if (!token) throw new Error("github_credential_unavailable");
+  if (!validOwner(owner) || !/^[A-Za-z0-9_.-]{1,100}$/.test(repository) || repository === "." || repository === "..") throw new Error("github_repository_invalid");
+  if (!Number.isSafeInteger(page) || page < 1 || page > 1e4) throw new Error("github_cursor_invalid");
+  const result = await githubRequest(
+    token,
+    "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/commits?per_page=" + PAGE_SIZE2 + "&page=" + page,
+    fetcher
+  );
+  if (!Array.isArray(result.data)) throw new Error("github_response_invalid");
+  const commits = result.data.slice(0, PAGE_SIZE2).flatMap((item) => {
+    if (typeof item.sha !== "string" || !/^[a-f0-9]{7,64}$/i.test(item.sha)) return [];
+    const htmlUrl = typeof item.html_url === "string" && item.html_url.startsWith("https://github.com/") ? item.html_url : null;
+    return [{
+      sha: item.sha,
+      message: typeof item.commit?.message === "string" ? item.commit.message.slice(0, 1e3) : "",
+      authorName: typeof item.commit?.author?.name === "string" ? item.commit.author.name.slice(0, 120) : null,
+      authorLogin: typeof item.author?.login === "string" ? item.author.login.slice(0, 80) : null,
+      committedAt: typeof item.commit?.author?.date === "string" ? item.commit.author.date.slice(0, 40) : null,
+      htmlUrl
+    }];
+  });
+  const nextPage = result.nextPage && result.nextPage > page && result.nextPage <= 1e4 ? result.nextPage : null;
+  return { commits, nextPage };
+}
+__name(listGitHubCommits, "listGitHubCommits");
+async function listGitHubWorkflowRuns(token, owner, repository, page, fetcher = fetch) {
+  if (!token) throw new Error("github_credential_unavailable");
+  if (!validOwner(owner) || !/^[A-Za-z0-9_.-]{1,100}$/.test(repository) || repository === "." || repository === "..") throw new Error("github_repository_invalid");
+  if (!Number.isSafeInteger(page) || page < 1 || page > 1e4) throw new Error("github_cursor_invalid");
+  const result = await githubRequest(
+    token,
+    "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/actions/runs?per_page=" + PAGE_SIZE2 + "&page=" + page,
+    fetcher
+  );
+  if (!Array.isArray(result.data?.workflow_runs)) throw new Error("github_response_invalid");
+  const workflowRuns = result.data.workflow_runs.slice(0, PAGE_SIZE2).flatMap((item) => {
+    if (!Number.isSafeInteger(item.id) || !item.id) return [];
+    const htmlUrl = typeof item.html_url === "string" && item.html_url.startsWith("https://github.com/") ? item.html_url : null;
+    return [{
+      id: item.id,
+      name: (item.display_title || item.name || "Workflow run").slice(0, 200),
+      status: typeof item.status === "string" ? item.status.slice(0, 40) : "unknown",
+      conclusion: typeof item.conclusion === "string" ? item.conclusion.slice(0, 40) : null,
+      branch: typeof item.head_branch === "string" ? item.head_branch.slice(0, 160) : null,
+      event: typeof item.event === "string" ? item.event.slice(0, 80) : null,
+      actor: typeof item.actor?.login === "string" ? item.actor.login.slice(0, 80) : null,
+      createdAt: typeof item.created_at === "string" ? item.created_at.slice(0, 40) : null,
+      updatedAt: typeof item.updated_at === "string" ? item.updated_at.slice(0, 40) : null,
+      htmlUrl
+    }];
+  });
+  const nextPage = result.nextPage && result.nextPage > page && result.nextPage <= 1e4 ? result.nextPage : null;
+  return { workflowRuns, nextPage };
+}
+__name(listGitHubWorkflowRuns, "listGitHubWorkflowRuns");
+async function listGitHubWorkflows(token, owner, repository, page, fetcher = fetch) {
+  if (!token) throw new Error("github_credential_unavailable");
+  if (!validOwner(owner) || !/^[A-Za-z0-9_.-]{1,100}$/.test(repository) || repository === "." || repository === "..") throw new Error("github_repository_invalid");
+  if (!Number.isSafeInteger(page) || page < 1 || page > 1e4) throw new Error("github_cursor_invalid");
+  const result = await githubRequest(
+    token,
+    "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/actions/workflows?per_page=" + PAGE_SIZE2 + "&page=" + page,
+    fetcher
+  );
+  if (!Array.isArray(result.data?.workflows)) throw new Error("github_response_invalid");
+  const workflows = result.data.workflows.slice(0, PAGE_SIZE2).flatMap((item) => {
+    if (!Number.isSafeInteger(item.id) || !item.id || typeof item.name !== "string" || typeof item.path !== "string") return [];
+    const htmlUrl = typeof item.html_url === "string" && item.html_url.startsWith("https://github.com/") ? item.html_url : null;
+    const badgeUrl = typeof item.badge_url === "string" && item.badge_url.startsWith("https://github.com/") ? item.badge_url : null;
+    return [{
+      id: item.id,
+      name: item.name.slice(0, 200),
+      path: item.path.slice(0, 240),
+      state: typeof item.state === "string" ? item.state.slice(0, 40) : "unknown",
+      htmlUrl,
+      badgeUrl,
+      createdAt: typeof item.created_at === "string" ? item.created_at.slice(0, 40) : null,
+      updatedAt: typeof item.updated_at === "string" ? item.updated_at.slice(0, 40) : null
+    }];
+  });
+  const nextPage = result.nextPage && result.nextPage > page && result.nextPage <= 1e4 ? result.nextPage : null;
+  return { workflows, nextPage };
+}
+__name(listGitHubWorkflows, "listGitHubWorkflows");
+async function listGitHubActionsArtifacts(token, owner, repository, page, fetcher = fetch) {
+  if (!token) throw new Error("github_credential_unavailable");
+  if (!validOwner(owner) || !/^[A-Za-z0-9_.-]{1,100}$/.test(repository) || repository === "." || repository === "..") throw new Error("github_repository_invalid");
+  if (!Number.isSafeInteger(page) || page < 1 || page > 1e4) throw new Error("github_cursor_invalid");
+  const result = await githubRequest(
+    token,
+    "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/actions/artifacts?per_page=" + PAGE_SIZE2 + "&page=" + page,
+    fetcher
+  );
+  if (!Array.isArray(result.data?.artifacts)) throw new Error("github_response_invalid");
+  const artifacts = result.data.artifacts.slice(0, PAGE_SIZE2).flatMap((item) => {
+    if (!Number.isSafeInteger(item.id) || !item.id || typeof item.name !== "string" || !Number.isSafeInteger(item.size_in_bytes) || item.size_in_bytes < 0) return [];
+    const workflowRunId = Number.isSafeInteger(item.workflow_run?.id) ? item.workflow_run.id : null;
+    const htmlUrl = workflowRunId ? "https://github.com/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/actions/runs/" + workflowRunId : null;
+    return [{
+      id: item.id,
+      name: item.name.slice(0, 200),
+      sizeInBytes: item.size_in_bytes,
+      expired: Boolean(item.expired),
+      createdAt: typeof item.created_at === "string" ? item.created_at.slice(0, 40) : null,
+      expiresAt: typeof item.expires_at === "string" ? item.expires_at.slice(0, 40) : null,
+      workflowRunId,
+      htmlUrl
+    }];
+  });
+  const nextPage = result.nextPage && result.nextPage > page && result.nextPage <= 1e4 ? result.nextPage : null;
+  return { artifacts, nextPage };
+}
+__name(listGitHubActionsArtifacts, "listGitHubActionsArtifacts");
+async function getGitHubDefaultBranchProtection(token, owner, repository, fetcher = fetch) {
+  if (!token) throw new Error("github_credential_unavailable");
+  if (!validOwner(owner) || !/^[A-Za-z0-9_.-]{1,100}$/.test(repository) || repository === "." || repository === "..") throw new Error("github_repository_invalid");
+  const repoResult = await githubRequest(
+    token,
+    "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository),
+    fetcher
+  );
+  const branch = typeof repoResult.data?.default_branch === "string" ? repoResult.data.default_branch.slice(0, 200) : "";
+  if (!branch) throw new Error("github_response_invalid");
+  try {
+    const result = await githubRequest(
+      token,
+      "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/branches/" + encodeURIComponent(branch) + "/protection",
+      fetcher
+    );
+    const data = result.data;
+    const contexts = Array.isArray(data.required_status_checks?.checks) ? data.required_status_checks.checks.flatMap((check) => typeof check.context === "string" ? [check.context.slice(0, 160)] : []) : Array.isArray(data.required_status_checks?.contexts) ? data.required_status_checks.contexts.filter((item) => typeof item === "string").slice(0, 100).map((item) => item.slice(0, 160)) : [];
+    return {
+      branch,
+      protected: true,
+      requiredApprovingReviewCount: Number.isSafeInteger(data.required_pull_request_reviews?.required_approving_review_count) ? data.required_pull_request_reviews.required_approving_review_count : null,
+      dismissStaleReviews: typeof data.required_pull_request_reviews?.dismiss_stale_reviews === "boolean" ? data.required_pull_request_reviews.dismiss_stale_reviews : null,
+      requireCodeOwnerReviews: typeof data.required_pull_request_reviews?.require_code_owner_reviews === "boolean" ? data.required_pull_request_reviews.require_code_owner_reviews : null,
+      requiredStatusChecks: data.required_status_checks ? contexts : null,
+      strictStatusChecks: typeof data.required_status_checks?.strict === "boolean" ? data.required_status_checks.strict : null,
+      enforceAdmins: typeof data.enforce_admins?.enabled === "boolean" ? data.enforce_admins.enabled : null,
+      allowForcePushes: typeof data.allow_force_pushes?.enabled === "boolean" ? data.allow_force_pushes.enabled : null,
+      allowDeletions: typeof data.allow_deletions?.enabled === "boolean" ? data.allow_deletions.enabled : null,
+      requiredConversationResolution: typeof data.required_conversation_resolution?.enabled === "boolean" ? data.required_conversation_resolution.enabled : null,
+      message: "Protection settings are read-only. No repository settings were changed."
+    };
+  } catch (error) {
+    if (error instanceof Error && error.message === "github_resource_not_found") {
+      return {
+        branch,
+        protected: false,
+        requiredApprovingReviewCount: null,
+        dismissStaleReviews: null,
+        requireCodeOwnerReviews: null,
+        requiredStatusChecks: null,
+        strictStatusChecks: null,
+        enforceAdmins: null,
+        allowForcePushes: null,
+        allowDeletions: null,
+        requiredConversationResolution: null,
+        message: "No branch protection configuration was found for the default branch."
+      };
+    }
+    throw error;
+  }
+}
+__name(getGitHubDefaultBranchProtection, "getGitHubDefaultBranchProtection");
+async function listGitHubDependabotAlerts(token, owner, repository, page, fetcher = fetch) {
+  if (!token) throw new Error("github_credential_unavailable");
+  if (!validOwner(owner) || !/^[A-Za-z0-9_.-]{1,100}$/.test(repository) || repository === "." || repository === "..") throw new Error("github_repository_invalid");
+  if (!Number.isSafeInteger(page) || page < 1 || page > 1e4) throw new Error("github_cursor_invalid");
+  const result = await githubRequest(
+    token,
+    "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/dependabot/alerts?per_page=" + PAGE_SIZE2 + "&page=" + page + "&state=open",
+    fetcher
+  );
+  if (!Array.isArray(result.data)) throw new Error("github_response_invalid");
+  const alerts = result.data.slice(0, PAGE_SIZE2).flatMap((item) => {
+    if (!Number.isSafeInteger(item.number) || !item.number) return [];
+    const htmlUrl = typeof item.html_url === "string" && item.html_url.startsWith("https://github.com/") ? item.html_url : null;
+    return [{
+      number: item.number,
+      state: typeof item.state === "string" ? item.state.slice(0, 40) : "open",
+      severity: typeof item.security_advisory?.severity === "string" ? item.security_advisory.severity.slice(0, 30) : null,
+      advisoryId: typeof item.security_advisory?.ghsa_id === "string" ? item.security_advisory.ghsa_id.slice(0, 40) : null,
+      summary: typeof item.security_advisory?.summary === "string" ? item.security_advisory.summary.slice(0, 500) : "Security advisory details unavailable.",
+      packageName: typeof item.dependency?.package?.name === "string" ? item.dependency.package.name.slice(0, 160) : null,
+      ecosystem: typeof item.dependency?.package?.ecosystem === "string" ? item.dependency.package.ecosystem.slice(0, 80) : null,
+      manifestPath: typeof item.dependency?.manifest_path === "string" ? item.dependency.manifest_path.slice(0, 240) : null,
+      vulnerableVersionRange: typeof item.security_vulnerability?.vulnerable_version_range === "string" ? item.security_vulnerability.vulnerable_version_range.slice(0, 160) : null,
+      firstPatchedVersion: typeof item.security_vulnerability?.first_patched_version?.identifier === "string" ? item.security_vulnerability.first_patched_version.identifier.slice(0, 80) : null,
+      createdAt: typeof item.created_at === "string" ? item.created_at.slice(0, 40) : null,
+      updatedAt: typeof item.updated_at === "string" ? item.updated_at.slice(0, 40) : null,
+      htmlUrl
+    }];
+  });
+  const nextPage = result.nextPage && result.nextPage > page && result.nextPage <= 1e4 ? result.nextPage : null;
+  return { alerts, nextPage };
+}
+__name(listGitHubDependabotAlerts, "listGitHubDependabotAlerts");
+async function listGitHubCodeScanningAlerts(token, owner, repository, page, fetcher = fetch) {
+  if (!token) throw new Error("github_credential_unavailable");
+  if (!validOwner(owner) || !/^[A-Za-z0-9_.-]{1,100}$/.test(repository) || repository === "." || repository === "..") throw new Error("github_repository_invalid");
+  if (!Number.isSafeInteger(page) || page < 1 || page > 1e4) throw new Error("github_cursor_invalid");
+  const result = await githubRequest(
+    token,
+    "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/code-scanning/alerts?per_page=" + PAGE_SIZE2 + "&page=" + page + "&state=open",
+    fetcher
+  );
+  if (!Array.isArray(result.data)) throw new Error("github_response_invalid");
+  const alerts = result.data.slice(0, PAGE_SIZE2).flatMap((item) => {
+    if (!Number.isSafeInteger(item.number) || !item.number) return [];
+    const instance = item.most_recent_instance;
+    const htmlUrl = typeof item.html_url === "string" && item.html_url.startsWith("https://github.com/") ? item.html_url : null;
+    const startLine = typeof instance?.location?.start_line === "number" && Number.isSafeInteger(instance.location.start_line) ? instance.location.start_line : null;
+    const endLine = typeof instance?.location?.end_line === "number" && Number.isSafeInteger(instance.location.end_line) ? instance.location.end_line : null;
+    return [{
+      number: item.number,
+      state: typeof item.state === "string" ? item.state.slice(0, 40) : "open",
+      severity: typeof item.rule?.severity === "string" ? item.rule.severity.slice(0, 30) : null,
+      ruleId: typeof item.rule?.id === "string" ? item.rule.id.slice(0, 160) : null,
+      ruleName: typeof item.rule?.name === "string" ? item.rule.name.slice(0, 160) : null,
+      ruleDescription: typeof item.rule?.description === "string" ? item.rule.description.slice(0, 500) : null,
+      toolName: typeof item.tool?.name === "string" ? item.tool.name.slice(0, 80) : null,
+      toolVersion: typeof item.tool?.version === "string" ? item.tool.version.slice(0, 60) : null,
+      path: typeof instance?.location?.path === "string" ? instance.location.path.slice(0, 500) : null,
+      startLine,
+      endLine,
+      ref: typeof instance?.ref === "string" ? instance.ref.slice(0, 240) : null,
+      commitSha: typeof instance?.commit_sha === "string" ? instance.commit_sha.slice(0, 64) : null,
+      message: typeof instance?.message?.text === "string" ? instance.message.text.slice(0, 500) : null,
+      createdAt: typeof item.created_at === "string" ? item.created_at.slice(0, 40) : null,
+      updatedAt: typeof item.updated_at === "string" ? item.updated_at.slice(0, 40) : null,
+      htmlUrl
+    }];
+  });
+  const nextPage = result.nextPage && result.nextPage > page && result.nextPage <= 1e4 ? result.nextPage : null;
+  return { alerts, nextPage };
+}
+__name(listGitHubCodeScanningAlerts, "listGitHubCodeScanningAlerts");
+function parseGitHubCodeOwners(content) {
+  if (typeof content !== "string" || content.length > 1e5) throw new Error("github_codeowners_content_invalid");
+  const rules = [];
+  const ownerPattern = /^@[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)?$/;
+  for (const [index, rawLine] of content.split(/\r?\n/).entries()) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#") || line.length > 512) continue;
+    const tokens = line.split(/\s+/);
+    const pattern = tokens.shift() ?? "";
+    const owners = [...new Set(tokens.filter((value) => ownerPattern.test(value)))].slice(0, 20);
+    if (!pattern || pattern.startsWith("#") || !owners.length) continue;
+    rules.push({ pattern: pattern.slice(0, 240), owners, line: index + 1 });
+    if (rules.length >= 200) break;
+  }
+  return rules;
+}
+__name(parseGitHubCodeOwners, "parseGitHubCodeOwners");
+async function getGitHubCodeOwners(token, owner, repository, fetcher = fetch) {
+  if (!token) throw new Error("github_credential_unavailable");
+  if (!validOwner(owner) || !/^[A-Za-z0-9_.-]{1,100}$/.test(repository) || repository === "." || repository === "..") {
+    throw new Error("github_repository_invalid");
+  }
+  const repoResult = await githubRequest(
+    token,
+    "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository),
+    fetcher
+  );
+  const defaultBranch = typeof repoResult.data?.default_branch === "string" ? repoResult.data.default_branch.slice(0, 200) : "";
+  if (!defaultBranch) throw new Error("github_response_invalid");
+  const candidates = [".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS"];
+  for (const candidate of candidates) {
+    try {
+      const encodedPath = candidate.split("/").map(encodeURIComponent).join("/");
+      const result = await githubRequest(
+        token,
+        "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/contents/" + encodedPath + "?ref=" + encodeURIComponent(defaultBranch),
+        fetcher
+      );
+      const file = result.data;
+      if (file.type !== "file" || file.encoding !== "base64" || typeof file.content !== "string") {
+        throw new Error("github_codeowners_content_invalid");
+      }
+      if (Number.isSafeInteger(file.size) && file.size > 1e5) throw new Error("github_codeowners_too_large");
+      const encoded = file.content.replace(/\s/g, "");
+      if (encoded.length > 14e4 || encoded.length % 4 !== 0) throw new Error("github_codeowners_content_invalid");
+      const binary = atob(encoded);
+      if (binary.length > 1e5) throw new Error("github_codeowners_too_large");
+      const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+      const decoded = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      return {
+        defaultBranch,
+        path: candidate,
+        rules: parseGitHubCodeOwners(decoded),
+        message: "CODEOWNERS loaded from the repository default branch using read-only GitHub contents access."
+      };
+    } catch (error) {
+      if (error instanceof Error && error.message === "github_resource_not_found") continue;
+      throw error;
+    }
+  }
+  return {
+    defaultBranch,
+    path: null,
+    rules: [],
+    message: "No CODEOWNERS file was found in .github/CODEOWNERS, CODEOWNERS, or docs/CODEOWNERS on the default branch."
+  };
+}
+__name(getGitHubCodeOwners, "getGitHubCodeOwners");
 
 // src/integrations/github-app-auth.ts
 var API3 = "https://api.github.com";
@@ -1068,7 +1499,7 @@ async function createActionApproval(env, input) {
   const now = input.now ?? Date.now();
   const id = crypto.randomUUID();
   const requestedAt = new Date(now).toISOString();
-  const expiresAt = new Date(now + 864e5).toISOString();
+  const expiresAt = new Date(now + approvalTtl(input.ttlMs)).toISOString();
   await env.DB.prepare(
     "INSERT INTO action_approvals (id, owner_id, requester_id, action, target_type, target_id, provider_key, risk_level, environment, justification, status, requested_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)"
   ).bind(
@@ -1554,6 +1985,125 @@ async function listTaskEvents(env, ownerId, taskId) {
 }
 __name(listTaskEvents, "listTaskEvents");
 
+// src/operations/project-dependency-service.ts
+async function listProjectDependencies(env, ownerId, projectId) {
+  const project = await env.DB.prepare("SELECT id FROM projects WHERE id = ? AND owner_id = ?").bind(projectId, ownerId).first();
+  if (!project) throw new Error("project_not_found");
+  const result = await env.DB.prepare(
+    "SELECT d.id, d.project_id, d.depends_on_project_id, p.name AS depends_on_name, d.created_at FROM project_dependencies d JOIN projects p ON p.id = d.depends_on_project_id AND p.owner_id = d.owner_id WHERE d.owner_id = ? AND d.project_id = ? ORDER BY p.name, d.id"
+  ).bind(ownerId, projectId).all();
+  return result.results;
+}
+__name(listProjectDependencies, "listProjectDependencies");
+function projectDependencyGraphHasCycle(existingEdges, projectId, dependencyIds) {
+  const graph = /* @__PURE__ */ new Map();
+  const addEdge = /* @__PURE__ */ __name((from, to) => {
+    const edges = graph.get(from) ?? /* @__PURE__ */ new Set();
+    edges.add(to);
+    graph.set(from, edges);
+  }, "addEdge");
+  for (const edge of existingEdges) {
+    if (edge.project_id !== projectId) addEdge(edge.project_id, edge.depends_on_project_id);
+  }
+  for (const dependencyId of dependencyIds) addEdge(projectId, dependencyId);
+  const visiting = /* @__PURE__ */ new Set();
+  const visited = /* @__PURE__ */ new Set();
+  const hasCycle = /* @__PURE__ */ __name((node) => {
+    if (visiting.has(node)) return true;
+    if (visited.has(node)) return false;
+    visiting.add(node);
+    for (const dependency of graph.get(node) ?? []) if (hasCycle(dependency)) return true;
+    visiting.delete(node);
+    visited.add(node);
+    return false;
+  }, "hasCycle");
+  for (const node of graph.keys()) if (hasCycle(node)) return true;
+  return false;
+}
+__name(projectDependencyGraphHasCycle, "projectDependencyGraphHasCycle");
+async function replaceProjectDependencies(env, ownerId, actorId, projectId, dependencyIdsValue) {
+  if (!Array.isArray(dependencyIdsValue) || dependencyIdsValue.length > 100 || dependencyIdsValue.some((id) => typeof id !== "string" || !id.trim() || id.length > 80)) {
+    throw new Error("project_dependencies_invalid");
+  }
+  const dependencyIds = [...new Set(dependencyIdsValue)];
+  if (dependencyIds.length !== dependencyIdsValue.length) throw new Error("project_dependencies_duplicate");
+  if (dependencyIds.includes(projectId)) throw new Error("project_dependency_self");
+  const project = await env.DB.prepare("SELECT id FROM projects WHERE id = ? AND owner_id = ?").bind(projectId, ownerId).first();
+  if (!project) throw new Error("project_not_found");
+  if (dependencyIds.length) {
+    const placeholders = dependencyIds.map(() => "?").join(", ");
+    const owned = await env.DB.prepare(
+      "SELECT id FROM projects WHERE owner_id = ? AND id IN (" + placeholders + ")"
+    ).bind(ownerId, ...dependencyIds).all();
+    if (owned.results.length !== dependencyIds.length) throw new Error("project_dependency_not_found");
+  }
+  const existing = await env.DB.prepare(
+    "SELECT project_id, depends_on_project_id FROM project_dependencies WHERE owner_id = ?"
+  ).bind(ownerId).all();
+  if (projectDependencyGraphHasCycle(existing.results, projectId, dependencyIds)) throw new Error("project_dependency_cycle");
+  const statements = [
+    env.DB.prepare("DELETE FROM project_dependencies WHERE owner_id = ? AND project_id = ?").bind(ownerId, projectId),
+    ...dependencyIds.map((dependencyId) => env.DB.prepare(
+      "INSERT INTO project_dependencies (id, owner_id, project_id, depends_on_project_id, created_by) VALUES (?, ?, ?, ?, ?)"
+    ).bind(crypto.randomUUID(), ownerId, projectId, dependencyId, actorId)),
+    env.DB.prepare(
+      "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+    ).bind(crypto.randomUUID(), ownerId, actorId, "project.dependencies.replaced", "project", projectId, "succeeded", JSON.stringify({ dependency_ids: dependencyIds }))
+  ];
+  await env.DB.batch(statements);
+  return listProjectDependencies(env, ownerId, projectId);
+}
+__name(replaceProjectDependencies, "replaceProjectDependencies");
+function buildProjectImpactReport(projects, edges, projectId) {
+  const project = projects.find((item) => item.id === projectId);
+  if (!project) throw new Error("project_not_found");
+  const dependents = /* @__PURE__ */ new Map();
+  for (const edge of edges) {
+    const values = dependents.get(edge.depends_on_project_id) ?? /* @__PURE__ */ new Set();
+    values.add(edge.project_id);
+    dependents.set(edge.depends_on_project_id, values);
+  }
+  const depthById = /* @__PURE__ */ new Map();
+  const queue = [{ id: projectId, depth: 0 }];
+  depthById.set(projectId, 0);
+  for (let cursor = 0; cursor < queue.length; cursor++) {
+    const current = queue[cursor];
+    for (const dependentId of dependents.get(current.id) ?? []) {
+      if (depthById.has(dependentId)) continue;
+      depthById.set(dependentId, current.depth + 1);
+      queue.push({ id: dependentId, depth: current.depth + 1 });
+    }
+  }
+  const byId = new Map(projects.map((item) => [item.id, item]));
+  const impactedProjects = [...depthById.entries()].filter(([id]) => id !== projectId).map(([id, depth]) => {
+    const item = byId.get(id);
+    if (!item) return null;
+    return {
+      ...item,
+      dependency_depth: depth,
+      impact_type: depth === 1 ? "direct" : "transitive"
+    };
+  }).filter((item) => item !== null).sort((a, b) => a.dependency_depth - b.dependency_depth || a.name.localeCompare(b.name));
+  const directDependents = impactedProjects.filter((item) => item.impact_type === "direct").length;
+  return {
+    project,
+    direct_dependents: directDependents,
+    transitive_dependents: impactedProjects.length - directDependents,
+    total_impacted_projects: impactedProjects.length,
+    impacted_projects: impactedProjects,
+    generated_at: (/* @__PURE__ */ new Date()).toISOString()
+  };
+}
+__name(buildProjectImpactReport, "buildProjectImpactReport");
+async function getProjectImpactReport(env, ownerId, projectId) {
+  const [projects, dependencies] = await Promise.all([
+    env.DB.prepare("SELECT id, name, kind, status FROM projects WHERE owner_id = ? ORDER BY name COLLATE NOCASE").bind(ownerId).all(),
+    env.DB.prepare("SELECT project_id, depends_on_project_id FROM project_dependencies WHERE owner_id = ?").bind(ownerId).all()
+  ]);
+  return buildProjectImpactReport(projects.results, dependencies.results, projectId);
+}
+__name(getProjectImpactReport, "getProjectImpactReport");
+
 // src/operations/task-enhancements-service.ts
 async function listTaskTemplates(env, ownerId) {
   const result = await env.DB.prepare(
@@ -1789,10 +2339,12 @@ async function updateAgentAssignment(env, ownerId, actorId, assignmentId, status
   ).bind(assignmentId, ownerId, ownerId).first();
 }
 __name(updateAgentAssignment, "updateAgentAssignment");
-async function listAgentEvents(env, ownerId) {
+async function listAgentEvents(env, ownerId, limitInput = 50, offsetInput = 0) {
+  const limit = Number.isSafeInteger(limitInput) ? Math.min(Math.max(limitInput, 1), 100) : 50;
+  const offset = Number.isSafeInteger(offsetInput) ? Math.min(Math.max(offsetInput, 0), 1e6) : 0;
   const result = await env.DB.prepare(
-    "SELECT id, agent_id, task_id, assignment_id, actor_id, event_type, details_json, created_at FROM agent_events WHERE owner_id = ? ORDER BY created_at DESC, id DESC LIMIT 100"
-  ).bind(ownerId).all();
+    "SELECT id, agent_id, task_id, assignment_id, actor_id, event_type, details_json, created_at FROM agent_events WHERE owner_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
+  ).bind(ownerId, limit, offset).all();
   return result.results.map((row) => {
     let details = {};
     try {
@@ -1804,6 +2356,123 @@ async function listAgentEvents(env, ownerId) {
   });
 }
 __name(listAgentEvents, "listAgentEvents");
+async function getAgentPerformanceOverview(env, ownerId) {
+  const result = await env.DB.prepare(
+    `SELECT a.id AS agent_id, a.display_name AS agent_name, a.status AS agent_status,
+      COUNT(x.id) AS total_assignments,
+      SUM(CASE WHEN x.status IN ('proposed','accepted') THEN 1 ELSE 0 END) AS open_assignments,
+      SUM(CASE WHEN x.status = 'completed' THEN 1 ELSE 0 END) AS completed_assignments,
+      SUM(CASE WHEN x.status = 'declined' THEN 1 ELSE 0 END) AS declined_assignments,
+      SUM(CASE WHEN x.status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled_assignments,
+      MAX(x.updated_at) AS last_assignment_activity
+     FROM agent_profiles a
+     LEFT JOIN agent_assignments x ON x.agent_id = a.id AND x.owner_id = a.owner_id
+     WHERE a.owner_id = ?
+     GROUP BY a.id, a.display_name, a.status
+     ORDER BY a.display_name COLLATE NOCASE`
+  ).bind(ownerId).all();
+  return result.results.map((row) => {
+    const completed = Number(row.completed_assignments || 0);
+    const declined = Number(row.declined_assignments || 0);
+    const cancelled = Number(row.cancelled_assignments || 0);
+    const resolved = completed + declined + cancelled;
+    return {
+      ...row,
+      total_assignments: Number(row.total_assignments || 0),
+      open_assignments: Number(row.open_assignments || 0),
+      completed_assignments: completed,
+      declined_assignments: declined,
+      cancelled_assignments: cancelled,
+      resolved_assignments: resolved,
+      completion_rate: resolved ? Math.round(completed / resolved * 1e3) / 10 : null
+    };
+  });
+}
+__name(getAgentPerformanceOverview, "getAgentPerformanceOverview");
+var normalizeRoutingText = /* @__PURE__ */ __name((value) => value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(), "normalizeRoutingText");
+function buildTaskRoutingPreview(task, agents, openAssignmentCounts) {
+  const taskText = " " + normalizeRoutingText(task.title + " " + task.description) + " ";
+  const candidates = agents.map((agent) => {
+    let capabilities = [];
+    try {
+      capabilities = JSON.parse(agent.capabilities_json || "[]");
+    } catch {
+      capabilities = [];
+    }
+    const declared = Array.isArray(capabilities) ? capabilities.filter((item) => typeof item === "string").slice(0, 20) : [];
+    const matchedCapabilities = declared.filter((capability) => {
+      const normalized = normalizeRoutingText(capability);
+      return normalized.length > 0 && taskText.includes(" " + normalized + " ");
+    });
+    const role = normalizeRoutingText(agent.role);
+    const roleMatch = role.length > 0 && taskText.includes(" " + role + " ");
+    const openAssignments = openAssignmentCounts.get(agent.id) ?? 0;
+    const matchScore = matchedCapabilities.length * 10 + (roleMatch ? 2 : 0);
+    const reason = matchedCapabilities.length ? "Matched declared capabilities: " + matchedCapabilities.join(", ") + (roleMatch ? "; role also matches." : ".") : roleMatch ? "Role text matches the task; no declared capability matched." : "No exact declared capability or role match; workload is only a tie-breaker.";
+    return {
+      agent_id: agent.id,
+      agent_name: agent.display_name,
+      role: agent.role,
+      open_assignments: openAssignments,
+      matched_capabilities: matchedCapabilities,
+      match_score: matchScore,
+      recommended: false,
+      recommendation_reason: reason
+    };
+  }).sort((a, b) => b.match_score - a.match_score || a.open_assignments - b.open_assignments || a.agent_name.localeCompare(b.agent_name));
+  const recommended = candidates.find((item) => item.match_score > 0);
+  if (recommended) recommended.recommended = true;
+  return {
+    task,
+    candidate_count: candidates.length,
+    suggested_agent_id: recommended?.agent_id ?? null,
+    candidates,
+    routing_mode: "preview_only",
+    automatic_assignment: false,
+    execution_allowed: false,
+    generated_at: (/* @__PURE__ */ new Date()).toISOString()
+  };
+}
+__name(buildTaskRoutingPreview, "buildTaskRoutingPreview");
+async function getTaskRoutingPreview(env, ownerId, taskId) {
+  const task = await env.DB.prepare(
+    "SELECT id, title, description, priority, status FROM tasks WHERE id = ? AND owner_id = ?"
+  ).bind(taskId, ownerId).first();
+  if (!task) throw new Error("task_not_found");
+  const [agents, assignments] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, display_name, role, capabilities_json FROM agent_profiles WHERE owner_id = ? AND status = 'available' ORDER BY display_name"
+    ).bind(ownerId).all(),
+    env.DB.prepare(
+      "SELECT agent_id, COUNT(*) AS open_assignments FROM agent_assignments WHERE owner_id = ? AND status IN ('proposed','accepted') GROUP BY agent_id"
+    ).bind(ownerId).all()
+  ]);
+  const load = new Map(assignments.results.map((item) => [item.agent_id, Number(item.open_assignments || 0)]));
+  return buildTaskRoutingPreview(task, agents.results, load);
+}
+__name(getTaskRoutingPreview, "getTaskRoutingPreview");
+
+// src/operations/audit-export.ts
+var safeCsvCell = /* @__PURE__ */ __name((value) => {
+  let text = value === null || value === void 0 ? "" : String(value);
+  if (/^[=+\-@\t\r]/.test(text)) text = "'" + text;
+  return '"' + text.replaceAll('"', '""') + '"';
+}, "safeCsvCell");
+function serializeAuditEventsCsv(events) {
+  const columns = [
+    "created_at",
+    "action",
+    "target_type",
+    "target_id",
+    "provider_key",
+    "result",
+    "correlation_id"
+  ];
+  const header = columns.map((column) => safeCsvCell(column)).join(",");
+  const rows = events.map((event) => columns.map((column) => safeCsvCell(event[column])).join(","));
+  return [header, ...rows].join("\r\n") + "\r\n";
+}
+__name(serializeAuditEventsCsv, "serializeAuditEventsCsv");
 
 // src/operations/knowledge-service.ts
 var KNOWLEDGE_STATUSES = /* @__PURE__ */ new Set(["draft", "published", "archived"]);
@@ -2035,6 +2704,48 @@ async function verifyKnowledgeSearchIndex(env, ownerId, cursor = "", limit = 10)
   };
 }
 __name(verifyKnowledgeSearchIndex, "verifyKnowledgeSearchIndex");
+function classifyKnowledgeFreshness(updatedAt, nowMs = Date.now()) {
+  const timestamp = Date.parse(updatedAt);
+  if (!Number.isFinite(timestamp)) return { days_since_update: 0, freshness: "fresh" };
+  const days = Math.max(0, Math.floor((nowMs - timestamp) / 864e5));
+  return {
+    days_since_update: days,
+    freshness: days >= 90 ? "stale" : days >= 60 ? "aging" : "fresh"
+  };
+}
+__name(classifyKnowledgeFreshness, "classifyKnowledgeFreshness");
+async function getKnowledgeFreshnessReport(env, ownerId, nowMs = Date.now()) {
+  const nowIso = new Date(nowMs).toISOString();
+  const [counts, queue] = await Promise.all([
+    env.DB.prepare(
+      "SELECT COUNT(*) AS total_documents, SUM(CASE WHEN julianday(?) - julianday(updated_at) < 60 THEN 1 ELSE 0 END) AS fresh_documents, SUM(CASE WHEN julianday(?) - julianday(updated_at) >= 60 AND julianday(?) - julianday(updated_at) < 90 THEN 1 ELSE 0 END) AS aging_documents, SUM(CASE WHEN julianday(?) - julianday(updated_at) >= 90 THEN 1 ELSE 0 END) AS stale_documents FROM knowledge_documents WHERE owner_id = ? AND status = 'published'"
+    ).bind(nowIso, nowIso, nowIso, nowIso, ownerId).first(),
+    env.DB.prepare(
+      "SELECT id, title, status, source_type, current_version, updated_at, CAST(julianday(?) - julianday(updated_at) AS INTEGER) AS days_since_update FROM knowledge_documents WHERE owner_id = ? AND status = 'published' AND julianday(?) - julianday(updated_at) >= 60 ORDER BY updated_at ASC LIMIT 25"
+    ).bind(nowIso, ownerId, nowIso).all()
+  ]);
+  const reviewQueue = queue.results.map((item) => ({
+    ...item,
+    ...classifyKnowledgeFreshness(item.updated_at, nowMs)
+  }));
+  const total = Number(counts?.total_documents ?? 0);
+  const fresh = Number(counts?.fresh_documents ?? 0);
+  const aging = Number(counts?.aging_documents ?? 0);
+  const stale = Number(counts?.stale_documents ?? 0);
+  return {
+    generated_at: nowIso,
+    thresholds: { aging_after_days: 60, stale_after_days: 90 },
+    summary: {
+      total_documents: total,
+      fresh_documents: fresh,
+      aging_documents: aging,
+      stale_documents: stale
+    },
+    review_queue: reviewQueue,
+    review_queue_truncated: aging + stale > reviewQueue.length
+  };
+}
+__name(getKnowledgeFreshnessReport, "getKnowledgeFreshnessReport");
 async function listKnowledgeDocuments(env, ownerId, query = "", status, limit = 100) {
   if (status && !KNOWLEDGE_STATUSES.has(status)) throw new Error("knowledge_status_invalid");
   const safeQuery = query.trim().slice(0, 120);
@@ -2300,6 +3011,40 @@ async function getAnalyticsOverview(env, ownerId) {
   };
 }
 __name(getAnalyticsOverview, "getAnalyticsOverview");
+async function getProjectAnalytics(env, ownerId) {
+  const result = await env.DB.prepare(
+    `SELECT p.id AS project_id, p.name AS project_name, p.status AS project_status,
+      COUNT(t.id) AS total_tasks,
+      SUM(CASE WHEN t.id IS NOT NULL AND t.status NOT IN ('completed','cancelled') THEN 1 ELSE 0 END) AS open_tasks,
+      SUM(CASE WHEN t.status = 'blocked' THEN 1 ELSE 0 END) AS blocked_tasks,
+      SUM(CASE WHEN t.due_at IS NOT NULL AND julianday(t.due_at) < julianday('now') AND t.status NOT IN ('completed','cancelled') THEN 1 ELSE 0 END) AS overdue_tasks,
+      SUM(CASE WHEN t.status = 'completed' THEN 1 ELSE 0 END) AS completed_tasks,
+      SUM(CASE WHEN t.status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled_tasks,
+      MAX(t.updated_at) AS last_task_activity
+     FROM projects p
+     LEFT JOIN tasks t ON t.workspace_id = p.id AND t.owner_id = p.owner_id
+     WHERE p.owner_id = ?
+     GROUP BY p.id, p.name, p.status, p.sort_order
+     ORDER BY p.sort_order, p.name COLLATE NOCASE`
+  ).bind(ownerId).all();
+  return result.results.map((row) => {
+    const total = Number(row.total_tasks || 0);
+    const completed = Number(row.completed_tasks || 0);
+    const cancelled = Number(row.cancelled_tasks || 0);
+    const eligible = total - cancelled;
+    return {
+      ...row,
+      total_tasks: total,
+      open_tasks: Number(row.open_tasks || 0),
+      blocked_tasks: Number(row.blocked_tasks || 0),
+      overdue_tasks: Number(row.overdue_tasks || 0),
+      completed_tasks: completed,
+      cancelled_tasks: cancelled,
+      completion_rate: eligible > 0 ? Math.round(completed / eligible * 1e3) / 10 : null
+    };
+  });
+}
+__name(getProjectAnalytics, "getProjectAnalytics");
 
 // src/operations/analytics-snapshot-service.ts
 function isAnalyticsOverview(value) {
@@ -2607,6 +3352,77 @@ async function validatePlanReadiness(env, ownerId, planId) {
   }
 }
 __name(validatePlanReadiness, "validatePlanReadiness");
+function buildOrchestrationSimulation(plan, tasks, dependencies, simulatedAt = (/* @__PURE__ */ new Date()).toISOString()) {
+  const positions = new Map(tasks.map((task) => [task.task_id, task.position]));
+  const taskById = new Map(tasks.map((task) => [task.task_id, task]));
+  const issues = [];
+  const steps = [...tasks].sort((a, b) => a.position - b.position).map((task) => {
+    const blockers = [];
+    const waitingFor = [];
+    if (task.task_status === "cancelled") {
+      blockers.push("Task is cancelled and cannot participate in a ready plan.");
+      issues.push({ code: "task_cancelled", task_id: task.task_id, message: blockers[blockers.length - 1] });
+    }
+    for (const dependency of dependencies.filter((item) => item.task_id === task.task_id)) {
+      const dependencyPosition = positions.get(dependency.depends_on_task_id);
+      if (dependencyPosition !== void 0) {
+        if (dependencyPosition >= task.position) {
+          const message = "An in-plan dependency is ordered after its dependent task.";
+          blockers.push(message);
+          issues.push({ code: "dependency_order_invalid", task_id: task.task_id, dependency_task_id: dependency.depends_on_task_id, message });
+        } else if (taskById.get(dependency.depends_on_task_id)?.task_status !== "completed") {
+          waitingFor.push(dependency.depends_on_task_id);
+        }
+      } else if (dependency.blocker_status !== "completed") {
+        const message = "An external dependency is not completed.";
+        blockers.push(message);
+        issues.push({ code: "external_dependency_unresolved", task_id: task.task_id, dependency_task_id: dependency.depends_on_task_id, message });
+      }
+    }
+    const state = blockers.length ? "blocked" : task.task_status === "completed" ? "completed" : waitingFor.length ? "waiting" : "ordered";
+    return { ...task, state, waiting_for: waitingFor, blockers };
+  });
+  const blockedCount = steps.filter((step) => step.state === "blocked").length;
+  const waitingCount = steps.filter((step) => step.state === "waiting").length;
+  const completedCount = steps.filter((step) => step.state === "completed").length;
+  const orderedCount = steps.filter((step) => step.state === "ordered").length;
+  return {
+    plan_id: plan.id,
+    plan_title: plan.title,
+    plan_status: plan.status,
+    simulated_at: simulatedAt,
+    step_count: steps.length,
+    ordered_count: orderedCount,
+    waiting_count: waitingCount,
+    blocked_count: blockedCount,
+    completed_count: completedCount,
+    can_mark_ready: plan.status === "draft" && steps.length > 0 && blockedCount === 0,
+    can_complete: plan.status === "ready" && steps.length > 0 && completedCount === steps.length,
+    issues,
+    steps
+  };
+}
+__name(buildOrchestrationSimulation, "buildOrchestrationSimulation");
+async function simulateOrchestrationPlan(env, ownerId, planId) {
+  const plan = await env.DB.prepare(
+    "SELECT id, title, status FROM orchestration_plans WHERE id = ? AND owner_id = ?"
+  ).bind(planId, ownerId).first();
+  if (!plan) return null;
+  const tasks = await env.DB.prepare(
+    "SELECT s.task_id, s.position, t.title AS task_title, t.status AS task_status FROM orchestration_plan_steps s JOIN tasks t ON t.id = s.task_id AND t.owner_id = s.owner_id WHERE s.owner_id = ? AND s.plan_id = ? ORDER BY s.position"
+  ).bind(ownerId, planId).all();
+  const taskIds = tasks.results.map((task) => task.task_id);
+  let dependencies = [];
+  if (taskIds.length) {
+    const placeholders = taskIds.map(() => "?").join(",");
+    const result = await env.DB.prepare(
+      "SELECT d.task_id, d.depends_on_task_id, blocker.title AS blocker_title, blocker.status AS blocker_status FROM task_dependencies d JOIN tasks blocker ON blocker.id = d.depends_on_task_id AND blocker.owner_id = d.owner_id WHERE d.owner_id = ? AND d.task_id IN (" + placeholders + ")"
+    ).bind(ownerId, ...taskIds).all();
+    dependencies = result.results;
+  }
+  return buildOrchestrationSimulation(plan, tasks.results, dependencies);
+}
+__name(simulateOrchestrationPlan, "simulateOrchestrationPlan");
 async function updateOrchestrationPlanStatus(env, ownerId, actorId, planId, status) {
   if (!ORCHESTRATION_STATUSES.has(status)) throw new Error("orchestration_status_invalid");
   const current = await env.DB.prepare(
@@ -3457,6 +4273,21 @@ async function listAutomationVersions(env, ownerId, workflowId) {
   return result.results;
 }
 __name(listAutomationVersions, "listAutomationVersions");
+async function listAutomationEvents(env, ownerId, workflowId) {
+  const result = await env.DB.prepare(
+    "SELECT id, workflow_id, run_id, actor_id, event_type, details_json, created_at FROM automation_events WHERE owner_id = ? AND workflow_id = ? ORDER BY created_at DESC, id DESC LIMIT 100"
+  ).bind(ownerId, workflowId).all();
+  return result.results.map((row) => {
+    let details = {};
+    try {
+      details = JSON.parse(String(row.details_json ?? "{}"));
+    } catch {
+      details = {};
+    }
+    return { ...row, details };
+  });
+}
+__name(listAutomationEvents, "listAutomationEvents");
 async function listAutomationRuns(env, ownerId, workflowId) {
   const result = await env.DB.prepare(
     "SELECT * FROM automation_runs WHERE owner_id = ? AND workflow_id = ? ORDER BY created_at DESC LIMIT 50"
@@ -5323,6 +6154,14 @@ async function handleApi(request4, env, ownerId) {
       return json({ error: messages[code] ?? "The dependency could not be added." }, 400);
     }
   }
+  const taskRoutingPreviewMatch = path.match(/^\/api\/tasks\/([\w-]+)\/routing-preview$/);
+  if (taskRoutingPreviewMatch && request4.method === "GET") {
+    try {
+      return json({ routing: await getTaskRoutingPreview(env, ownerId, taskRoutingPreviewMatch[1]) });
+    } catch (error) {
+      return json({ error: error instanceof Error && error.message === "task_not_found" ? "Task not found." : "Task routing preview is unavailable." }, 404);
+    }
+  }
   const taskMatch = path.match(/^\/api\/tasks\/([\w-]+)$/);
   if (taskMatch && request4.method === "PATCH") {
     const body = await readSmallJson(request4);
@@ -5424,6 +6263,9 @@ async function handleApi(request4, env, ownerId) {
       const code = error instanceof Error ? error.message : "";
       return json({ error: code === "analytics_snapshot_too_large" ? "The current analytics report is too large to snapshot." : "Analytics snapshot could not be recorded. Confirm migration 0014 is available." }, 503);
     }
+  }
+  if (request4.method === "GET" && path === "/api/analytics/projects") {
+    return json({ projects: await getProjectAnalytics(env, ownerId) });
   }
   if (request4.method === "GET" && path === "/api/analytics/overview") {
     try {
@@ -5731,6 +6573,12 @@ async function handleApi(request4, env, ownerId) {
       };
       return json({ error: messages[code] ?? "The automation workflow could not be created." }, 400);
     }
+  }
+  const automationEventsMatch = path.match(/^\/api\/automations\/([\w-]+)\/events$/);
+  if (automationEventsMatch && request4.method === "GET") {
+    const workflow = await env.DB.prepare("SELECT id FROM automation_workflows WHERE id = ? AND owner_id = ?").bind(automationEventsMatch[1], ownerId).first();
+    if (!workflow) return json({ error: "Automation workflow not found." }, 404);
+    return json({ events: await listAutomationEvents(env, ownerId, workflow.id) });
   }
   const automationRunsMatch = path.match(/^\/api\/automations\/([\w-]+)\/runs$/);
   if (automationRunsMatch && request4.method === "GET") {
@@ -6173,6 +7021,11 @@ async function handleApi(request4, env, ownerId) {
       return json({ error: messages[code] ?? "The orchestration plan could not be created." }, code === "orchestration_task_not_found" ? 404 : 400);
     }
   }
+  const orchestrationSimulationMatch = path.match(/^\/api\/orchestration-plans\/([\w-]+)\/simulation$/);
+  if (orchestrationSimulationMatch && request4.method === "GET") {
+    const simulation = await simulateOrchestrationPlan(env, ownerId, orchestrationSimulationMatch[1]);
+    return simulation ? json({ simulation }) : json({ error: "Orchestration plan not found." }, 404);
+  }
   const orchestrationEventsMatch = path.match(/^\/api\/orchestration-plans\/([\w-]+)\/events$/);
   if (orchestrationEventsMatch && request4.method === "GET") {
     const plan = await env.DB.prepare("SELECT id FROM orchestration_plans WHERE id = ? AND owner_id = ?").bind(orchestrationEventsMatch[1], ownerId).first();
@@ -6240,12 +7093,24 @@ async function handleApi(request4, env, ownerId) {
       return json({ error: messages[code] ?? "The agent profile could not be created." }, 400);
     }
   }
+  if (request4.method === "GET" && path === "/api/agent-performance") {
+    return json({ agents: await getAgentPerformanceOverview(env, ownerId), scope: "assignment_outcomes_only" });
+  }
   if (request4.method === "GET" && path === "/api/agent-assignments") {
     const taskId = cleanText(url.searchParams.get("task_id"), 128) || void 0;
     return json({ assignments: await listAgentAssignments(env, ownerId, taskId) });
   }
   if (request4.method === "GET" && path === "/api/agent-events") {
-    return json({ events: await listAgentEvents(env, ownerId) });
+    const requestedLimit = Number(url.searchParams.get("limit") ?? 50);
+    const requestedOffset = Number(url.searchParams.get("offset") ?? 0);
+    const limit = Number.isSafeInteger(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 100) : 50;
+    const offset = Number.isSafeInteger(requestedOffset) ? Math.min(Math.max(requestedOffset, 0), 1e6) : 0;
+    const [events, total] = await Promise.all([
+      listAgentEvents(env, ownerId, limit, offset),
+      env.DB.prepare("SELECT COUNT(*) AS total FROM agent_events WHERE owner_id = ?").bind(ownerId).first()
+    ]);
+    const totalCount = Number(total?.total ?? 0);
+    return json({ events, page: { limit, offset, total: totalCount, has_more: offset + events.length < totalCount } });
   }
   const agentMatch = path.match(/^\/api\/agents\/([\w-]+)$/);
   if (agentMatch && request4.method === "PATCH") {
@@ -6300,6 +7165,9 @@ async function handleApi(request4, env, ownerId) {
       };
       return json({ error: messages[code] ?? "The assignment could not be updated." }, code === "agent_assignment_conflict" ? 409 : 400);
     }
+  }
+  if (request4.method === "GET" && path === "/api/knowledge/freshness") {
+    return json({ freshness: await getKnowledgeFreshnessReport(env, ownerId) });
   }
   if (request4.method === "GET" && path === "/api/knowledge/index/status") {
     try {
@@ -6559,6 +7427,108 @@ async function handleApi(request4, env, ownerId) {
       return failure();
     }
     return Response.redirect(new URL("/?github_install=connected", url.origin), 303);
+  }
+  if (request4.method === "GET" && path === "/api/github/repository-insights") {
+    const connectionId = cleanText(url.searchParams.get("connection_id"), 80);
+    const repository = cleanText(url.searchParams.get("repository"), 220);
+    const [repositoryOwner, repositoryName, ...extra] = repository.split("/");
+    const kind = cleanText(url.searchParams.get("kind"), 20);
+    const pageValue = Number(url.searchParams.get("page") ?? 1);
+    if (!connectionId || !repositoryOwner || !repositoryName || extra.length || !["branches", "commits", "workflow_runs", "workflows", "branch_protection", "artifacts", "dependabot_alerts", "code_scanning_alerts", "codeowners"].includes(kind) || !Number.isSafeInteger(pageValue) || pageValue < 1 || pageValue > 1e4) {
+      return json({ error: "Provide a connected GitHub account, owner/repository, supported insight type, and page." }, 400);
+    }
+    const connection = await env.DB.prepare(
+      "SELECT id, external_account_id FROM provider_connections WHERE id = ? AND owner_id = ? AND provider_key = 'github' AND status = 'connected'"
+    ).bind(connectionId, ownerId).first();
+    if (!connection) return json({ error: "Connected GitHub organization not found." }, 404);
+    if (repositoryOwner.toLowerCase() !== connection.external_account_id.toLowerCase()) {
+      return json({ error: "The repository must belong to the connected GitHub organization." }, 403);
+    }
+    try {
+      const payload = await loadProviderCredential(env, ownerId, connection.id);
+      if (!payload) return json({ error: "GitHub installation credentials are unavailable. Reconnect the organization." }, 503);
+      const installationId = String(JSON.parse(payload).installationId ?? "");
+      if (!/^\d{1,20}$/.test(installationId)) return json({ error: "GitHub installation credentials are invalid. Reconnect the organization." }, 503);
+      const installation = await createGitHubInstallationToken(env, installationId);
+      if (kind === "branches") {
+        const result2 = await listGitHubBranches(installation.token, repositoryOwner, repositoryName, pageValue);
+        return json({ repository, kind, items: result2.branches, next_page: result2.nextPage });
+      }
+      if (kind === "commits") {
+        const result2 = await listGitHubCommits(installation.token, repositoryOwner, repositoryName, pageValue);
+        return json({ repository, kind, items: result2.commits, next_page: result2.nextPage });
+      }
+      if (kind === "workflow_runs") {
+        const result2 = await listGitHubWorkflowRuns(installation.token, repositoryOwner, repositoryName, pageValue);
+        return json({ repository, kind, items: result2.workflowRuns, next_page: result2.nextPage });
+      }
+      if (kind === "workflows") {
+        const result2 = await listGitHubWorkflows(installation.token, repositoryOwner, repositoryName, pageValue);
+        return json({ repository, kind, items: result2.workflows, next_page: result2.nextPage });
+      }
+      if (kind === "branch_protection") {
+        const result2 = await getGitHubDefaultBranchProtection(installation.token, repositoryOwner, repositoryName);
+        return json({ repository, kind, protection: result2 });
+      }
+      if (kind === "artifacts") {
+        const result2 = await listGitHubActionsArtifacts(installation.token, repositoryOwner, repositoryName, pageValue);
+        return json({ repository, kind, items: result2.artifacts, next_page: result2.nextPage });
+      }
+      if (kind === "codeowners") {
+        const result2 = await getGitHubCodeOwners(installation.token, repositoryOwner, repositoryName);
+        return json({
+          repository,
+          kind,
+          items: result2.rules,
+          next_page: null,
+          codeowners_path: result2.path,
+          default_branch: result2.defaultBranch,
+          message: result2.message
+        });
+      }
+      if (kind === "code_scanning_alerts") {
+        const result2 = await listGitHubCodeScanningAlerts(installation.token, repositoryOwner, repositoryName, pageValue);
+        return json({ repository, kind, items: result2.alerts, next_page: result2.nextPage });
+      }
+      const result = await listGitHubDependabotAlerts(installation.token, repositoryOwner, repositoryName, pageValue);
+      return json({ repository, kind, items: result.alerts, next_page: result.nextPage });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const status = code === "github_authorization_failed" ? 403 : code === "github_resource_not_found" ? 404 : code === "github_codeowners_too_large" ? 413 : code === "github_repository_invalid" || code === "github_cursor_invalid" ? 400 : 502;
+      const message = code === "github_authorization_failed" ? "GitHub installation cannot read this repository insight. Confirm the required GitHub App repository permission and that the security feature is enabled." : code === "github_resource_not_found" ? "GitHub repository was not found." : code === "github_codeowners_too_large" ? "The CODEOWNERS file exceeds the safe inspection limit." : code === "github_provider_unavailable" ? "GitHub is temporarily unavailable. Try again later." : "GitHub repository insights could not be loaded.";
+      return json({ error: message }, status);
+    }
+  }
+  if (request4.method === "GET" && path === "/api/github/pull-requests") {
+    const connectionId = cleanText(url.searchParams.get("connection_id"), 80);
+    const repository = cleanText(url.searchParams.get("repository"), 220);
+    const [repositoryOwner, repositoryName, ...extra] = repository.split("/");
+    const stateValue = cleanText(url.searchParams.get("state"), 12) || "open";
+    const pageValue = Number(url.searchParams.get("page") ?? 1);
+    if (!connectionId || !repositoryOwner || !repositoryName || extra.length || !["open", "closed", "all"].includes(stateValue) || !Number.isSafeInteger(pageValue) || pageValue < 1 || pageValue > 1e4) {
+      return json({ error: "Provide a connected GitHub account, owner/repository, valid state, and page." }, 400);
+    }
+    const connection = await env.DB.prepare(
+      "SELECT id, external_account_id FROM provider_connections WHERE id = ? AND owner_id = ? AND provider_key = 'github' AND status = 'connected'"
+    ).bind(connectionId, ownerId).first();
+    if (!connection) return json({ error: "Connected GitHub organization not found." }, 404);
+    if (repositoryOwner.toLowerCase() !== connection.external_account_id.toLowerCase()) {
+      return json({ error: "The repository must belong to the connected GitHub organization." }, 403);
+    }
+    try {
+      const payload = await loadProviderCredential(env, ownerId, connection.id);
+      if (!payload) return json({ error: "GitHub installation credentials are unavailable. Reconnect the organization." }, 503);
+      const installationId = String(JSON.parse(payload).installationId ?? "");
+      if (!/^\d{1,20}$/.test(installationId)) return json({ error: "GitHub installation credentials are invalid. Reconnect the organization." }, 503);
+      const installation = await createGitHubInstallationToken(env, installationId);
+      const result = await listGitHubPullRequests(installation.token, repositoryOwner, repositoryName, stateValue, pageValue);
+      return json({ repository, state: stateValue, pull_requests: result.pullRequests, next_page: result.nextPage });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const status = code === "github_authorization_failed" ? 403 : code === "github_resource_not_found" ? 404 : code === "github_repository_invalid" || code === "github_pull_request_state_invalid" || code === "github_cursor_invalid" ? 400 : 502;
+      const message = code === "github_authorization_failed" ? "GitHub installation cannot read this repository." : code === "github_resource_not_found" ? "GitHub repository was not found." : code === "github_provider_unavailable" ? "GitHub is temporarily unavailable. Try again later." : "GitHub pull requests could not be loaded.";
+      return json({ error: message }, status);
+    }
   }
   if (request4.method === "GET" && path === "/api/provider-connections") {
     const result = await env.DB.prepare(
@@ -6846,6 +7816,59 @@ async function handleApi(request4, env, ownerId) {
       return json({ error: message }, 502);
     }
   }
+  const resourceWorkspaceMatch = path.match(/^\/api\/resources\/([\w-]+)\/workspace$/);
+  if (resourceWorkspaceMatch && request4.method === "PATCH") {
+    if (!isSameOriginJson(request4, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request4);
+    if (!body || !(body.workspace_id === null || typeof body.workspace_id === "string")) return json({ error: "Choose a valid workspace or unassign this resource." }, 400);
+    const resourceId = resourceWorkspaceMatch[1];
+    const existing = await env.DB.prepare(
+      "SELECT id, workspace_id FROM resource_inventory WHERE id = ? AND owner_id = ?"
+    ).bind(resourceId, ownerId).first();
+    if (!existing) return json({ error: "Resource not found." }, 404);
+    const workspaceId = typeof body.workspace_id === "string" ? cleanText(body.workspace_id, 80) : null;
+    if (workspaceId && !await ownsProject(env, ownerId, workspaceId)) return json({ error: "Choose a workspace in your own portfolio." }, 400);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE resource_inventory SET workspace_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?").bind(workspaceId, resourceId, ownerId),
+      env.DB.prepare("INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(
+        crypto.randomUUID(),
+        ownerId,
+        ownerId,
+        "resource.workspace.assigned",
+        "resource_inventory",
+        resourceId,
+        "succeeded",
+        JSON.stringify({ previous_workspace_id: existing.workspace_id, workspace_id: workspaceId })
+      )
+    ]);
+    return json({ resource_id: resourceId, workspace_id: workspaceId });
+  }
+  const resourceLifecycleMatch = path.match(/^\/api\/resources\/([\w-]+)\/lifecycle$/);
+  if (resourceLifecycleMatch && request4.method === "PATCH") {
+    if (!isSameOriginJson(request4, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request4);
+    const lifecycle = cleanText(body?.lifecycle, 24);
+    if (!body || !["active", "paused", "archived"].includes(lifecycle)) return json({ error: "Choose active, paused, or archived inventory status." }, 400);
+    const resourceId = resourceLifecycleMatch[1];
+    const existing = await env.DB.prepare(
+      "SELECT id, lifecycle FROM resource_inventory WHERE id = ? AND owner_id = ?"
+    ).bind(resourceId, ownerId).first();
+    if (!existing) return json({ error: "Resource not found." }, 404);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE resource_inventory SET lifecycle = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?").bind(lifecycle, resourceId, ownerId),
+      env.DB.prepare("INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(
+        crypto.randomUUID(),
+        ownerId,
+        ownerId,
+        "resource.lifecycle.updated",
+        "resource_inventory",
+        resourceId,
+        "succeeded",
+        JSON.stringify({ previous_lifecycle: existing.lifecycle, lifecycle })
+      )
+    ]);
+    return json({ resource_id: resourceId, lifecycle });
+  }
   if (request4.method === "GET" && path === "/api/resources") {
     const limitValue = Number(url.searchParams.get("limit") ?? 50);
     const offsetValue = Number(url.searchParams.get("offset") ?? 0);
@@ -6853,11 +7876,17 @@ async function handleApi(request4, env, ownerId) {
     const offset = Number.isSafeInteger(offsetValue) ? Math.min(Math.max(offsetValue, 0), 1e4) : 0;
     const filters = ["r.owner_id = ?"];
     const values = [ownerId];
+    const searchTerm = cleanText(url.searchParams.get("q"), 120);
+    if (searchTerm) {
+      filters.push("(instr(lower(r.display_name), lower(?)) > 0 OR instr(lower(r.description), lower(?)) > 0 OR instr(lower(r.resource_type), lower(?)) > 0 OR instr(lower(r.provider_key), lower(?)) > 0)");
+      values.push(searchTerm, searchTerm, searchTerm, searchTerm);
+    }
     for (const [parameter, column, max] of [
       ["provider", "r.provider_key", 64],
       ["type", "r.resource_type", 100],
       ["status", "r.status", 24],
       ["environment", "r.environment", 24],
+      ["lifecycle", "r.lifecycle", 24],
       ["workspace_id", "r.workspace_id", 80]
     ]) {
       const value = cleanText(url.searchParams.get(parameter), max);
@@ -6869,7 +7898,7 @@ async function handleApi(request4, env, ownerId) {
     const where = filters.join(" AND ");
     const [items, count] = await Promise.all([
       env.DB.prepare(
-        "SELECT r.id, r.workspace_id, p.name AS workspace_name, r.connection_id, r.provider_key, r.resource_type, r.external_resource_id, r.display_name, r.description, r.canonical_url, r.environment, r.lifecycle, r.status, r.capabilities_json, r.last_synced_at, r.updated_at FROM resource_inventory r LEFT JOIN projects p ON p.id = r.workspace_id AND p.owner_id = r.owner_id WHERE " + where + " ORDER BY r.updated_at DESC, r.id LIMIT ? OFFSET ?"
+        "SELECT r.id, r.workspace_id, p.name AS workspace_name, r.connection_id, r.provider_key, r.resource_type, r.external_resource_id, r.display_name, r.description, r.canonical_url, r.environment, r.lifecycle, r.status, r.capabilities_json, r.metadata_json, r.last_synced_at, r.updated_at FROM resource_inventory r LEFT JOIN projects p ON p.id = r.workspace_id AND p.owner_id = r.owner_id WHERE " + where + " ORDER BY r.updated_at DESC, r.id LIMIT ? OFFSET ?"
       ).bind(...values, limit, offset).all(),
       env.DB.prepare("SELECT COUNT(*) AS total FROM resource_inventory r WHERE " + where).bind(...values).first()
     ]);
@@ -6883,6 +7912,22 @@ async function handleApi(request4, env, ownerId) {
         } catch {
           return [];
         }
+      })(),
+      metadata: (() => {
+        try {
+          const parsed = JSON.parse(String(row.metadata_json ?? "{}"));
+          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+          const safe = {};
+          for (const [key, value] of Object.entries(parsed).slice(0, 24)) {
+            if (!/^[a-z][a-z0-9_]{0,63}$/.test(key) || /token|secret|credential|password|private|authorization|access_key|signing_key/i.test(key)) continue;
+            if (typeof value === "string") safe[key] = value.slice(0, 240);
+            else if (typeof value === "number" && Number.isFinite(value)) safe[key] = value;
+            else if (typeof value === "boolean" || value === null) safe[key] = value;
+          }
+          return safe;
+        } catch {
+          return {};
+        }
       })()
     }));
     return json({ resources, total: count?.total ?? 0, limit, offset, next_offset: offset + resources.length < (count?.total ?? 0) ? offset + resources.length : null });
@@ -6892,6 +7937,21 @@ async function handleApi(request4, env, ownerId) {
       "SELECT s.id, s.connection_id, c.provider_key, c.display_name AS connection_name, s.resource_type, s.status, s.last_attempt_at, s.last_success_at, s.last_error_code, s.updated_at FROM provider_sync_state s JOIN provider_connections c ON c.id = s.connection_id AND c.owner_id = s.owner_id WHERE s.owner_id = ? ORDER BY s.updated_at DESC LIMIT 100"
     ).bind(ownerId).all();
     return json({ sync: result.results });
+  }
+  if (request4.method === "GET" && path === "/api/audit-events/export") {
+    const requestUrl = new URL(request4.url);
+    const requestedLimit = Number(requestUrl.searchParams.get("limit") || 1e3);
+    const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(Math.trunc(requestedLimit), 1), 5e3) : 1e3;
+    const result = await env.DB.prepare(
+      "SELECT created_at, action, target_type, target_id, provider_key, result, correlation_id FROM audit_events WHERE owner_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+    ).bind(ownerId, limit).all();
+    return new Response(serializeAuditEventsCsv(result.results), {
+      headers: {
+        "content-type": "text/csv; charset=utf-8",
+        "content-disposition": 'attachment; filename="xuq-security-audit-export.csv"',
+        "cache-control": "no-store"
+      }
+    });
   }
   if (request4.method === "GET" && path === "/api/audit-events") {
     const result = await env.DB.prepare(
@@ -6923,6 +7983,37 @@ async function handleApi(request4, env, ownerId) {
       },
       integrity: { status: integrityIssues === 0 ? "healthy" : "attention", ownership_violations: ownership?.total ?? 0, hierarchy_cycles: hierarchyCycles?.total ?? 0 }
     });
+  }
+  const projectImpactMatch = path.match(/^\/api\/projects\/([\w-]+)\/impact$/);
+  if (projectImpactMatch && request4.method === "GET") {
+    try {
+      return json({ impact: await getProjectImpactReport(env, ownerId, projectImpactMatch[1]) });
+    } catch (error) {
+      return json({ error: error instanceof Error && error.message === "project_not_found" ? "Project not found." : "Project impact report is unavailable." }, 404);
+    }
+  }
+  const projectDependenciesMatch = path.match(/^\/api\/projects\/([\w-]+)\/dependencies$/);
+  if (projectDependenciesMatch && request4.method === "GET") {
+    try {
+      const dependencies = await listProjectDependencies(env, ownerId, projectDependenciesMatch[1]);
+      return json({ dependencies });
+    } catch (error) {
+      return json({ error: error instanceof Error && error.message === "project_not_found" ? "Project not found." : "Project dependencies are unavailable." }, 404);
+    }
+  }
+  if (projectDependenciesMatch && request4.method === "PUT") {
+    if (!isSameOriginJson(request4, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request4, 16384);
+    if (!body || !Array.isArray(body.dependency_ids)) return json({ error: "Provide a list of project dependency IDs." }, 400);
+    try {
+      const dependencies = await replaceProjectDependencies(env, ownerId, ownerId, projectDependenciesMatch[1], body.dependency_ids);
+      return json({ dependencies });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const status = code === "project_not_found" || code === "project_dependency_not_found" ? 404 : code === "project_dependency_cycle" ? 409 : 400;
+      const message = code === "project_not_found" ? "Project not found." : code === "project_dependency_not_found" ? "One or more dependency projects were not found in this workspace." : code === "project_dependency_cycle" ? "These dependencies would create a circular project dependency." : code === "project_dependency_self" ? "A project cannot depend on itself." : code === "project_dependencies_duplicate" ? "Remove duplicate dependency selections." : "Provide up to 100 valid project dependency IDs.";
+      return json({ error: message }, status);
+    }
   }
   if (request4.method === "GET" && path === "/api/projects") {
     return json({ projects: await listProjects(env, ownerId) });
@@ -7193,9 +8284,9 @@ async function handleApi(request4, env, ownerId) {
 __name(handleApi, "handleApi");
 
 // src/index.ts
-import indexHtml from "./27aa9baf23283eec74eb9e74f4b91f57545df6aa-index.html";
-import appJs from "./bf488928411d662e07913b6f8084879f7d04dc44-app.js.txt";
-import stylesCss from "./0db10e2c77c77bcb02d843f57a0b2b1b0eed2b7b-styles.css.txt";
+import indexHtml from "./09a2c4958946abdbd684641ce7cc7649192e8881-index.html";
+import appJs from "./8d7838ed64532c3852ab8442f2039bfb606e05fe-app.js.txt";
+import stylesCss from "./b6a8647f41fb8e3025bf18e306a0fe53733551a7-styles.css.txt";
 import serviceWorker from "./329f05688b0504943f63baa16a24a5ad6fd93a2c-sw.js.txt";
 var securityHeaders = {
   "X-Content-Type-Options": "nosniff",
