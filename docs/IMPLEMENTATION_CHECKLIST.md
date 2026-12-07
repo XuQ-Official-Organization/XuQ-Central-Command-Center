@@ -495,3 +495,12 @@ Do not introduce an FTS5 virtual table into the D1 schema without a separate bac
 ### Release status
 
 PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or deployed by this work. No production database, Worker settings, secrets, billing, paid AI, or external MCP execution has been changed. Existing production-release gates and owner-session verification requirements remain open.
+
+
+## Confirmed module-scope gaps — continue implementation
+
+- [ ] **Organization:** no dedicated Organization sidebar view or complete organization membership/role lifecycle workflow is present. Current Administration profile/preferences and Cloudflare Access boundary are not a substitute for the full Organization capability set.
+- [ ] **GitHub:** no dedicated GitHub sidebar view is present. The current Integrations module and read-only adapter discover GitHub organizations and repositories only.
+- [ ] **GitHub engineering workflows:** pull request intelligence, commit/change tracking, branch management, code ownership, CI/CD monitoring, artifact verification, code-quality intelligence, dependency vulnerability monitoring, technical debt, release provenance, engineering risk, and repository compliance remain unverified/not implemented as a complete workflow.
+- [ ] **Cloudflare management:** current provider adapter discovers Workers and D1 metadata read-only; Worker deployment/configuration and external D1 lifecycle operations are not implemented by that adapter.
+- Do not solve these gaps by adding navigation-only placeholders. Each new module must have a real service/API/data contract, authorization and audit behavior, UI workflows, regression tests, and runtime evidence.
