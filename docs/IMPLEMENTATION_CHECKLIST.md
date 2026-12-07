@@ -6,8 +6,8 @@
 - Latest verified PR #82 head: `eac956150b234bae4af785a9ac1f7d5c9ca4fa17` (checked 2026-12-07). CI, Repository Security, and Production Build Artifact workflows all completed successfully on this exact commit. These are automated source/build checks only; they do not establish authenticated runtime acceptance or production release.
 - PR #82: open, Draft, unmerged; current head `eac956150b234bae4af785a9ac1f7d5c9ca4fa17`, base `main` at `5015e7f0f951e4a84d248109242711fb1f370754` (checked 2026-12-07).
 - The latest full candidate suite previously recorded **402 tests passed, 0 failed** on an earlier candidate head. Do not attribute that numeric count to the current head unless the current CI job summary independently confirms it. Current exact-head workflow status: CI success, Repository Security success, Production Build Artifact success.
-- Current capability matrix: 224 rows; **155 Partial, 69 Unverified, 0 Verified**. This is source/test evidence assessment only; no capability is called fully verified without authenticated runtime and release evidence.
-- Canonical matrix count for regression verification: **155 Partial, 69 Unverified, and 0 Verified rows (224 total)**.
+- Current capability matrix: 224 rows; **156 Partial, 68 Unverified, 0 Verified**. This is source/test evidence assessment only; no capability is called fully verified without authenticated runtime and release evidence.
+- Canonical matrix count for regression verification: **156 Partial, 68 Unverified, and 0 Verified rows (224 total)**.
 - PR #84: open, Draft, documentation-only, latest head `f1fda69777b3ce1303ad5b2ab6567f4ee552ed25`; it corrects the README's full product scope and production baseline. Neither PR has been merged.
 - Candidate implementation includes early delegated New Task handling, sidebar recovery with module-specific data loaders, Emergency Operations in desktop/mobile and early fallback navigation, Organization and GitHub views, read-only GitHub PR/branch/commit/Actions/artifact/Dependabot insights, provider inventory, resource lifecycle/search, project dependencies, paginated Workforce activity history with exact owner-scoped total/has-more metadata and expandable event details, database-level transitive dependency-cycle guards in candidate migration 0026, a bounded configurable approval-request expiry (15-minute default, 1-minute to 24-hour clamp), and Knowledge documentation-freshness monitoring UI. These features remain candidate-branch work until runtime acceptance and release.
 - Production audit dated 2026-12-07: Worker `xuq-central-command-center`, version 12, serves 100% traffic from source commit `5015e7f0f951e4a84d248109242711fb1f370754`; D1 binding is `xuq-central-command-center-db`; production migration ledger is 0001–0025. Candidate migration 0026 is **not applied**. Production still serves the older `main` assets and does not include the PR #82 fixes/features.
@@ -793,3 +793,10 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 - [x] Apply explicit 60-day and 90-day thresholds and exclude draft/archived documents.
 - [x] Add owner-scope and date-boundary tests.
 - [ ] Verify in authenticated Android and desktop sessions.
+
+
+### Security audit CSV export — 2026-12-07
+- [x] Add owner-scoped bounded CSV export with safe allowlisted columns.
+- [x] Exclude raw metadata and actor identifiers; escape CSV and neutralize formula prefixes.
+- [x] Add a Security view export control and automated regression tests.
+- [ ] Verify download behavior in authenticated Android and desktop sessions.
