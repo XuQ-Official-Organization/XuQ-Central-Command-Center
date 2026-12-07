@@ -202,3 +202,11 @@ test("portable Knowledge backup excludes derived search tokens and readiness mar
   assert.match(exporter, /FROM knowledge_documents WHERE owner_id = \?/);
   assert.doesNotMatch(exporter, /knowledge_search_tokens|knowledge_search_index_documents/);
 });
+
+test("Knowledge index writes are conditional on the additive search migration being present", async () => {
+  const service = await readFile(new URL("../src/operations/knowledge-service.ts", import.meta.url), "utf8");
+  assert.match(service, /const hasKnowledgeSearchIndex = async/);
+  assert.match(service, /sqlite_master WHERE type = 'table'/);
+  assert.match(service, /await hasKnowledgeSearchIndex\(env\)/);
+  assert.match(service, /versionChanged && await hasKnowledgeSearchIndex\(env\)/);
+});
