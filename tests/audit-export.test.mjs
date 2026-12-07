@@ -15,14 +15,14 @@ test("Audit CSV export quotes cells, escapes quotes and neutralizes spreadsheet 
     target_type: "provider",
     target_id: "=HYPERLINK(1)",
     provider_key: null,
-    result: "success\\nverified",
+    result: "success\nverified",
     correlation_id: "corr-1",
     details_json: "{secret:never-export}"
   }]);
   assert.ok(csv.startsWith('"created_at","action","target_type"'));
   assert.ok(csv.includes('"owner ""approved"", request"'));
   assert.ok(csv.includes('"\'=HYPERLINK(1)"'));
-  assert.ok(csv.includes('"success\\nverified"'));
+  assert.ok(csv.includes('"success\nverified"'));
   assert.equal(csv.includes("details_json"), false);
   assert.equal(csv.includes("never-export"), false);
 });
