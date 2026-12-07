@@ -447,3 +447,12 @@ test("every static browser button belongs to a registered interaction workflow",
   assert.match(js, /document\.addEventListener\("click"[\s\S]*?target\.dataset\.commandView/);
   assert.match(js, /document\.addEventListener\("click"[\s\S]*?new-project/);
 });
+
+test("project dialog exposes and persists owner-scoped project dependencies", async () => {
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  assert.match(html, /id="project-dependencies"[^>]*multiple/);
+  assert.match(js, /const refreshDependencyOptions/);
+  assert.match(js, /api\("\/api\/projects\/".*\/dependencies/);
+  assert.match(js, /dependency_ids:dependencyIds/);
+  assert.match(js, /Circular dependencies are blocked/);
+});
