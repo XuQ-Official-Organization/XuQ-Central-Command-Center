@@ -500,8 +500,8 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 
 ## Confirmed module-scope gaps — continue implementation
 
-- [ ] **Organization:** no dedicated Organization sidebar view or complete organization membership/role lifecycle workflow is present. Current Administration profile/preferences and Cloudflare Access boundary are not a substitute for the full Organization capability set.
-- [ ] **GitHub:** no dedicated GitHub sidebar view is present. The current Integrations module and read-only adapter discover GitHub organizations and repositories only.
+- [x] **Organization view:** dedicated desktop/mobile Organization view is present and backed by the owner-scoped Administration API, exposing the owner profile, membership records, role catalog and honest membership-management availability state. **Still incomplete:** stable shared-tenant identity, trusted dynamic member directory, invitations/acceptance/suspension/removal, role lifecycle, tenant-wide API enforcement and multi-user acceptance.
+- [x] **GitHub workspace view:** dedicated desktop/mobile GitHub view is present, showing connected organizations, repository inventory and sync summary; existing owner-scoped read-only workflows expose pull requests, branches, commits, CI runs and Dependabot alerts. **Still incomplete:** repository administration, PR review comments/approvals, merge actions, branch protection, workflow dispatch/cancellation, artifact verification, remediation automation and authenticated runtime acceptance.
 - [ ] **GitHub engineering workflows:** pull request intelligence, commit/change tracking, branch management, code ownership, CI/CD monitoring, artifact verification, code-quality intelligence, dependency vulnerability monitoring, technical debt, release provenance, engineering risk, and repository compliance remain unverified/not implemented as a complete workflow.
 - [ ] **Cloudflare management:** current provider adapter discovers Workers and D1 metadata read-only; Worker deployment/configuration and external D1 lifecycle operations are not implemented by that adapter.
 - Do not solve these gaps by adding navigation-only placeholders. Each new module must have a real service/API/data contract, authorization and audit behavior, UI workflows, regression tests, and runtime evidence.
@@ -543,3 +543,5 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 - [x] Update regression tests for the sanitized metadata projection and details disclosure.
 - [x] Final branch head `7ad4120b58b3df9bd0508cd708fd81b0c7611d69`: CI typecheck/tests, browser syntax and whitespace passed; dependency audit, secret scan and Worker production build artifact passed.
 - [ ] Authenticated production Android/desktop acceptance remains open; no production deployment was performed.
+
+- [ ] **Cloudflare management:** Worker and D1 account inventory, safe technical metadata and read-only resource discovery exist. **Still incomplete:** provider-side Worker configuration/deployment, D1 lifecycle and migration operations, storage/queue inventory, configuration drift, cost/capacity intelligence and approval-gated remote control.
