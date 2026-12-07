@@ -417,6 +417,11 @@ export interface BackupV2RestorePreview {
   target_schema_version: number;
   source_schema_version: number | null;
   total_records: number;
+  restore_capacity: {
+    max_records: number;
+    within_limit: boolean;
+    estimated_batch_statements: number;
+  };
   dataset_counts: Record<string, number>;
   new_ids_required: Record<string, number>;
   owner_bound_records: Record<string, number>;
@@ -447,6 +452,7 @@ export async function createBackupV2RestorePreview(
     target_schema_version: targetSchemaVersion,
     source_schema_version: null,
     total_records: validation.recordCount,
+    restore_capacity: { max_records: BACKUP_V2_MAX_RESTORE_RECORDS, within_limit: false, estimated_batch_statements: 0 },
     dataset_counts: {},
     new_ids_required: {},
     owner_bound_records: {},
@@ -469,6 +475,8 @@ export async function createBackupV2RestorePreview(
   const datasets = value.datasets as Record<string, Record<string, unknown>[]>;
   const datasetCounts: Record<string, number> = {};
   for (const [name, rows] of Object.entries(datasets)) datasetCounts[name] = rows.length;
+  const estimatedBatchStatements = 2 + Object.values(datasetCounts)
+    .reduce((total, count) => total + Math.ceil(count / BACKUP_V2_RESTORE_INSERT_CHUNK_SIZE), 0);
 
   const idDatasets = ["projects", "shortcuts", "tasks", "agent_profiles", "knowledge_documents", "task_templates"];
   const newIdsRequired: Record<string, number> = {};
@@ -485,6 +493,11 @@ export async function createBackupV2RestorePreview(
     valid: true,
     source_schema_version: value.schema_version as number,
     total_records: validation.recordCount,
+    restore_capacity: {
+      max_records: BACKUP_V2_MAX_RESTORE_RECORDS,
+      within_limit: validation.recordCount <= BACKUP_V2_MAX_RESTORE_RECORDS,
+      estimated_batch_statements: estimatedBatchStatements
+    },
     dataset_counts: datasetCounts,
     new_ids_required: newIdsRequired,
     owner_bound_records: ownerBoundRecords,
