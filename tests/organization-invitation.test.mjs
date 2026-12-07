@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import ts from "typescript";
 
-const loadService = async (authorized = true) => {
+const loadService = async (authorized = true, role = "owner") => {
   let source = await readFile(new URL("../src/operations/organization-invitation-service.ts", import.meta.url), "utf8");
   source = source.replace(
     'import { authorizeOrganizationPermission } from "./organization-membership-service";',
-    `const authorizeOrganizationPermission = async () => ${authorized ? '{ role: "owner" }' : 'null'};`
+    "const authorizeOrganizationPermission = async () => " + (authorized ? JSON.stringify({ role }) : "null") + ";"
   );
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
@@ -61,6 +61,17 @@ test("invitation creation fails closed without organization administrator permis
     organizationId: "org-xuq-central-001", actorSubject: "viewer-sub",
     inviteeEmail: "member@example.com", role: "viewer"
   }), /organization_permission_denied/);
+  assert.equal(db.statements.length, 0);
+});
+
+
+test("administrators cannot invite another administrator", async () => {
+  const { createOrganizationInvitation } = await loadService(true, "administrator");
+  const db = makeDb();
+  await assert.rejects(() => createOrganizationInvitation(db, {
+    organizationId: "org-xuq-central-001", actorSubject: "admin-sub",
+    inviteeEmail: "new-admin@example.com", role: "administrator"
+  }), /organization_invitation_role_forbidden/);
   assert.equal(db.statements.length, 0);
 });
 
