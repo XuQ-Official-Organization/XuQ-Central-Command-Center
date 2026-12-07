@@ -270,7 +270,6 @@ test("restore HTTP route is default-off and requires exact owner approval", asyn
   assert.match(api, /path === "\/api\/import\/restore" \? 6 \* 1024 \* 1024/);
   assert.match(api, /execution_available: env\.BACKUP_V2_RESTORE_ENABLED === "true"/);
   assert.match(api, /backup\.restore/);
-  assert.match(api, /target_id: preview\.source_sha256|source_sha256/);
   assert.doesNotMatch(restoreSource, /fetch\(|providerAdapter|MCP|automation\.run/);
 });
 
@@ -285,6 +284,8 @@ test("restore UI requires preview, explicit approval request, approval check, an
   assert.match(html, /id="execute-v2-restore"/);
   assert.match(app, /execution_available === true/);
   assert.match(app, /action: "backup\.restore"/);
+  assert.match(app, /target_id: pending\.sourceSha256/);
+  assert.match(app, /source_sha256/);
   assert.match(app, /risk_level: "production"/);
   assert.match(app, /api\("\/api\/import\/restore"/);
   assert.equal(publicApp, app);
