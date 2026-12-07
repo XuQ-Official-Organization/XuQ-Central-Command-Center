@@ -317,11 +317,27 @@ const loadCommandOverview = async () => {
   if (!state.projects.length) actions.push({ view:"all", action:"new-project", title:"Create your first workspace", detail:"Add a business, project, website, or system to build your ecosystem portfolio.", state:"GET STARTED" });
   const actionFailures = [monitoringResult,approvalsResult,tasksResult,connectionsResult,centralAgentResult,incidentsResult].filter((item)=>item.status==="rejected").length;
   const activityFailures = [auditResult,approvalEventsResult,agentEventsResult,centralAgentResult,incidentsResult].filter((item)=>item.status==="rejected").length;
+  const unavailableOperationalSources = [
+    { result: monitoringResult, view: "monitoring", label: "Monitoring overview" },
+    { result: approvalsResult, view: "approvals", label: "Approval requests" },
+    { result: tasksResult, view: "tasks", label: "Task register" },
+    { result: connectionsResult, view: "integrations", label: "Provider connections" },
+    { result: centralAgentResult, view: "central-agent", label: "Central Agent intake" },
+    { result: incidentsResult, view: "monitoring", label: "Monitoring incidents" }
+  ].filter((source) => source.result.status === "rejected");
+  for (const source of unavailableOperationalSources) {
+    actions.push({
+      view: source.view,
+      title: source.label + " could not be checked",
+      detail: "Open this module to inspect the unavailable data source. The dashboard cannot confirm its current state.",
+      state: "CHECK SOURCE"
+    });
+  }
   if (!actions.length && actionFailures === 0) {
     queue.innerHTML = '<div class="command-clear"><span class="command-clear-mark">✓</span><div><strong>No outstanding owner actions detected</strong><p>The available approval, task, monitoring, and connection checks returned no current attention items.</p></div></div>';
   } else {
     queue.innerHTML = actions.map((item)=>'<button class="command-action" type="button" '+(item.action?'data-command-action="'+escapeHtml(item.action)+'"':'data-command-view="'+escapeHtml(item.view)+'"')+'><span class="command-action-copy"><strong>'+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.detail)+'</small></span><span class="command-action-state">'+escapeHtml(item.state)+'</span><span class="command-action-arrow" aria-hidden="true">↗</span></button>').join("") +
-      (actionFailures ? '<p class="command-data-note">'+actionFailures+' operational source(s) could not be checked. This is not a clean bill of health; open the relevant module to inspect availability.</p>' : "");
+      (actionFailures ? '<p class="command-data-note">'+actionFailures+' operational source(s) could not be checked. This is not a clean bill of health; use the source-specific review items above.</p>' : "");
     if (!actions.length && actionFailures) queue.innerHTML = '<div class="command-unavailable"><strong>Owner action status is incomplete</strong><p>Some sources could not be checked. Open the relevant modules to verify current state.</p></div>';
   }
   const connected = connections.filter((item)=>item.status==="connected").length;
