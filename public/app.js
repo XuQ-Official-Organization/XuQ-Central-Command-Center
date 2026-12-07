@@ -124,7 +124,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, mcpRegistry: null, adminData: null, agents: [], agentAssignments: [], agentEvents: [], agentEventOffset: 0, agentEventsHasMore: false, orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare", commandOverview: null, globalSearchIndex: null, globalSearchPromise: null, globalSearchFetchedAt: 0, pendingBackupV2Restore: null, githubPullRequests: null };
+const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, mcpRegistry: null, adminData: null, agents: [], agentAssignments: [], agentEvents: [], agentEventOffset: 0, agentEventsHasMore: false, orchestrationPlans: [], analytics: null, analyticsSnapshots: [], monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare", commandOverview: null, globalSearchIndex: null, globalSearchPromise: null, globalSearchFetchedAt: 0, pendingBackupV2Restore: null, githubPullRequests: null };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -1206,9 +1206,16 @@ const renderAnalyticsCharts = (analytics, snapshots, targets = {}) => {
     }
   }
   if (trendTarget) {
-    const ordered = [...(snapshots || [])].sort((a, b) => String(a.captured_at).localeCompare(String(b.captured_at)));
+    const rangeDays = Math.max(1, Math.min(90, Number($(targets.range || "#analytics-trend-range")?.value || 90)));
+    const cutoff = Date.now() - rangeDays * 24 * 60 * 60 * 1000;
+    const selectedSnapshots = (snapshots || []).filter((item) => {
+      const raw = String(item.captured_at || "");
+      const capturedAt = new Date(raw.includes("T") ? raw : raw.replace(" ", "T") + "Z").getTime();
+      return Number.isFinite(capturedAt) && capturedAt >= cutoff;
+    });
+    const ordered = [...selectedSnapshots].sort((a, b) => String(a.captured_at).localeCompare(String(b.captured_at)));
     if (ordered.length < 2) {
-      trendTarget.innerHTML = '<div class="chart-empty"><strong>Trend history is not ready yet.</strong><span>Capture at least two analytics snapshots at different times to display real historical movement.</span></div>';
+      trendTarget.innerHTML = '<div class="chart-empty"><strong>Not enough snapshots in this range.</strong><span>Choose a longer range or capture at least two analytics snapshots at different times.</span></div>';
     } else {
       const series = [
         { key: "tasks", label: "Total tasks", color: analyticsChartPalette[0] },
@@ -1298,8 +1305,9 @@ const loadAnalytics = async () => {
     impactSelect.innerHTML = '<option value="">Choose a project</option>' + availableProjects.map((project) => '<option value="'+escapeHtml(project.id)+'">'+escapeHtml(project.name)+'</option>').join("");
     $("#impact-project-run").disabled = availableProjects.length === 0;
     state.analytics = result.analytics;
-    renderAnalyticsSnapshots(history.snapshots || []);
-    renderAnalyticsCharts(state.analytics, history.snapshots || []);
+    state.analyticsSnapshots = history.snapshots || [];
+    renderAnalyticsSnapshots(state.analyticsSnapshots);
+    renderAnalyticsCharts(state.analytics, state.analyticsSnapshots);
     const projects = projectAnalytics.projects || [];
     renderProjectAnalyticsChart(projects);
     $("#project-analytics").innerHTML = projects.length ? projects.map((project) => {
@@ -3211,6 +3219,7 @@ $("#capture-analytics-snapshot").addEventListener("click", async () => {
   finally { button.disabled = false; }
 });
 $("#refresh-analytics").addEventListener("click", loadAnalytics);
+$("#analytics-trend-range")?.addEventListener("change", () => renderAnalyticsCharts(state.analytics, state.analyticsSnapshots));
 $("#evaluate-monitoring").addEventListener("click", async () => {
   const button = $("#evaluate-monitoring");
   button.disabled = true;
