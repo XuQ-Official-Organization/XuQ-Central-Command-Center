@@ -90,3 +90,83 @@ export async function replaceProjectDependencies(
   await env.DB.batch(statements);
   return listProjectDependencies(env, ownerId, projectId);
 }
+
+export interface ProjectImpactRecord {
+  id: string;
+  name: string;
+  kind: string;
+  status: string;
+  dependency_depth: number;
+  impact_type: "direct" | "transitive";
+}
+
+export interface ProjectImpactReport {
+  project: { id: string; name: string; kind: string; status: string };
+  direct_dependents: number;
+  transitive_dependents: number;
+  total_impacted_projects: number;
+  impacted_projects: ProjectImpactRecord[];
+  generated_at: string;
+}
+
+/** Returns all owner-scoped projects that directly or transitively depend on the selected project. */
+export function buildProjectImpactReport(
+  projects: readonly { id: string; name: string; kind: string; status: string }[],
+  edges: readonly { project_id: string; depends_on_project_id: string }[],
+  projectId: string
+): ProjectImpactReport {
+  const project = projects.find((item) => item.id === projectId);
+  if (!project) throw new Error("project_not_found");
+  const dependents = new Map<string, Set<string>>();
+  for (const edge of edges) {
+    const values = dependents.get(edge.depends_on_project_id) ?? new Set<string>();
+    values.add(edge.project_id);
+    dependents.set(edge.depends_on_project_id, values);
+  }
+  const depthById = new Map<string, number>();
+  const queue: Array<{ id: string; depth: number }> = [{ id: projectId, depth: 0 }];
+  depthById.set(projectId, 0);
+  for (let cursor = 0; cursor < queue.length; cursor++) {
+    const current = queue[cursor]!;
+    for (const dependentId of dependents.get(current.id) ?? []) {
+      if (depthById.has(dependentId)) continue;
+      depthById.set(dependentId, current.depth + 1);
+      queue.push({ id: dependentId, depth: current.depth + 1 });
+    }
+  }
+  const byId = new Map(projects.map((item) => [item.id, item]));
+  const impactedProjects = [...depthById.entries()]
+    .filter(([id]) => id !== projectId)
+    .map(([id, depth]) => {
+      const item = byId.get(id);
+      if (!item) return null;
+      return {
+        ...item,
+        dependency_depth: depth,
+        impact_type: depth === 1 ? "direct" as const : "transitive" as const
+      };
+    })
+    .filter((item): item is ProjectImpactRecord => item !== null)
+    .sort((a, b) => a.dependency_depth - b.dependency_depth || a.name.localeCompare(b.name));
+  const directDependents = impactedProjects.filter((item) => item.impact_type === "direct").length;
+  return {
+    project,
+    direct_dependents: directDependents,
+    transitive_dependents: impactedProjects.length - directDependents,
+    total_impacted_projects: impactedProjects.length,
+    impacted_projects: impactedProjects,
+    generated_at: new Date().toISOString()
+  };
+}
+
+export async function getProjectImpactReport(
+  env: Env, ownerId: string, projectId: string
+): Promise<ProjectImpactReport> {
+  const [projects, dependencies] = await Promise.all([
+    env.DB.prepare("SELECT id, name, kind, status FROM projects WHERE owner_id = ? ORDER BY name COLLATE NOCASE")
+      .bind(ownerId).all<{ id: string; name: string; kind: string; status: string }>(),
+    env.DB.prepare("SELECT project_id, depends_on_project_id FROM project_dependencies WHERE owner_id = ?")
+      .bind(ownerId).all<{ project_id: string; depends_on_project_id: string }>()
+  ]);
+  return buildProjectImpactReport(projects.results, dependencies.results, projectId);
+}
