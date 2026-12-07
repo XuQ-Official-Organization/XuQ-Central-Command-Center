@@ -164,3 +164,20 @@ Before marking v2 complete, automated tests must cover:
 - [ ] Complete security review and release verification.
 
 This contract is a design artifact, not a claim that backup/restore is implemented or production-ready.
+
+
+## 12. Implementation status update — 2026-12-07
+
+The following code has been added on the open, unmerged backup implementation branch:
+
+- **V2 export:** owner-scoped, read-only D1 queries for the nine explicitly allowlisted datasets; canonical SHA-256 dataset manifests; explicit exclusion counts; validation before returning a complete envelope.
+- **Preview:** `POST /api/import/preview` validates a bounded upload and reports dataset counts, relationship counts, new-ID requirements, owner-bound settings, and safe transformations. It runs before owner bootstrap and does not write workspace records.
+- **UI:** Android/desktop export-v2 and import-preview controls are wired to the corresponding endpoints; the canonical text asset and public browser bundle are synchronized.
+- **Atomic restore engine:** a separate, currently unreferenced service generates fresh IDs, remaps project/shortcut/task relationships, forces safe states, inserts a receipt and audit event in the same D1 batch, and rejects reused idempotency keys with a different backup fingerprint.
+- **Migration 0024:** adds only the owner-scoped restore receipt table. It has not been applied to any database.
+
+**Hard safety boundary:** the atomic restore service is deliberately not imported by `src/api.ts` and has no HTTP execution route. The UI only previews v2 files. The engine is tested with a mocked D1 interface; no real D1 writes have been executed. A future route must require a default-off feature gate, an explicit owner approval bound to the exact backup fingerprint, and verified migration 0024 before it can invoke the engine.
+
+The restore engine has a conservative maximum of 900 records per atomic batch. This limit is lower than the envelope validation limit and is enforced before any write. Larger envelopes may be valid for export/inspection but must be rejected by the restore engine until a separately tested transaction strategy exists.
+
+These changes remain code-review artifacts on an open pull request. They are not production released.
