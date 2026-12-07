@@ -2023,8 +2023,9 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       }
       return cleanText(body[key], key === "url" ? 2048 : key === "title" ? 80 : key === "provider" ? 80 : key === "category" ? 40 : 160);
     });
-    await env.DB.prepare(`UPDATE shortcuts SET ${assignments}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
-      .bind(...values, id).run();
+    await env.DB.prepare(`UPDATE shortcuts SET ${assignments}, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ? AND project_id IN (SELECT id FROM projects WHERE owner_id = ?)`)
+      .bind(...values, id, ownerId).run();
     return json({ ok: true });
   }
   if (shortcutMatch && request.method === "DELETE") {
