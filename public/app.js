@@ -1301,7 +1301,7 @@ const loadGitHubWorkspace = async () => {
     const repositories = [];
     let offset = 0, total = 0, inventoryComplete = false;
     for (let page = 0; page < 100; page++) {
-      const result = await api("/api/resources?provider=github&limit=100&offset="+offset);
+      const result = await api("/api/resources?provider=github&type=repository&limit=100&offset="+offset);
       total = Number(result.total || 0);
       repositories.push(...(result.resources || []).filter((item)=>item.resource_type==="repository"));
       if (result.next_offset === null || result.next_offset === undefined) { inventoryComplete = true; break; }
