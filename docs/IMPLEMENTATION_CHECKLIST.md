@@ -10,7 +10,7 @@ This section is the current source of truth. Older dated snapshots and PR notes 
 - PR #82: **closed and merged**; merge commit `d74fa524c42823600ef306f8184259b5f13e31c9`.
 - PR #84: **closed and merged**; merge commit `1a7f8c5ca923cb6caf52966ca2bb5baa8ac36b91`.
 - The latest default-branch commit is later than both merge commits. It updates generated Worker/static assets and is marked `[skip ci]`. No GitHub Actions push workflow run was returned for this exact SHA. Therefore, do not claim that the exact current `main` commit has passed CI.
-- Current feature matrix: **224 total; 163 Partial; 61 Unverified; 0 Verified**. The matrix's 224 named capabilities remain the baseline; 0 Verified means no capability currently meets the complete source, test, security, runtime, and release evidence standard.
+- Current feature matrix: **224 total; 163 Partial; 61 Unverified; 0 Verified**. Canonical count for regression verification: **163 Partial, 61 Unverified, and 0 Verified rows (224 total)**. The matrix's 224 named capabilities remain the baseline; 0 Verified means no capability currently meets the complete source, test, security, runtime, and release evidence standard.
 - Production Worker: `xuq-central-command-center`, version 12, 100% traffic, source commit `5015e7f0f951e4a84d248109242711fb1f370754`. This is behind current `main`.
 - Production D1: `xuq-central-command-center-db`; read-only migration ledger confirms migrations `0001`–`0025`. Migration `0026_project_dependencies.sql` is not applied.
 - A D1 integrity diagnostic returned `SQLITE_AUTH`; database integrity and foreign-key checks are therefore **not verified** by that diagnostic.
