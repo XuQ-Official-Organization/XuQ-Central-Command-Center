@@ -1,0 +1,128 @@
+# Backup v2 Database Table Inventory
+
+**Status:** Source-derived inventory for design and implementation planning; not an implementation claim.  
+**Source:** Main-branch migrations `0001_init.sql` through `0023_api_rate_limiting.sql`.  
+**Rule:** No restore adapter may be implemented until its table has an explicit policy, owner-scope rule, dependency mapping, transformation, and tests.
+
+## Policy legend
+
+- **PORTABLE** — candidate application data for v2 export/restore, subject to authenticated owner scoping, strict schema validation, new-ID mapping, and safe-state transformations.
+- **PORTABLE-DISABLED** — portable configuration only; force execution/activation off and remove external credential references.
+- **DERIVED** — do not restore as live state; recompute after import or optionally include only in a future read-only archive.
+- **EXCLUDED-SECRET** — never export or restore secret material or credential ciphertext.
+- **EXCLUDED-AUTHORITY** — never restore approvals, membership authority, or role grants as trusted authority.
+- **EXCLUDED-EVENT** — append-only operational/audit history is not replayed into live tables.
+- **EXCLUDED-TRANSIENT** — ephemeral rate-limit or runtime state is not portable.
+
+## Migration-by-migration inventory
+
+| Migration | Table | Policy | Notes / restore constraints |
+|---|---|---|---|
+| 0001 | `projects` | PORTABLE | Preserve hierarchy only after cycle validation; remap IDs and parent references. |
+| 0001 | `shortcuts` | PORTABLE | Remap project references; validate URL/resource metadata and per-project limits. |
+| 0002 | alters project hierarchy | PORTABLE | No new table; validate parent references and prohibit cycles. |
+| 0003 | alters resource metadata | PORTABLE | Treat metadata as untrusted input; validate known enum and URL fields. |
+| 0004 | `provider_connections` | PORTABLE-DISABLED | Safe provider metadata only; strip credential refs and force disconnected/unverified. |
+| 0004 | `resource_inventory` | PORTABLE | Owner-scoped external-resource descriptors only; never mutate remote provider resources. |
+| 0004 | `provider_sync_state` | DERIVED | Do not restore cursors or sync status as current truth; require fresh sync. |
+| 0004 | `audit_events` | EXCLUDED-EVENT | Append-only audit evidence; not replayed into live audit stream. |
+| 0005 | `provider_credentials` | EXCLUDED-SECRET | Credential ciphertext/IV/key version and references are never portable. |
+| 0006 | `action_approvals` | EXCLUDED-AUTHORITY | A backup cannot recreate a valid approval or execution authority. |
+| 0006 | `action_approval_events` | EXCLUDED-EVENT | Immutable approval history; not replayed. |
+| 0007 | `github_installation_states` | DERIVED | Re-verify installation state from GitHub; do not restore as authenticated proof. |
+| 0008 | `tasks` | PORTABLE-DISABLED | Restore as non-executing task records; remap project/agent links; validate dependencies. |
+| 0008 | `task_dependencies` | PORTABLE | Rebuild after tasks; reject missing refs and cycles. |
+| 0008 | `task_events` | EXCLUDED-EVENT | Historical operational events are not replayed. |
+| 0008 | `task_runs` | DERIVED | Never restore active/runnable execution state; preserve only through a future read-only archive if required. |
+| 0009 | `agent_profiles` | PORTABLE-DISABLED | Configuration only; no provider credentials or execution authority. |
+| 0009 | `agent_assignments` | PORTABLE-DISABLED | Restore as proposed/unassigned; do not resume assignments. |
+| 0009 | `agent_events` | EXCLUDED-EVENT | Append-only operational history. |
+| 0010 | `knowledge_documents` | PORTABLE | Document content and metadata; validate content size and ownership. |
+| 0010 | `knowledge_versions` | PORTABLE | Immutable versions; preserve version ordering and current-version consistency. |
+| 0010 | `knowledge_events` | EXCLUDED-EVENT | Append-only history; not replayed. |
+| 0011 | `task_run_events` | EXCLUDED-EVENT | Immutable run history; no run state is resumed. |
+| 0012 | `orchestration_plans` | PORTABLE-DISABLED | Plan definitions only; restore in draft/blocked state and do not dispatch. |
+| 0012 | `orchestration_plan_steps` | PORTABLE-DISABLED | Remap plan/task references; validate ordering and dependency graph. |
+| 0012 | `orchestration_events` | EXCLUDED-EVENT | Append-only operational history. |
+| 0013 | `monitoring_incidents` | DERIVED | Re-evaluate after restore; do not import as current active incident state. |
+| 0013 | `monitoring_incident_events` | EXCLUDED-EVENT | Incident event history is not replayed. |
+| 0014 | `analytics_snapshots` | DERIVED | Recompute from restored data; do not import stale metrics as current. |
+| 0015 | `task_templates` | PORTABLE | Validate template schema and safe fields. |
+| 0015 | `task_comments` | PORTABLE | Preserve as archived historical comments only; remap task references and never trigger notifications. |
+| 0016 | `central_agent_profiles` | PORTABLE-DISABLED | Restore safe configuration only; execution/delegation disabled. |
+| 0016 | `central_agent_intakes` | PORTABLE-DISABLED | Restore as inert records; no automatic task dispatch or external side effects. |
+| 0016 | `central_agent_events` | EXCLUDED-EVENT | Append-only control-plane history. |
+| 0017 | `ai_offices` | PORTABLE-DISABLED | Restore definitions only; keep external execution and dispatch disabled. |
+| 0017 | `ai_office_memberships` | EXCLUDED-AUTHORITY | Do not restore membership/access authority; require fresh owner-controlled grants. |
+| 0017 | `ai_office_resources` | PORTABLE-DISABLED | Restore links as unverified metadata; no provider calls. |
+| 0017 | `ai_office_handoffs` | PORTABLE-DISABLED | Restore as inert historical/pending records; do not resume handoffs. |
+| 0017 | `ai_office_events` | EXCLUDED-EVENT | Append-only history. |
+| 0018 | `conversations` | PORTABLE | Conversation metadata only; mark restored archive; no notifications or automation. |
+| 0018 | `conversation_participants` | EXCLUDED-AUTHORITY | Do not restore participant access grants; require reauthorization. |
+| 0018 | `messages` | PORTABLE | Preserve as archived history only; remap sender references safely; no send/notify side effects. |
+| 0018 | `conversation_events` | EXCLUDED-EVENT | Trigger-generated activity history is not replayed. |
+| 0019 | `automation_workflows` | PORTABLE-DISABLED | Restore definitions as paused/draft; no activation. |
+| 0019 | `automation_versions` | PORTABLE-DISABLED | Immutable definitions; validate hashes and version links; never execute during restore. |
+| 0019 | `automation_triggers` | PORTABLE-DISABLED | Force `enabled=0`; do not import schedules as active. |
+| 0019 | `automation_runs` | DERIVED | Do not restore executable run state. |
+| 0019 | `automation_run_steps` | DERIVED | Do not restore executable steps. |
+| 0019 | `automation_events` | EXCLUDED-EVENT | Append-only history. |
+| 0020 | `ai_provider_policy` | PORTABLE-DISABLED | Force paid AI, model execution, and budget to disabled/zero defaults. |
+| 0020 | `ai_provider_connections` | PORTABLE-DISABLED | Strip credential references; force execution disabled and connection unverified. |
+| 0020 | `ai_provider_credentials` | EXCLUDED-SECRET | Never export ciphertext, IV, key version, or credential references. |
+| 0020 | `ai_model_profiles` | PORTABLE-DISABLED | Restore metadata only; force execution off and status to draft/disabled. |
+| 0020 | `ai_routing_profiles` | PORTABLE-DISABLED | Restore metadata only; disable routing execution; validate mapped model references. |
+| 0020 | `ai_provider_events` | EXCLUDED-EVENT | Append-only provider history. |
+| 0021 | `mcp_policy` | PORTABLE-DISABLED | Force external execution disabled and safe default policy. |
+| 0021 | `mcp_servers` | PORTABLE-DISABLED | Treat endpoints as untrusted; disabled/unverified; no network requests. |
+| 0021 | `mcp_server_credentials` | EXCLUDED-SECRET | Never export credential material or references. |
+| 0021 | `mcp_tools` | PORTABLE-DISABLED | Metadata only; disabled and untrusted until separately reviewed. |
+| 0021 | `mcp_events` | EXCLUDED-EVENT | Append-only MCP history. |
+| 0022 | `admin_account_profiles` | PORTABLE | Profile display metadata only; identity must come from current auth session. |
+| 0022 | `admin_preferences` | PORTABLE | Safe user preferences only. |
+| 0022 | `admin_notification_preferences` | PORTABLE | Preference metadata only; no notification is emitted during restore. |
+| 0022 | `admin_role_permissions` | EXCLUDED-AUTHORITY | System role/permission definitions are code-governed; never imported from backup. |
+| 0022 | `admin_memberships` | EXCLUDED-AUTHORITY | Never restore membership or admin authority. |
+| 0022 | `admin_audit_events` | EXCLUDED-EVENT | Append-only security/audit evidence. |
+| 0023 | `api_rate_limit_buckets` | EXCLUDED-TRANSIENT | Ephemeral abuse-control state; never restored. |
+
+## Dependency and restore-order groups
+
+The following is a preliminary dependency order, not a substitute for reading the exact foreign-key and trigger definitions in each target migration:
+
+1. **Root workspace data:** projects, shortcuts, safe resource inventory.
+2. **Safe provider descriptors:** provider connections with credential references cleared; never provider credentials.
+3. **Task definitions:** task templates, tasks, task dependencies, comments; tasks must remain inert.
+4. **Knowledge:** documents, then immutable versions; validate current-version pointers.
+5. **Workforce and orchestration definitions:** agent profiles, proposed/unassigned assignments, central-agent profiles/intakes, plans, then plan steps; no dispatch.
+6. **AI Office definitions:** offices, resource links, inert handoff records; no memberships restored.
+7. **Messenger archive:** conversations and archived messages; no participants/access grants restored.
+8. **Automation definitions:** workflows, versions, disabled triggers; no runs/steps/events restored.
+9. **AI provider metadata:** policy forced disabled, connections, models, routing profiles; no credentials or provider events.
+10. **MCP metadata:** policy forced disabled, server and tool descriptors; no credentials or events.
+11. **User preferences:** account profile display fields and preferences only; no admin memberships/permissions.
+12. **Derived state:** no restore; rebuild analytics, monitoring, provider sync state, installation verification, and transient limits.
+
+Actual implementation must calculate a topological insert plan from verified schema constraints, not rely solely on this human-readable sequence. If a table cannot be restored without violating immutable triggers, foreign keys, or append-only rules, it must remain excluded until a safe and tested adapter exists.
+
+## Explicit unresolved schema questions
+
+- Confirm all columns and foreign keys for migrations 0001–0023 before coding any insert adapter.
+- Determine whether `task_runs` and other run records have non-secret user value as read-only archive exports; they must not become live runnable state.
+- Define safe remapping for sender/actor IDs in archived Messenger messages without fabricating identities.
+- Define whether AI Office membership and Messenger participants are represented as access authority; current policy excludes their restoration.
+- Confirm whether task assignments can be represented safely as unassigned/proposed under existing CHECK constraints and triggers.
+- Verify all JSON fields with domain-specific validators rather than accepting arbitrary valid JSON.
+- Confirm statement and transaction limits for the deployed D1 environment before choosing atomic restore batch size.
+
+## Implementation gate
+
+No code may write data from a backup until:
+- Every candidate table has a column-level allowlist and owner-scope query.
+- All IDs and foreign keys have deterministic mapping rules.
+- Every excluded table is tested to be absent from export payloads.
+- All disabled-state transformations are enforced server-side, not merely in UI.
+- Restore preview is read-only.
+- Failure-injection tests prove zero committed rows on failed restore.
+- A retry with the same idempotency key is proven not to duplicate records.
+- The complete round-trip suite passes without provider, messaging, agent, automation, AI, or MCP side effects.
