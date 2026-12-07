@@ -134,6 +134,40 @@ test("rejects credential-like values embedded in portable text", async () => {
   assert.ok((await validateBackupV2Envelope(nestedJson)).errors.includes("backup_forbidden_value:agent_profiles"));
 });
 
+test("rejects duplicate IDs, missing references, and cyclic project hierarchies", async () => {
+  const duplicate = await makeEnvelope({ projects: [
+    { id: "p-1", name: "Project One" },
+    { id: "p-1", name: "Project Two" }
+  ] });
+  assert.ok((await validateBackupV2Envelope(duplicate)).errors.includes("backup_duplicate_id:projects"));
+
+  const orphanShortcut = await makeEnvelope({
+    projects: [{ id: "p-1", name: "Project One" }],
+    shortcuts: [{ id: "s-1", project_id: "missing", title: "Shortcut", url: "https://example.com" }]
+  });
+  assert.ok((await validateBackupV2Envelope(orphanShortcut)).errors.includes("backup_reference_missing:shortcuts.project_id"));
+
+  const cycle = await makeEnvelope({ projects: [
+    { id: "p-1", name: "Project One", parent_id: "p-2" },
+    { id: "p-2", name: "Project Two", parent_id: "p-1" }
+  ] });
+  assert.ok((await validateBackupV2Envelope(cycle)).errors.includes("backup_hierarchy_cycle:projects"));
+});
+
+test("enforces strict HTTPS knowledge source URLs and provider/model key formats", async () => {
+  const insecureLink = await makeEnvelope({ knowledge_documents: [{
+    id: "k-1", title: "Link", content: "", source_type: "link", source_url: "http://example.com",
+    status: "draft", current_version: 1
+  }] });
+  assert.ok((await validateBackupV2Envelope(insecureLink)).errors.includes("backup_record_value_invalid:knowledge_documents"));
+
+  const invalidAgent = await makeEnvelope({ agent_profiles: [{
+    id: "a-1", display_name: "Agent", role: "reviewer", status: "draft",
+    operating_mode: "manual_only", provider_key: "bad provider!"
+  }] });
+  assert.ok((await validateBackupV2Envelope(invalidAgent)).errors.includes("backup_record_value_invalid:agent_profiles"));
+});
+
 test("validator source has no database, network, or restore side effects", async () => {
   assert.doesNotMatch(source, /D1Database|\.prepare\(|fetch\(|INSERT INTO|UPDATE |DELETE FROM|wrangler/);
   assert.match(source, /export async function validateBackupV2Envelope/);
