@@ -59,13 +59,14 @@ export async function revokeOrganizationInvitation(
 ): Promise<boolean> {
   const actor = await authorizeOrganizationPermission(env, input.organizationId, input.actorSubject, "organization:administer");
   if (!actor) throw new Error("organization_permission_denied");
+  const revokedAt = new Date().toISOString();
   const results = await env.DB.batch([
     env.DB.prepare(
-      "UPDATE organization_invitations SET status = 'revoked', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND organization_id = ? AND status = 'pending' AND expires_at > CURRENT_TIMESTAMP"
-    ).bind(input.invitationId, input.organizationId),
+      "UPDATE organization_invitations SET status = 'revoked', updated_at = ? WHERE id = ? AND organization_id = ? AND status = 'pending' AND expires_at > CURRENT_TIMESTAMP"
+    ).bind(revokedAt, input.invitationId, input.organizationId),
     env.DB.prepare(
-      "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, details_json) SELECT ?, ?, ?, 'organization.invitation.revoked', ? WHERE changes() = 1"
-    ).bind(crypto.randomUUID(), input.organizationId, input.actorSubject, JSON.stringify({ invitation_id: input.invitationId }))
+      "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, details_json) SELECT ?, ?, ?, 'organization.invitation.revoked', ? WHERE EXISTS (SELECT 1 FROM organization_invitations WHERE id = ? AND organization_id = ? AND status = 'revoked' AND updated_at = ?)"
+    ).bind(crypto.randomUUID(), input.organizationId, input.actorSubject, JSON.stringify({ invitation_id: input.invitationId }), input.invitationId, input.organizationId, revokedAt)
   ]);
   return Number(results[0]?.meta?.changes ?? 0) === 1;
 }
@@ -96,10 +97,10 @@ export async function acceptOrganizationInvitation(
       "UPDATE organization_invitations SET status = 'accepted', accepted_by_subject = ?, accepted_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND token_sha256 = ? AND invitee_email_sha256 = ? AND status = 'pending' AND expires_at > CURRENT_TIMESTAMP AND EXISTS (SELECT 1 FROM organizations WHERE id = organization_invitations.organization_id AND status = 'active')"
     ).bind(input.authenticatedSubject, acceptedAt, invitation.id, tokenHash, emailHash),
     env.DB.prepare(
-      "INSERT INTO organization_memberships (organization_id, subject_id, role, status, invited_by_subject, joined_at) SELECT organization_id, ?, role, 'active', invited_by_subject, ? FROM organization_invitations WHERE id = ? AND status = 'accepted' AND accepted_by_subject = ? AND accepted_at = ? AND changes() = 1 AND EXISTS (SELECT 1 FROM organizations WHERE id = organization_invitations.organization_id AND status = 'active')"
-    ).bind(input.authenticatedSubject, acceptedAt, invitation.id, input.authenticatedSubject, acceptedAt),
+      "INSERT INTO organization_memberships (organization_id, subject_id, role, status, invited_by_subject, joined_at) SELECT CASE WHEN i.status = 'accepted' AND i.accepted_by_subject = ? AND i.accepted_at = ? AND o.status = 'active' THEN i.organization_id ELSE NULL END, ?, CASE WHEN i.status = 'accepted' AND i.accepted_by_subject = ? AND i.accepted_at = ? AND o.status = 'active' THEN i.role ELSE NULL END, 'active', i.invited_by_subject, ? FROM organization_invitations i JOIN organizations o ON o.id = i.organization_id WHERE i.id = ?"
+    ).bind(input.authenticatedSubject, acceptedAt, input.authenticatedSubject, input.authenticatedSubject, acceptedAt, acceptedAt, invitation.id),
     env.DB.prepare(
-      "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, details_json) SELECT ?, ?, ?, 'organization.invitation.accepted', ? WHERE changes() = 1"
+      "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, details_json) VALUES (?, ?, ?, 'organization.invitation.accepted', ?)"
     ).bind(crypto.randomUUID(), invitation.organization_id, input.authenticatedSubject, JSON.stringify({ invitation_id: invitation.id, role: invitation.role }))
   ]);
   if (Number(results[0]?.meta?.changes ?? 0) !== 1 || Number(results[1]?.meta?.changes ?? 0) !== 1) {
