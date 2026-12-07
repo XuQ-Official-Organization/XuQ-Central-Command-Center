@@ -314,3 +314,18 @@ test("resource lifecycle transitions are owner-scoped, same-origin guarded and a
   assert.match(app, /data-save-resource-lifecycle/);
   assert.match(app, /\/api\/resources\/".*\/lifecycle/);
 });
+test("resource inventory search is parameterized and available in the UI", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const start = api.indexOf('if (request.method === "GET" && path === "/api/resources")');
+  const end = api.indexOf('if (request.method === "GET" && path === "/api/provider-sync-state")', start);
+  assert.ok(start >= 0 && end > start, "Resource inventory route must be registered");
+  const route = api.slice(start, end);
+  assert.match(route, /searchTerm = cleanText\(url\.searchParams\.get\("q"\), 120\)/);
+  assert.match(route, /instr\(lower\(r\.display_name\), lower\(\?\)\)/);
+  assert.match(route, /values\.push\(searchTerm, searchTerm, searchTerm, searchTerm\)/);
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(html, /id="resource-inventory-search"/);
+  assert.match(app, /encodeURIComponent\(\$\("#resource-inventory-search"\)\?\.value \|\| ""\)/);
+  assert.match(app, /resource-inventory-search.*addEventListener/);
+});
