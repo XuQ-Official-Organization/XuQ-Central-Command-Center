@@ -70,6 +70,22 @@ test("Natural-language command intent parsing offers deterministic safe command 
   assert.equal(context.matchNaturalLanguageCommands("palitan ang theme")[0].action, "theme");
 });
 
+test("Emergency Operations consolidates owner-scoped incidents and approvals without automated containment", () => {
+  assert.match(html, /data-view="emergency"/);
+  assert.match(html, /id="emergency-section"/);
+  assert.match(html, /id="emergency-summary"/);
+  assert.match(html, /id="emergency-incidents"/);
+  assert.match(html, /id="emergency-approvals"/);
+  assert.match(html, /Manual owner control only/);
+  assert.ok(js.includes('const loadEmergencyOperations = async'));
+  assert.ok(js.includes('api("/api/monitoring/overview")'));
+  assert.ok(js.includes('api("/api/monitoring/incidents")'));
+  assert.ok(js.includes('api("/api/approvals")'));
+  assert.ok(js.includes('if (emergency) { loadEmergencyOperations(); return; }'));
+  assert.ok(js.includes('emergency: loadEmergencyOperations'));
+  assert.ok(js.includes('does not stop services') === false || html.includes('does not stop services'));
+});
+
 test("New Task uses an early delegated handler and does not depend on late feature initialization", () => {
   const earlyHandler = js.indexOf('const addTaskButton = target?.closest("#add-task")');
   const stateDeclaration = js.indexOf("const state = {");
