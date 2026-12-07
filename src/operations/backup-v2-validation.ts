@@ -70,7 +70,7 @@ function canonicalize(value: unknown, depth = 0): string {
     if (typeof value === "string" && value.length > BACKUP_V2_MAX_STRING_LENGTH) {
       throw new Error("backup_string_too_long");
     }
-    return JSON.stringify(value);
+    return JSON.stringify(value) ?? "null";
   }
   if (typeof value === "number") {
     if (!Number.isFinite(value)) throw new Error("backup_number_invalid");
@@ -120,7 +120,7 @@ export async function validateBackupV2Envelope(value: unknown): Promise<BackupV2
   if (!isNonNegativeSafeInteger(value.schema_version)) errors.push("backup_schema_version_invalid");
 
   const compatibility = value.compatibility;
-  if (!isRecord(compatibility) ||
+  if (!isRecord(compatibility) || Object.keys(compatibility).some((key) => !COMPATIBILITY_KEYS.has(key)) || Object.keys(compatibility).length !== COMPATIBILITY_KEYS.size ||
       !isNonNegativeSafeInteger(compatibility.minimum_schema_version) ||
       !isNonNegativeSafeInteger(compatibility.maximum_schema_version) ||
       (compatibility.minimum_schema_version as number) > (compatibility.maximum_schema_version as number)) {
@@ -177,13 +177,20 @@ export async function validateBackupV2Envelope(value: unknown): Promise<BackupV2
   }
 
   if (recordCount > BACKUP_V2_MAX_RECORDS) errors.push("backup_record_limit_exceeded");
-  if (canonicalByteCount > BACKUP_V2_MAX_BYTES) errors.push("backup_size_limit_exceeded");
-
   if (!Array.isArray(value.excluded) || value.excluded.some((entry) =>
-    !isRecord(entry) || typeof entry.category !== "string" || typeof entry.reason !== "string" ||
+    !isRecord(entry) || Object.keys(entry).some((key) => key !== "category" && key !== "reason") || Object.keys(entry).length !== 2 ||
+    typeof entry.category !== "string" || typeof entry.reason !== "string" ||
     entry.category.length > 120 || entry.reason.length > 500
   )) {
     errors.push("backup_excluded_metadata_invalid");
+  }
+
+  try {
+    canonicalByteCount = new TextEncoder().encode(canonicalize(value)).byteLength;
+    if (canonicalByteCount > BACKUP_V2_MAX_BYTES) errors.push("backup_size_limit_exceeded");
+  } catch (error) {
+    const code = error instanceof Error ? error.message : "backup_envelope_invalid";
+    errors.push(code);
   }
 
   return {
