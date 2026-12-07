@@ -408,7 +408,7 @@ test("global search exposes a cross-module owner-scoped search index", () => {
     assert.ok(js.includes(endpoint), "global search includes " + endpoint);
   }
   assert.match(html, /id="global-search-results"/);
-  assert.match(html, /Search everything across your XûQ workspace/);
+  assert.match(html, /Search everything or type > for commands/);
   assert.match(js, /Promise\.allSettled\(uniquePaths/);
   assert.match(js, /safeGlobalSearchText/);
   assert.match(js, /details_json/);
