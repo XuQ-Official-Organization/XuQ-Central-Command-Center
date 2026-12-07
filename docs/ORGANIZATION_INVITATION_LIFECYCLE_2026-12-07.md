@@ -13,6 +13,8 @@ All endpoints are behind the Worker Cloudflare Access JWT authentication boundar
 - `DELETE /api/organizations/:organizationId/invitations/:invitationId` — administrator-only. Revokes a pending, unexpired invitation.
 - `POST /api/organization-invitations/accept` — requires a one-time token and the signed-in Cloudflare Access identity to contain an email claim matching the invitation.
 
+The Organization view exposes invitation creation, listing, revocation, and acceptance controls. The canonical organization ID must be provisioned by the owner; the interface does not create or guess it.
+
 ## Security properties
 
 - The invitation token is 256 bits of cryptographically random data. Only its SHA-256 hash is persisted.
