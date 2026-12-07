@@ -18,7 +18,7 @@ test("organization membership APIs use the authenticated Access subject and serv
   assert.match(api, /updateOrganizationMembership\(env/);
   assert.match(api, /listOrganizationAuditEvents\(env, organizationAuditMatch\[1\]!, ownerId\)/);
   assert.match(service, /authorizeOrganizationPermission\(\s*env, organizationId, authenticatedSubjectId, "organization:administer"/);
-  assert.match(service, /input\.actorSubjectId !== input\.targetSubjectId/);
+  assert.match(service, /input\.actorSubjectId === input\.targetSubjectId/);
   assert.match(service, /organization_membership_role_forbidden/);
   assert.match(service, /organization_last_owner_required/);
   assert.match(service, /WHERE organization_id = \? AND subject_id = \?/);
