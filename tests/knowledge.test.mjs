@@ -88,7 +88,7 @@ test("Knowledge portable token index schema is relational, owner-scoped, and cas
 });
 
 test("Knowledge tokenization is deterministic, Unicode-aware, bounded, and field-ranked", async () => {
-  const source = await readFile(new URL("../src/operations/knowledge-search-index.ts", import.meta.url), "utf8");
+  const source = await readFile(new URL("../src/operations/knowledge-service.ts", import.meta.url), "utf8");
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
   }).outputText;
@@ -114,7 +114,7 @@ test("Knowledge tokenization is deterministic, Unicode-aware, bounded, and field
 });
 
 test("Knowledge tokenization ignores malformed tags and oversized tokens", async () => {
-  const source = await readFile(new URL("../src/operations/knowledge-search-index.ts", import.meta.url), "utf8");
+  const source = await readFile(new URL("../src/operations/knowledge-service.ts", import.meta.url), "utf8");
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
   }).outputText;
