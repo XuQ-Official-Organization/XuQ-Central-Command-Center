@@ -208,9 +208,9 @@ function replayResult(receipt: { source_sha256: string; result_json: string }, s
 }
 
 /**
- * Atomic additive restore engine. It is intentionally not wired to an API route.
- * Every invocation requires a one-use owner approval bound to the exact backup
- * fingerprint. The function is intentionally not wired to an HTTP route.
+ * Atomic additive restore engine. The API exposes it only behind the default-off
+ * BACKUP_V2_RESTORE_ENABLED gate. Every invocation requires a one-use owner
+ * approval bound to the exact backup fingerprint and authenticated owner actor.
  */
 export async function restoreBackupV2(
   env: Env,
