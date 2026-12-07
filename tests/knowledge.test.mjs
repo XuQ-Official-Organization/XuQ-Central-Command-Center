@@ -68,3 +68,10 @@ test("Knowledge UI exposes owner-scoped document editing and version history wit
   assert.match(app, /Open HTTPS reference/);
   assert.doesNotMatch(app, /fetch\(item\.source_url/);
 });
+
+test("Knowledge search includes normalized document tags in both status-filtered and unfiltered queries", async () => {
+  const service = await readFile(new URL("../src/operations/knowledge-service.ts", import.meta.url), "utf8");
+  assert.ok(service.includes("OR tags_json LIKE ? ESCAPE"), "tag JSON must be part of both search predicates");
+  assert.match(service, /pattern, pattern, pattern, pattern, safeLimit/);
+  assert.match(service, /safeQuery, pattern, pattern, pattern, pattern, safeLimit/);
+});
