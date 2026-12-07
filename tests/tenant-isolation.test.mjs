@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import ts from "typescript";
 import { readFile } from "node:fs/promises";
+import { DatabaseSync } from "node:sqlite";
 
 const loadService = async (path) => {
   let source = await readFile(new URL("../" + path, import.meta.url), "utf8");
