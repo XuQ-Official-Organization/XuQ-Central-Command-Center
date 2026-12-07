@@ -424,9 +424,10 @@
       <section id="knowledge-section" class="knowledge-section" hidden aria-labelledby="knowledge-title">
         <div class="integrations-heading">
           <div><span class="section-kicker">OWNER-SCOPED KNOWLEDGE BASE</span><h2 id="knowledge-title">Knowledge</h2><p>Store notes, operating procedures, research, and HTTPS references with version history and searchable content. External sources are not fetched automatically.</p></div>
-          <div class="task-heading-actions"><label class="task-filter-label" for="knowledge-status-filter">STATUS</label><select id="knowledge-status-filter" class="task-status-filter"><option value="">All documents</option><option value="draft">Draft</option><option value="published">Published</option><option value="archived">Archived</option></select><button id="refresh-knowledge" class="secondary-button" type="button">↻ Refresh</button></div>
+          <div class="task-heading-actions"><label class="task-filter-label" for="knowledge-status-filter">STATUS</label><select id="knowledge-status-filter" class="task-status-filter"><option value="">All documents</option><option value="draft">Draft</option><option value="published">Published</option><option value="archived">Archived</option></select><button id="knowledge-index-maintain" class="secondary-button" type="button">Build / verify search index</button><button id="refresh-knowledge" class="secondary-button" type="button">↻ Refresh</button></div>
         </div>
         <div id="knowledge-notice" class="notice" role="status" aria-live="polite"></div>
+        <div id="knowledge-index-status" class="notice" role="status" aria-live="polite">Search index status has not been checked.</div>
         <div class="task-summary"><span id="knowledge-count">0 documents</span><span>Each content edit creates an immutable version.</span></div>
         <div id="knowledge-list" class="knowledge-list"><div class="loading">Loading Knowledge library…</div></div>
       </section>
