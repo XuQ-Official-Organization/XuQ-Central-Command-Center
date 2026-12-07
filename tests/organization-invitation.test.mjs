@@ -88,7 +88,7 @@ test("invitation acceptance binds the token to the signed-in email and subject a
   assert.match(db.statements[0].sql, /token_sha256/);
   assert.match(db.statements[2].sql, /INSERT INTO organization_memberships/);
   assert.match(db.statements[2].sql, /CASE WHEN i.status = 'accepted'/);
-  assert.equal(db.statements[2].values[1], "access-member-sub");
+  assert.equal(db.statements[2].values[2], "access-member-sub");
   assert.match(db.statements[3].sql, /organization\.invitation\.accepted/);
 });
 
