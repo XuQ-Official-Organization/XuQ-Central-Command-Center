@@ -275,3 +275,30 @@ The validator also applies exact per-dataset field allowlists, required-field ch
 - Credential-like values are rejected in portable text, in addition to secret-like field names.
 
 **Important implementation boundary:** the validator currently checks an envelope only. It does not transform records, generate new IDs, establish owner scope, query D1, or perform restore writes. Export generation, preview, relationship validation, safe transformation, atomic restore, rollback and end-to-end tests remain unimplemented. Do not treat a validator-pass as restore authorization.
+
+
+## Source-verified v2 validator column contract (migration 0001–0022)
+
+The initial validator field lists have now been checked against the actual table definitions and service-layer types for the nine allowlisted datasets. The validator intentionally excludes owner and timestamp columns and imports only inert application data.
+
+| Dataset | SQL source | Accepted fields | Required fields | Restore constraints |
+|---|---|---|---|---|
+| `projects` | 0001, 0002 | id, name, description, notes, icon, color, sort_order, kind, parent_id, status | id, name | Unique IDs; parent IDs must resolve within export; no self-parent or cycles |
+| `shortcuts` | 0001, 0003 | id, project_id, title, url, category, description, favorite, sort_order, environment, provider | id, project_id, title, url | Unique IDs; project reference must resolve; HTTP(S) only; no URL credentials |
+| `tasks` | 0008 | id, workspace_id, title, description, priority, due_at, sort_order, status | id, title, status | Unique IDs; workspace reference must resolve; only inbox state accepted; assigned_agent_id and all run/event/dependency history excluded |
+| `agent_profiles` | 0009 | id, display_name, role, description, agent_type, status, provider_key, model_key, capabilities_json, operating_mode | id, display_name, role, status, operating_mode | Unique IDs; draft/manual_only only; provider/model keys are inert metadata; bounded capability list; assignments/events excluded |
+| `knowledge_documents` | 0010 | id, title, description, content, source_type, source_url, status, tags_json, current_version | id, title, content, status, current_version | Unique IDs; draft/version 1 only; HTTPS link URLs; bounded tags; all version/event history excluded |
+| `task_templates` | 0015 | id, title, description, priority, due_offset_days | id, title, priority | Unique IDs; due offset null or 0–365; created_from_task_id excluded |
+| `admin_account_profiles` | 0022 | organization_display_name, contact_label, timezone | all three | Owner primary key supplied only by authenticated restore target; valid IANA timezone |
+| `admin_preferences` | 0022 | theme, density, date_format, default_landing_view | all four | Enumerated values only; owner primary key supplied by restore target |
+| `admin_notification_preferences` | 0022 | in_app_tasks, in_app_approvals, in_app_security, in_app_automation | all four | Boolean integers 0/1 only; owner primary key supplied by restore target |
+
+Further source checks:
+- Projects add `kind`, `parent_id`, and `status` in migration 0002; shortcuts add `environment` and `provider` in migration 0003.
+- Tasks include a nullable `workspace_id`, an assigned-agent pointer, and lifecycle fields. The validator deliberately does not accept assigned-agent pointers, timestamps, or execution state.
+- Agent profile provider/model identifiers are not credentials and remain inert because imported profiles are forced to `draft` + `manual_only`; no agent assignment or execution records are portable.
+- Knowledge document source URLs are HTTPS-only in the service layer; version rows and events are excluded.
+- Administration profile/preference tables use `owner_id` as their primary key. The export never carries that authority key; a future restore must bind the authenticated destination owner rather than trust backup input.
+- Relationship validation now rejects duplicate IDs, orphaned shortcut/project links, orphaned task/workspace links, self-parenting, and cyclic project hierarchies before a restore preview can be considered.
+
+This is a source-code/schema contract audit, not a claim that restore code is complete. Before restore implementation, add tests against actual D1 column metadata and verify the destination schema version. Export generation, restore preview, new-ID mapping, transaction/rollback, and full round-trip tests remain outstanding.
