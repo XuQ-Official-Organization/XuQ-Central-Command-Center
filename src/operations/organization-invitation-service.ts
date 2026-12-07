@@ -1,0 +1,108 @@
+import type { Env } from "../types";
+import { authorizeOrganizationPermission } from "./organization-membership-service";
+
+export type OrganizationInviteRole = "administrator" | "operator" | "viewer";
+
+const normalizeEmail = (value: string): string => value.trim().toLowerCase();
+const sha256Hex = async (value: string): Promise<string> => {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+};
+const randomToken = (): string => {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+};
+const validEmail = (value: string): boolean =>
+  value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+
+export async function createOrganizationInvitation(
+  env: Env,
+  input: { organizationId: string; actorSubject: string; inviteeEmail: string; role: OrganizationInviteRole; expiresInHours?: number }
+): Promise<{ id: string; token: string; role: OrganizationInviteRole; expiresAt: string }> {
+  const actor = await authorizeOrganizationPermission(env, input.organizationId, input.actorSubject, "organization:administer");
+  if (!actor) throw new Error("organization_permission_denied");
+  const email = normalizeEmail(input.inviteeEmail);
+  if (!validEmail(email)) throw new Error("organization_invitation_email_invalid");
+  if (!["administrator", "operator", "viewer"].includes(input.role)) throw new Error("organization_invitation_role_invalid");
+  const hours = input.expiresInHours ?? 72;
+  if (!Number.isInteger(hours) || hours < 1 || hours > 168) throw new Error("organization_invitation_expiry_invalid");
+
+  const token = randomToken();
+  const [emailHash, tokenHash] = await Promise.all([sha256Hex(email), sha256Hex(token)]);
+  const id = crypto.randomUUID();
+  const expiresAt = new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO organization_invitations (id, organization_id, invitee_email_sha256, token_sha256, role, status, invited_by_subject, expires_at) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)"
+    ).bind(id, input.organizationId, emailHash, tokenHash, input.role, input.actorSubject, expiresAt),
+    env.DB.prepare(
+      "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, target_subject, details_json) SELECT ?, ?, ?, 'organization.invitation.created', NULL, ? WHERE EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id = ? AND subject_id = ? AND status = 'active')"
+    ).bind(crypto.randomUUID(), input.organizationId, input.actorSubject, JSON.stringify({ invitation_id: id, role: input.role, expires_at: expiresAt }), input.organizationId, input.actorSubject)
+  ]);
+  return { id, token, role: input.role, expiresAt };
+}
+
+export async function listOrganizationInvitations(
+  env: Env, organizationId: string, actorSubject: string
+): Promise<Array<Record<string, unknown>>> {
+  const actor = await authorizeOrganizationPermission(env, organizationId, actorSubject, "organization:administer");
+  if (!actor) throw new Error("organization_permission_denied");
+  const result = await env.DB.prepare(
+    "SELECT id, role, status, invited_by_subject, accepted_by_subject, expires_at, accepted_at, created_at FROM organization_invitations WHERE organization_id = ? ORDER BY created_at DESC LIMIT 100"
+  ).bind(organizationId).all<Record<string, unknown>>();
+  return result.results;
+}
+
+export async function revokeOrganizationInvitation(
+  env: Env, input: { organizationId: string; invitationId: string; actorSubject: string }
+): Promise<boolean> {
+  const actor = await authorizeOrganizationPermission(env, input.organizationId, input.actorSubject, "organization:administer");
+  if (!actor) throw new Error("organization_permission_denied");
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE organization_invitations SET status = 'revoked', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND organization_id = ? AND status = 'pending' AND expires_at > CURRENT_TIMESTAMP"
+    ).bind(input.invitationId, input.organizationId),
+    env.DB.prepare(
+      "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, details_json) SELECT ?, ?, ?, 'organization.invitation.revoked', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), input.organizationId, input.actorSubject, JSON.stringify({ invitation_id: input.invitationId }))
+  ]);
+  return Number(results[0]?.meta?.changes ?? 0) === 1;
+}
+
+/**
+ * Accepts only a signed Cloudflare Access email claim matching the invitation.
+ * The raw invitation token is never persisted. The D1 batch consumes the
+ * invitation, creates the membership, and appends its audit event atomically.
+ */
+export async function acceptOrganizationInvitation(
+  env: Env,
+  input: { token: string; authenticatedSubject: string; authenticatedEmail: string }
+): Promise<{ organizationId: string; role: OrganizationInviteRole }> {
+  if (!input.token || input.token.length !== 64 || !input.authenticatedSubject || input.authenticatedSubject.length > 255) {
+    throw new Error("organization_invitation_invalid");
+  }
+  const email = normalizeEmail(input.authenticatedEmail);
+  if (!validEmail(email)) throw new Error("organization_invitation_email_mismatch");
+  const [tokenHash, emailHash] = await Promise.all([sha256Hex(input.token), sha256Hex(email)]);
+  const invitation = await env.DB.prepare(
+    "SELECT id, organization_id, role FROM organization_invitations WHERE token_sha256 = ? AND invitee_email_sha256 = ? AND status = 'pending' AND expires_at > CURRENT_TIMESTAMP LIMIT 1"
+  ).bind(tokenHash, emailHash).first<{ id: string; organization_id: string; role: OrganizationInviteRole }>();
+  if (!invitation) throw new Error("organization_invitation_invalid_or_expired");
+
+  const acceptedAt = new Date().toISOString();
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE organization_invitations SET status = 'accepted', accepted_by_subject = ?, accepted_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND token_sha256 = ? AND invitee_email_sha256 = ? AND status = 'pending' AND expires_at > CURRENT_TIMESTAMP"
+    ).bind(input.authenticatedSubject, acceptedAt, invitation.id, tokenHash, emailHash),
+    env.DB.prepare(
+      "INSERT INTO organization_memberships (organization_id, subject_id, role, status, invited_by_subject, joined_at) SELECT organization_id, ?, role, 'active', invited_by_subject, ? FROM organization_invitations WHERE id = ? AND status = 'accepted' AND accepted_by_subject = ? AND accepted_at = ? AND changes() = 1"
+    ).bind(input.authenticatedSubject, acceptedAt, invitation.id, input.authenticatedSubject, acceptedAt),
+    env.DB.prepare(
+      "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, details_json) SELECT ?, ?, ?, 'organization.invitation.accepted', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), invitation.organization_id, input.authenticatedSubject, JSON.stringify({ invitation_id: invitation.id, role: invitation.role }))
+  ]);
+  if (Number(results[0]?.meta?.changes ?? 0) !== 1 || Number(results[1]?.meta?.changes ?? 0) !== 1) {
+    throw new Error("organization_invitation_invalid_or_already_used");
+  }
+  return { organizationId: invitation.organization_id, role: invitation.role };
+}
