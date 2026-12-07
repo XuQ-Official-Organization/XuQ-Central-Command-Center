@@ -262,7 +262,7 @@ export async function verifyKnowledgeSearchIndex(
       description_hits: Number(row.description_hits),
       content_hits: Number(row.content_hits),
       tag_hits: Number(row.tag_hits)
-    }));
+    })).sort((left, right) => left.token < right.token ? -1 : left.token > right.token ? 1 : 0);
     const exact = marker !== null &&
       Number(marker.indexed_version) === document.current_version &&
       Number(marker.token_count) === expectedRows.length &&
