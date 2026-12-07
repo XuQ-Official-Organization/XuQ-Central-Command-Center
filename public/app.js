@@ -522,7 +522,7 @@ const loadKnowledgeIndexStatus = async () => {
     const result = await api("/api/knowledge/index/status");
     const index = result.index;
     panel.textContent = index.ready
-      ? "Search index verified: " + index.verified_documents + " of " + index.total_documents + " documents. Indexed search remains disabled until its separate search integration is released."
+      ? "Search index verified: " + index.verified_documents + " of " + index.total_documents + " documents. Verified indexed search is active for this owner; if the index is not ready, search safely falls back to the existing database search."
       : index.pending_documents + " documents still need indexing or verification. The existing safe search remains active.";
     button.disabled = false;
   } catch {
@@ -558,7 +558,7 @@ const maintainKnowledgeIndex = async () => {
     const status = await api("/api/knowledge/index/status");
     const index = status.index;
     panel.textContent = index.ready
-      ? "Search index verified: " + index.verified_documents + " of " + index.total_documents + " documents. Indexed search remains disabled until its separate search integration is released."
+      ? "Search index verified: " + index.verified_documents + " of " + index.total_documents + " documents. Verified indexed search is active for this owner; if the index is not ready, search safely falls back to the existing database search."
       : index.pending_documents + " documents remain unverified. Run maintenance again after resolving any concurrent document changes.";
   } catch (error) {
     panel.textContent = error.message + " Existing Knowledge search remains active.";
