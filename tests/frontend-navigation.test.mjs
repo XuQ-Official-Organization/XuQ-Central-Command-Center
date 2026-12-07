@@ -4,12 +4,12 @@ import { readFile } from "node:fs/promises";
 import { Script } from "node:vm";
 
 const root = new URL("../", import.meta.url);
-const [html, js, publicJs, css, canonicalCss] = await Promise.all([
+const [html, js, publicJs, css, canonicalCss, indexSource, serviceWorker] = await Promise.all([
   readFile(new URL("public/index.html", root), "utf8"),
   readFile(new URL("src/assets/app.js.txt", root), "utf8"),
   readFile(new URL("public/app.js", root), "utf8"),
   readFile(new URL("public/styles.css", root), "utf8"),
-  readFile(new URL("src/assets/styles.css.txt", root), "utf8")
+  readFile(new URL("src/assets/styles.css.txt", root), "utf8"),\n  readFile(new URL("src/index.ts", root), "utf8"),\n  readFile(new URL("src/assets/sw.js.txt", root), "utf8")
 ]);
 
 test("mobile More menu exposes every desktop destination outside the primary tabs", () => {
@@ -66,4 +66,20 @@ test("GitHub App callback feedback runs only after showNotice is initialized", (
   const callbackIndex = js.indexOf('if (initialGitHubInstall) {');
   assert.ok(showNoticeIndex >= 0, "showNotice declaration exists");
   assert.ok(callbackIndex > showNoticeIndex, "GitHub callback runs after showNotice initialization");
+});
+
+
+test("touch navigation remains visible and tappable for Android desktop-site viewports", () => {
+  assert.match(css, /@media\\s*\\(max-width:900px\\),\\s*\\(pointer:coarse\\)\\s*and\\s*\\(max-width:1100px\\)/);
+  assert.match(css, /\\.mobile-nav\\{[^}]*z-index:1000!important/);
+  assert.match(css, /\\.mobile-nav-item\\{[^}]*min-height:48px/);
+  assert.match(css, /\\.mobile-module-link\\{[^}]*touch-action:manipulation/);
+});
+
+test("PWA shell never caches authenticated API responses", () => {
+  assert.match(html, /rel="manifest" href="\\/manifest\\.webmanifest"/);
+  assert.match(indexSource, /pathname === "\\/sw\\.js"/);
+  assert.match(serviceWorker, /url\\.pathname\\.startsWith\\("\\/api\\\/"\\)/);
+  assert.doesNotMatch(serviceWorker, /cache\\.put\\([^)]*\\/api\\//);
+  assert.match(js, /serviceWorker\\.register\\("\\/sw\\.js"/);
 });
