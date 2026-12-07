@@ -6,7 +6,7 @@
 - Latest verified implementation code commit: `c36fea0180e9ca6edfa0ff1804fe034b3f796a8d`; subsequent commits on this branch reconcile documentation/evidence only. This code commit passed 396 tests and all CI, security and Worker/static-assets build checks.
 - PR #82: open, Draft, unmerged; latest head `978865919ef9ad51892ebfa610f9a27d85cdc6c2`, base `main` at `5015e7f0f951e4a84d248109242711fb1f370754`.
 - Latest verified CI on implementation code commit `c36fea0180e9ca6edfa0ff1804fe034b3f796a8d`: **397 tests passed, 0 failed**; typecheck, browser JavaScript syntax, whitespace checks, dependency audit, secret scanning, Repository Security and Worker/static-assets build artifact all passed. Approval request expiry now defaults to 15 minutes and is clamped to a 1-minute–24-hour window; tests cover the default and both clamp boundaries.
-- Current capability matrix: 224 rows; **150 Partial, 74 Unverified, 0 Verified**. This is source/test evidence assessment only; no capability is called fully verified without authenticated runtime and release evidence.
+- Current capability matrix: 224 rows; **151 Partial, 73 Unverified, 0 Verified**. This is source/test evidence assessment only; no capability is called fully verified without authenticated runtime and release evidence.
 - PR #84: open, Draft, documentation-only, latest head `f1fda69777b3ce1303ad5b2ab6567f4ee552ed25`; it corrects the README's full product scope and production baseline. Neither PR has been merged.
 - Candidate implementation includes early delegated New Task handling, sidebar recovery with module-specific data loaders, Organization and GitHub views, read-only GitHub PR/branch/commit/Actions/artifact/Dependabot insights, provider inventory, resource lifecycle/search, project dependencies, paginated Workforce activity history with exact owner-scoped total/has-more metadata and expandable event details, database-level transitive dependency-cycle guards in candidate migration 0026, and a bounded configurable approval-request expiry (15-minute default, 1-minute to 24-hour clamp).
 - Production audit dated 2026-12-07: Worker `xuq-central-command-center`, version 12, serves 100% traffic from source commit `5015e7f0f951e4a84d248109242711fb1f370754`; D1 binding is `xuq-central-command-center-db`; production migration ledger is 0001–0025. Candidate migration 0026 is **not applied**. Production still serves the older `main` assets and does not include the PR #82 fixes/features.
@@ -739,3 +739,13 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 - [ ] Date/type filters, export/retention controls, deeper audit search and authenticated multi-user runtime acceptance remain incomplete. Capability 64 is **Partial**, not Verified.
 - [x] Updated the canonical matrix and integrity-test expectations: **150 Partial, 74 Unverified, 0 Verified**.
 
+
+
+### Universal Command Interface — 2026-12-07
+- [x] Add the searchable `>` command mode to the global search field.
+- [x] Add allowlisted commands for all current module destinations, portfolio views, create-dialog entry points, theme switching and workspace refresh.
+- [x] Keep create commands dialog-only; no record is submitted and no agent, automation, AI provider, MCP, merge or deployment action is exposed.
+- [x] Preserve normal global search and active-module filtering when command mode is not active.
+- [x] Add command catalog integrity and keyboard navigation regression tests.
+- [ ] Verify on authenticated Android and desktop sessions.
+- [ ] Natural-language interpretation and user-configurable command registration remain incomplete.
