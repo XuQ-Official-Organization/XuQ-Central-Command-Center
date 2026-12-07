@@ -24,6 +24,7 @@ export async function createOrganizationInvitation(
   const email = normalizeEmail(input.inviteeEmail);
   if (!validEmail(email)) throw new Error("organization_invitation_email_invalid");
   if (!["administrator", "operator", "viewer"].includes(input.role)) throw new Error("organization_invitation_role_invalid");
+  if (actor.role !== "owner" && input.role === "administrator") throw new Error("organization_invitation_role_forbidden");
   const hours = input.expiresInHours ?? 72;
   if (!Number.isInteger(hours) || hours < 1 || hours > 168) throw new Error("organization_invitation_expiry_invalid");
 
