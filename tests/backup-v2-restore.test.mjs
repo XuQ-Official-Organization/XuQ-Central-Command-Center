@@ -263,6 +263,8 @@ test("restore HTTP route is default-off and requires exact owner approval", asyn
   ]);
   assert.match(types, /BACKUP_V2_RESTORE_ENABLED\?: string/);
   assert.match(api, /if \(env\.BACKUP_V2_RESTORE_ENABLED !== "true"\)/);
+  assert.match(api, /backupRestoreSchemaReady\(env\)/);
+  assert.match(api, /backup_restore_migration_required/);
   assert.match(api, /path === "\/api\/import\/restore"/);
   assert.match(api, /restoreBackupV2\(\s*env,\s*ownerId,\s*ownerId/);
   assert.match(api, /path === "\/api\/import\/restore" \? 6 \* 1024 \* 1024/);
