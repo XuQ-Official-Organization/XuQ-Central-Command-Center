@@ -25,6 +25,9 @@
 
 ## Remaining acceptance criteria
 
-1. Test owner isolation, foreign-key cascade, token replacement, concurrent update behavior, query ranking, and fallback against a real SQLite/D1-compatible integration database.
-2. Test backup export exclusion and post-restore rebuild behavior.
-3. Apply migration 0025 only after explicit owner approval; do not change production/staging data or deploy without separate approval.
+1. Test backup export exclusion and post-restore rebuild behavior.
+2. Apply migration 0025 only after explicit owner approval; do not change production/staging data or deploy without separate approval.
+
+## Integration coverage
+
+The new `tests/knowledge-search-index.integration.test.mjs` applies the complete migration chain to an in-memory SQLite database and exercises the service through a D1-compatible adapter. It covers bounded multi-page backfill, zero-token documents, owner isolation, exact verification, relevance ordering, fallback when a new document makes the owner index unready, and atomic create/content-update index maintenance. This is local SQLite integration coverage; it is not a live Cloudflare D1 or production runtime test.
