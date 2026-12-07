@@ -15,6 +15,18 @@ const [html, js, publicJs, css, canonicalCss, apiSource, serviceWorker, workerSo
   readFile(new URL("src/index.ts", root), "utf8")
 ]);
 
+test("New Task uses an early delegated handler and does not depend on late feature initialization", () => {
+  const earlyHandler = js.indexOf('const addTaskButton = target?.closest("#add-task")');
+  const stateDeclaration = js.indexOf("const state = {");
+  const laterInitializers = js.indexOf('$("#refresh-operations").addEventListener');
+  assert.ok(earlyHandler > 0 && earlyHandler < stateDeclaration, "task click delegation is installed before application feature initialization");
+  assert.ok(laterInitializers > stateDeclaration, "the normal feature initializer remains later in startup");
+  assert.match(js, /form\.reset\(\);[\s\S]*?workspace\.replaceChildren\(new Option\("Unassigned workspace", ""\)\)/);
+  assert.match(js, /if \(!dialog\.open\) dialog\.showModal\(\)/);
+  assert.match(js, /Task creation is unavailable because the task form could not be initialized/);
+  assert.doesNotMatch(js, /\$\("#add-task"\)\.addEventListener\("click"/);
+});
+
 test("mobile More menu exposes every desktop destination outside the primary tabs", () => {
   const desktopViews = new Set(
     [...html.matchAll(/<button class="nav-item(?: active)?" data-view="([^"]+)"/g)].map((match) => match[1])
