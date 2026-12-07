@@ -268,6 +268,15 @@ async function sha256Hex(value: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+export async function createBackupV2ManifestEntry(rows: Record<string, unknown>[]): Promise<BackupV2ManifestEntry> {
+  const canonical = canonicalize(rows);
+  return {
+    record_count: rows.length,
+    byte_count: new TextEncoder().encode(canonical).byteLength,
+    sha256: await sha256Hex(canonical)
+  };
+}
+
 function isNonNegativeSafeInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
