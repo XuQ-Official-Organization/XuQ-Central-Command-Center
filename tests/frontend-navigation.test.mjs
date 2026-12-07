@@ -475,6 +475,12 @@ test("early sidebar navigation recovers visually when the primary view transitio
   assert.match(js, /try \{\s*navigate\(view\);\s*\} catch \(error\) \{[\s\S]*?showFallbackView\(\);/);
   assert.match(js, /showFallbackView\(\);\s*\}\s*const dialog = document\.querySelector\("#mobile-more-dialog"\)/);
   assert.match(js, /const active = item\.dataset\.view === view;[\s\S]*?item\.setAttribute\("aria-current", "page"\);[\s\S]*?item\.removeAttribute\("aria-current"\)/);
+  assert.match(js, /const fallbackLoader = window\.__xuqLoadView/);
+  assert.match(js, /Promise\.resolve\(fallbackLoader\(view\)\)\.catch/);
+  assert.match(js, /window\.__xuqLoadView = \(view\) =>/);
+  for (const loader of ["loadOrganization","loadGitHubWorkspace","loadTasks","loadWorkforce","loadCentralAgent","loadOrchestrator","loadAutomation","loadAIOffices","loadMessenger","loadKnowledge","loadIntegrations","loadAIProviders","loadMCPRegistry","loadSecurity","loadMonitoring","loadAnalytics","loadApprovals","loadAdmin"]) {
+    assert.ok(js.includes(loader), loader + " must be available to the recovery loader");
+  }
 });
 
 test("every sidebar module has a matching content section and data loader", () => {
