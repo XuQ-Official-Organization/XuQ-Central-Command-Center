@@ -225,6 +225,33 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     }
   }
 
+  if (request.method === "GET" && path === "/api/import/restore/status") {
+    const fingerprint = url.searchParams.get("source_sha256") ?? "";
+    if (!/^[a-f0-9]{64}$/.test(fingerprint)) {
+      return json({ error: "A valid backup fingerprint is required.", code: "backup_fingerprint_invalid" }, 400);
+    }
+    if (!(await backupRestoreSchemaReady(env))) {
+      return json({ available: false, restored: false });
+    }
+    try {
+      const idempotencyKey = "backup-v2-" + fingerprint;
+      const receipt = await env.DB.prepare(
+        "SELECT result_json, created_at FROM backup_restore_receipts WHERE owner_id = ? AND idempotency_key = ? AND source_sha256 = ?"
+      ).bind(ownerId, idempotencyKey, fingerprint).first<{ result_json: string; created_at: string }>();
+      if (!receipt) return json({ available: true, restored: false });
+      const result = JSON.parse(receipt.result_json) as { total_records?: number; restored?: Record<string, number> };
+      return json({
+        available: true,
+        restored: true,
+        created_at: receipt.created_at,
+        total_records: Number(result.total_records ?? 0),
+        restored_counts: result.restored ?? {}
+      });
+    } catch {
+      return json({ error: "The restore receipt could not be read.", code: "backup_restore_status_unavailable" }, 503);
+    }
+  }
+
   if (request.method === "POST" && path === "/api/import/preview") {
     let backup: unknown;
     try {
