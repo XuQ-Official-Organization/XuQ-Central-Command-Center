@@ -1,6 +1,8 @@
 export interface Env {
   DB: D1Database;
   APP_NAME?: string;
+  /** Default-off HTTP restore gate; enable only after separate owner approval. */
+  BACKUP_V2_RESTORE_ENABLED?: string;
   ACCESS_TEAM_DOMAIN?: string;
   ACCESS_AUD?: string;
   /** Base64url-encoded 32-byte AES-256 key stored only as a Worker secret. */
