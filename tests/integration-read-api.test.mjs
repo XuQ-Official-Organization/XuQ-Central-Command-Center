@@ -362,3 +362,15 @@ test("resource inventory search is parameterized and available in the UI", async
   assert.match(app, /Technical details/);
   assert.match(app, /escapeHtml\(String\(value\)\)/);
 });
+
+test("Cloudflare R2 and Workers KV discovery controls are accepted by the authenticated API dispatcher", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const discover = api.slice(api.indexOf('const discoverMatch = path.match'), api.indexOf('const resourceWorkspaceMatch = path.match'));
+  assert.match(discover, /connection\.provider_key === "cloudflare" && \["worker", "d1_database", "r2_bucket", "kv_namespace"\]\.includes\(requestedType\)/);
+  assert.match(discover, /createCloudflareAdapter/);
+  assert.match(discover, /adapter\.discoverResources\(context, requestedType, effectiveCursor\)/);
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  for (const type of ["worker", "d1_database", "r2_bucket", "kv_namespace"]) {
+    assert.match(app, new RegExp('data-discover="' + type + '"'));
+  }
+});

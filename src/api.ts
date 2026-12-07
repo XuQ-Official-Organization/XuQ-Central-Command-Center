@@ -2084,7 +2084,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     };
     let page;
     try {
-    if (connection.provider_key === "cloudflare" && ["worker", "d1_database"].includes(requestedType)) {
+    if (connection.provider_key === "cloudflare" && ["worker", "d1_database", "r2_bucket", "kv_namespace"].includes(requestedType)) {
       const previous = cursor === null ? await env.DB.prepare(
         "SELECT cursor, status FROM provider_sync_state WHERE owner_id = ? AND connection_id = ? AND resource_type = ?"
       ).bind(ownerId, connection.id, requestedType).first<{ cursor: string | null; status: string }>() : null;
