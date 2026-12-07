@@ -295,3 +295,22 @@ test("project dependency routes are registered for reads and same-origin replace
   assert.match(route, /listProjectDependencies/);
   assert.match(route, /replaceProjectDependencies/);
 });
+
+test("resource lifecycle transitions are owner-scoped, same-origin guarded and audited", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const start = api.indexOf("const resourceLifecycleMatch = path.match");
+  const end = api.indexOf("const resourceWorkspaceMatch = path.match", start);
+  assert.ok(start >= 0 && end > start, "Resource lifecycle route must be registered");
+  const route = api.slice(start, end);
+  assert.match(route, /request\.method === "PATCH"/);
+  assert.match(route, /isSameOriginJson\(request, url\)/);
+  assert.match(route, /\["active", "paused", "archived"\]/);
+  assert.match(route, /WHERE id = \? AND owner_id = \?/);
+  assert.match(route, /UPDATE resource_inventory SET lifecycle = \?/);
+  assert.match(route, /INSERT INTO audit_events/);
+  assert.match(route, /resource\.lifecycle\.changed/);
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /data-resource-lifecycle/);
+  assert.match(app, /data-save-resource-lifecycle/);
+  assert.match(app, /\/api\/resources\/".*\/lifecycle/);
+});
