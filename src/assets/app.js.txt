@@ -1242,6 +1242,38 @@ const renderAnalyticsCharts = (analytics, snapshots, targets = {}) => {
     }
   }
 };
+const renderProviderConnectionStackedChart = (analytics) => {
+  const target = $("#analytics-provider-stacked-bar");
+  if (!target) return;
+  const grouped = new Map();
+  for (const row of analytics?.connectionsByProvider || []) {
+    const provider = String(row.provider_key || "unknown");
+    const entry = grouped.get(provider) || { provider, connected: 0, other: 0 };
+    const count = Math.max(0, Number(row.count || 0));
+    if (row.status === "connected") entry.connected += count;
+    else entry.other += count;
+    grouped.set(provider, entry);
+  }
+  const rows = [...grouped.values()].filter((row) => row.connected + row.other > 0).sort((a, b) => a.provider.localeCompare(b.provider));
+  if (!rows.length) {
+    target.innerHTML = '<div class="integration-empty">No provider connection records are available for comparison.</div>';
+    return;
+  }
+  const height = Math.max(112, rows.length * 48 + 18);
+  const bars = rows.map((row, index) => {
+    const y = 12 + index * 48;
+    const total = row.connected + row.other;
+    const connectedWidth = row.connected / total * 280;
+    const otherWidth = Math.max(0, 280 - connectedWidth);
+    return '<text x="0" y="'+(y+14)+'" class="chart-label">'+escapeHtml(row.provider)+'</text>' +
+      '<rect x="145" y="'+y+'" width="280" height="18" rx="4" class="chart-track"></rect>' +
+      '<rect x="145" y="'+y+'" width="'+connectedWidth.toFixed(2)+'" height="18" rx="4" fill="'+analyticsChartPalette[0]+'"></rect>' +
+      '<rect x="'+(145+connectedWidth).toFixed(2)+'" y="'+y+'" width="'+otherWidth.toFixed(2)+'" height="18" rx="4" fill="'+analyticsChartPalette[2]+'"></rect>' +
+      '<text x="438" y="'+(y+14)+'" class="chart-value">'+escapeHtml(row.connected)+'/'+escapeHtml(total)+'</text>';
+  }).join("");
+  const legend = '<div class="chart-legend-item"><span style="--legend-color:'+analyticsChartPalette[0]+'"></span><span>Connected</span></div><div class="chart-legend-item"><span style="--legend-color:'+analyticsChartPalette[2]+'"></span><span>Other states</span></div>';
+  target.innerHTML = '<svg class="analytics-svg analytics-stacked-svg" viewBox="0 0 480 '+height+'" role="img" aria-labelledby="provider-mix-title provider-mix-desc"><title id="provider-mix-title">Provider connection mix</title><desc id="provider-mix-desc">Each provider bar represents 100 percent of its registered accounts, split between connected and other connection states.</desc>'+bars+'</svg><div class="chart-legend analytics-grouped-legend">'+legend+'</div>';
+};
 const renderProjectAnalyticsChart = (projects) => {
   const target = $("#analytics-project-grouped-bar");
   if (!target) return;
@@ -1310,6 +1342,7 @@ const loadAnalytics = async () => {
     renderAnalyticsCharts(state.analytics, state.analyticsSnapshots);
     const projects = projectAnalytics.projects || [];
     renderProjectAnalyticsChart(projects);
+    renderProviderConnectionStackedChart(state.analytics);
     $("#project-analytics").innerHTML = projects.length ? projects.map((project) => {
       const rate = project.completion_rate === null ? "No eligible tasks" : Number(project.completion_rate).toFixed(1) + "% complete";
       return '<article class="project-analytics-row"><div class="project-analytics-heading"><strong>'+escapeHtml(project.project_name)+'</strong><span class="integration-state state-'+escapeHtml(project.project_status)+'">'+escapeHtml(project.project_status.toUpperCase())+'</span></div><div class="project-analytics-metrics"><span>'+escapeHtml(project.total_tasks)+' tasks</span><span>'+escapeHtml(project.open_tasks)+' open</span><span>'+escapeHtml(project.blocked_tasks)+' blocked</span><span>'+escapeHtml(project.overdue_tasks)+' overdue</span><span>'+escapeHtml(project.completed_tasks)+' completed</span><span>'+escapeHtml(project.cancelled_tasks)+' cancelled</span></div><div class="project-analytics-foot"><strong>'+escapeHtml(rate)+'</strong><small>Last task activity: '+escapeHtml(project.last_task_activity || "No task activity")+'</small></div></article>';
@@ -1339,7 +1372,7 @@ const loadAnalytics = async () => {
     notice.textContent = "";
   } catch (error) {
     notice.textContent = error.message + " Required domain migrations must be applied before Analytics can aggregate every module.";
-    for (const selector of ["#analytics-status-bar", "#analytics-status-donut", "#analytics-history-line", "#analytics-project-grouped-bar"]) {
+    for (const selector of ["#analytics-status-bar", "#analytics-status-donut", "#analytics-history-line", "#analytics-project-grouped-bar", "#analytics-provider-stacked-bar"]) {
       const target = $(selector);
       if (target) target.innerHTML = '<div class="chart-empty"><strong>Chart data unavailable.</strong><span>'+escapeHtml(error.message)+'</span><span>Use Refresh to retry after the Analytics service is available.</span></div>';
     }
