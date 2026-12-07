@@ -97,6 +97,15 @@ test("rejects non-object rows and invalid numeric values", async () => {
   assert.ok((await validateBackupV2Envelope(invalidNumber)).errors.includes("backup_number_invalid:projects"));
 });
 
+test("rejects oversized aggregate record counts before checksum work", async () => {
+  const oversized = await makeEnvelope({
+    projects: Array.from({ length: 20_001 }, (_, index) => ({ id: `p-${index}` }))
+  });
+  const result = await validateBackupV2Envelope(oversized);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.includes("backup_record_limit_exceeded"));
+});
+
 test("validator source has no database, network, or restore side effects", async () => {
   assert.doesNotMatch(source, /D1Database|\.prepare\(|fetch\(|INSERT INTO|UPDATE |DELETE FROM|wrangler/);
   assert.match(source, /export async function validateBackupV2Envelope/);
