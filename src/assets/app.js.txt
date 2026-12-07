@@ -844,6 +844,9 @@ const loadWorkforce = async () => {
     state.agentEventOffset = state.agentEvents.length;
     state.agentEventsHasMore = Boolean(events.page?.has_more);
     state.tasks = tasks.tasks || [];
+    const routingSelect = $("#task-routing-select");
+    routingSelect.innerHTML = '<option value="">Choose a task</option>' + state.tasks.filter((task) => !["completed","cancelled"].includes(task.status)).map((task) => '<option value="'+escapeHtml(task.id)+'">'+escapeHtml(task.title)+' · '+escapeHtml(task.priority)+'</option>').join("");
+    $("#task-routing-run").disabled = !routingSelect.value && !state.tasks.some((task) => !["completed","cancelled"].includes(task.status));
     const openAssignments = state.agentAssignments.filter((item) => item.status === "proposed" || item.status === "accepted").length;
     $("#workforce-summary").innerHTML = [
       ["AGENTS", state.agents.length],
@@ -878,6 +881,37 @@ const loadWorkforce = async () => {
     notice.textContent = error.message + " If migrations 0008–0009 have not been approved and applied, Task Engine or Workforce data is not available yet.";
   }
 };
+const renderTaskRoutingPreview = (routing) => {
+  const candidates = routing.candidates || [];
+  $("#task-routing-results").innerHTML = '<div class="integration-summary">'+[
+    ["AVAILABLE CANDIDATES", routing.candidate_count],
+    ["SUGGESTED AGENT", routing.suggested_agent_id ? (candidates.find((item) => item.agent_id === routing.suggested_agent_id)?.agent_name || "Selected") : "No capability match"],
+    ["AUTOMATIC ASSIGNMENT", "DISABLED"]
+  ].map(([label,value]) => '<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("")+'</div>' +
+  (candidates.length ? candidates.map((item) => '<article class="project-impact-row"><div><strong>'+escapeHtml(item.agent_name)+(item.recommended?' · Suggested':'')+'</strong><small>'+escapeHtml(item.role)+' · '+escapeHtml(item.open_assignments)+' open assignments · Match score '+escapeHtml(item.match_score)+'</small><small>Matched capabilities: '+escapeHtml(item.matched_capabilities.length ? item.matched_capabilities.join(", ") : "None")+'</small><small>'+escapeHtml(item.recommendation_reason)+'</small></div><span class="integration-state '+(item.recommended?'state-attention':'state-catalog')+'">'+(item.recommended?'SUGGESTED':'CANDIDATE')+'</span></article>').join("") : '<div class="integration-empty">No available agents are registered. Create and activate an agent profile before comparing routing candidates.</div>');
+};
+const runTaskRoutingPreview = async () => {
+  const taskId = $("#task-routing-select").value;
+  const notice = $("#task-routing-notice");
+  if (!taskId) { notice.textContent = "Choose a task before previewing routing."; return; }
+  const button = $("#task-routing-run");
+  button.disabled = true;
+  notice.textContent = "Comparing declared capabilities and owner-scoped open workload…";
+  $("#task-routing-results").innerHTML = "";
+  try {
+    const result = await api("/api/tasks/"+encodeURIComponent(taskId)+"/routing-preview");
+    renderTaskRoutingPreview(result.routing);
+    notice.textContent = "Preview completed at "+new Date(result.routing.generated_at).toLocaleString()+". No assignment was created; execution and automatic routing remain disabled.";
+  } catch (error) {
+    notice.textContent = "Routing preview unavailable: "+error.message;
+  } finally { button.disabled = false; }
+};
+$("#task-routing-run").addEventListener("click", runTaskRoutingPreview);
+$("#task-routing-select").addEventListener("change", () => {
+  $("#task-routing-run").disabled = !$("#task-routing-select").value;
+  $("#task-routing-results").innerHTML = "";
+  $("#task-routing-notice").textContent = "Preview uses declared capability matches and current open assignment counts only.";
+});
 const filterWorkforce = () => {
   const query = state.query.trim().toLowerCase();
   for (const selector of ["#agent-directory", "#agent-performance", "#agent-assignments", "#agent-events"]) {
