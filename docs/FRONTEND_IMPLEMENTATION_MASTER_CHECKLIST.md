@@ -20,8 +20,8 @@
 | Feature | Frontend | Backend/API | Persistence | Authorization | Loading/error | Mobile/a11y | Tests | Runtime | Status |
 |---|---|---|---|---|---|---|---|---|---|
 | Analytics overview KPI cards | Existing implementation | `GET /api/analytics/overview` | D1 aggregate read model | Authenticated owner-scoped API | Existing error notice | Existing responsive summary | Existing analytics tests | Pending authenticated acceptance | IN PROGRESS |
-| Task status horizontal bar chart | Implemented in `public/app.js` | `tasksByStatus` from analytics overview | Existing D1 task records | Owner-scoped query | Empty state included; load failure handled by Analytics notice | SVG title/description; responsive card | `tests/analytics-charts.test.mjs`; PR #91 CI passed (446/446 suite) | Not deployed | TESTED |
-| Task status donut chart | Implemented in `public/app.js` | `tasksByStatus` from analytics overview | Existing D1 task records | Owner-scoped query | Empty state included | SVG title/description and textual legend | `tests/analytics-charts.test.mjs`; PR #91 CI passed (446/446 suite) | Not deployed | TESTED |
+| Task status horizontal bar chart | Implemented in `public/app.js` for both command home and Analytics | `tasksByStatus` from analytics overview | Existing D1 task records | Owner-scoped query | Empty state included; load failure handled by Analytics notice | SVG title/description; responsive card | `tests/analytics-charts.test.mjs`; PR #91 CI passed (449/449 suite at `655c1a76bdab6dd0c5f391d9b89fda9a4153aa2b`) | Not deployed | TESTED |
+| Task status donut chart | Implemented in `public/app.js` | `tasksByStatus` from analytics overview | Existing D1 task records | Owner-scoped query | Empty state included | SVG title/description and textual legend | `tests/analytics-charts.test.mjs`; PR #91 CI passed (449/449 suite) | Not deployed | TESTED |
 | Historical multi-line trend chart | Implemented in `public/app.js` | `GET /api/analytics/snapshots` | Immutable D1 snapshots | Owner-scoped query | Explicit two-snapshot empty state | Responsive SVG; textual legend | `tests/analytics-charts.test.mjs`; PR #91 CI passed (446/446 suite) | Not deployed | TESTED |
 | Analytics snapshot capture | Existing implementation | `POST /api/analytics/snapshots` | D1 snapshot insert | Authenticated owner-scoped API | Button pending/error feedback | Existing control | Existing analytics tests | Pending authenticated acceptance | IN PROGRESS |
 | Project performance breakdown | Existing implementation | `GET /api/analytics/projects` and `GET /api/projects` | Project/task records | Owner-scoped query | Existing empty/error feedback | Existing responsive list | Existing analytics tests | Pending authenticated acceptance | IN PROGRESS |
@@ -72,11 +72,11 @@ Do not add arbitrary demo data to make these chart types appear populated.
 ## Release gates
 
 - [ ] Latest main and branch SHAs recorded.
-- [x] Branch CI typecheck passes (PR #91, commit `b03c7d4161fc5b7e20f8ff81f21a5789edb68f0a`).
-- [x] Full automated test suite passes — 446/446, 0 failures (PR #91).
+- [x] Branch CI typecheck passes (PR #91, commit `655c1a76bdab6dd0c5f391d9b89fda9a4153aa2b`).
+- [x] Full automated test suite passes — 449/449, 0 failures (PR #91 CI run `47853529950`).
 - [x] Browser JavaScript syntax check passes (PR #91 CI).
-- [x] Worker dry-run build passes (PR #91 build artifact workflow; 989.68 KiB / 187.37 KiB gzip).
-- [x] Dependency audit and secret scanning pass (PR #91 Repository Security).
+- [x] Worker dry-run build passes (PR #91 build run `47853529793`; 989.68 KiB / 187.37 KiB gzip).
+- [x] Dependency audit and secret scanning pass (PR #91 security run `47853529840`).
 - [ ] PR reviewed; no merge performed without explicit approval.
 - [ ] Pending D1 migrations reviewed and separately approved before production writes.
 - [ ] Provider lifecycle, org tenant identity, and authorization blockers closed.
@@ -84,4 +84,4 @@ Do not add arbitrary demo data to make these chart types appear populated.
 - [ ] Production deployment separately approved and verified.
 - [ ] Post-deployment acceptance completed.
 
-**Current release conclusion:** This branch adds source-level analytics chart improvements only. It is not merged or deployed and does not establish full product completion.
+**Current release conclusion:** This branch adds tested operational charts to both the command home and Analytics module. It is not merged or deployed and does not establish full product completion.
