@@ -28,7 +28,7 @@ Do not assume these values remain current. Re-read Cloudflare state before any r
 - Main implementation PR: https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/82
 - Latest verified code-bearing PR #82 candidate: `7a844c53fcdc1278f9bbf88588429785e572a166`; exact-head CI reports **416 tests passed, 0 failed**, and CI, Repository Security, and Production Build Artifact all succeeded.
 - PR #82 remains open, Draft, and unmerged. It may contain later documentation-only commits beyond the latest verified code-bearing candidate; re-read the exact PR head and rerun required checks immediately before any release action. A build artifact is valid only for the exact source commit from which it was produced. Do not deploy a historical artifact as if it were built from the finally approved commit.
-- Candidate approval requests default to 15 minutes and are clamped to 1 minute–24 hours. The capability matrix records **160 Partial, 64 Unverified, 0 Verified**; automated checks do not establish complete capability acceptance.
+- Candidate approval requests default to 15 minutes and are clamped to 1 minute–24 hours. The capability matrix records **161 Partial, 63 Unverified, 0 Verified**; automated checks do not establish complete capability acceptance.
 - Documentation-only README PR: https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/84
 - PR #84 is open, Draft, unmerged.
 - The candidate build workflow creates a Worker/static-assets artifact; it does **not** deploy to Cloudflare.
