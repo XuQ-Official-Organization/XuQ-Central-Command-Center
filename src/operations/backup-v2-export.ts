@@ -72,8 +72,11 @@ export async function buildBackupV2Envelope(env: Env, ownerId: string): Promise<
     excludedEntry("agent_lifecycle", allAgents.length - agents.length, "Only draft/manual-only agent profiles are portable; active profiles and assignments are excluded."),
     excludedEntry("knowledge_lifecycle", allKnowledge.length - knowledge.length, "Only draft version-1 documents are portable; published, archived, and versioned documents are excluded."),
     { category: "provider_credentials", reason: "Credentials, provider connections, and secret references are never exported." },
+    { category: "provider_resource_inventory", reason: "Provider connections, synchronized external resource inventory, and credential references are not portable in this backup." },
     { category: "approvals_and_memberships", reason: "Approval decisions, memberships, and access authority are never exported." },
-    { category: "automation_and_mcp", reason: "Executable automation and external MCP configuration are never exported." },
+    { category: "collaboration_and_messaging", reason: "AI Office membership/resources, conversations, messages, and collaboration events are not included." },
+    { category: "orchestration_and_monitoring", reason: "Central Agent intakes, orchestration plans, analytics snapshots, monitoring incidents, and operational events are not included." },
+    { category: "automation_and_mcp", reason: "Executable automation definitions, triggers, credentials, and external MCP configuration are never exported." },
     { category: "audit_and_history", reason: "Append-only events, execution history, and audit records are never exported." }
   ];
 
