@@ -110,6 +110,13 @@ export const KNOWLEDGE_STATUS_TRANSITIONS: Record<KnowledgeStatus, readonly Know
 };
 export const canTransitionKnowledgeStatus = (from: KnowledgeStatus, to: KnowledgeStatus): boolean => from === to || KNOWLEDGE_STATUS_TRANSITIONS[from].includes(to);
 
+const hasKnowledgeSearchIndex = async (env: Env): Promise<boolean> => {
+  const result = await env.DB.prepare(
+    "SELECT COUNT(*) AS table_count FROM sqlite_master WHERE type = 'table' AND name IN ('knowledge_search_tokens', 'knowledge_search_index_documents')"
+  ).first<{ table_count: number }>();
+  return Number(result?.table_count ?? 0) === 2;
+};
+
 const knowledgeSearchIndexStatements = (
   env: Env, ownerId: string, documentId: string, rows: KnowledgeSearchTokenRow[],
   expected?: { version: number; title: string; description: string; content: string; tagsJson: string }
@@ -369,9 +376,9 @@ export async function createKnowledgeDocument(
     env.DB.prepare(
       "INSERT INTO knowledge_events (id, owner_id, document_id, actor_id, event_type, details_json) SELECT ?, owner_id, id, ?, 'knowledge.created', ? FROM knowledge_documents WHERE id = ? AND owner_id = ? AND current_version = 1 AND changes() > 0"
     ).bind(eventId, actorId, JSON.stringify({ version: 1, source_type: sourceType }), id, ownerId),
-    ...knowledgeSearchIndexStatements(env, ownerId, id, buildKnowledgeSearchTokenRows({
-      title, description, content, tagsJson
-    }))
+    ...(await hasKnowledgeSearchIndex(env)
+      ? knowledgeSearchIndexStatements(env, ownerId, id, buildKnowledgeSearchTokenRows({ title, description, content, tagsJson }))
+      : [])
   ]);
   const document = await getKnowledgeDocument(env, ownerId, id);
   if (!document) throw new Error("knowledge_create_failed");
@@ -421,7 +428,7 @@ export async function updateKnowledgeDocument(
       JSON.stringify({ version: nextVersion, status: { from: current.status, to: status } }),
       documentId, ownerId, nextVersion, status));
   }
-  if (versionChanged) {
+  if (versionChanged && await hasKnowledgeSearchIndex(env)) {
     statements.push(...knowledgeSearchIndexStatements(
       env, ownerId, documentId,
       buildKnowledgeSearchTokenRows({ title, description, content, tagsJson }),
