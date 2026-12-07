@@ -296,3 +296,12 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Treat malformed/non-advancing cursors as incomplete and surface the existing partial-source warning.
 - [x] Add regression coverage for pagination and incomplete-result signaling.
 - [ ] Verify searches against an authenticated account with more than 100 resources and confirm all pages are indexed.
+
+ 
+### Latest verified continuation snapshot — 2026-12-07
+- [x] Confirm PR #82 remains open, Draft, and unmerged at `94297234193891be0518a92af60a562c44528f1e`.
+- [x] Confirm canonical/public JavaScript and CSS bundles are synchronized.
+- [x] Pass all four CI checks: typecheck/tests, dependency audit, secret scanning, and Worker/static-assets build without deployment.
+- [x] Verify global search now traverses resource inventory pages and signals capped/incomplete coverage.
+- [ ] Complete authenticated browser testing for every desktop/mobile navigation destination and New Task interaction.
+- [ ] Continue the 224-capability assessment; current matrix has 9 Partial and 215 Unverified rows.
