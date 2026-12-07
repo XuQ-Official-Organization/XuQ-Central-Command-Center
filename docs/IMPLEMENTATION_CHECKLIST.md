@@ -818,3 +818,13 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 - [ ] Verify download behavior in authenticated Android and desktop sessions.
 
 - [ ] Complete provider credential lifecycle and live-provider acceptance: upstream token revocation, operational v1/v2 key rotation, least-privilege scope verification, concurrency/recovery tests, stale-resource reconciliation, and disposable-account live tests. See `PROVIDER_INTEGRATION_AND_CREDENTIAL_LIFECYCLE_AUDIT_2026-12-07.md`.
+
+### Cloudflare resource discovery API alignment — 2026-12-07
+
+- [x] Identified mismatch: Cloudflare adapter and Integrations UI advertised Workers, D1, R2 buckets, and Workers KV namespaces, while the authenticated API dispatcher accepted only Workers and D1.
+- [x] Added a dedicated code branch and PR #86 to enable the existing R2 and KV adapter paths in the API dispatcher.
+- [x] Added a regression test covering all four Cloudflare resource types across API dispatch and frontend controls.
+- [x] Exact PR #86 head passed typecheck and 428/428 tests, Worker build, dependency audit, and secret scanning.
+- [ ] PR #86 remains open/unmerged; do not treat the change as present in production until the authorized merge/release process is completed.
+- [ ] Live Cloudflare account acceptance for all four resource types remains outstanding.
+
