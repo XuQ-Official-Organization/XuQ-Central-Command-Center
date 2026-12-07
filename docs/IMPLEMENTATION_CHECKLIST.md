@@ -756,6 +756,7 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 - [x] Recognize safe natural-language intent prefixes and map phrases to existing allowlisted navigation, dialog, theme and read-only refresh commands.
 - [x] Require the user to select a suggestion before a command is run.
 - [x] Reject unsupported destructive/provider/execution intents.
+- [x] Add initial Filipino intent aliases for navigation, create-dialog and theme commands.
 - [x] Add regression tests for representative safe intents and rejection.
 - [ ] Verify in authenticated Android and desktop sessions.
 - [ ] AI interpretation and multilingual command support remain incomplete.
