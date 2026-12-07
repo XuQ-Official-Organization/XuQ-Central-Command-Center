@@ -87,6 +87,15 @@ test("AI Providers workspace keeps secret entry password-only and clearly disabl
   ]);
   assert.ok(html.includes('data-view="ai-providers"'));
   assert.ok(html.includes('id="ai-providers-section"'));
+  assert.ok(html.includes('id="ai-model-search"'));
+  assert.ok(html.includes('id="ai-model-provider-filter"'));
+  assert.ok(html.includes('id="ai-model-capability-filter"'));
+  assert.ok(html.includes("Configured profiles only"));
+  assert.ok(app.includes("data-model-provider"));
+  assert.ok(app.includes("data-model-capabilities"));
+  assert.ok(app.includes("matchesCapability"));
+  assert.ok(app.includes("filterAIProviders"));
+  assert.ok(app.includes('"#ai-model-capability-filter"'));
   assert.ok(html.includes("Paid AI disabled · Model execution disabled · Budget $0"));
   assert.ok(html.includes('type="password"'));
   assert.ok(app.includes("loadAIProviders"));
