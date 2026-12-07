@@ -514,6 +514,13 @@
           <div id="resource-inventory" class="integration-table-wrap"><div class="loading">Loading resource inventory…</div></div>
           <button id="load-more-resources" class="secondary-button" type="button" hidden>Load more resources</button>
         </section>
+        <section id="github-pull-requests-panel" class="integration-block" aria-labelledby="github-pull-requests-title" hidden>
+          <div class="integration-block-heading"><div><h3 id="github-pull-requests-title">GitHub pull request review</h3><p id="github-pull-requests-context">Read-only pull request intelligence for a connected organization repository.</p></div><button id="github-pull-requests-close" class="secondary-button" type="button">Close</button></div>
+          <div class="github-pull-request-controls"><label for="github-pull-request-state">Pull request state</label><select id="github-pull-request-state"><option value="open">Open</option><option value="closed">Closed</option><option value="all">All</option></select></div>
+          <p id="github-pull-requests-notice" class="operations-checked" role="status" aria-live="polite"></p>
+          <div id="github-pull-requests-list" class="integration-list"><div class="loading">Select a repository to load pull requests.</div></div>
+          <button id="github-pull-requests-load-more" class="secondary-button" type="button" hidden>Load more pull requests</button>
+        </section>
         <section class="integration-columns">
           <div class="integration-block"><div class="integration-block-heading"><div><h3>Synchronization</h3><p>Latest provider discovery and refresh status.</p></div></div><div id="provider-sync" class="integration-list"><div class="loading">Loading sync state…</div></div></div>
           <div class="integration-block"><div class="integration-block-heading"><div><h3>Audit history</h3><p>Recent actions and outcomes. Sensitive detail payloads are not displayed.</p></div></div><div id="integration-audit" class="integration-list"><div class="loading">Loading audit history…</div></div></div>
