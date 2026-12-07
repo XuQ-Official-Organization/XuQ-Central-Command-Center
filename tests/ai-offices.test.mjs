@@ -205,7 +205,7 @@ test("AI Office state and audit writes roll back together when an audit insert f
       WHEN NEW.event_type = 'ai_office.resource.linked'
       BEGIN SELECT RAISE(ABORT, 'forced_resource_event_failure'); END;
     `);
-    await assert.rejects(() => service.linkAIOfficeResource(env, owner, owner, office.id, "task", "task-a"), /forced_resource_event_failure/);
+    await assert.rejects(() => service.linkAIOfficeResource(env, owner, owner, office.id, "task", "task-a"), /ai_office_resource_link_failed/);
     assert.equal(database.prepare("SELECT COUNT(*) AS count FROM ai_office_resources WHERE owner_id = ? AND office_id = ?").get(owner, office.id).count, 0);
     database.exec("DROP TRIGGER fail_resource_link_event");
 
