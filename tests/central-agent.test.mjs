@@ -135,3 +135,41 @@ test("Central Agent mobile workspace exposes task intake and canonical context w
   assert.match(styles, /\.central-agent-intake-form/);
   assert.equal(styles, styleSource, "public stylesheet must match its canonical source");
 });
+
+test("Central Agent idempotency keys reject reuse with a different title, request, or priority", async () => {
+  const service = await loadService();
+  const existing = {
+    id: "intake-existing", request_text: "Review the release readiness.",
+    task_title: "Review release", task_priority: "high"
+  };
+  const env = { DB: {
+    prepare() {
+      return { bind() { return this; }, async first() { return existing; } };
+    },
+    async batch() { throw new Error("an existing idempotency key must not create another task"); }
+  }};
+  const input = {
+    title: "Review release", requestText: "Review the release readiness.",
+    priority: "high", idempotencyKey: "same-key"
+  };
+  const repeated = await service.submitCentralAgentIntake(env, "owner-1", "owner-1", input);
+  assert.equal(repeated.id, "intake-existing");
+  await assert.rejects(
+    () => service.submitCentralAgentIntake(env, "owner-1", "owner-1", { ...input, requestText: "Different request." }),
+    /central_agent_idempotency_conflict/
+  );
+  await assert.rejects(
+    () => service.submitCentralAgentIntake(env, "owner-1", "owner-1", { ...input, priority: "low" }),
+    /central_agent_idempotency_conflict/
+  );
+  await assert.rejects(
+    () => service.submitCentralAgentIntake(env, "owner-1", "owner-1", { ...input, title: "Different title" }),
+    /central_agent_idempotency_conflict/
+  );
+});
+
+test("Central Agent API reports idempotency payload conflicts as HTTP 409", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  assert.ok(api.includes('code === "central_agent_idempotency_conflict" ? 409 : 400'));
+  assert.ok(api.includes("This idempotency key was already used for a different task request."));
+});
