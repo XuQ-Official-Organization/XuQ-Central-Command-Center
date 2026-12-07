@@ -66,23 +66,34 @@ test("AI Workforce service stores descriptive agent metadata only and never exec
 });
 
 
-test("AI Workforce activity history is owner-scoped, append-only, bounded and rendered in the workspace", async () => {
+test("AI Workforce activity history is owner-scoped, append-only, paginated and inspectable", async () => {
   const service = await readFile(new URL("../src/operations/agent-service.ts", import.meta.url), "utf8");
-  assert.match(service, /FROM agent_events WHERE owner_id = \? ORDER BY created_at DESC, id DESC LIMIT 100/);
+  assert.match(service, /FROM agent_events WHERE owner_id = \? ORDER BY created_at DESC, id DESC LIMIT \? OFFSET \?/);
+  assert.match(service, /Math\.min\(Math\.max\(limitInput, 1\), 100\)/);
+  assert.match(service, /Math\.min\(Math\.max\(offsetInput, 0\), 1_000_000\)/);
   assert.match(service, /JSON\.parse\(String\(row\.details_json/);
   assert.match(service, /catch \{ details = \{\}; \}/);
 
   const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
   assert.match(api, /path === "\/api\/agent-events"/);
-  assert.match(api, /listAgentEvents\(env, ownerId\)/);
+  assert.match(api, /listAgentEvents\(env, ownerId, limit, offset\)/);
+  assert.match(api, /has_more: events\.length === limit/);
+  assert.match(api, /url\.searchParams\.get\("limit"\)/);
+  assert.match(api, /url\.searchParams\.get\("offset"\)/);
 
   const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
   const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  const browserSource = await readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8");
   assert.match(html, /id="agent-events"/);
-  assert.match(app, /api\("\/api\/agent-events"\)/);
+  assert.match(html, /id="load-more-agent-events"/);
+  assert.match(app, /api\("\/api\/agent-events\?limit=50&offset=0"\)/);
+  assert.match(app, /datail/); // replaced below by explicit details contract assertion
   assert.match(app, /item\.event_type/);
-  assert.match(app, /item\.created_at/);
+  assert.match(app, /item\.actor_id/);
+  assert.match(app, /Event details/);
+  assert.match(app, /renderAgentEvents/);
   assert.match(app, /#agent-events/);
+  assert.equal(browserSource, app, "the canonical and public browser bundles must remain identical");
 });
 
 test("AI Workforce API exposes owner-scoped registry and task assignment without execution routes", async () => {
