@@ -78,11 +78,11 @@ const DATASET_STRING_LIMITS: Record<string, Record<string, number>> = {
 function validateDatasetRecord(dataset: string, row: Record<string, unknown>): string | null {
   const fields = DATASET_FIELDS[dataset];
   const required = DATASET_REQUIRED[dataset];
+  if (Object.keys(row).some((key) => FORBIDDEN_KEY.test(key) || key.toLowerCase() === "owner_id")) return "backup_forbidden_field";
   if (!fields || !required || Object.keys(row).some((key) => !fields.has(key)) ||
       [...required].some((key) => !(key in row))) return "backup_record_fields_invalid";
 
   for (const [key, value] of Object.entries(row)) {
-    if (FORBIDDEN_KEY.test(key) || key.toLowerCase() === "owner_id") return "backup_forbidden_field";
     const limit = DATASET_STRING_LIMITS[dataset]?.[key];
     if (limit !== undefined && value !== null && (typeof value !== "string" || value.length > limit)) return "backup_record_value_invalid";
     const allowed = DATASET_ENUMS[dataset]?.[key];
