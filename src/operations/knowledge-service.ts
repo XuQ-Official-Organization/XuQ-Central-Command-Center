@@ -1,5 +1,6 @@
 import type { Env } from "../types";
 
+
 export type KnowledgeStatus = "draft" | "published" | "archived";
 export type KnowledgeSourceType = "note" | "link";
 
@@ -31,6 +32,58 @@ export interface KnowledgeInput {
 export const KNOWLEDGE_STATUSES = new Set<KnowledgeStatus>(["draft", "published", "archived"]);
 export const KNOWLEDGE_SOURCE_TYPES = new Set<KnowledgeSourceType>(["note", "link"]);
 
+export interface KnowledgeSearchTokenRow {
+  token: string;
+  title_hits: number;
+  description_hits: number;
+  content_hits: number;
+  tag_hits: number;
+}
+
+const MAX_TOKEN_CODE_POINTS = 64;
+export const MAX_KNOWLEDGE_SEARCH_TOKENS_PER_DOCUMENT = 512;
+
+const countKnowledgeTokens = (value: string): Map<string, number> => {
+  const counts = new Map<string, number>();
+  const normalized = value.normalize("NFKC").toLocaleLowerCase("und");
+  for (const match of normalized.matchAll(/[\p{L}\p{N}]+/gu)) {
+    const token = match[0];
+    if ([...token].length > MAX_TOKEN_CODE_POINTS) continue;
+    counts.set(token, Math.min(1000, (counts.get(token) ?? 0) + 1));
+  }
+  return counts;
+};
+
+const parseKnowledgeTags = (tagsJson: string): string[] => {
+  try {
+    const parsed: unknown = JSON.parse(tagsJson);
+    return Array.isArray(parsed) ? parsed.filter((tag): tag is string => typeof tag === "string") : [];
+  } catch {
+    return [];
+  }
+};
+
+/** Deterministic, bounded, portable tokenization. No database or network access. */
+export function buildKnowledgeSearchTokenRows(input: {
+  title: string;
+  description: string;
+  content: string;
+  tagsJson: string;
+}): KnowledgeSearchTokenRow[] {
+  const title = countKnowledgeTokens(input.title);
+  const description = countKnowledgeTokens(input.description);
+  const content = countKnowledgeTokens(input.content);
+  const tags = countKnowledgeTokens(parseKnowledgeTags(input.tagsJson).join(" "));
+  const tokens = new Set([...title.keys(), ...description.keys(), ...content.keys(), ...tags.keys()]);
+  return [...tokens].sort().slice(0, MAX_KNOWLEDGE_SEARCH_TOKENS_PER_DOCUMENT).map((token) => ({
+    token,
+    title_hits: title.get(token) ?? 0,
+    description_hits: description.get(token) ?? 0,
+    content_hits: content.get(token) ?? 0,
+    tag_hits: tags.get(token) ?? 0
+  }));
+}
+
 export const validateKnowledgeSourceUrl = (value: string | null): string | null => {
   if (!value) return null;
   if (value.length > 2048) throw new Error("knowledge_source_url_invalid");
@@ -57,6 +110,195 @@ export const KNOWLEDGE_STATUS_TRANSITIONS: Record<KnowledgeStatus, readonly Know
 };
 export const canTransitionKnowledgeStatus = (from: KnowledgeStatus, to: KnowledgeStatus): boolean => from === to || KNOWLEDGE_STATUS_TRANSITIONS[from].includes(to);
 
+const hasKnowledgeSearchIndex = async (env: Env): Promise<boolean> => {
+  const result = await env.DB.prepare(
+    "SELECT COUNT(*) AS table_count FROM sqlite_master WHERE type = 'table' AND name IN ('knowledge_search_tokens', 'knowledge_search_index_documents')"
+  ).first<{ table_count: number }>();
+  return Number(result?.table_count ?? 0) === 2;
+};
+
+const knowledgeSearchIndexStatements = (
+  env: Env, ownerId: string, documentId: string, rows: KnowledgeSearchTokenRow[],
+  expected?: { version: number; title: string; description: string; content: string; tagsJson: string }
+) => {
+  const statements = expected ? [
+    env.DB.prepare(
+      "DELETE FROM knowledge_search_tokens WHERE owner_id = ? AND document_id = ? AND EXISTS (SELECT 1 FROM knowledge_documents WHERE id = ? AND owner_id = ? AND current_version = ? AND title = ? AND description = ? AND content = ? AND tags_json = ?)"
+    ).bind(ownerId, documentId, documentId, ownerId, expected.version, expected.title, expected.description, expected.content, expected.tagsJson),
+    env.DB.prepare(
+      "DELETE FROM knowledge_search_index_documents WHERE owner_id = ? AND document_id = ? AND EXISTS (SELECT 1 FROM knowledge_documents WHERE id = ? AND owner_id = ? AND current_version = ? AND title = ? AND description = ? AND content = ? AND tags_json = ?)"
+    ).bind(ownerId, documentId, documentId, ownerId, expected.version, expected.title, expected.description, expected.content, expected.tagsJson)
+  ] : [];
+  for (let offset = 0; offset < rows.length; offset += 70) {
+    const chunk = rows.slice(offset, offset + 70);
+    const values = chunk.map(() => "(?, ?, ?, ?, ?, ?, ?)").join(", ");
+    const bindings = chunk.flatMap((row) => [
+      ownerId, documentId, row.token, row.title_hits, row.description_hits, row.content_hits, row.tag_hits
+    ]);
+    if (expected) {
+      const selects = chunk.map(() =>
+        "SELECT ?, id, ?, ?, ?, ?, ? FROM knowledge_documents WHERE id = ? AND owner_id = ? AND current_version = ? AND title = ? AND description = ? AND content = ? AND tags_json = ?"
+      ).join(" UNION ALL ");
+      const guardedBindings = chunk.flatMap((row) => [
+        ownerId, row.token, row.title_hits, row.description_hits, row.content_hits, row.tag_hits,
+        documentId, ownerId, expected.version, expected.title, expected.description, expected.content, expected.tagsJson
+      ]);
+      statements.push(env.DB.prepare(
+        "INSERT INTO knowledge_search_tokens (owner_id, document_id, token, title_hits, description_hits, content_hits, tag_hits) " + selects
+      ).bind(...guardedBindings));
+    } else {
+      statements.push(env.DB.prepare(
+        "INSERT INTO knowledge_search_tokens (owner_id, document_id, token, title_hits, description_hits, content_hits, tag_hits) VALUES " + values
+      ).bind(...bindings));
+    }
+  }
+  const version = expected?.version ?? 1;
+  const markerGuard = expected
+    ? " AND title = ? AND description = ? AND content = ? AND tags_json = ?"
+    : "";
+  const markerBindings = expected
+    ? [expected.title, expected.description, expected.content, expected.tagsJson]
+    : [];
+  statements.push(env.DB.prepare(
+    "INSERT INTO knowledge_search_index_documents (owner_id, document_id, indexed_version, token_count, verified_at, updated_at) " +
+    "SELECT ?, id, current_version, ?, NULL, CURRENT_TIMESTAMP FROM knowledge_documents WHERE id = ? AND owner_id = ? AND current_version = ?" +
+    markerGuard +
+    " ON CONFLICT(owner_id, document_id) DO UPDATE SET indexed_version = excluded.indexed_version, token_count = excluded.token_count, verified_at = NULL, updated_at = CURRENT_TIMESTAMP"
+  ).bind(ownerId, rows.length, documentId, ownerId, version, ...markerBindings));
+  return statements;
+};
+
+export interface KnowledgeSearchIndexBackfillResult {
+  processed: number;
+  next_cursor: string | null;
+  complete: boolean;
+}
+
+export interface KnowledgeSearchIndexStatus {
+  total_documents: number;
+  verified_documents: number;
+  pending_documents: number;
+  ready: boolean;
+}
+
+export async function backfillKnowledgeSearchIndex(
+  env: Env, ownerId: string, cursor = "", limit = 10
+): Promise<KnowledgeSearchIndexBackfillResult> {
+  const safeLimit = Math.max(1, Math.min(10, Number.isFinite(limit) ? Math.trunc(limit) : 10));
+  const page = await env.DB.prepare(
+    "SELECT id, current_version, title, description, content, tags_json FROM knowledge_documents WHERE owner_id = ? AND id > ? ORDER BY id LIMIT ?"
+  ).bind(ownerId, cursor, safeLimit).all<Pick<KnowledgeDocument, "id" | "current_version" | "title" | "description" | "content" | "tags_json">>();
+  const documents = page.results;
+  for (const document of documents) {
+    const rows = buildKnowledgeSearchTokenRows({
+      title: document.title,
+      description: document.description,
+      content: document.content,
+      tagsJson: document.tags_json
+    });
+    await env.DB.batch(knowledgeSearchIndexStatements(env, ownerId, document.id, rows, {
+      version: document.current_version,
+      title: document.title,
+      description: document.description,
+      content: document.content,
+      tagsJson: document.tags_json
+    }));
+  }
+  return {
+    processed: documents.length,
+    next_cursor: documents.length ? documents[documents.length - 1]!.id : null,
+    complete: documents.length < safeLimit
+  };
+}
+
+export async function getKnowledgeSearchIndexStatus(
+  env: Env, ownerId: string
+): Promise<KnowledgeSearchIndexStatus> {
+  const row = await env.DB.prepare(
+    "SELECT COUNT(*) AS total_documents, " +
+    "SUM(CASE WHEN i.document_id IS NOT NULL AND i.indexed_version = d.current_version AND i.verified_at IS NOT NULL THEN 1 ELSE 0 END) AS verified_documents " +
+    "FROM knowledge_documents d LEFT JOIN knowledge_search_index_documents i ON i.owner_id = d.owner_id AND i.document_id = d.id " +
+    "WHERE d.owner_id = ?"
+  ).bind(ownerId).first<{ total_documents: number; verified_documents: number }>();
+  const total = Number(row?.total_documents ?? 0);
+  const verified = Number(row?.verified_documents ?? 0);
+  return {
+    total_documents: total,
+    verified_documents: verified,
+    pending_documents: Math.max(0, total - verified),
+    ready: total === verified
+  };
+}
+
+export interface KnowledgeSearchIndexVerificationResult {
+  checked: number;
+  verified: number;
+  mismatched: number;
+  next_cursor: string | null;
+  complete: boolean;
+}
+
+export async function verifyKnowledgeSearchIndex(
+  env: Env, ownerId: string, cursor = "", limit = 10
+): Promise<KnowledgeSearchIndexVerificationResult> {
+  const safeLimit = Math.max(1, Math.min(10, Number.isFinite(limit) ? Math.trunc(limit) : 10));
+  const page = await env.DB.prepare(
+    "SELECT d.id, d.current_version, d.title, d.description, d.content, d.tags_json " +
+    "FROM knowledge_documents d WHERE d.owner_id = ? AND d.id > ? ORDER BY d.id LIMIT ?"
+  ).bind(ownerId, cursor, safeLimit).all<Pick<KnowledgeDocument, "id" | "current_version" | "title" | "description" | "content" | "tags_json">>();
+  let verified = 0;
+  let mismatched = 0;
+  for (const document of page.results) {
+    const [tokenResult, marker] = await Promise.all([
+      env.DB.prepare(
+        "SELECT token, title_hits, description_hits, content_hits, tag_hits FROM knowledge_search_tokens WHERE owner_id = ? AND document_id = ? ORDER BY token"
+      ).bind(ownerId, document.id).all<KnowledgeSearchTokenRow>(),
+      env.DB.prepare(
+        "SELECT indexed_version, token_count FROM knowledge_search_index_documents WHERE owner_id = ? AND document_id = ?"
+      ).bind(ownerId, document.id).first<{ indexed_version: number; token_count: number }>()
+    ]);
+    const expectedRows = buildKnowledgeSearchTokenRows({
+      title: document.title,
+      description: document.description,
+      content: document.content,
+      tagsJson: document.tags_json
+    });
+    const actualRows = tokenResult.results.map((row) => ({
+      token: row.token,
+      title_hits: Number(row.title_hits),
+      description_hits: Number(row.description_hits),
+      content_hits: Number(row.content_hits),
+      tag_hits: Number(row.tag_hits)
+    })).sort((left, right) => left.token < right.token ? -1 : left.token > right.token ? 1 : 0);
+    const exact = marker !== null &&
+      Number(marker.indexed_version) === document.current_version &&
+      Number(marker.token_count) === expectedRows.length &&
+      JSON.stringify(actualRows) === JSON.stringify(expectedRows);
+    if (exact) {
+      const result = await env.DB.prepare(
+        "UPDATE knowledge_search_index_documents SET verified_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP " +
+        "WHERE owner_id = ? AND document_id = ? AND indexed_version = ? AND EXISTS (" +
+        "SELECT 1 FROM knowledge_documents WHERE id = ? AND owner_id = ? AND current_version = ? AND title = ? AND description = ? AND content = ? AND tags_json = ?)"
+      ).bind(ownerId, document.id, document.current_version, document.id, ownerId,
+        document.current_version, document.title, document.description, document.content, document.tags_json).run();
+      if ((result.meta?.changes ?? 0) === 1) verified++;
+      else mismatched++;
+    } else {
+      await env.DB.prepare(
+        "UPDATE knowledge_search_index_documents SET verified_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE owner_id = ? AND document_id = ?"
+      ).bind(ownerId, document.id).run();
+      mismatched++;
+    }
+  }
+  return {
+    checked: page.results.length,
+    verified,
+    mismatched,
+    next_cursor: page.results.length ? page.results[page.results.length - 1]!.id : null,
+    complete: page.results.length < safeLimit
+  };
+}
+
 export async function listKnowledgeDocuments(
   env: Env, ownerId: string, query = "", status?: KnowledgeStatus | null, limit = 100
 ): Promise<Array<Omit<KnowledgeDocument, "content">>> {
@@ -64,6 +306,33 @@ export async function listKnowledgeDocuments(
   const safeQuery = query.trim().slice(0, 120);
   const safeLimit = Math.max(1, Math.min(100, Number.isFinite(limit) ? Math.trunc(limit) : 100));
   const pattern = "%" + safeQuery.replace(/[\\%_]/g, "\\$&") + "%";
+  if (safeQuery) {
+    try {
+      const indexStatus = await getKnowledgeSearchIndexStatus(env, ownerId);
+      const queryTokens = [...countKnowledgeTokens(safeQuery).keys()].sort();
+      if (indexStatus.ready && queryTokens.length > 0 && queryTokens.length <= 8) {
+        const placeholders = queryTokens.map(() => "?").join(", ");
+        const indexedSql =
+          "SELECT d.id, d.owner_id, d.title, d.description, d.source_type, d.source_url, d.status, d.tags_json, d.current_version, d.created_at, d.updated_at " +
+          "FROM knowledge_documents d JOIN (" +
+          "SELECT owner_id, document_id, SUM(title_hits * 8 + tag_hits * 6 + description_hits * 3 + content_hits) AS relevance " +
+          "FROM knowledge_search_tokens WHERE owner_id = ? AND token IN (" + placeholders + ") " +
+          "GROUP BY owner_id, document_id HAVING COUNT(DISTINCT token) = ?" +
+          ") ranked ON ranked.owner_id = d.owner_id AND ranked.document_id = d.id " +
+          "WHERE d.owner_id = ?" + (status ? " AND d.status = ?" : "") +
+          " ORDER BY ranked.relevance DESC, d.updated_at DESC, d.id ASC LIMIT ?";
+        const bindings: Array<string | number> = [
+          ownerId, ...queryTokens, queryTokens.length, ownerId,
+          ...(status ? [status] : []), safeLimit
+        ];
+        const indexed = await env.DB.prepare(indexedSql).bind(...bindings)
+          .all<Omit<KnowledgeDocument, "content">>();
+        if (indexed.results.length) return indexed.results;
+      }
+    } catch {
+      // A missing, rebuilding, or unavailable index must never break the existing search.
+    }
+  }
   const sql = status
     ? "SELECT id, owner_id, title, description, source_type, source_url, status, tags_json, current_version, created_at, updated_at FROM knowledge_documents WHERE owner_id = ? AND status = ? AND (title LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\' OR tags_json LIKE ? ESCAPE '\\') ORDER BY updated_at DESC LIMIT ?"
     : "SELECT id, owner_id, title, description, source_type, source_url, status, tags_json, current_version, created_at, updated_at FROM knowledge_documents WHERE owner_id = ? AND (? = '' OR title LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\' OR tags_json LIKE ? ESCAPE '\\') ORDER BY updated_at DESC LIMIT ?";
@@ -106,7 +375,10 @@ export async function createKnowledgeDocument(
     ).bind(versionId, actorId, id, ownerId),
     env.DB.prepare(
       "INSERT INTO knowledge_events (id, owner_id, document_id, actor_id, event_type, details_json) SELECT ?, owner_id, id, ?, 'knowledge.created', ? FROM knowledge_documents WHERE id = ? AND owner_id = ? AND current_version = 1 AND changes() > 0"
-    ).bind(eventId, actorId, JSON.stringify({ version: 1, source_type: sourceType }), id, ownerId)
+    ).bind(eventId, actorId, JSON.stringify({ version: 1, source_type: sourceType }), id, ownerId),
+    ...(await hasKnowledgeSearchIndex(env)
+      ? knowledgeSearchIndexStatements(env, ownerId, id, buildKnowledgeSearchTokenRows({ title, description, content, tagsJson }))
+      : [])
   ]);
   const document = await getKnowledgeDocument(env, ownerId, id);
   if (!document) throw new Error("knowledge_create_failed");
@@ -155,6 +427,13 @@ export async function updateKnowledgeDocument(
     ).bind(crypto.randomUUID(), actorId,
       JSON.stringify({ version: nextVersion, status: { from: current.status, to: status } }),
       documentId, ownerId, nextVersion, status));
+  }
+  if (versionChanged && await hasKnowledgeSearchIndex(env)) {
+    statements.push(...knowledgeSearchIndexStatements(
+      env, ownerId, documentId,
+      buildKnowledgeSearchTokenRows({ title, description, content, tagsJson }),
+      { version: nextVersion, title, description, content, tagsJson }
+    ));
   }
   const results = await env.DB.batch(statements);
   if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("knowledge_update_conflict");

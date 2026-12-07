@@ -515,6 +515,57 @@ const renderKnowledge = () => {
     return '<article class="knowledge-card" data-knowledge-id="'+escapeHtml(item.id)+'"><div class="knowledge-card-top"><span class="knowledge-type">'+escapeHtml(item.source_type.toUpperCase())+'</span><span class="integration-state state-'+escapeHtml(item.status)+'">'+escapeHtml(item.status.toUpperCase())+'</span></div><h3>'+escapeHtml(item.title)+'</h3>'+(item.description?'<p>'+escapeHtml(item.description)+'</p>':'')+'<div class="knowledge-tags">'+tags.map((tag)=>'<span>'+escapeHtml(tag)+'</span>').join("")+'</div><div class="knowledge-card-footer"><span>Version '+escapeHtml(item.current_version)+' · Updated '+escapeHtml(item.updated_at)+'</span>'+link+'</div><div class="knowledge-card-actions"><button class="mini-button" type="button" data-knowledge-edit="'+escapeHtml(item.id)+'">Open / edit</button><button class="mini-button" type="button" data-knowledge-versions="'+escapeHtml(item.id)+'">Version history</button><label><span>STATUS</span><select data-knowledge-status="'+escapeHtml(item.id)+'">'+statusOptions+'</select></label></div><div class="knowledge-version-panel" data-knowledge-panel="'+escapeHtml(item.id)+'" hidden></div></article>';
   }).join("") : '<div class="integration-empty">No Knowledge documents match this view. Create a note or save an HTTPS reference.</div>';
 };
+const loadKnowledgeIndexStatus = async () => {
+  const panel = $("#knowledge-index-status");
+  const button = $("#knowledge-index-maintain");
+  try {
+    const result = await api("/api/knowledge/index/status");
+    const index = result.index;
+    panel.textContent = index.ready
+      ? "Search index verified: " + index.verified_documents + " of " + index.total_documents + " documents. Indexed search remains disabled until its separate search integration is released."
+      : index.pending_documents + " documents still need indexing or verification. The existing safe search remains active.";
+    button.disabled = false;
+  } catch {
+    panel.textContent = "Search index maintenance is unavailable until migration 0025 is applied. Existing Knowledge search remains available.";
+    button.disabled = true;
+  }
+};
+const maintainKnowledgeIndex = async () => {
+  const button = $("#knowledge-index-maintain");
+  const panel = $("#knowledge-index-status");
+  button.disabled = true;
+  try {
+    let cursor = "";
+    while (true) {
+      const result = await api("/api/knowledge/index/backfill", {
+        method: "POST", body: JSON.stringify({ cursor, limit: 10 })
+      });
+      panel.textContent = "Indexing existing documents… " + result.processed + " processed in this batch.";
+      if (result.complete) break;
+      if (!result.next_cursor) throw new Error("Knowledge backfill cursor was not returned.");
+      cursor = result.next_cursor;
+    }
+    cursor = "";
+    while (true) {
+      const result = await api("/api/knowledge/index/verify", {
+        method: "POST", body: JSON.stringify({ cursor, limit: 10 })
+      });
+      panel.textContent = "Verifying indexed documents… " + result.verified + " verified, " + result.mismatched + " mismatched in this batch.";
+      if (result.complete) break;
+      if (!result.next_cursor) throw new Error("Knowledge verification cursor was not returned.");
+      cursor = result.next_cursor;
+    }
+    const status = await api("/api/knowledge/index/status");
+    const index = status.index;
+    panel.textContent = index.ready
+      ? "Search index verified: " + index.verified_documents + " of " + index.total_documents + " documents. Indexed search remains disabled until its separate search integration is released."
+      : index.pending_documents + " documents remain unverified. Run maintenance again after resolving any concurrent document changes.";
+  } catch (error) {
+    panel.textContent = error.message + " Existing Knowledge search remains active.";
+  } finally {
+    button.disabled = false;
+  }
+};
 const loadKnowledge = async () => {
   const notice = $("#knowledge-notice");
   try {
@@ -524,6 +575,7 @@ const loadKnowledge = async () => {
     state.knowledge = result.documents || [];
     renderKnowledge();
     notice.textContent = "";
+    await loadKnowledgeIndexStatus();
   } catch (error) {
     notice.textContent = error.message + " If migration 0010 has not been approved and applied, the Knowledge library is not available yet.";
     $("#knowledge-list").innerHTML = '<div class="integration-empty">Knowledge library is not available until its database migration is applied.</div>';
@@ -1325,6 +1377,7 @@ $("#refresh-mcp").addEventListener("click", loadMCPRegistry);
 $("#refresh-admin").addEventListener("click", loadAdmin);
 $("#refresh-security").addEventListener("click", loadSecurity);
 $("#refresh-knowledge").addEventListener("click", loadKnowledge);
+$("#knowledge-index-maintain").addEventListener("click", maintainKnowledgeIndex);
 $("#knowledge-status-filter").addEventListener("change", loadKnowledge);
 $("#task-status-filter").addEventListener("change", renderTasks);
 for (const selector of ["#task-priority-filter", "#task-due-filter", "#task-assignment-filter", "#task-workspace-filter"]) $(selector).addEventListener("change", renderTasks);
