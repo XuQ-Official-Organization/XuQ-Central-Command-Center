@@ -30,7 +30,7 @@ test("the canonical capability matrix has contiguous IDs and a complete status c
 
   const checklist = await readFile(checklistUrl, "utf8");
   assert.ok(
-    checklist.includes("156 Partial, 68 Unverified, and 0 Verified rows (224 total)"),
+    checklist.includes("157 Partial, 67 Unverified, and 0 Verified rows (224 total)"),
     "the implementation checklist must report the same counts as the canonical matrix"
   );
 });
