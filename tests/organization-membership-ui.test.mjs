@@ -32,3 +32,14 @@ test("Organization browser JavaScript and deployed Worker text asset stay byte-i
   ]);
   assert.equal(workerAsset, app);
 });
+
+
+test("Organization member controls remain responsive and Worker CSS stays synchronized", async () => {
+  const [styles, workerStyles] = await Promise.all([
+    readFile(new URL("../public/styles.css", import.meta.url), "utf8"),
+    readFile(new URL("../src/assets/styles.css.txt", import.meta.url), "utf8")
+  ]);
+  assert.equal(workerStyles, styles);
+  assert.match(styles, /\.organization-member-controls/);
+  assert.match(styles, /@media\(max-width:640px\).*organization-member-controls/s);
+});
