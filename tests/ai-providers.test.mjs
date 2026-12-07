@@ -107,6 +107,7 @@ test("AI Providers workspace keeps secret entry password-only and clearly disabl
   assert.ok(app.includes("LIVE HEALTH NOT VERIFIED"));
   assert.equal(app, appSource);
   assert.ok(styles.includes(".ai-provider-form"));
+  assert.ok(styles.includes(".ai-model-discovery-controls"));
   assert.equal(styles, styleSource);
 });
 
