@@ -10,7 +10,7 @@
 | Check | Status | Evidence / limitation |
 |---|---|---|
 | Repository source audit | TESTED | Main files and analytics service/API contracts inspected |
-| Analytics chart source changes | IMPLEMENTED | `public/index.html`, `public/app.js`, `public/styles.css` on the implementation branch |
+| Analytics chart source changes | TESTED | `public/index.html`, `public/app.js`, `public/styles.css` on the implementation branch |
 | Branch CI | TESTED | PR #91 CI run `47853529950` passed at commit `655c1a76bdab6dd0c5f391d9b89fda9a4153aa2b` |
 | TypeScript check | TESTED | PR #91 CI Typecheck step passed |
 | Automated tests | TESTED | 449/449 tests passed, 0 failed; includes dashboard chart renderer and command-home integration coverage in `tests/analytics-charts.test.mjs` and `tests/frontend-navigation.test.mjs` |
