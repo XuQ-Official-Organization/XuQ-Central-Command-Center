@@ -185,6 +185,7 @@ test("GitHub pull request API is owner-scoped, organization-bound and read-only"
 test("GitHub pull request review is reachable from repository inventory and remains read-only", async () => {
   const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
   const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
   assert.match(html, /id="github-pull-requests-panel"/);
   assert.match(html, /id="github-pull-request-state"/);
   assert.match(html, /id="github-pull-requests-load-more"/);
@@ -192,5 +193,5 @@ test("GitHub pull request review is reachable from repository inventory and rema
   assert.match(app, /api\("\/api\/github\/pull-requests\?"/);
   assert.match(app, /state\.githubPullRequests/);
   assert.match(app, /Read-only view; no GitHub changes can be made here/);
-  assert.match(app, /repositoryOwner/);
+  assert.match(api, /const \[repositoryOwner, repositoryName/);
 });
