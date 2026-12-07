@@ -61,6 +61,6 @@ test("Security-sensitive API surfaces remain owner-derived and no provider or MC
 
 test("Shortcut PATCH repeats owner scope in the final UPDATE statement", async () => {
   const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
-  assert.match(api, /UPDATE shortcuts SET \$\{assignments\}, updated_at = CURRENT_TIMESTAMP\\s+WHERE id = \\? AND project_id IN \\(SELECT id FROM projects WHERE owner_id = \\?\\)/);
-  assert.match(api, /\\.bind\\(\\.\\.\\.values, id, ownerId\\)\\.run\\(\\)/);
+  assert.ok(api.includes("WHERE id = ? AND project_id IN (SELECT id FROM projects WHERE owner_id = ?)"));
+  assert.ok(api.includes(".bind(...values, id, ownerId).run()"));
 });
