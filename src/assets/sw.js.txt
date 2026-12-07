@@ -1,4 +1,4 @@
-const CACHE_NAME = "xuq-central-command-center-shell-v1";
+const CACHE_NAME = "xuq-central-command-center-shell-v2";
 const SHELL_URLS = ["/", "/index.html", "/app.js", "/styles.css", "/manifest.webmanifest", "/icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -13,8 +13,9 @@ self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
   if (request.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
+
   if (request.mode === "navigate") {
-    event.respondWith(fetch(request).then((response) => {
+    event.respondWith(fetch(request, { cache: "no-cache" }).then((response) => {
       if (response.ok) {
         const copy = response.clone();
         caches.open(CACHE_NAME).then((cache) => cache.put("/", copy));
@@ -23,13 +24,16 @@ self.addEventListener("fetch", (event) => {
     }).catch(async () => (await caches.match("/")) || Response.error()));
     return;
   }
+
   if (SHELL_URLS.includes(url.pathname)) {
-    event.respondWith(caches.match(request).then((cached) => cached || fetch(request).then((response) => {
+    // Revalidate the shell so deployments cannot leave Android users on stale
+    // navigation JavaScript or CSS. Cache is fallback-only when offline.
+    event.respondWith(fetch(new Request(request, { cache: "no-cache" })).then((response) => {
       if (response.ok) {
         const copy = response.clone();
         caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
       }
       return response;
-    })));
+    }).catch(async () => (await caches.match(request)) || Response.error()));
   }
 });
