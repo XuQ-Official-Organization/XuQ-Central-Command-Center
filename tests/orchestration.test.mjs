@@ -155,3 +155,32 @@ test("Orchestrator simulation reads only the authenticated owner's plan, tasks a
   assert.ok(calls.every((call) => call.bindings.includes("owner-1")));
 });
 
+
+
+test("Orchestrator simulation only offers lifecycle actions valid for the current plan status", async () => {
+  const source = await readFile(new URL("../src/operations/orchestration-service.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const service = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+  const completedTask = [{ task_id: "done", task_title: "Done", task_status: "completed", position: 0 }];
+  const draft = service.buildOrchestrationSimulation(
+    { id: "p1", title: "Draft", status: "draft" }, completedTask, [], "2026-12-07T00:00:00.000Z"
+  );
+  assert.equal(draft.can_mark_ready, true);
+  assert.equal(draft.can_complete, false);
+
+  const ready = service.buildOrchestrationSimulation(
+    { id: "p2", title: "Ready", status: "ready" }, completedTask, [], "2026-12-07T00:00:00.000Z"
+  );
+  assert.equal(ready.can_mark_ready, false);
+  assert.equal(ready.can_complete, true);
+
+  for (const status of ["completed", "cancelled"]) {
+    const terminal = service.buildOrchestrationSimulation(
+      { id: "p3", title: "Terminal", status }, completedTask, [], "2026-12-07T00:00:00.000Z"
+    );
+    assert.equal(terminal.can_mark_ready, false);
+    assert.equal(terminal.can_complete, false);
+  }
+});
