@@ -780,6 +780,8 @@
     <label>Project name<input name="name" maxlength="80" required placeholder="e.g. New business or website"></label>
     <label>Workspace type<select name="kind"><option value="business">Business / Brand</option><option value="project" selected>Project / Website</option><option value="system">System / Tool</option></select></label>
     <label>Belongs under<select name="parent_id"><option value="">Top-level workspace</option></select></label>
+    <label>Depends on projects<select id="project-dependencies" name="dependencies" multiple size="4" aria-describedby="project-dependencies-help"></select></label>
+    <small id="project-dependencies-help">Select the workspaces that must be completed first. Circular dependencies are blocked.</small>
     <label>Status<select name="status"><option value="active">Active</option><option value="paused">Paused</option><option value="archived">Archived</option></select></label>
     <label>Description<input name="description" maxlength="240" placeholder="What is this project?"></label>
     <label>Personal notes<textarea name="notes" maxlength="2000" rows="4" placeholder="Private notes for this project"></textarea></label>
