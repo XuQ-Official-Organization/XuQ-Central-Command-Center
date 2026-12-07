@@ -12,9 +12,9 @@ The application is currently a vanilla browser application. This inventory recor
 | Global search / command palette | `public/app.js` | Search and safe command execution | Existing search APIs and navigation commands |
 | Theme control | `public/index.html`, `public/app.js`, `public/styles.css` | Dark/light preference | Local preference plus owner preference loading |
 | Analytics KPI summary | `#analytics-summary` | Core operational totals | `GET /api/analytics/overview` |
-| Analytics status bar chart | `#analytics-status-bar` | Task counts by status | `analytics.tasksByStatus` |
-| Analytics status donut | `#analytics-status-donut` | Task-status composition | `analytics.tasksByStatus` |
-| Analytics history line chart | `#analytics-history-line` | Tasks, open tasks and 7-day activity over captured snapshots | `GET /api/analytics/snapshots` |
+| Analytics status bar chart | `#analytics-status-bar`, `#command-analytics-status-bar` | Task counts by status on Analytics and command home | `analytics.tasksByStatus` |
+| Analytics status donut | `#analytics-status-donut`, `#command-analytics-status-donut` | Task-status composition on Analytics and command home | `analytics.tasksByStatus` |
+| Analytics history line chart | `#analytics-history-line`, `#command-analytics-history-line` | Tasks, open tasks and 7-day activity over captured snapshots | `GET /api/analytics/snapshots` |
 | Analytics breakdown meters | `#analytics-breakdowns` | Existing cross-domain category counts | Analytics overview arrays |
 | Project analytics list | `#project-analytics` | Project task workload and completion | `GET /api/analytics/projects` |
 | Ecosystem impact panel | `#impact-project-results` | Read-only dependency impact analysis | Existing project dependency API |
@@ -33,6 +33,6 @@ The application is currently a vanilla browser application. This inventory recor
 ## Known follow-up inventory
 
 - Extract shared chart primitives only if additional chart families are implemented and reuse is justified.
-- Added `tests/analytics-charts.test.mjs` covering zero-task, one-snapshot, multi-snapshot, chronological trend and escaped-label states; PR #91 CI passed.
+- Added `tests/analytics-charts.test.mjs` covering zero-task, zero-count categories, one-snapshot, multi-snapshot, chronological trend, escaped-label and command-home target states; PR #91 CI passed (449/449 tests).
 - Complete visual checks for dark and light themes.
 - Complete accessibility review with keyboard and assistive technology.
