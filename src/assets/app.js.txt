@@ -123,7 +123,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, mcpRegistry: null, adminData: null, agents: [], agentAssignments: [], agentEvents: [], orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare", commandOverview: null, globalSearchIndex: null, globalSearchPromise: null, globalSearchFetchedAt: 0, pendingBackupV2Restore: null, githubPullRequests: null };
+const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, mcpRegistry: null, adminData: null, agents: [], agentAssignments: [], agentEvents: [], agentEventOffset: 0, agentEventsHasMore: false, orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare", commandOverview: null, globalSearchIndex: null, globalSearchPromise: null, globalSearchFetchedAt: 0, pendingBackupV2Restore: null, githubPullRequests: null };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -726,15 +726,27 @@ const ASSIGNMENT_NEXT_STATUSES = {
   cancelled: ["cancelled"],
   completed: ["completed"]
 };
+const renderAgentEvents = () => {
+  const container = $("#agent-events");
+  container.innerHTML = state.agentEvents.length ? state.agentEvents.map((item) => {
+    const details = JSON.stringify(item.details || {}).slice(0, 1200);
+    const links = [item.task_id ? "Task: " + item.task_id : "", item.assignment_id ? "Assignment: " + item.assignment_id : ""].filter(Boolean).join(" · ");
+    return '<article class="integration-row"><div><strong>'+escapeHtml(item.event_type)+'</strong><small>Agent: '+escapeHtml(item.agent_id || "—")+' · Actor: '+escapeHtml(item.actor_id || "—")+' · '+escapeHtml(item.created_at)+'</small>'+(links?'<small>'+escapeHtml(links)+'</small>':'')+'<details><summary>Event details</summary><small>'+escapeHtml(details)+'</small></details></div><span class="integration-state state-catalog">'+escapeHtml(item.task_id ? "TASK LINKED" : "PROFILE")+'</span></article>';
+  }).join("") : '<div class="integration-empty">No workforce activity has been recorded.</div>';
+  const more = $("#load-more-agent-events");
+  if (more) more.hidden = !state.agentEventsHasMore;
+};
 const loadWorkforce = async () => {
   const notice = $("#workforce-notice");
   try {
     const [agents, assignments, events, tasks] = await Promise.all([
-      api("/api/agents"), api("/api/agent-assignments"), api("/api/agent-events"), api("/api/tasks?limit=100")
+      api("/api/agents"), api("/api/agent-assignments"), api("/api/agent-events?limit=50&offset=0"), api("/api/tasks?limit=100")
     ]);
     state.agents = agents.agents || [];
     state.agentAssignments = assignments.assignments || [];
     state.agentEvents = events.events || [];
+    state.agentEventOffset = state.agentEvents.length;
+    state.agentEventsHasMore = Boolean(events.page?.has_more);
     state.tasks = tasks.tasks || [];
     const openAssignments = state.agentAssignments.filter((item) => item.status === "proposed" || item.status === "accepted").length;
     $("#workforce-summary").innerHTML = [
@@ -759,10 +771,7 @@ const loadWorkforce = async () => {
       ).join("");
       return '<article class="integration-row"><div><strong>'+escapeHtml(item.agent_name)+'</strong><small>'+escapeHtml(task?.title || item.task_id)+' · '+escapeHtml(item.notes || "No assignment notes")+'</small></div><label class="assignment-status-label"><span>ASSIGNMENT</span><select data-assignment-status="'+escapeHtml(item.id)+'">'+options+'</select></label></article>';
     }).join("") : '<div class="integration-empty">No task assignments have been proposed.</div>';
-    $("#agent-events").innerHTML = state.agentEvents.length ? state.agentEvents.map((item) => {
-      const details = item.details || {};
-      return '<article class="integration-row"><div><strong>'+escapeHtml(item.event_type)+'</strong><small>'+escapeHtml(item.agent_id)+' · '+escapeHtml(item.created_at)+'</small></div><span class="integration-state state-catalog">'+escapeHtml(item.task_id ? "TASK LINKED" : "PROFILE")+'</span></article>';
-    }).join("") : '<div class="integration-empty">No workforce activity has been recorded.</div>';
+    renderAgentEvents();
     filterWorkforce();
     notice.textContent = "";
   } catch (error) {
@@ -2752,6 +2761,23 @@ $("#orchestration-plans").addEventListener("change", async (event) => {
     await loadOrchestrator();
   } catch (error) { $("#orchestrator-notice").textContent = error.message; await loadOrchestrator(); }
   finally { select.disabled = false; }
+});
+$("#load-more-agent-events").addEventListener("click", async () => {
+  const button = $("#load-more-agent-events");
+  button.disabled = true;
+  try {
+    const page = await api("/api/agent-events?limit=50&offset=" + state.agentEventOffset);
+    const incoming = page.events || [];
+    state.agentEvents = state.agentEvents.concat(incoming);
+    state.agentEventOffset += incoming.length;
+    state.agentEventsHasMore = Boolean(page.page?.has_more);
+    renderAgentEvents();
+    filterWorkforce();
+  } catch (error) {
+    $("#workforce-notice").textContent = "Older workforce activity could not be loaded: " + error.message;
+  } finally {
+    button.disabled = false;
+  }
 });
 $("#add-agent").addEventListener("click", () => {
   $("#agent-form").reset();
