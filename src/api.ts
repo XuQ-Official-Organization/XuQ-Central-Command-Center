@@ -10,7 +10,7 @@ import { createVercelAdapter, verifyVercelToken } from "./integrations/vercel-ad
 import { createActionApproval, decideActionApproval } from "./operations/approval-service";
 import { authorizeControlPlaneChange } from "./operations/control-plane-authorization";
 import { addTaskDependency, createManualTaskRun, createTask, listTaskDependencies, listTaskEvents, listTaskRunEvents, listTaskRuns, listTasks, updateTask, updateTaskRunStatus } from "./operations/task-service";
-import { listProjectDependencies, replaceProjectDependencies } from "./operations/project-dependency-service";
+import { getProjectImpactReport, listProjectDependencies, replaceProjectDependencies } from "./operations/project-dependency-service";
 import type { TaskPriority, TaskRunStatus, TaskStatus } from "./operations/task-service";
 import { createTaskComment, createTaskFromTemplate, createTaskTemplateFromTask, deleteTaskTemplate, listTaskComments, listTaskTemplates } from "./operations/task-enhancements-service";
 import { assignAgentToTask, createAgent, getAgentPerformanceOverview, listAgentAssignments, listAgentEvents, listAgents, updateAgentAssignment, updateAgentStatus } from "./operations/agent-service";
@@ -2302,6 +2302,15 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     });
   }
 
+
+  const projectImpactMatch = path.match(/^\/api\/projects\/([\w-]+)\/impact$/);
+  if (projectImpactMatch && request.method === "GET") {
+    try {
+      return json({ impact: await getProjectImpactReport(env, ownerId, projectImpactMatch[1]!) });
+    } catch (error) {
+      return json({ error: error instanceof Error && error.message === "project_not_found" ? "Project not found." : "Project impact report is unavailable." }, 404);
+    }
+  }
 
   const projectDependenciesMatch = path.match(/^\/api\/projects\/([\w-]+)\/dependencies$/);
   if (projectDependenciesMatch && request.method === "GET") {
