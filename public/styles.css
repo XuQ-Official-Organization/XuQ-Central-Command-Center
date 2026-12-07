@@ -1208,3 +1208,7 @@ input::placeholder,textarea::placeholder{color:#71819b}
 .command-chart-grid{margin-top:14px}
 .command-chart-grid .analytics-chart-card{background:var(--panel)}
 .command-chart-grid .analytics-chart-heading p{max-width:520px}
+
+.analytics-grouped-svg{max-width:700px}
+.analytics-grouped-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:18px;margin-top:8px}
+@media(max-width:700px){.analytics-grouped-svg{min-width:420px}.analytics-chart:has(.analytics-grouped-svg){justify-content:flex-start;overflow-x:auto}}
