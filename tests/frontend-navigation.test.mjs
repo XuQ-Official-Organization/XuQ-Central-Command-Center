@@ -184,6 +184,14 @@ test("every ID-addressable browser button has a direct or explicitly delegated i
   assert.deepEqual(unbound, [], "Every ID-addressable button must have a click or form-submit binding");
 });
 
+test("early navigation recovery includes every operational module, including Emergency Ops", () => {
+  const start = js.indexOf("const sections = {");
+  const end = js.indexOf("\\n  };", start);
+  assert.ok(start >= 0 && end > start, "early navigation fallback section map exists");
+  const sectionMap = js.slice(start, end);
+  assert.match(sectionMap, /emergency:\\s*"#emergency-section"/);
+});
+
 test("mobile More menu exposes every desktop destination outside the primary tabs", () => {
   const desktopViews = new Set(
     [...html.matchAll(/<button class="nav-item(?: active)?" data-view="([^"]+)"/g)].map((match) => match[1])
