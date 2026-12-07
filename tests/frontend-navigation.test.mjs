@@ -49,14 +49,14 @@ test("Universal Command Interface supports keyboard selection without filtering 
 
 test("Natural-language command intent parsing offers deterministic safe command suggestions", () => {
   const catalogStart = js.indexOf("const universalCommandCatalog = [");
-  const catalogEnd = js.indexOf("\\n];", catalogStart) + 3;
+  const catalogEnd = js.indexOf("\n];", catalogStart) + 3;
   const parserStart = js.indexOf("const isNaturalLanguageCommandIntent =", catalogEnd);
-  const parserEnd = js.indexOf("\\nconst renderGlobalSearch", parserStart);
+  const parserEnd = js.indexOf("\nconst renderGlobalSearch", parserStart);
   assert.ok(catalogStart >= 0 && catalogEnd > catalogStart && parserStart > catalogEnd && parserEnd > parserStart);
   const catalogSource = js.slice(catalogStart, catalogEnd).replace("const universalCommandCatalog =", "globalThis.universalCommandCatalog =");
-  const parserSource = js.slice(parserStart, parserEnd) + "\\nglobalThis.isNaturalLanguageCommandIntent = isNaturalLanguageCommandIntent; globalThis.matchNaturalLanguageCommands = matchNaturalLanguageCommands;";
+  const parserSource = js.slice(parserStart, parserEnd) + "\nglobalThis.isNaturalLanguageCommandIntent = isNaturalLanguageCommandIntent; globalThis.matchNaturalLanguageCommands = matchNaturalLanguageCommands;";
   const context = {};
-  new Script(catalogSource + "\\n" + parserSource, { filename: "natural-language-command-parser.js" }).runInNewContext(context);
+  new Script(catalogSource + "\n" + parserSource, { filename: "natural-language-command-parser.js" }).runInNewContext(context);
   assert.equal(context.isNaturalLanguageCommandIntent("please open tasks"), true);
   assert.equal(context.isNaturalLanguageCommandIntent("search tasks"), false);
   assert.equal(context.matchNaturalLanguageCommands("open task engine")[0].view, "tasks");
