@@ -123,6 +123,17 @@ test("rejects formerly broad datasets and unsafe per-table fields or states", as
   assert.ok((await validateBackupV2Envelope(activeAgent)).errors.includes("backup_record_state_unsafe:agent_profiles"));
 });
 
+test("rejects credential-like values embedded in portable text", async () => {
+  const embedded = await makeEnvelope({ projects: [{ id: "p-1", name: "Project", notes: "credential api_key=abcdefghijklmno" }] });
+  assert.ok((await validateBackupV2Envelope(embedded)).errors.includes("backup_forbidden_value:projects"));
+
+  const nestedJson = await makeEnvelope({ agent_profiles: [{
+    id: "a-1", display_name: "Agent", role: "reviewer", status: "draft",
+    operating_mode: "manual_only", capabilities_json: "[\\"api_key=abcdefghijklmno\\"]"
+  }] });
+  assert.ok((await validateBackupV2Envelope(nestedJson)).errors.includes("backup_record_value_invalid:agent_profiles"));
+});
+
 test("validator source has no database, network, or restore side effects", async () => {
   assert.doesNotMatch(source, /D1Database|\.prepare\(|fetch\(|INSERT INTO|UPDATE |DELETE FROM|wrangler/);
   assert.match(source, /export async function validateBackupV2Envelope/);
