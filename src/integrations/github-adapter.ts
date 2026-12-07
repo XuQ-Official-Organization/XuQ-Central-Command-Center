@@ -243,7 +243,7 @@ export async function listGitHubBranches(
   if (!token) throw new Error("github_credential_unavailable");
   if (!validOwner(owner) || !/^[A-Za-z0-9_.-]{1,100}$/.test(repository) || repository === "." || repository === "..") throw new Error("github_repository_invalid");
   if (!Number.isSafeInteger(page) || page < 1 || page > 10000) throw new Error("github_cursor_invalid");
-  const result = await githubRequest<Array<{ name: string; protected?: boolean; commit?: { sha?: string } }>(
+  const result = await githubRequest<Array<{ name: string; protected?: boolean; commit?: { sha?: string } }>>(
     token, "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/branches?per_page=" + PAGE_SIZE + "&page=" + page, fetcher
   );
   if (!Array.isArray(result.data)) throw new Error("github_response_invalid");
