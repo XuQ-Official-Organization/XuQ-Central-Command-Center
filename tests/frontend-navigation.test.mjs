@@ -64,6 +64,10 @@ test("Natural-language command intent parsing offers deterministic safe command 
   assert.equal(context.matchNaturalLanguageCommands("switch to dark theme")[0].action, "theme");
   assert.equal(context.matchNaturalLanguageCommands("refresh workspace")[0].action, "refresh");
   assert.equal(context.matchNaturalLanguageCommands("delete project").length, 0);
+  assert.equal(context.isNaturalLanguageCommandIntent("buksan ang tasks"), true);
+  assert.equal(context.matchNaturalLanguageCommands("buksan ang tasks")[0].view, "tasks");
+  assert.equal(context.matchNaturalLanguageCommands("gumawa ng task")[0].button, "#add-task");
+  assert.equal(context.matchNaturalLanguageCommands("palitan ang theme")[0].action, "theme");
 });
 
 test("New Task uses an early delegated handler and does not depend on late feature initialization", () => {
