@@ -128,10 +128,47 @@ export async function updateOrchestrationPlanStatus(
   }
   if (status !== current.status) {
     const eventId = crypto.randomUUID();
+    // Repeat readiness predicates inside the write statement so task/dependency changes
+    // between preflight validation and the status transition cannot bypass the guard.
+    const readinessGuard = status === "ready"
+      ? `AND EXISTS (
+          SELECT 1 FROM orchestration_plan_steps s WHERE s.owner_id = ? AND s.plan_id = ?
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM orchestration_plan_steps s
+          JOIN tasks t ON t.id = s.task_id AND t.owner_id = s.owner_id
+          WHERE s.owner_id = ? AND s.plan_id = ? AND t.status = 'cancelled'
+        )
+        AND NOT EXISTS (
+          SELECT 1
+          FROM task_dependencies d
+          JOIN orchestration_plan_steps current_step
+            ON current_step.owner_id = d.owner_id AND current_step.plan_id = ? AND current_step.task_id = d.task_id
+          LEFT JOIN orchestration_plan_steps blocker_step
+            ON blocker_step.owner_id = d.owner_id AND blocker_step.plan_id = current_step.plan_id
+            AND blocker_step.task_id = d.depends_on_task_id
+          JOIN tasks blocker ON blocker.id = d.depends_on_task_id AND blocker.owner_id = d.owner_id
+          WHERE d.owner_id = ?
+            AND ((blocker_step.id IS NOT NULL AND blocker_step.position >= current_step.position)
+              OR (blocker_step.id IS NULL AND blocker.status <> 'completed'))
+        )`
+      : status === "completed"
+        ? `AND EXISTS (
+            SELECT 1 FROM orchestration_plan_steps s WHERE s.owner_id = ? AND s.plan_id = ?
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM orchestration_plan_steps s
+            JOIN tasks t ON t.id = s.task_id AND t.owner_id = s.owner_id
+            WHERE s.owner_id = ? AND s.plan_id = ? AND t.status <> 'completed'
+          )`
+        : "";
+    const guardBindings = status === "ready"
+      ? [ownerId, planId, ownerId, planId, planId, ownerId]
+      : status === "completed" ? [ownerId, planId, ownerId, planId] : [];
     const results = await env.DB.batch([
       env.DB.prepare(
-        "UPDATE orchestration_plans SET status = ?, updated_at = CURRENT_TIMESTAMP, completed_at = CASE WHEN ? = 'completed' THEN CURRENT_TIMESTAMP ELSE completed_at END WHERE id = ? AND owner_id = ? AND status = ?"
-      ).bind(status, status, planId, ownerId, current.status),
+        "UPDATE orchestration_plans SET status = ?, updated_at = CURRENT_TIMESTAMP, completed_at = CASE WHEN ? = 'completed' THEN CURRENT_TIMESTAMP ELSE completed_at END WHERE id = ? AND owner_id = ? AND status = ?" + readinessGuard
+      ).bind(status, status, planId, ownerId, current.status, ...guardBindings),
       env.DB.prepare(
         "INSERT INTO orchestration_events (id, owner_id, plan_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'orchestration.plan.status.changed', ? WHERE changes() = 1"
       ).bind(eventId, ownerId, planId, actorId, JSON.stringify({ from: current.status, to: status }))
