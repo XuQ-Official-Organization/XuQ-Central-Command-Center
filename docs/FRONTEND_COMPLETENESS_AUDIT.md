@@ -446,6 +446,14 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [ ] Real authenticated Android and desktop acceptance remains outstanding.
 
 
+### Deterministic natural-language command matching — 2026-12-07
+- [x] Recognize safe command-intent prefixes including open, show, view, create, new, add, switch, toggle, change, refresh and reload.
+- [x] Map supported phrases to existing navigation, create-dialog entry points, theme switching or read-only refresh; suggestions require an explicit user selection.
+- [x] Reject unsupported/destructive intents rather than converting them into a workspace action.
+- [x] Add parser tests for navigation, task creation dialog, theme, refresh and delete-intent rejection.
+- [ ] Verify natural-language suggestions and keyboard/touch acceptance in authenticated Android and desktop sessions.
+- [ ] Multilingual parsing and model-based reasoning remain out of scope until separately authorized and secured; this parser is deterministic, not an AI inference service.
+
 ### Universal Command Interface — 2026-12-07
 - [x] Add a searchable command mode to the existing global search using the `>` prefix; ordinary search behavior remains unchanged.
 - [x] Provide deterministic commands for all current module destinations, portfolio views, supported create-dialog entry points, theme switching and workspace refresh.
