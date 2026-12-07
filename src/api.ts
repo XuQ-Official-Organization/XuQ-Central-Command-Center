@@ -13,7 +13,7 @@ import { addTaskDependency, createManualTaskRun, createTask, listTaskDependencie
 import { getProjectImpactReport, listProjectDependencies, replaceProjectDependencies } from "./operations/project-dependency-service";
 import type { TaskPriority, TaskRunStatus, TaskStatus } from "./operations/task-service";
 import { createTaskComment, createTaskFromTemplate, createTaskTemplateFromTask, deleteTaskTemplate, listTaskComments, listTaskTemplates } from "./operations/task-enhancements-service";
-import { assignAgentToTask, createAgent, getAgentPerformanceOverview, listAgentAssignments, listAgentEvents, listAgents, updateAgentAssignment, updateAgentStatus } from "./operations/agent-service";
+import { assignAgentToTask, createAgent, getAgentPerformanceOverview, getTaskRoutingPreview, listAgentAssignments, listAgentEvents, listAgents, updateAgentAssignment, updateAgentStatus } from "./operations/agent-service";
 import type { AgentOperatingMode, AgentType, AgentStatus, AssignmentStatus } from "./operations/agent-service";
 import { serializeAuditEventsCsv } from "./operations/audit-export";
 import { backfillKnowledgeSearchIndex, createKnowledgeDocument, getKnowledgeDocument, getKnowledgeFreshnessReport, getKnowledgeSearchIndexStatus, listKnowledgeDocuments, listKnowledgeEvents, listKnowledgeVersions, updateKnowledgeDocument, verifyKnowledgeSearchIndex } from "./operations/knowledge-service";
@@ -474,6 +474,15 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         task_not_found: "One or both tasks were not found in this account."
       };
       return json({ error: messages[code] ?? "The dependency could not be added." }, 400);
+    }
+  }
+
+  const taskRoutingPreviewMatch = path.match(/^\/api\/tasks\/([\w-]+)\/routing-preview$/);
+  if (taskRoutingPreviewMatch && request.method === "GET") {
+    try {
+      return json({ routing: await getTaskRoutingPreview(env, ownerId, taskRoutingPreviewMatch[1]!) });
+    } catch (error) {
+      return json({ error: error instanceof Error && error.message === "task_not_found" ? "Task not found." : "Task routing preview is unavailable." }, 404);
     }
   }
 
