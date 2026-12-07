@@ -3,9 +3,9 @@
 ## Current continuation snapshot — 2026-12-07
 
 - Active implementation branch: `work/complete-frontend-and-feature-parity`.
-- Latest verified candidate head: `41d0adfa98e81426fde6b92357d4862e1ff6f2a5`. It includes the deterministic English/Filipino command interface and read-only Orchestrator plan simulation; latest CI, security and Worker/static-assets build checks passed.
+- Latest verified candidate head: `f89b47e14cbf31f92189ee67c5cb619da85575e2`; implementation changes through `d8029fa63823a71eb11b1b8b651529f36e469a5c` include the deterministic English/Filipino command interface and read-only Orchestrator plan simulation. The final candidate head passed CI, security and Worker/static-assets build checks.
 - PR #82: open, Draft, unmerged; latest head `978865919ef9ad51892ebfa610f9a27d85cdc6c2`, base `main` at `5015e7f0f951e4a84d248109242711fb1f370754`.
-- Latest verified CI on candidate head `41d0adfa98e81426fde6b92357d4862e1ff6f2a5`: **402 tests passed, 0 failed**; typecheck, browser JavaScript syntax, whitespace checks, dependency audit, secret scanning, Repository Security and Worker/static-assets build artifact all passed. Approval request expiry now defaults to 15 minutes and is clamped to a 1-minute–24-hour window; tests cover the default and both clamp boundaries.
+- Latest verified CI on candidate head `f89b47e14cbf31f92189ee67c5cb619da85575e2`: **402 tests passed, 0 failed**; typecheck, browser JavaScript syntax, whitespace checks, dependency audit, secret scanning, Repository Security and Worker/static-assets build artifact all passed. Approval request expiry now defaults to 15 minutes and is clamped to a 1-minute–24-hour window; tests cover the default and both clamp boundaries.
 - Current capability matrix: 224 rows; **153 Partial, 71 Unverified, 0 Verified**. This is source/test evidence assessment only; no capability is called fully verified without authenticated runtime and release evidence.
 - Canonical matrix count for regression verification: **153 Partial, 71 Unverified, and 0 Verified rows (224 total)**.
 - PR #84: open, Draft, documentation-only, latest head `f1fda69777b3ce1303ad5b2ab6567f4ee552ed25`; it corrects the README's full product scope and production baseline. Neither PR has been merged.
