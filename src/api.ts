@@ -2060,6 +2060,9 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
     for (const [projectIndex, raw] of body.projects.entries()) {
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
       const project = raw as Record<string, unknown>;
+      if (Array.isArray(project.shortcuts) && project.shortcuts.length > 100) {
+        return json({ error: "A project in this backup exceeds the 100-shortcut import limit." }, 413);
+      }
       const name = cleanText(project.name, 80);
       if (!name) continue;
 
@@ -2114,9 +2117,6 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         currentId = parentGraph.get(currentId);
       }
     }
-    for (let i = 0; i < statements.length; i += 90) {
-      await env.DB.batch(statements.slice(i, i + 90));
-    }
     const parentUpdates: D1PreparedStatement[] = [];
     for (const link of parentLinks) {
       const parentId = importedIds.get(link.parentId);
@@ -2124,9 +2124,11 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
         parentUpdates.push(env.DB.prepare("UPDATE projects SET parent_id = ? WHERE id = ? AND owner_id = ?").bind(parentId, link.id, ownerId));
       }
     }
-    for (let i = 0; i < parentUpdates.length; i += 90) {
-      await env.DB.batch(parentUpdates.slice(i, i + 90));
+    if (statements.length + parentUpdates.length > 1000) {
+      return json({ error: "This backup exceeds the 1,000-record atomic import limit. Split it into smaller backups and retry." }, 413);
     }
+    statements.push(...parentUpdates);
+    if (statements.length) await env.DB.batch(statements);
     return json({ imported: importedProjects }, 201);
   }
 
