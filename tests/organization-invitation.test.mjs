@@ -74,6 +74,7 @@ test("invitation acceptance binds the token to the signed-in email and subject a
   assert.deepEqual(result, { organizationId: "org-xuq-central-001", role: "operator" });
   assert.equal(db.statements.length, 4);
   assert.match(db.statements[0].sql, /status = 'pending'/);
+  assert.match(db.statements[0].sql, /organizations o ON o.id = i.organization_id AND o.status = 'active'/);
   assert.match(db.statements[1].sql, /INSERT INTO organization_memberships/);
   assert.match(db.statements[1].sql, /changes\(\) = 1/);
   assert.equal(db.statements[1].values[0], "access-member-sub");
