@@ -846,7 +846,7 @@ const loadWorkforce = async () => {
     state.tasks = tasks.tasks || [];
     const routingSelect = $("#task-routing-select");
     routingSelect.innerHTML = '<option value="">Choose a task</option>' + state.tasks.filter((task) => !["completed","cancelled"].includes(task.status)).map((task) => '<option value="'+escapeHtml(task.id)+'">'+escapeHtml(task.title)+' · '+escapeHtml(task.priority)+'</option>').join("");
-    $("#task-routing-run").disabled = !routingSelect.value && !state.tasks.some((task) => !["completed","cancelled"].includes(task.status));
+    $("#task-routing-run").disabled = !state.tasks.some((task) => !["completed","cancelled"].includes(task.status));
     const openAssignments = state.agentAssignments.filter((item) => item.status === "proposed" || item.status === "accepted").length;
     $("#workforce-summary").innerHTML = [
       ["AGENTS", state.agents.length],
