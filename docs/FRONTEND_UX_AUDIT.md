@@ -15,7 +15,7 @@
 
 ## Improvements in this branch
 
-1. Added a dedicated analytics chart workspace after the existing KPI summary.
+1. Added a dedicated analytics chart workspace after the existing KPI summary and a compact chart row to the primary command-home dashboard.
 2. Added a horizontal SVG bar chart for task counts by status.
 3. Added an SVG donut chart for the proportional task-status mix, including a readable legend and total.
 4. Added a historical multi-line SVG trend chart for total tasks, open tasks and seven-day activity.
@@ -23,7 +23,8 @@
 6. Charts include SVG titles/descriptions and textual labels rather than relying on color alone.
 7. Chart cards use the existing design tokens, border language and accent palette; no charting dependency was introduced.
 8. Mobile CSS collapses the chart grid and preserves a scrollable trend viewport on narrow screens.
-9. Added focused chart-rendering tests; PR #91 passed all 446 automated tests, browser JavaScript syntax validation, Worker dry-run build, dependency audit and secret scanning.
+9. The primary command-home dashboard now displays the same owner-scoped bar, donut and historical line charts without requiring a separate Analytics navigation step.
+10. Added focused chart-rendering and command-home integration tests; PR #91 passed all 449 automated tests, browser JavaScript syntax validation, Worker dry-run build, dependency audit and secret scanning.
 
 ## Interaction and trust requirements
 
