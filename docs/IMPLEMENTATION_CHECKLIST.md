@@ -1,5 +1,13 @@
 # Implementation checklist
 
+
+## Canonical scope and final implementation specification
+
+- Canonical 224-capability scope: [MASTER_FEATURE_CATALOG.md](MASTER_FEATURE_CATALOG.md).
+- Full implementation, UI/UX, provider-independence, resilience, security, testing, and release specification: [PLATFORM_IMPLEMENTATION_BLUEPRINT.md](PLATFORM_IMPLEMENTATION_BLUEPRINT.md).
+- Scope finalization does not change implementation status. Continue to mark each capability only from source, test, runtime, and release evidence. Do not infer completion from the existence of the catalog or blueprint.
+- The complete implementation matrix must retain the exact feature IDs/names and record owner, acceptance criteria, frontend, backend, database, integrations, authorization, security, tests, recovery, monitoring, documentation, status, blockers, and evidence for every capability.
+
 Status key: [x] implemented and verified in source, automated checks, or Cloudflare configuration; [~] deployed/configured but owner-session runtime verification remains; [ ] not yet verified.
 
 **Production verification — 2026-12-06:** migrations 0004–0023 were applied sequentially under explicit owner approval after a completed D1 export. A read-only production query confirms ledger entries 0001–0023, zero foreign-key violations, 17 existing projects, and 0 shortcuts. The current Worker release is version 10 (`add3f84a-6c26-4e2e-a681-9a3b37d881f9`) at 100% traffic under deployment `d1c7a0f2-6685-4e47-932a-f83053e843aa`, built from PR #25 source commit `460347a952edb848a66a6ec574a70b004cd5116a`; it includes PR #23 mobile navigation. The D1 binding and all four existing `secret_text` bindings were preserved. Runtime compatibility and observability settings were unchanged. No production database writes or schema changes were made for this frontend release.
