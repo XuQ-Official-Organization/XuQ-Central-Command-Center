@@ -326,18 +326,43 @@ const runUniversalCommand = (command) => {
   if (command.action === "refresh") { void load(); void loadOperations(); showNotice("Workspace refresh started."); }
 };
 
+const isNaturalLanguageCommandIntent = (value) => /^(please\\s+)?(open|show|view|go\\s+to|navigate\\s+to|create|new|add|switch|toggle|change|refresh|reload)\\b/i.test(String(value || "").trim());
+const matchNaturalLanguageCommands = (value) => {
+  const normalized = String(value || "").toLowerCase().replace(/[^a-z0-9\\s-]/g, " ").replace(/\\s+/g, " ").trim();
+  const intent = normalized.match(/^(?:please\\s+)?(open|show|view|go\\s+to|navigate\\s+to|create|new|add|switch|toggle|change|refresh|reload)\\b/);
+  if (!intent) return [];
+  const verb = intent[1];
+  const action = /^(create|new|add)$/.test(verb) ? "dialog" : /^(switch|toggle|change)$/.test(verb) ? "theme" : /^(refresh|reload)$/.test(verb) ? "refresh" : "view";
+  let target = normalized.replace(/^(?:please\\s+)?(?:open|show|view|go\\s+to|navigate\\s+to|create|new|add|switch|toggle|change|refresh|reload)\\b/, "").replace(/\\b(a|an|the|my|me|to|please|page|screen|module)\\b/g, " ").replace(/\\s+/g, " ").trim();
+  if (action === "refresh") target = normalized;
+  const words = target.split(" ").filter(Boolean);
+  return universalCommandCatalog
+    .map((command) => {
+      const haystack = (command.title + " " + command.detail + " " + command.terms).toLowerCase();
+      const score = words.length ? words.filter((word) => haystack.includes(word)).length : 1;
+      return { command, score };
+    })
+    .filter((item) => item.command.action === action && item.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 10)
+    .map((item) => item.command);
+};
 const renderGlobalSearch = async (value) => {
   const panel=$("#global-search-results");
   const input=$("#search");
   if(!panel||!input)return;
   const rawQuery=String(value||"").trim();
   const query=rawQuery.toLowerCase();
-  if(rawQuery.startsWith(">")){
+  const explicitCommandMode=rawQuery.startsWith(">");
+  const naturalCommandMatches=!explicitCommandMode&&isNaturalLanguageCommandIntent(rawQuery)?matchNaturalLanguageCommands(rawQuery):[];
+  if(explicitCommandMode||naturalCommandMatches.length){
     const commandQuery=rawQuery.slice(1).trim().toLowerCase();
-    const matches=universalCommandCatalog.filter((item)=>(item.title+" "+item.detail+" "+item.terms).toLowerCase().includes(commandQuery)).slice(0,30);
+    const matches=explicitCommandMode
+      ? universalCommandCatalog.filter((item)=>(item.title+" "+item.detail+" "+item.terms).toLowerCase().includes(commandQuery)).slice(0,30)
+      : naturalCommandMatches;
     panel.hidden=false;
     input.setAttribute("aria-expanded","true");
-    panel.innerHTML=(matches.length?matches.map((item,i)=>'<button class="global-search-result" type="button" role="option" aria-selected="false" data-command-result="'+i+'"><span class="global-search-type">COMMAND</span><span class="global-search-copy"><strong>'+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.detail)+'</small></span><span class="global-search-arrow" aria-hidden="true">↵</span></button>').join(""):'<div class="global-search-empty">No matching safe workspace commands. Try “> tasks” or “> new project”.</div>');
+    panel.innerHTML=(matches.length?matches.map((item,i)=>'<button class="global-search-result" type="button" role="option" aria-selected="false" data-command-result="'+i+'"><span class="global-search-type">COMMAND</span><span class="global-search-copy"><strong>'+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.detail)+'</small></span><span class="global-search-arrow" aria-hidden="true">↵</span></button>').join(""):'<div class="global-search-empty">No matching safe workspace commands. Try “> tasks” or “open tasks”.</div>');
     state._visibleCommandResults=matches;
     state._visibleGlobalSearch=[];
     return;
@@ -1810,7 +1835,7 @@ const reorder = async (items, currentId, direction, endpoint) => {
   await Promise.all(ordered.map((item,order)=>api(endpoint(item.id),{method:"PATCH",body:JSON.stringify({sort_order:order})})));
   await load();
 };
-$("#search").addEventListener("input", (event) => { state.query = event.target.value.trim().startsWith(">") ? "" : event.target.value; renderGlobalSearch(event.target.value); if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else if (state.view === "orchestrator") filterOrchestrator(); else if (state.view === "analytics") filterAnalytics(); else if (state.view === "monitoring") filterMonitoring(); else if (state.view === "knowledge") renderKnowledge(); else if (state.view === "central-agent") loadCentralAgent(); else if (state.view === "ai-offices") filterAIOffices(); else if (state.view === "messenger") filterMessenger(); else if (state.view === "automation") filterAutomation(); else if (state.view === "ai-providers") filterAIProviders(); else if (state.view === "mcp") filterMCP(); else if (state.view === "admin") filterAdmin(); else if (state.view === "security") filterSecurity(); else render(); });
+$("#search").addEventListener("input", (event) => { state.query = event.target.value.trim().startsWith(">") || isNaturalLanguageCommandIntent(event.target.value) ? "" : event.target.value; renderGlobalSearch(event.target.value); if (state.view === "integrations") filterIntegrations(); else if (state.view === "approvals") filterApprovals(); else if (state.view === "tasks") renderTasks(); else if (state.view === "workforce") filterWorkforce(); else if (state.view === "orchestrator") filterOrchestrator(); else if (state.view === "analytics") filterAnalytics(); else if (state.view === "monitoring") filterMonitoring(); else if (state.view === "knowledge") renderKnowledge(); else if (state.view === "central-agent") loadCentralAgent(); else if (state.view === "ai-offices") filterAIOffices(); else if (state.view === "messenger") filterMessenger(); else if (state.view === "automation") filterAutomation(); else if (state.view === "ai-providers") filterAIProviders(); else if (state.view === "mcp") filterMCP(); else if (state.view === "admin") filterAdmin(); else if (state.view === "security") filterSecurity(); else render(); });
 $("#category-filter").addEventListener("change", (event) => { state.category = event.target.value; render(); });
 $("#environment-filter").addEventListener("change", (event) => { state.environment = event.target.value; render(); });
 $("#refresh-operations").addEventListener("click", loadOperations);
