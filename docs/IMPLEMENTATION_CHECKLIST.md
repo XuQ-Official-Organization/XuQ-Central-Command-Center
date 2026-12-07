@@ -9,6 +9,7 @@ This section is the current source of truth. Older dated snapshots and PR notes 
 - Current default-branch commit verified during this audit: `6a439f1d04f9f56aa91779a6e35fff8e2a3c0505`.
 - PR #82: **closed and merged**; merge commit `d74fa524c42823600ef306f8184259b5f13e31c9`.
 - PR #84: **closed and merged**; merge commit `1a7f8c5ca923cb6caf52966ca2bb5baa8ac36b91`.
+- PR #85: documentation-only release-state reconciliation; **open and unmerged**. Latest head `126b918667d99c093e1f9eb405e9b1226c5ade4d`; CI, typecheck, 427 tests, Worker build artifact, secret scanning, and dependency audit all passed. Artifact ID `16064337598`; SHA-256 `ebec2b08463a9dba7563f560cf36dd35a5884bc1288aec4e516a6ff11767180e`. Artifact is not deployed.
 - The latest default-branch commit is later than both merge commits. It updates generated Worker/static assets and is marked `[skip ci]`. No GitHub Actions push workflow run was returned for this exact SHA. Therefore, do not claim that the exact current `main` commit has passed CI.
 - Current feature matrix: **224 total; 163 Partial; 61 Unverified; 0 Verified**. Canonical count for regression verification: **163 Partial, 61 Unverified, and 0 Verified rows (224 total)**. The matrix's 224 named capabilities remain the baseline; 0 Verified means no capability currently meets the complete source, test, security, runtime, and release evidence standard.
 - Production Worker: `xuq-central-command-center`, version 12, 100% traffic, source commit `5015e7f0f951e4a84d248109242711fb1f370754`. This is behind current `main`.
