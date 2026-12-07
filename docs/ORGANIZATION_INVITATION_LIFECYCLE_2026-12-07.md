@@ -32,4 +32,4 @@ All endpoints are behind the Worker Cloudflare Access JWT authentication boundar
 4. Add D1 integration tests against the actual SQLite/D1 engine for transaction rollback, concurrent redemption, and the `changes()`-guarded single-use batch.
 5. Complete authenticated Android/desktop acceptance and independent security review before release.
 
-**Status:** implementation candidate; not production-ready and not enabled until the canonical tenant and owner mapping are established.
+**Status:** implementation candidate; typecheck and full tests must pass on the latest exact PR head. Not production-ready and not enabled until the canonical tenant and owner mapping are established.
