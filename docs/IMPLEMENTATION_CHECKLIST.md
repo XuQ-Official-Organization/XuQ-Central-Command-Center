@@ -6,8 +6,8 @@
 - Latest verified candidate head: `81bd4db08a4be0cb3b3028f34f70dd8c3e039a07` (PR #82). The exact current head passed GitHub Actions CI, Repository Security, and Production Build Artifact workflows; these checks are build/test evidence only and do not establish runtime acceptance or production release.
 - PR #82: open, Draft, unmerged; current head `81bd4db08a4be0cb3b3028f34f70dd8c3e039a07`, base `main` at `5015e7f0f951e4a84d248109242711fb1f370754` (checked 2026-12-07).
 - Latest verified CI on candidate build head `4d18ef98401167434a2ea354e9979ab4c8b98066`: **402 tests passed, 0 failed**; typecheck, browser JavaScript syntax, whitespace checks, dependency audit, secret scanning, Repository Security and Worker/static-assets build artifact all passed. Approval request expiry now defaults to 15 minutes and is clamped to a 1-minute–24-hour window; tests cover the default and both clamp boundaries.
-- Current capability matrix: 224 rows; **153 Partial, 71 Unverified, 0 Verified**. This is source/test evidence assessment only; no capability is called fully verified without authenticated runtime and release evidence.
-- Canonical matrix count for regression verification: **153 Partial, 71 Unverified, and 0 Verified rows (224 total)**.
+- Current capability matrix: 224 rows; **154 Partial, 70 Unverified, 0 Verified**. This is source/test evidence assessment only; no capability is called fully verified without authenticated runtime and release evidence.
+- Canonical matrix count for regression verification: **154 Partial, 70 Unverified, and 0 Verified rows (224 total)**.
 - PR #84: open, Draft, documentation-only, latest head `f1fda69777b3ce1303ad5b2ab6567f4ee552ed25`; it corrects the README's full product scope and production baseline. Neither PR has been merged.
 - Candidate implementation includes early delegated New Task handling, sidebar recovery with module-specific data loaders, Organization and GitHub views, read-only GitHub PR/branch/commit/Actions/artifact/Dependabot insights, provider inventory, resource lifecycle/search, project dependencies, paginated Workforce activity history with exact owner-scoped total/has-more metadata and expandable event details, database-level transitive dependency-cycle guards in candidate migration 0026, and a bounded configurable approval-request expiry (15-minute default, 1-minute to 24-hour clamp).
 - Production audit dated 2026-12-07: Worker `xuq-central-command-center`, version 12, serves 100% traffic from source commit `5015e7f0f951e4a84d248109242711fb1f370754`; D1 binding is `xuq-central-command-center-db`; production migration ledger is 0001–0025. Candidate migration 0026 is **not applied**. Production still serves the older `main` assets and does not include the PR #82 fixes/features.
@@ -779,3 +779,10 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 - [ ] Artifact is temporary and expires 2026-12-14; rebuild after expiry or any code change.
 - [ ] Cloudflare Agent Lee must independently compare artifact/source against the live Worker and complete read-only preflight before proposing release actions.
 - [ ] No deployment, production D1 migration or setting/secret change has been performed.
+
+
+### Emergency Operations response visibility — 2026-12-07
+- [x] Add an Emergency Ops navigation view and read-only incident/approval aggregation.
+- [x] Add summary counts, active incident and pending approval lists, and manual response review checklist.
+- [x] Preserve owner-scoped source APIs and explicitly disable automated containment or external execution.
+- [ ] Verify in authenticated Android and desktop sessions and test with a controlled incident.
