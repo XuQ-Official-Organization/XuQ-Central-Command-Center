@@ -57,3 +57,10 @@ test("Security-sensitive API surfaces remain owner-derived and no provider or MC
   assert.ok(api.includes("planAutomationRun(env, ownerId, ownerId"));
   assert.doesNotMatch(api, /runInference|invokeModel|executeMCPTool|dispatchAutonomousAgent/);
 });
+
+
+test("Shortcut PATCH repeats owner scope in the final UPDATE statement", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  assert.ok(api.includes("WHERE id = ? AND project_id IN (SELECT id FROM projects WHERE owner_id = ?)"));
+  assert.ok(api.includes(".bind(...values, id, ownerId).run()"));
+});
