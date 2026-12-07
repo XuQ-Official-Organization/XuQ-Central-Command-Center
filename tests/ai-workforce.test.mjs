@@ -270,8 +270,8 @@ test("task routing preview API and Workforce UI are connected without assignment
   const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
   const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
   const browserSource = await readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8");
-  assert.match(api, /taskRoutingPreviewMatch = path\\.match/);
-  assert.match(api, /getTaskRoutingPreview\\(env, ownerId/);
+  assert.ok(api.includes("taskRoutingPreviewMatch = path.match"));
+  assert.ok(api.includes("getTaskRoutingPreview(env, ownerId"));
   assert.match(html, /id="task-routing-select"/);
   assert.match(html, /id="task-routing-results"/);
   assert.ok(app.includes('api("/api/tasks/"+encodeURIComponent(taskId)+"/routing-preview")'));
