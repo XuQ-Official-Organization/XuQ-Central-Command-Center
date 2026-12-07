@@ -100,13 +100,13 @@ export async function acceptOrganizationInvitation(
       "UPDATE organization_invitations SET status = 'accepted', accepted_by_subject = ?, accepted_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND token_sha256 = ? AND invitee_email_sha256 = ? AND status = 'pending' AND expires_at > CURRENT_TIMESTAMP AND EXISTS (SELECT 1 FROM organizations WHERE id = organization_invitations.organization_id AND status = 'active')"
     ).bind(input.authenticatedSubject, acceptedAt, invitation.id, tokenHash, emailHash),
     env.DB.prepare(
-      "INSERT INTO organization_memberships (organization_id, subject_id, role, status, invited_by_subject, joined_at) SELECT CASE WHEN i.status = 'accepted' AND i.accepted_by_subject = ? AND i.accepted_at = ? AND o.status = 'active' THEN i.organization_id ELSE NULL END, ?, CASE WHEN i.status = 'accepted' AND i.accepted_by_subject = ? AND i.accepted_at = ? AND o.status = 'active' THEN i.role ELSE NULL END, 'active', i.invited_by_subject, ? FROM organization_invitations i JOIN organizations o ON o.id = i.organization_id WHERE i.id = ?"
-    ).bind(input.authenticatedSubject, acceptedAt, input.authenticatedSubject, input.authenticatedSubject, acceptedAt, acceptedAt, invitation.id),
+      "INSERT INTO organization_memberships (organization_id, subject_id, role, status, invited_by_subject, joined_at) SELECT i.organization_id, ?, i.role, 'active', i.invited_by_subject, ? FROM organization_invitations i JOIN organizations o ON o.id = i.organization_id WHERE i.id = ? AND i.status = 'accepted' AND i.accepted_by_subject = ? AND i.accepted_at = ? AND o.status = 'active' AND changes() = 1"
+    ).bind(input.authenticatedSubject, acceptedAt, invitation.id, input.authenticatedSubject, acceptedAt),
     env.DB.prepare(
       "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, details_json) VALUES (?, ?, ?, 'organization.invitation.accepted', ?)"
     ).bind(crypto.randomUUID(), invitation.organization_id, input.authenticatedSubject, JSON.stringify({ invitation_id: invitation.id, role: invitation.role }))
   ]);
-  if (Number(results[0]?.meta?.changes ?? 0) !== 1 || Number(results[1]?.meta?.changes ?? 0) !== 1) {
+  if (Number(results[0]?.meta?.changes ?? 0) !== 1 || Number(results[1]?.meta?.changes ?? 0) !== 1 || Number(results[2]?.meta?.changes ?? 0) !== 1) {
     throw new Error("organization_invitation_invalid_or_already_used");
   }
   return { organizationId: invitation.organization_id, role: invitation.role };
