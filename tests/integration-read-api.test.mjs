@@ -244,3 +244,18 @@ test("resource inventory exposes workspace assignment controls backed by the aud
   assert.match(api, /UPDATE resource_inventory SET workspace_id/);
   assert.match(api, /resource\.workspace\.assigned/);
 });
+
+test("resource lifecycle updates are owner-scoped, same-origin guarded and audited", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const start = api.indexOf("const resourceLifecycleMatch = path.match");
+  const end = api.indexOf('if (request.method === "GET" && path === "/api/resources")', start);
+  assert.ok(start >= 0 && end > start, "Resource lifecycle route must be registered");
+  const route = api.slice(start, end);
+  assert.match(route, /request\.method === "PATCH"/);
+  assert.match(route, /isSameOriginJson\(request, url\)/);
+  assert.match(route, /WHERE id = \? AND owner_id = \?/);
+  assert.match(route, /\["active", "paused", "archived"\]/);
+  assert.match(route, /UPDATE resource_inventory SET lifecycle = \?/);
+  assert.match(route, /resource\.lifecycle\.updated/);
+  assert.match(api, /\["lifecycle", "r\.lifecycle", 24\]/);
+});
