@@ -318,7 +318,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
   if (request.method === "POST" && path === "/api/organization-invitations/accept") {
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid invitation acceptance request is required." }, 400);
-    if (!authenticatedEmail) return json({ error: "The authenticated identity has no verified email claim." }, 403);
+    if (!authenticatedEmail) return json({ error: "The signed-in identity has no email claim." }, 403);
     try {
       const membership = await acceptOrganizationInvitation(env, {
         token: cleanText(body.token, 64),
