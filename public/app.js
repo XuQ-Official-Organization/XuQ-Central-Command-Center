@@ -834,7 +834,7 @@ const renderAgentEvents = () => {
 const loadWorkforce = async () => {
   const notice = $("#workforce-notice");
   try {
-    const [agents, assignments, events, tasks] = await Promise.all([
+    const [agents, assignments, events, performance, tasks] = await Promise.all([
       api("/api/agents"), api("/api/agent-assignments"), api("/api/agent-events?limit=50&offset=0"), api("/api/agent-performance"), api("/api/tasks?limit=100")
     ]);
     state.agents = agents.agents || [];
