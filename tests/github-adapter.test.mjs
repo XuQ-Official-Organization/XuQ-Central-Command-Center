@@ -203,3 +203,25 @@ test("GitHub workflow run reader returns safe CI status metadata with pagination
   assert.equal(result.nextPage, 2);
   assert.equal(requests[0].method, "GET");
 });
+
+test("GitHub Dependabot alert reader returns normalized open vulnerability metadata and pagination", async () => {
+  const { listGitHubDependabotAlerts } = await loadAdapter();
+  const requests = [];
+  const result = await listGitHubDependabotAlerts("token", "xuq-official", "Agent-auXQent", 1, async (url, init) => {
+    requests.push({ url: String(url), method: init.method });
+    return response([{
+      number: 17, state: "open", html_url: "https://github.com/xuq-official/Agent-auXQent/security/dependabot/17",
+      created_at: "2026-12-07T06:00:00Z", updated_at: "2026-12-07T06:05:00Z",
+      dependency: { package: { name: "example-package", ecosystem: "npm" }, manifest_path: "package-lock.json" },
+      security_advisory: { ghsa_id: "GHSA-abcd-1234-efgh", summary: "A security update is available.", severity: "high" },
+      security_vulnerability: { vulnerable_version_range: "< 2.0.0", first_patched_version: { identifier: "2.0.0" } }
+    }], { Link: '<https://api.github.com/repos/xuq-official/Agent-auXQent/dependabot/alerts?per_page=50&page=2&state=open>; rel="next"' });
+  });
+  assert.equal(result.alerts[0].number, 17);
+  assert.equal(result.alerts[0].severity, "high");
+  assert.equal(result.alerts[0].packageName, "example-package");
+  assert.equal(result.alerts[0].firstPatchedVersion, "2.0.0");
+  assert.equal(result.nextPage, 2);
+  assert.match(requests[0].url, /state=open/);
+  assert.equal(requests[0].method, "GET");
+});
