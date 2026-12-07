@@ -1,0 +1,32 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+test("Organization UI exposes member administration and audit panels with the canonical tenant ID", async () => {
+  const [html, app] = await Promise.all([
+    readFile(new URL("../public/index.html", import.meta.url), "utf8"),
+    readFile(new URL("../public/app.js", import.meta.url), "utf8")
+  ]);
+  for (const id of [
+    "organization-id",
+    "load-organization-members",
+    "organization-tenant-members",
+    "organization-audit-events"
+  ]) assert.match(html, new RegExp('id="' + id + '"'));
+  assert.match(app, /const loadOrganizationMembers = async/);
+  assert.match(app, /\/api\/organizations\/.*\/members/);
+  assert.match(app, /\/api\/organizations\/.*\/audit-events/);
+  assert.match(app, /data-save-organization-member/);
+  assert.match(app, /method: "PATCH"/);
+  assert.match(app, /subject_id: row\.dataset\.organizationMember/);
+  assert.match(app, /escapeHtml\(subject\)/);
+  assert.match(app, /server enforces organization roles and last-owner protection/);
+});
+
+test("Organization browser JavaScript and deployed Worker text asset stay byte-identical", async () => {
+  const [app, workerAsset] = await Promise.all([
+    readFile(new URL("../public/app.js", import.meta.url), "utf8"),
+    readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8")
+  ]);
+  assert.equal(workerAsset, app);
+});
