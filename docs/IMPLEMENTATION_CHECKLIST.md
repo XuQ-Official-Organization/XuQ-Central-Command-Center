@@ -6,7 +6,7 @@
 - Latest verified code commit: `807f0477e555c2c7daeec13df987ec65f45ad9ed` (source); latest documentation commit `726f31d2f4d67f92633daf520295cd80e0514017`.
 - PR #82: open, Draft, unmerged; base is `main` at `5015e7f0f951e4a84d248109242711fb1f370754`.
 - Latest commit CI (`3b4c9fef6d2b4df0ab3580f243ae8cca38615624`): Typecheck/tests, dependency audit, secret scanning, and Worker/static-assets build all passed.
-- Current capability matrix: 224 rows; 104 evidence-backed Partial, 120 Unverified. No capability is being called fully Verified from source-only evidence.
+- Current capability matrix: 224 rows; 121 evidence-backed Partial, 103 Unverified. No capability is being called fully Verified from source-only evidence.
 - Latest verification on `73be55e33a7a1ad17d021b1a2ea1293e46ccf918`: CI passed **385/385 tests, 0 failures**; the two delegated New Task interaction tests passed; Repository Security passed; Production build artifact passed. These are branch-level checks only, not an authenticated production browser check or deployment.
 - Latest GitHub branch-protection inspection slice on `38ccf4ea2d25fbe89ba32b516ede389682c19683`: read-only default-branch settings endpoint and UI expose approval count, code-owner review, stale-review dismissal, required status checks, admin enforcement, force-push/deletion and conversation-resolution settings; unprotected default branches are reported distinctly. CI passed **388/388 tests, 0 failures**; Repository Security and Production build artifact passed. No GitHub settings were changed.
 - Latest GitHub Actions artifact inventory slice on `807f0477e555c2c7daeec13df987ec65f45ad9ed`: repository inventory now exposes paginated read-only artifact metadata, size, expiry, creation date and originating workflow-run link. CI passed **390/390 tests, 0 failures**; Repository Security and Production build artifact passed. No artifact download, deletion, or workflow execution was performed.
@@ -524,7 +524,7 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 - [ ] Review and complete PR #82; no merge or deployment performed.
 - [ ] Review migration 0026 and obtain explicit production database-change approval before applying it.
 - [ ] Complete authenticated Android/desktop owner-session acceptance and live Worker log review.
-- [ ] Reconcile all 224 capability rows; the current `FEATURE_IMPLEMENTATION_MATRIX.md` contains 104 Partial, 120 Unverified, and 0 Verified rows (224 total). Keep this count synchronized with the matrix whenever evidence changes.
+- [ ] Reconcile all 224 capability rows; the current `FEATURE_IMPLEMENTATION_MATRIX.md` contains 121 Partial, 103 Unverified, and 0 Verified rows (224 total). Keep this count synchronized with the matrix whenever evidence changes.
 - [ ] Obtain action-specific approval before PR merge, production mutation, or production deployment.
 
 **Safety:** This audit used read-only Cloudflare API calls and SELECT-only D1 queries. No production resource or data was modified.
@@ -574,7 +574,7 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 - [x] Reconciled capabilities 1, 4, 5, 6, 8, 10, 11, and 12 against the actual browser bundle, API routes, D1 schema/services, authorization boundaries, and automated test suites; moved these eight rows from Unverified to Partial with explicit remaining gaps.
 - [x] Kept Universal Command Interface, Natural Language Command Processing, and Operation Simulation unverified; the current product does not provide a complete universal command console, NLP execution pipeline, or simulation engine.
 - [x] Kept Emergency Operations unverified; monitoring incident acknowledgement/resolution is not a full emergency command and response capability.
-- [x] Current matrix totals after this audit: 104 Partial, 120 Unverified, 0 Verified (224 total).
+- [x] Current matrix totals after this audit: 121 Partial, 103 Unverified, 0 Verified (224 total).
 - [ ] Complete authenticated Android/desktop runtime acceptance, broader command/action lifecycle, notifications delivery, full event timeline and cross-system operational coverage before any affected capability can be marked Verified.
 
 
@@ -583,7 +583,7 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 - [x] Audited capability 18 (Ecosystem Relationship Graph): project hierarchy and dependency edges exist with owner/cycle protection; a unified cross-provider graph and impact traversal remain incomplete.
 - [x] Audited capability 22 (Ecosystem Health Intelligence): current application, D1, portfolio, provider-sync, task-run, audit and monitoring signals exist; cross-provider SLO/capacity/cost correlation remains incomplete.
 - [x] Audited capability 24 (Ecosystem Search): cross-module owner-scoped global search, bounded resource pagination, keyboard navigation and partial-source disclosure exist; result precision and complete entity coverage remain open.
-- [x] Current matrix totals after this audit: 104 Partial, 120 Unverified, 0 Verified (224 total).
+- [x] Current matrix totals after this audit: 121 Partial, 103 Unverified, 0 Verified (224 total).
 - [ ] Complete unified resource graph visualization, dependency-aware impact analysis, ecosystem health correlation and authenticated Android/desktop acceptance.
 
 
@@ -592,7 +592,7 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 - [x] Audited capabilities 53, 54, 55, 57, 58, and 59 against the agent profile service, assignment lifecycle, D1 schema, owner-scoped APIs, browser views, and automated tests; recorded them as Partial.
 - [x] Confirmed that agent profiles, capability labels, responsibility metadata, task assignment proposals, assignment history and open-assignment counts are descriptive/planning features only; they do not execute agents or invoke models.
 - [x] Kept agent performance monitoring, failure recovery, version management and permission management unverified because there is no agent execution runtime or enforceable agent permission/version lifecycle.
-- [x] Current matrix totals after this audit: 104 Partial, 120 Unverified, 0 Verified (224 total).
+- [x] Current matrix totals after this audit: 121 Partial, 103 Unverified, 0 Verified (224 total).
 - [ ] Implement governed agent execution only after separate security, permission, budget, approval, recovery and owner-approval gates; keep autonomous dispatch disabled meanwhile.
 
 
@@ -602,7 +602,7 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 - [x] Confirmed Central Agent intake creates canonical tasks atomically and idempotently, but does not perform AI reasoning or autonomous execution.
 - [x] Confirmed task dependencies, priorities, manual run records, approval gates, selected compare-and-swap conflict handling, workflow plans and domain event histories exist with owner-scoped safeguards.
 - [x] Kept intelligent task routing, task retry/recovery and execution budget management unverified; no intelligent routing engine, retry/recovery worker or execution budget ledger is implemented.
-- [x] Current matrix totals after this audit: 104 Partial, 120 Unverified, 0 Verified (224 total).
+- [x] Current matrix totals after this audit: 121 Partial, 103 Unverified, 0 Verified (224 total).
 - [ ] Implement and independently review governed execution, retry/recovery, budgets and cross-system routing only after owner approval and security gates; do not activate autonomous execution prematurely.
 
 
@@ -611,7 +611,7 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 - [x] Audited capabilities 77–84 against the AI Office service, APIs, D1 migration 0017, mobile/desktop UI and regression suites; recorded the implemented registry, management, responsibilities metadata, handoffs, shared-resource links, workforce coordination, basic counts and membership lifecycle as Partial.
 - [x] Preserved the Command Center AI Offices module as an ecosystem management surface while keeping the separate aûXQént AI Office application and its data/execution boundary distinct.
 - [x] Confirmed office responsibilities and role labels are descriptive metadata, not a complete permission engine; handoffs are structured records, not real-time communication or execution.
-- [x] Current matrix totals after this audit: 104 Partial, 120 Unverified, 0 Verified (224 total).
+- [x] Current matrix totals after this audit: 121 Partial, 103 Unverified, 0 Verified (224 total).
 - [ ] Complete policy-enforced office boundaries, live communication, execution coordination, performance analytics and multi-user access acceptance.
 
 
@@ -620,7 +620,7 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 - [x] Audited capabilities 85, 86, 88, 89, 92 and 94 against Knowledge service, D1 schema/migrations, indexed search integration tests, Central Agent context assembly and owner-isolation tests; recorded the implemented foundations as Partial.
 - [x] Verified owner-scoped document CRUD, immutable versions/events, HTTPS-only source references, draft/published/archive lifecycle, bounded Unicode-aware lexical search, resumable index backfill, exact index verification and safe LIKE fallback.
 - [x] Confirmed Knowledge search remains lexical over stored documents; external ingestion, semantic/vector search, citation-level provenance, shared organization governance and AI retrieval reasoning are not complete.
-- [x] Current matrix totals after this audit: 104 Partial, 120 Unverified, 0 Verified (224 total).
+- [x] Current matrix totals after this audit: 121 Partial, 103 Unverified, 0 Verified (224 total).
 - [ ] Complete source ingestion, provenance lineage, semantic retrieval, multi-user knowledge governance and authenticated production acceptance.
 
 
@@ -630,7 +630,7 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 - [x] Confirmed manual/schedule/event triggers are created disabled, and database guards prevent enabling them while execution is disabled.
 - [x] Confirmed automation preview is dry-run only: read steps may be planned, while write/provider/MCP/paid-AI steps are blocked; no workflow execution route or scheduler is active.
 - [x] Kept execution recovery unverified because retry limits in definitions do not constitute a retry worker or recovery engine.
-- [x] Current matrix totals after this audit: 104 Partial, 120 Unverified, 0 Verified (224 total).
+- [x] Current matrix totals after this audit: 121 Partial, 103 Unverified, 0 Verified (224 total).
 - [ ] Implement scheduler, event dispatcher, isolated simulation, approval-consuming executor and recovery only after separate owner approval and security review.
 
 
@@ -639,7 +639,7 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 - [x] Audited capabilities 109, 111, 112, 116 and 118 against Messenger service, migration 0018, API routes, UI and tenant-isolation tests; recorded the conversation inbox, agent participant schema, canonical task/office/plan context, immutable history and owner/participant safeguards as Partial.
 - [x] Confirmed Messenger supports persistent internal conversations and read markers but has no real-time transport, agent-originated message runtime, direct project channel, organization announcement service or email/push delivery.
 - [x] Confirmed current message governance is single-owner/agent participant scope; multi-user organization roles and fine-grained channel permissions remain incomplete.
-- [x] Current matrix totals after this audit: 104 Partial, 120 Unverified, 0 Verified (224 total).
+- [x] Current matrix totals after this audit: 121 Partial, 103 Unverified, 0 Verified (224 total).
 - [ ] Complete real-time delivery, agent message execution, project/organization channels, notification delivery and multi-user authorization before verification.
 
 
@@ -649,7 +649,7 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 - [x] Verified server-side AES-256-GCM credential storage, owner-bound authenticated data, versioned key rotation, explicit approval for credential mutations and secret-safe API responses.
 - [x] Confirmed model profiles/routing profiles are configuration-only; route preview does not invoke inference and reports `execution_allowed: false`.
 - [x] Kept model discovery, usage/cost/rate-limit telemetry, provider failover and empirical model evaluation unverified; no live inference runtime is active.
-- [x] Current matrix totals after this audit: 104 Partial, 120 Unverified, 0 Verified (224 total).
+- [x] Current matrix totals after this audit: 121 Partial, 103 Unverified, 0 Verified (224 total).
 - [ ] Complete live provider verification, usage/cost telemetry, provider health probes and model evaluation only after the separate paid-AI and execution approvals; maintain disabled inference until then.
 
 
@@ -658,7 +658,7 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 - [x] Audited capabilities 131–137 and 140 against MCP registry service, migration 0021, provider registry contracts, encrypted credential vault, approval policy and automated tests; recorded registry, directory, health metadata, protocol metadata, trust/scope controls, basic schema validation, approval primitives and audit history as Partial.
 - [x] Confirmed MCP server/tool execution, external execution policy and per-tool execution flags are disabled at the database layer; tool preview always reports execution disallowed.
 - [x] Confirmed configured health status and protocol metadata are not live handshake, active endpoint probing, or automatic capability discovery.
-- [x] Current matrix totals after this audit: 104 Partial, 120 Unverified, 0 Verified (224 total).
+- [x] Current matrix totals after this audit: 121 Partial, 103 Unverified, 0 Verified (224 total).
 - [ ] Complete live MCP handshake/discovery, standards-compliant schema validation, per-tool authorization and execution tracing only after separate external-execution approval and security review.
 
 
@@ -667,6 +667,16 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 - [x] Audited Analytics capabilities 141, 142, 144, 145, 147 and 148 against cross-module aggregation, immutable snapshots, dashboard UI and analytics tests; recorded existing executive/ecosystem/engineering/workforce/infrastructure metrics and manual trend snapshots as Partial.
 - [x] Audited Monitoring capabilities 153, 154, 157, 159 and 160 against monitoring service, incident lifecycle, operations diagnostics, D1 schema and tests; recorded application health signals, internal availability checks, database diagnostics, fingerprint deduplication and incident lifecycle as Partial.
 - [x] Confirmed predictive risk, benchmarking, custom reports, live infrastructure telemetry, external synthetic probes, application performance tracing, causal alert correlation, escalation and root-cause investigation are not complete.
-- [x] Current matrix totals after this audit: 104 Partial, 120 Unverified, 0 Verified (224 total).
+- [x] Current matrix totals after this audit: 121 Partial, 103 Unverified, 0 Verified (224 total).
 - [ ] Complete live telemetry ingestion, SLOs, predictive analytics, scheduled snapshots, report builder and authenticated production/recovery acceptance.
+
+
+### Security and Administration capability evidence audit — 2026-12-07
+
+- [x] Audited Security capabilities 165–170, 173–176 and Administration capabilities 177–181, 184–185 against Access JWT authentication, owner-scoped APIs, admin membership/role schema, action policy, approval gate, credential vault, request guards, rate limits, backup evidence and regression tests; recorded implemented foundations as Partial.
+- [x] Confirmed current IAM is single-owner Cloudflare Access subject scope. Organization membership management is explicitly disabled pending a stable tenant identifier, trusted member directory, invitation lifecycle and multi-user authorization design.
+- [x] Confirmed role definitions are immutable metadata only; no additional member role assignment or organization-wide RBAC is active.
+- [x] Confirmed privileged mutations require exact, expiring, one-time owner approvals; staging/production writes, paid AI and external MCP execution remain independently disabled.
+- [x] Current matrix totals after this audit: 121 Partial, 103 Unverified, 0 Verified (224 total).
+- [ ] Complete tenant identity/member lifecycle, route-wide RBAC, session inventory/revocation, configurable policy governance, access reviews, retention lifecycle and independent production security acceptance.
 
