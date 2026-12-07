@@ -204,3 +204,77 @@ test("AI Workforce performance API and browser panel are connected and bundles s
   assert.match(app, /item\.completion_rate/);
   assert.equal(browserSource, app);
 });
+
+test("task routing preview ranks exact declared capability matches and uses open workload as a tie-breaker", async () => {
+  const source = await readFile(new URL("../src/operations/agent-service.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const service = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+  const task = { id: "task-a", title: "Prepare security review", description: "Review access policy and threat model", priority: "high", status: "ready" };
+  const agents = [
+    { id: "agent-a", display_name: "Agent A", role: "Research", capabilities_json: '["security review","documentation"]' },
+    { id: "agent-b", display_name: "Agent B", role: "Security", capabilities_json: '["security review"]' },
+    { id: "agent-c", display_name: "Agent C", role: "Generalist", capabilities_json: '["customer support"]' }
+  ];
+  const preview = service.buildTaskRoutingPreview(task, agents, new Map([["agent-a", 3], ["agent-b", 0]]));
+  assert.equal(preview.suggested_agent_id, "agent-a");
+  assert.equal(preview.candidates[0].match_score, 10);
+  assert.equal(preview.candidates[0].open_assignments, 3);
+  assert.equal(preview.candidates[1].match_score, 10);
+  assert.equal(preview.candidates[1].open_assignments, 0);
+  assert.equal(preview.candidates[2].match_score, 0);
+  assert.equal(preview.automatic_assignment, false);
+  assert.equal(preview.execution_allowed, false);
+  assert.equal(preview.routing_mode, "preview_only");
+});
+
+test("task routing preview has no suggested agent when declared capabilities do not match", async () => {
+  const source = await readFile(new URL("../src/operations/agent-service.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const service = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+  const preview = service.buildTaskRoutingPreview(
+    { id: "task-b", title: "Write release notes", description: "", priority: "normal", status: "ready" },
+    [{ id: "agent-a", display_name: "Agent A", role: "Support", capabilities_json: '["customer support"]' }],
+    new Map()
+  );
+  assert.equal(preview.suggested_agent_id, null);
+  assert.equal(preview.candidates[0].recommended, false);
+});
+
+test("task routing database reads are owner-scoped and only consider available agents", async () => {
+  const source = await readFile(new URL("../src/operations/agent-service.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const service = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+  const calls = [];
+  const env = { DB: { prepare(sql) { return { sql, values: [], bind(...values) { this.values = values; return this; },
+    async first() { calls.push({ sql: this.sql, values: this.values }); return { id: "task-a", title: "Security review", description: "", priority: "high", status: "ready" }; },
+    async all() { calls.push({ sql: this.sql, values: this.values }); return this.sql.includes("agent_profiles")
+      ? { results: [{ id: "agent-a", display_name: "Agent A", role: "Security", capabilities_json: '["security"]' }] }
+      : { results: [{ agent_id: "agent-a", open_assignments: 2 }] }; }
+  }; } } };
+  const preview = await service.getTaskRoutingPreview(env, "owner-a", "task-a");
+  assert.equal(preview.suggested_agent_id, "agent-a");
+  assert.equal(calls.length, 3);
+  assert.ok(calls.every((call) => call.values.includes("owner-a")));
+  assert.ok(calls[1].sql.includes("status = 'available'"));
+  assert.ok(calls.every((call) => call.sql.includes("owner_id = ?")));
+});
+
+test("task routing preview API and Workforce UI are connected without assignment execution", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  const browserSource = await readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8");
+  assert.match(api, /taskRoutingPreviewMatch = path\\.match/);
+  assert.match(api, /getTaskRoutingPreview\\(env, ownerId/);
+  assert.match(html, /id="task-routing-select"/);
+  assert.match(html, /id="task-routing-results"/);
+  assert.ok(app.includes('api("/api/tasks/"+encodeURIComponent(taskId)+"/routing-preview")'));
+  assert.match(app, /renderTaskRoutingPreview/);
+  assert.equal(browserSource, app);
+});
