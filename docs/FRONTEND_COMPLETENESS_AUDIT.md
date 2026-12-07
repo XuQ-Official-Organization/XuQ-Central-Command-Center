@@ -191,3 +191,23 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Dark and light theme secondary text contrast has regression coverage against the WCAG AA 4.5:1 small-text threshold.
 - [x] Canonical/public browser JavaScript and CSS assets are checked for synchronization.
 - [ ] These are source-level regression checks, not a substitute for authenticated production browser testing, assistive-technology testing, or independent accessibility certification.
+
+
+## Implementation progress — 2026-12-07 — critical task-action resilience
+
+### New Task click-path hardening
+- [x] Confirmed the Task Engine toolbar button is initially hidden and is revealed only when the Tasks view is selected.
+- [x] Confirmed a module-specific click handler was previously registered late in application initialization. A JavaScript exception earlier in startup could leave the visible button without its click handler.
+- [x] Moved New Task handling into the early delegated document click handler, before feature-specific initialization.
+- [x] Added defensive checks for the form, workspace selector, dialog, and native `showModal` support; failures now produce a visible notice instead of a silent no-op.
+- [x] Populate workspace options using DOM `Option` nodes rather than interpolating project names/IDs into HTML.
+- [x] Removed the duplicate late-bound New Task click handler.
+- [x] Synchronized canonical `src/assets/app.js.txt` and public `public/app.js` source.
+- [x] Added a regression test requiring early delegation and guarding against reintroducing the late-only handler.
+- [ ] Await branch CI (typecheck, complete test suite, browser JS syntax, whitespace).
+- [ ] Reproduce and verify the actual owner-session click path on authenticated Android and desktop browsers. This source-level hardening is not yet proof of the user's observed runtime root cause.
+- [ ] Continue the wider route/control interaction inventory; do not infer that New Task is the only broken control.
+
+**Evidence branch:** `work/complete-frontend-and-feature-parity`  
+**Latest commit at audit update:** pending documentation commit  
+**Safety boundary:** no production deployment, production DB/settings/secrets change, merge, paid AI activation, or external MCP execution performed.
