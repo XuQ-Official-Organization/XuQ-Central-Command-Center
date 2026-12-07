@@ -62,6 +62,11 @@ test("Orchestrator API and mobile UI provide owner-scoped plan creation and read
   assert.match(api, /listOrchestrationEvents\(env, ownerId/);
   assert.ok(api.includes("simulateOrchestrationPlan(env, ownerId"));
   assert.ok(api.includes("/simulation"));
+  assert.match(html, /id="orchestration-simulation-panel"/);
+  assert.match(html, /id="orchestration-simulation"/);
+  assert.match(app, /data-simulate-orchestration/);
+  assert.match(app, /renderOrchestrationSimulation/);
+  assert.match(app, /Read-only simulation complete/);
   assert.match(html, /data-view="orchestrator"/);
   assert.match(html, /id="orchestrator-section"/);
   assert.match(html, /id="orchestration-dialog"/);
