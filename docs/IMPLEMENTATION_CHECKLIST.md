@@ -3,9 +3,9 @@
 ## Current continuation snapshot — 2026-12-07
 
 - Active implementation branch: `work/complete-frontend-and-feature-parity`.
-- Latest verified implementation code commit: `c36fea0180e9ca6edfa0ff1804fe034b3f796a8d`; subsequent commits on this branch reconcile documentation/evidence only. This code commit passed 396 tests and all CI, security and Worker/static-assets build checks.
+- Latest verified candidate head: `41d0adfa98e81426fde6b92357d4862e1ff6f2a5`. It includes the deterministic English/Filipino command interface and read-only Orchestrator plan simulation; latest CI, security and Worker/static-assets build checks passed.
 - PR #82: open, Draft, unmerged; latest head `978865919ef9ad51892ebfa610f9a27d85cdc6c2`, base `main` at `5015e7f0f951e4a84d248109242711fb1f370754`.
-- Latest verified CI on implementation code commit `c36fea0180e9ca6edfa0ff1804fe034b3f796a8d`: **397 tests passed, 0 failed**; typecheck, browser JavaScript syntax, whitespace checks, dependency audit, secret scanning, Repository Security and Worker/static-assets build artifact all passed. Approval request expiry now defaults to 15 minutes and is clamped to a 1-minute–24-hour window; tests cover the default and both clamp boundaries.
+- Latest verified CI on candidate head `41d0adfa98e81426fde6b92357d4862e1ff6f2a5`: **402 tests passed, 0 failed**; typecheck, browser JavaScript syntax, whitespace checks, dependency audit, secret scanning, Repository Security and Worker/static-assets build artifact all passed. Approval request expiry now defaults to 15 minutes and is clamped to a 1-minute–24-hour window; tests cover the default and both clamp boundaries.
 - Current capability matrix: 224 rows; **153 Partial, 71 Unverified, 0 Verified**. This is source/test evidence assessment only; no capability is called fully verified without authenticated runtime and release evidence.
 - Canonical matrix count for regression verification: **153 Partial, 71 Unverified, and 0 Verified rows (224 total)**.
 - PR #84: open, Draft, documentation-only, latest head `f1fda69777b3ce1303ad5b2ab6567f4ee552ed25`; it corrects the README's full product scope and production baseline. Neither PR has been merged.
@@ -30,7 +30,7 @@
 - Canonical 224-capability scope: [MASTER_FEATURE_CATALOG.md](MASTER_FEATURE_CATALOG.md).
 - Cloudflare release handoff for Agent Lee: [AGENT_LEE_CLOUDFLARE_RELEASE_HANDOFF.md](AGENT_LEE_CLOUDFLARE_RELEASE_HANDOFF.md).
 - Organization tenant/membership blockers: [ORGANIZATION_IDENTITY_AND_MEMBERSHIP_GAP.md](ORGANIZATION_IDENTITY_AND_MEMBERSHIP_GAP.md).
-- Per-capability evidence tracking for all 224 baseline entries: [FEATURE_IMPLEMENTATION_MATRIX.md](FEATURE_IMPLEMENTATION_MATRIX.md). Rows were initially Unverified; the current evidence audit has advanced 150 to Partial and leaves 74 Unverified. Update status only when evidence changes; source presence alone never means Verified.
+- Per-capability evidence tracking for all 224 baseline entries: [FEATURE_IMPLEMENTATION_MATRIX.md](FEATURE_IMPLEMENTATION_MATRIX.md). Rows were initially Unverified; the current evidence audit has advanced 153 to Partial and leaves 71 Unverified. Update status only when evidence changes; source presence alone never means Verified.
 - Full implementation, UI/UX, provider-independence, resilience, security, testing, and release specification: [PLATFORM_IMPLEMENTATION_BLUEPRINT.md](PLATFORM_IMPLEMENTATION_BLUEPRINT.md).
 - Scope finalization does not change implementation status. Continue to mark each capability only from source, test, runtime, and release evidence. Do not infer completion from the existence of the catalog or blueprint.
 - The complete implementation matrix must retain the exact feature IDs/names and record owner, acceptance criteria, frontend, backend, database, integrations, authorization, security, tests, recovery, monitoring, documentation, status, blockers, and evidence for every capability.
@@ -527,7 +527,7 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 - [ ] Review and complete PR #82; no merge or deployment performed.
 - [ ] Review migration 0026 and obtain explicit production database-change approval before applying it.
 - [ ] Complete authenticated Android/desktop owner-session acceptance and live Worker log review.
-- [ ] Reconcile all 224 capability rows; the current `FEATURE_IMPLEMENTATION_MATRIX.md` contains 150 Partial, 74 Unverified, and 0 Verified rows (224 total). Keep this count synchronized with the matrix whenever evidence changes.
+- [ ] Reconcile all 224 capability rows; the current `FEATURE_IMPLEMENTATION_MATRIX.md` contains 153 Partial, 71 Unverified, and 0 Verified rows (224 total). Keep this count synchronized with the matrix whenever evidence changes.
 - [ ] Obtain action-specific approval before PR merge, production mutation, or production deployment.
 
 **Safety:** This audit used read-only Cloudflare API calls and SELECT-only D1 queries. No production resource or data was modified.
