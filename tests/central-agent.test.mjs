@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import ts from "typescript";
 import { readFile } from "node:fs/promises";
+import { DatabaseSync } from "node:sqlite";
 
 const loadService = async () => {
   const source = await readFile(new URL("../src/operations/central-agent-service.ts", import.meta.url), "utf8");
@@ -172,4 +173,90 @@ test("Central Agent API reports idempotency payload conflicts as HTTP 409", asyn
   const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
   assert.ok(api.includes('code === "central_agent_idempotency_conflict" ? 409 : 400'));
   assert.ok(api.includes("This idempotency key was already used for a different task request."));
+});
+
+
+class CentralAgentSQLiteStatement {
+  constructor(database, sql, values = []) { this.database = database; this.sql = sql; this.values = values; }
+  bind(...values) { return new CentralAgentSQLiteStatement(this.database, this.sql, values); }
+  first() { return this.database.prepare(this.sql).get(...this.values) ?? null; }
+  all() { return { results: this.database.prepare(this.sql).all(...this.values) }; }
+  run() {
+    const result = this.database.prepare(this.sql).run(...this.values);
+    return { success: true, meta: { changes: Number(result.changes), last_row_id: Number(result.lastInsertRowid) } };
+  }
+}
+class CentralAgentSQLiteD1 {
+  constructor(database) { this.database = database; }
+  prepare(sql) { return new CentralAgentSQLiteStatement(this.database, sql); }
+  batch(statements) {
+    this.database.exec("BEGIN");
+    try {
+      const results = statements.map((statement) => statement.run());
+      this.database.exec("COMMIT");
+      return results;
+    } catch (error) {
+      this.database.exec("ROLLBACK");
+      throw error;
+    }
+  }
+}
+async function createCentralAgentSQLiteHarness() {
+  const database = new DatabaseSync(":memory:");
+  database.exec("PRAGMA foreign_keys = ON;");
+  database.exec(`
+    CREATE TABLE tasks (
+      id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, workspace_id TEXT,
+      title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'inbox', priority TEXT NOT NULL DEFAULT 'normal'
+    );
+    CREATE TABLE task_events (
+      id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, task_id TEXT NOT NULL,
+      actor_id TEXT NOT NULL, event_type TEXT NOT NULL, details_json TEXT NOT NULL DEFAULT '{}'
+    );
+  `);
+  const migration = await readFile(new URL("../migrations/0016_central_agent_control_plane.sql", import.meta.url), "utf8");
+  database.exec(migration);
+  const source = await readFile(new URL("../src/operations/central-agent-service.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const service = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+  return { database, env: { DB: new CentralAgentSQLiteD1(database) }, service };
+}
+
+test("Central Agent intake and task/audit records roll back together when the final audit insert fails", async () => {
+  const { database, env, service } = await createCentralAgentSQLiteHarness();
+  try {
+    const owner = "owner-a";
+    const input = {
+      title: "Review release readiness",
+      requestText: "Review the complete release checklist and identify blockers.",
+      priority: "high",
+      idempotencyKey: "atomic-intake-001"
+    };
+    database.exec(`
+      CREATE TRIGGER fail_central_agent_event
+      BEFORE INSERT ON central_agent_events
+      BEGIN SELECT RAISE(ABORT, 'forced_central_agent_event_failure'); END;
+    `);
+    await assert.rejects(
+      () => service.submitCentralAgentIntake(env, owner, owner, input),
+      /central_agent_intake_create_failed/
+    );
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM tasks WHERE owner_id = ?").get(owner).count, 0);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM task_events WHERE owner_id = ?").get(owner).count, 0);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM central_agent_intakes WHERE owner_id = ?").get(owner).count, 0);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM central_agent_events WHERE owner_id = ?").get(owner).count, 0);
+
+    database.exec("DROP TRIGGER fail_central_agent_event");
+    const created = await service.submitCentralAgentIntake(env, owner, owner, input);
+    assert.equal(created.task_title, input.title);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM tasks WHERE owner_id = ?").get(owner).count, 1);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM task_events WHERE owner_id = ?").get(owner).count, 1);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM central_agent_intakes WHERE owner_id = ?").get(owner).count, 1);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM central_agent_events WHERE owner_id = ?").get(owner).count, 1);
+  } finally {
+    database.close();
+  }
 });
