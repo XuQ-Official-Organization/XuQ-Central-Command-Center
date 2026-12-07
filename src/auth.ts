@@ -14,6 +14,42 @@ interface JwkSet {
   keys: Array<JsonWebKey & { kid?: string }>;
 }
 
+interface CachedJwkSet {
+  domain: string;
+  expiresAt: number;
+  lastForcedRefreshAt: number;
+  value: JwkSet;
+}
+
+const JWKS_CACHE_TTL_MS = 5 * 60 * 1000;
+const JWKS_FORCED_REFRESH_COOLDOWN_MS = 30 * 1000;
+let cachedJwkSet: CachedJwkSet | null = null;
+
+async function loadJwkSet(domain: string, forceRefresh = false): Promise<JwkSet | null> {
+  const now = Date.now();
+  if (cachedJwkSet?.domain === domain && cachedJwkSet.expiresAt > now) {
+    if (!forceRefresh) return cachedJwkSet.value;
+    if (now - cachedJwkSet.lastForcedRefreshAt < JWKS_FORCED_REFRESH_COOLDOWN_MS) {
+      return cachedJwkSet.value;
+    }
+  }
+  if (forceRefresh && cachedJwkSet?.domain === domain) {
+    // Record the attempt before network I/O so failed refreshes are throttled too.
+    cachedJwkSet.lastForcedRefreshAt = now;
+  }
+  const response = await fetch(`https://${domain}/cdn-cgi/access/certs`, {
+    headers: { Accept: "application/json" }
+  });
+  if (!response.ok) return null;
+  const value = await response.json() as JwkSet;
+  if (!value || !Array.isArray(value.keys)) return null;
+  cachedJwkSet = {
+    domain, expiresAt: now + JWKS_CACHE_TTL_MS,
+    lastForcedRefreshAt: forceRefresh ? now : 0, value
+  };
+  return value;
+}
+
 const decodeBase64Url = (value: string): Uint8Array => {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
   const binary = atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "="));
@@ -42,12 +78,15 @@ export async function authenticate(request: Request, env: Env): Promise<AccessId
     const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
     if (!audiences.includes(audience)) return null;
 
-    const response = await fetch(`https://${domain}/cdn-cgi/access/certs`, {
-      headers: { Accept: "application/json" }
-    });
-    if (!response.ok) return null;
-    const jwks = await response.json() as JwkSet;
-    const jwk = jwks.keys.find((key) => key.kid === header.kid);
+    let jwks = await loadJwkSet(domain);
+    if (!jwks) return null;
+    let jwk = jwks.keys.find((key) => key.kid === header.kid);
+    // Refresh once on an unknown kid so signing-key rotation is not blocked by a warm cache.
+    if (!jwk) {
+      jwks = await loadJwkSet(domain, true);
+      if (!jwks) return null;
+      jwk = jwks.keys.find((key) => key.kid === header.kid);
+    }
     if (!jwk) return null;
 
     const publicKey = await crypto.subtle.importKey(

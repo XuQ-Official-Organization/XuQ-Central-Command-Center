@@ -3,12 +3,13 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import ts from "typescript";
 
+let authModuleInstance = 0;
 const loadAuth = async () => {
   const source = await readFile(new URL("../src/auth.ts", import.meta.url), "utf8");
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
   }).outputText;
-  return import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+  return import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64") + "#" + (++authModuleInstance));
 };
 
 const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -108,6 +109,113 @@ test("Cloudflare Access authentication rejects an unknown signing key and unavai
     assert.equal(await authenticate(new Request("https://app.example", {
       headers: { "Cf-Access-Jwt-Assertion": token }
     }), state.env), null);
+  } finally {
+    state.restore();
+  }
+});
+
+test("Cloudflare Access signing keys are cached per team domain and reused within the cache lifetime", async () => {
+  const { authenticate } = await loadAuth();
+  const state = await setup();
+  try {
+    let fetchCount = 0;
+    const original = globalThis.fetch;
+    globalThis.fetch = async (url) => {
+      fetchCount += 1;
+      return original(url);
+    };
+    const now = Math.floor(Date.now() / 1000);
+    const token = await makeToken(state.pair.privateKey, {
+      sub: "owner-123", iss: "https://team.example.cloudflareaccess.com",
+      aud: "audience-1", exp: now + 300
+    });
+    const request = () => new Request("https://app.example/api/tasks", {
+      headers: { "Cf-Access-Jwt-Assertion": token }
+    });
+    assert.deepEqual(await authenticate(request(), state.env), { sub: "owner-123" });
+    assert.deepEqual(await authenticate(request(), state.env), { sub: "owner-123" });
+    assert.equal(fetchCount, 1);
+  } finally {
+    state.restore();
+  }
+});
+
+test("Cloudflare Access signing-key cache refreshes once when a token presents a rotated key id", async () => {
+  const { authenticate } = await loadAuth();
+  const state = await setup();
+  try {
+    let fetchCount = 0;
+    globalThis.fetch = async () => {
+      fetchCount += 1;
+      const jwk = await crypto.subtle.exportKey("jwk", state.pair.publicKey);
+      jwk.kid = fetchCount === 1 ? "old-key" : "key-1";
+      return new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
+    };
+    const now = Math.floor(Date.now() / 1000);
+    const token = await makeToken(state.pair.privateKey, {
+      sub: "owner-123", iss: "https://team.example.cloudflareaccess.com",
+      aud: "audience-1", exp: now + 300
+    });
+    const result = await authenticate(new Request("https://app.example", {
+      headers: { "Cf-Access-Jwt-Assertion": token }
+    }), state.env);
+    assert.deepEqual(result, { sub: "owner-123" });
+    assert.equal(fetchCount, 2);
+  } finally {
+    state.restore();
+  }
+});
+
+test("unknown signing-key ids cannot force repeated JWKS network refreshes", async () => {
+  const { authenticate } = await loadAuth();
+  const state = await setup();
+  try {
+    let fetchCount = 0;
+    globalThis.fetch = async () => {
+      fetchCount += 1;
+      const jwk = await crypto.subtle.exportKey("jwk", state.pair.publicKey);
+      jwk.kid = "known-key";
+      return new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
+    };
+    const now = Math.floor(Date.now() / 1000);
+    const token = await makeToken(state.pair.privateKey, {
+      sub: "owner-123", iss: "https://team.example.cloudflareaccess.com",
+      aud: "audience-1", exp: now + 300
+    }, { alg: "RS256", kid: "attacker-controlled-unknown-kid" });
+    const request = () => new Request("https://app.example", {
+      headers: { "Cf-Access-Jwt-Assertion": token }
+    });
+    assert.equal(await authenticate(request(), state.env), null);
+    assert.equal(await authenticate(request(), state.env), null);
+    assert.equal(fetchCount, 2);
+  } finally {
+    state.restore();
+  }
+});
+
+test("failed unknown-key refreshes are throttled instead of retrying the certificate endpoint on every request", async () => {
+  const { authenticate } = await loadAuth();
+  const state = await setup();
+  try {
+    let fetchCount = 0;
+    globalThis.fetch = async () => {
+      fetchCount += 1;
+      if (fetchCount > 1) return new Response("unavailable", { status: 503 });
+      const jwk = await crypto.subtle.exportKey("jwk", state.pair.publicKey);
+      jwk.kid = "known-key";
+      return new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
+    };
+    const now = Math.floor(Date.now() / 1000);
+    const token = await makeToken(state.pair.privateKey, {
+      sub: "owner-123", iss: "https://team.example.cloudflareaccess.com",
+      aud: "audience-1", exp: now + 300
+    }, { alg: "RS256", kid: "unknown-key" });
+    const request = () => new Request("https://app.example", {
+      headers: { "Cf-Access-Jwt-Assertion": token }
+    });
+    assert.equal(await authenticate(request(), state.env), null);
+    assert.equal(await authenticate(request(), state.env), null);
+    assert.equal(fetchCount, 2);
   } finally {
     state.restore();
   }
