@@ -41,6 +41,7 @@ import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from
 import { enforceApiRateLimit } from "./security/rate-limit";
 import { buildBackupV2Envelope } from "./operations/backup-v2-export";
 import { createBackupV2RestorePreview } from "./operations/backup-v2-validation";
+import { restoreBackupV2 } from "./operations/backup-v2-restore";
 
 const json = (data: unknown, status = 200): Response =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -150,7 +151,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
   // Apply one CSRF boundary to every state-changing API route, including workspace and backup operations.
   if (!["GET", "HEAD", "OPTIONS"].includes(request.method)) {
     if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
-    const bodyLimit = path === "/api/import/preview" ? 5 * 1024 * 1024 : 1_048_576;
+    const bodyLimit = ["/api/import/preview", "/api/import/restore"].includes(path) ? 5 * 1024 * 1024 : 1_048_576;
     if (!(await hasBoundedJsonBody(request, bodyLimit))) {
       return json({ error: `The request body is invalid or exceeds the ${Math.floor(bodyLimit / 1_048_576)} MiB limit.` }, 413);
     }
@@ -186,6 +187,50 @@ export async function handleApi(request: Request, env: Env, ownerId: string): Pr
       }, 400);
     }
     return json(preview);
+  }
+
+  // The v2 restore endpoint is deliberately default-off. Enabling it requires
+  // a separately approved Worker setting, migration 0024, and an exact-target
+  // one-use owner approval consumed by restoreBackupV2.
+  if (request.method === "POST" && path === "/api/import/restore") {
+    if (env.BACKUP_V2_RESTORE_ENABLED !== "true") {
+      return json({ error: "Backup restore is disabled until its separate release approval is granted.", code: "backup_restore_disabled" }, 503);
+    }
+    const approvalId = request.headers.get("X-Action-Approval-Id");
+    if (!approvalId) {
+      return json({ error: "A one-use owner approval for this exact backup is required.", code: "backup_restore_approval_required" }, 403);
+    }
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return json({ error: "Backup restore requires valid JSON.", code: "backup_json_invalid" }, 400);
+    }
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return json({ error: "A valid backup restore request is required.", code: "backup_restore_request_invalid" }, 400);
+    }
+    const input = body as Record<string, unknown>;
+    if (typeof input.idempotency_key !== "string" || !input.backup || typeof input.backup !== "object") {
+      return json({ error: "A backup and idempotency key are required.", code: "backup_restore_request_invalid" }, 400);
+    }
+    try {
+      const result = await restoreBackupV2(
+        env, ownerId, ownerId, input.idempotency_key, approvalId, input.backup
+      );
+      return json({ restore: result });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      if (code === "backup_restore_approval_required" || code === "backup_restore_approval_consumed" || code === "backup_restore_owner_only") {
+        return json({ error: "The required owner approval is missing, expired, mismatched, or already consumed.", code }, 403);
+      }
+      if (code === "backup_idempotency_conflict") {
+        return json({ error: "This idempotency key was already used for a different backup.", code }, 409);
+      }
+      if (code.startsWith("backup_validation_failed:") || code.startsWith("backup_restore_") && code.endsWith("_invalid") || code === "backup_restore_record_limit_exceeded") {
+        return json({ error: "The backup failed restore validation or exceeds the supported restore limits.", code: "backup_restore_validation_failed" }, 400);
+      }
+      return json({ error: "Backup restore is unavailable. Confirm the separately approved receipt migration and database readiness.", code: "backup_restore_unavailable" }, 503);
+    }
   }
 
   // Apply the mutation budget before owner bootstrap can perform additional D1 work.
