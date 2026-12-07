@@ -368,7 +368,13 @@ const loadCommandOverview = async () => {
   if(agentEventsResult.status==="fulfilled")for(const item of agentEventsResult.value.events||[])activityRows.push({title:item.event_type||"Agent event",detail:[item.agent_name||item.agent_id,item.task_title||item.task_id].filter(Boolean).join(" · "),created_at:item.created_at,kind:"WORKFORCE"});
   if(centralAgentResult.status==="fulfilled")for(const item of centralAgentResult.value.intakes||[])activityRows.push({title:item.title||"Central Agent intake",detail:["CENTRAL AGENT",item.status,item.priority].filter(Boolean).join(" · "),created_at:item.created_at,kind:"INTAKE"});
   if(incidentsResult.status==="fulfilled")for(const item of incidentsResult.value.incidents||[])activityRows.push({title:item.title||item.code||"Monitoring incident",detail:["MONITORING",item.severity,item.status].filter(Boolean).join(" · "),created_at:item.created_at||item.updated_at,kind:"INCIDENT"});
-  activityRows.sort((a,b)=>Date.parse(b.created_at||0)-Date.parse(a.created_at||0));
+  activityRows.sort((a,b)=>{
+    const aTime=Date.parse(a.created_at||"");
+    const bTime=Date.parse(b.created_at||"");
+    const safeATime=Number.isFinite(aTime)?aTime:0;
+    const safeBTime=Number.isFinite(bTime)?bTime:0;
+    return safeBTime-safeATime;
+  });
   activity.innerHTML=activityRows.length?activityRows.slice(0,6).map((item)=>'<div class="command-activity-row"><span class="command-activity-dot"></span><div><strong>'+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.detail||"Workspace event")+(item.detail?" · ":"")+escapeHtml(formatActivityAge(item.created_at))+'</small></div><span class="command-activity-kind">'+escapeHtml(item.kind)+'</span></div>').join(""):activityFailures?'<div class="command-unavailable"><strong>Recent activity is incomplete</strong><p>'+activityFailures+' activity source(s) could not be loaded.</p></div>':'<div class="command-empty">No recent activity has been recorded yet.</div>';
   if(activityFailures&&activityRows.length)activity.innerHTML+='<p class="command-data-note">'+activityFailures+' activity source(s) were unavailable; this feed may be incomplete.</p>';
   state.commandOverview = { monitoring, pendingApprovals:pendingApprovals.length, blockedTasks:blockedTasks.length, overdueTasks:overdueTasks.length, connected, totalConnections:connections.length, checkedAt:new Date().toISOString() };
