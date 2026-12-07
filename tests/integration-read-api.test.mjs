@@ -269,3 +269,16 @@ test("resource inventory lifecycle controls are connected to the audited update 
   assert.match(app, /This does not change the resource at its provider/);
   assert.match(api, /resource\.lifecycle\.updated/);
 });
+
+test("project dependency API is owner-scoped, same-origin guarded and rejects cycles", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const service = await readFile(new URL("../src/operations/project-dependency-service.ts", import.meta.url), "utf8");
+  assert.match(api, /projectDependenciesMatch = path\.match/);
+  assert.match(api, /listProjectDependencies\(env, ownerId/);
+  assert.match(api, /replaceProjectDependencies\(env, ownerId, ownerId/);
+  assert.match(api, /isSameOriginJson\(request, url\)/);
+  assert.match(api, /project_dependency_cycle/);
+  assert.match(service, /projectDependencyGraphHasCycle/);
+  assert.match(service, /project_dependency_owner_mismatch|project_dependency_not_found/);
+  assert.match(service, /project\.dependencies\.replaced/);
+});
