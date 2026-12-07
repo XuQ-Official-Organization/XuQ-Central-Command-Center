@@ -1,61 +1,103 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { webcrypto } from "node:crypto";
+import ts from "typescript";
 
-test("Backup v2 validator is pure and has no database or external execution dependencies", async () => {
-  const source = await readFile(new URL("../src/operations/backup-v2-validation.ts", import.meta.url), "utf8");
+if (!globalThis.crypto) globalThis.crypto = webcrypto;
+
+const source = await readFile(new URL("../src/operations/backup-v2-validation.ts", import.meta.url), "utf8");
+const javascript = ts.transpileModule(source, {
+  compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 }
+}).outputText;
+const validatorModule = await import("data:text/javascript;base64," + Buffer.from(javascript).toString("base64"));
+const { validateBackupV2Envelope, BACKUP_V2_FORMAT } = validatorModule;
+
+function canonicalize(value) {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return "[" + value.map(canonicalize).join(",") + "]";
+  return "{" + Object.keys(value).sort().map((key) => JSON.stringify(key) + ":" + canonicalize(value[key])).join(",") + "}";
+}
+
+async function makeEnvelope(datasets = { projects: [{ id: "p-1", name: "Project One" }] }) {
+  const manifest = {};
+  for (const [name, rows] of Object.entries(datasets)) {
+    const canonical = canonicalize(rows);
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
+    manifest[name] = {
+      record_count: rows.length,
+      byte_count: new TextEncoder().encode(canonical).byteLength,
+      sha256: Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")
+    };
+  }
+  return {
+    format: BACKUP_V2_FORMAT,
+    version: 2,
+    created_at: "2026-12-07T00:00:00.000Z",
+    source_app: "XûQ Central Command Center",
+    schema_version: 23,
+    manifest,
+    datasets,
+    excluded: [{ category: "credentials", reason: "Secrets are never exported." }],
+    compatibility: { minimum_schema_version: 23, maximum_schema_version: 23 }
+  };
+}
+
+test("accepts a valid envelope and verifies its canonical SHA-256 manifest", async () => {
+  const envelope = await makeEnvelope();
+  const result = await validateBackupV2Envelope(envelope);
+  assert.equal(result.valid, true, result.errors.join(", "));
+  assert.equal(result.datasetCount, 1);
+  assert.equal(result.recordCount, 1);
+  assert.ok(result.canonicalByteCount > 0);
+});
+
+test("rejects checksum tampering and incorrect manifest counts", async () => {
+  const envelope = await makeEnvelope();
+  envelope.datasets.projects[0].name = "Tampered";
+  const result = await validateBackupV2Envelope(envelope);
+  assert.ok(result.errors.includes("backup_checksum_mismatch:projects"));
+
+  const countMismatch = await makeEnvelope();
+  countMismatch.manifest.projects.record_count = 2;
+  const countResult = await validateBackupV2Envelope(countMismatch);
+  assert.ok(countResult.errors.includes("backup_record_count_mismatch:projects"));
+});
+
+test("rejects unapproved datasets, secret fields, and owner authority", async () => {
+  const unknown = await makeEnvelope({ admin_memberships: [{ role: "owner" }] });
+  assert.ok((await validateBackupV2Envelope(unknown)).errors.some((error) => error.startsWith("backup_dataset_not_allowlisted:")));
+
+  const secret = await makeEnvelope({ projects: [{ id: "p-1", credential_ciphertext: "not-exportable" }] });
+  assert.ok((await validateBackupV2Envelope(secret)).errors.includes("backup_forbidden_field:projects"));
+
+  const owner = await makeEnvelope({ projects: [{ id: "p-1", owner_id: "owner-1" }] });
+  assert.ok((await validateBackupV2Envelope(owner)).errors.includes("backup_forbidden_field:projects"));
+});
+
+test("rejects malformed envelope metadata and unsupported schema compatibility", async () => {
+  const extra = await makeEnvelope();
+  extra.unexpected = true;
+  assert.ok((await validateBackupV2Envelope(extra)).errors.includes("backup_envelope_fields_invalid"));
+
+  const incompatible = await makeEnvelope();
+  incompatible.compatibility.maximum_schema_version = 22;
+  assert.ok((await validateBackupV2Envelope(incompatible)).errors.includes("backup_schema_outside_compatibility"));
+
+  const badManifest = await makeEnvelope();
+  badManifest.manifest.projects.unexpected = "field";
+  assert.ok((await validateBackupV2Envelope(badManifest)).errors.includes("backup_manifest_entry_invalid:projects"));
+});
+
+test("rejects non-object rows and invalid numeric values", async () => {
+  const invalidRows = await makeEnvelope({ projects: ["not-an-object"] });
+  assert.ok((await validateBackupV2Envelope(invalidRows)).errors.includes("backup_record_invalid:projects"));
+
+  const invalidNumber = await makeEnvelope({ projects: [{ id: "p-1", score: Number.NaN }] });
+  assert.ok((await validateBackupV2Envelope(invalidNumber)).errors.includes("backup_number_invalid:projects"));
+});
+
+test("validator source has no database, network, or restore side effects", async () => {
+  assert.doesNotMatch(source, /D1Database|\.prepare\(|fetch\(|INSERT INTO|UPDATE |DELETE FROM|wrangler/);
   assert.match(source, /export async function validateBackupV2Envelope/);
-  assert.match(source, /crypto\.subtle\.digest\("SHA-256"/);
-  assert.match(source, /BACKUP_V2_FORMAT/);
-  assert.doesNotMatch(source, /\bEnv\b|D1Database|\.prepare\(|fetch\(|INSERT INTO|UPDATE |DELETE FROM|wrangler/);
-});
-
-test("Backup v2 validator enforces a positive portable dataset allowlist", async () => {
-  const source = await readFile(new URL("../src/operations/backup-v2-validation.ts", import.meta.url), "utf8");
-  for (const dataset of [
-    "projects", "shortcuts", "resource_inventory", "provider_connections",
-    "tasks", "task_dependencies", "agent_profiles", "knowledge_documents",
-    "knowledge_versions", "orchestration_plans", "task_templates",
-    "central_agent_profiles", "ai_offices", "conversations", "messages",
-    "automation_workflows", "automation_versions", "automation_triggers",
-    "ai_provider_policy", "ai_provider_connections", "ai_model_profiles",
-    "ai_routing_profiles", "mcp_policy", "mcp_servers", "mcp_tools",
-    "admin_preferences"
-  ]) assert.ok(source.includes('"' + dataset + '"'), "missing allowlisted dataset " + dataset);
-  assert.match(source, /backup_dataset_not_allowlisted/);
-  for (const excluded of [
-    "provider_credentials", "ai_provider_credentials", "mcp_server_credentials",
-    "action_approvals", "admin_memberships", "admin_audit_events",
-    "audit_events", "task_runs", "analytics_snapshots", "api_rate_limit_buckets"
-  ]) assert.ok(!source.includes('"' + excluded + '"'), "sensitive/derived dataset must not be allowlisted: " + excluded);
-});
-
-test("Backup v2 validator checks canonical checksums, manifest counts, and hard limits", async () => {
-  const source = await readFile(new URL("../src/operations/backup-v2-validation.ts", import.meta.url), "utf8");
-  assert.match(source, /backup_record_count_mismatch/);
-  assert.match(source, /backup_byte_count_mismatch/);
-  assert.match(source, /backup_checksum_mismatch/);
-  assert.match(source, /BACKUP_V2_MAX_BYTES/);
-  assert.match(source, /BACKUP_V2_MAX_RECORDS/);
-  assert.match(source, /BACKUP_V2_MAX_DATASETS/);
-  assert.match(source, /BACKUP_V2_MAX_DEPTH/);
-  assert.match(source, /Number\.isSafeInteger/);
-});
-
-test("Backup v2 validator rejects secret-like and owner authority fields recursively", async () => {
-  const source = await readFile(new URL("../src/operations/backup-v2-validation.ts", import.meta.url), "utf8");
-  assert.match(source, /FORBIDDEN_KEY/);
-  assert.match(source, /ciphertext/);
-  assert.match(source, /credential/);
-  assert.match(source, /owner_id/);
-  assert.match(source, /backup_forbidden_field/);
-  assert.match(source, /backup_dataset_shape_invalid/);
-});
-
-test("Backup v2 validator reports validation only and cannot authorize restore", async () => {
-  const source = await readFile(new URL("../src/operations/backup-v2-validation.ts", import.meta.url), "utf8");
-  assert.match(source, /BackupV2ValidationResult/);
-  assert.match(source, /valid: errors\.length === 0/);
-  assert.match(source, /does NOT validate per-table columns, ownership relationships, or produce restore SQL/);
-  assert.doesNotMatch(source, /restoreBackup|applyRestore|commitRestore|createRestore/);
 });
