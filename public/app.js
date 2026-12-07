@@ -11,6 +11,7 @@
     orchestrator: "#orchestrator-section",
     analytics: "#analytics-section",
     monitoring: "#monitoring-section",
+    emergency: "#emergency-section",
     knowledge: "#knowledge-section",
     "central-agent": "#central-agent-section",
     "ai-offices": "#ai-offices-section",
