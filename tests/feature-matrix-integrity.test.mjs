@@ -14,6 +14,7 @@ test("the canonical capability matrix has contiguous IDs and a complete status c
 
   const counts = { Partial: 0, Unverified: 0, Blocked: 0, Verified: 0, "Not applicable": 0 };
   for (const row of rows) {
+    assert.equal(row.split("|").length - 2, 11, "every capability row must match the 11-column matrix schema");
     const statuses = [...row.matchAll(/\|\s*\*\*(Unverified|Partial|Blocked|Verified|Not applicable)\*\*\s*\|/g)];
     assert.equal(statuses.length, 1, "every capability row must have exactly one recognized status cell");
     counts[statuses[0][1]] += 1;
