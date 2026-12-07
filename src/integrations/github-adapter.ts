@@ -330,6 +330,45 @@ export async function listGitHubWorkflowRuns(
   return { workflowRuns, nextPage };
 }
 
+export interface GitHubWorkflow {
+  id: number;
+  name: string;
+  path: string;
+  state: string;
+  htmlUrl: string | null;
+  badgeUrl: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+export async function listGitHubWorkflows(
+  token: string, owner: string, repository: string, page: number, fetcher: typeof fetch = fetch
+): Promise<{ workflows: GitHubWorkflow[]; nextPage: number | null }> {
+  if (!token) throw new Error("github_credential_unavailable");
+  if (!validOwner(owner) || !/^[A-Za-z0-9_.-]{1,100}$/.test(repository) || repository === "." || repository === "..") throw new Error("github_repository_invalid");
+  if (!Number.isSafeInteger(page) || page < 1 || page > 10000) throw new Error("github_cursor_invalid");
+  const result = await githubRequest<{ total_count?: number; workflows?: Array<{
+    id: number; name?: string; path?: string; state?: string; html_url?: string; badge_url?: string;
+    created_at?: string; updated_at?: string;
+  }> }>(
+    token, "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/actions/workflows?per_page=" + PAGE_SIZE + "&page=" + page, fetcher
+  );
+  if (!Array.isArray(result.data?.workflows)) throw new Error("github_response_invalid");
+  const workflows = result.data.workflows.slice(0, PAGE_SIZE).flatMap((item): GitHubWorkflow[] => {
+    if (!Number.isSafeInteger(item.id) || !item.id || typeof item.name !== "string" || typeof item.path !== "string") return [];
+    const htmlUrl = typeof item.html_url === "string" && item.html_url.startsWith("https://github.com/") ? item.html_url : null;
+    const badgeUrl = typeof item.badge_url === "string" && item.badge_url.startsWith("https://github.com/") ? item.badge_url : null;
+    return [{
+      id: item.id, name: item.name.slice(0, 200), path: item.path.slice(0, 240),
+      state: typeof item.state === "string" ? item.state.slice(0, 40) : "unknown",
+      htmlUrl, badgeUrl,
+      createdAt: typeof item.created_at === "string" ? item.created_at.slice(0, 40) : null,
+      updatedAt: typeof item.updated_at === "string" ? item.updated_at.slice(0, 40) : null
+    }];
+  });
+  const nextPage = result.nextPage && result.nextPage > page && result.nextPage <= 10000 ? result.nextPage : null;
+  return { workflows, nextPage };
+}
+
 export interface GitHubDependabotAlert {
   number: number;
   state: string;
