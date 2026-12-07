@@ -89,3 +89,24 @@ test("AI Offices workspace provides mobile forms and canonical record links with
   assert.ok(styles.includes(".ai-office-form"));
   assert.equal(styles, styleSource);
 });
+
+
+test("AI Office state and audit-event mutations use one atomic D1 batch", async () => {
+  const source = await readFile(new URL("../src/operations/ai-office-service.ts", import.meta.url), "utf8");
+  const body = (name) => {
+    const start = source.indexOf("export async function " + name);
+    assert.ok(start >= 0, "missing " + name);
+    const next = source.indexOf("\\nexport async function ", start + 1);
+    return source.slice(start, next < 0 ? source.length : next);
+  };
+  for (const name of ["createAIOffice", "updateAIOfficeStatus", "addAIOfficeMember", "updateAIOfficeMemberStatus", "linkAIOfficeResource"]) {
+    const fn = body(name);
+    assert.match(fn, /env\.DB\.batch\(\[/, name + " must use an atomic D1 batch");
+    assert.match(fn, /officeEventStatement\(/, name + " must include its audit event in the batch");
+  }
+  assert.match(source, /WHERE changes\(\) = 1/);
+  assert.doesNotMatch(source, /appendOfficeEvent/);
+  const migration = await readFile(new URL("../migrations/0017_ai_offices.sql", import.meta.url), "utf8");
+  assert.match(migration, /ai_office_handoff_event_insert/);
+  assert.match(migration, /ai_office_handoff_event_update/);
+});
