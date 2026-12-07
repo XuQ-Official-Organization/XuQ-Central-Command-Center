@@ -313,6 +313,14 @@ test("global search exposes a cross-module owner-scoped search index", () => {
   assert.match(js, /Results may be incomplete/);
 });
 
+test("global search selection preserves the record title as the destination module filter", () => {
+  const handler = js.slice(js.indexOf('$("#global-search-results").addEventListener("click"'));
+  assert.ok(handler.includes('$("#search").value=item.title;'));
+  assert.ok(handler.includes("state.query=item.title;"));
+  assert.ok(handler.includes("setView(item.view);"));
+  assert.ok(handler.indexOf("state.query=item.title;") < handler.indexOf("setView(item.view);"));
+});
+
 test("global search cache refreshes after writes and supports keyboard result navigation", () => {
   assert.match(js, /globalSearchFetchedAt/);
   assert.match(js, /options\.method \|\| "GET"/);
