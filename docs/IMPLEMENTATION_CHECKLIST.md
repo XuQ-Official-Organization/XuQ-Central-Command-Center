@@ -3,11 +3,11 @@
 ## Current continuation snapshot — 2026-12-07
 
 - Active implementation branch: `work/complete-frontend-and-feature-parity`.
-- Latest verified code commit: `85df210b2c5b5671b78850926ffadc6db9b05821`.
+- Latest verified code commit: `57a60b48b26f3e16e0004d1c232e7de30370f0ce`.
 - PR #82: open, Draft, unmerged; base is `main` at `5015e7f0f951e4a84d248109242711fb1f370754`.
 - Latest commit CI: Typecheck/tests, dependency audit, secret scanning, and Worker/static-assets build all passed.
-- Current capability matrix: 224 rows; 19 evidence-backed Partial, 205 Unverified. No capability is being called fully Verified from source-only evidence.
-- Latest frontend slices: scrollable desktop sidebar, active-navigation `aria-current`, explicit module section/loader parity tests, paginated global resource search with incomplete-source signaling, static button interaction classification, and read-only GitHub pull request, branch, commit, and CI workflow review from repository inventory.
+- Current capability matrix: 224 rows; 24 evidence-backed Partial, 200 Unverified. No capability is being called fully Verified from source-only evidence.
+- Latest frontend slices: scrollable desktop sidebar, active-navigation `aria-current`, explicit module section/loader parity tests, paginated global resource search with incomplete-source signaling, static button interaction classification, and read-only GitHub pull request, branch, commit, and CI workflow review, plus audited resource workspace assignment and inventory lifecycle controls from repository inventory.
 - Authenticated desktop/Android runtime verification remains outstanding. No merge, production deployment, staging write, production database/settings/secret change, paid AI activation, or external MCP execution was performed by this continuation.
 - Resume from the latest branch head and the first incomplete item below; do not revert to stale PR references or older branch heads without checking current GitHub state.
 
@@ -23,6 +23,7 @@
 ## Canonical scope and final implementation specification
 
 - Canonical 224-capability scope: [MASTER_FEATURE_CATALOG.md](MASTER_FEATURE_CATALOG.md).
+- Organization tenant/membership blockers: [ORGANIZATION_IDENTITY_AND_MEMBERSHIP_GAP.md](ORGANIZATION_IDENTITY_AND_MEMBERSHIP_GAP.md).
 - Per-capability evidence tracking for all 224 baseline entries: [FEATURE_IMPLEMENTATION_MATRIX.md](FEATURE_IMPLEMENTATION_MATRIX.md). Every row starts Unverified and must be advanced only with evidence.
 - Full implementation, UI/UX, provider-independence, resilience, security, testing, and release specification: [PLATFORM_IMPLEMENTATION_BLUEPRINT.md](PLATFORM_IMPLEMENTATION_BLUEPRINT.md).
 - Scope finalization does not change implementation status. Continue to mark each capability only from source, test, runtime, and release evidence. Do not infer completion from the existence of the catalog or blueprint.
