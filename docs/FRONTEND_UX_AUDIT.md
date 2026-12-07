@@ -23,6 +23,7 @@
 6. Charts include SVG titles/descriptions and textual labels rather than relying on color alone.
 7. Chart cards use the existing design tokens, border language and accent palette; no charting dependency was introduced.
 8. Mobile CSS collapses the chart grid and preserves a scrollable trend viewport on narrow screens.
+9. Added focused chart-rendering tests; PR #91 passed all 446 automated tests, browser JavaScript syntax validation, Worker dry-run build, dependency audit and secret scanning.
 
 ## Interaction and trust requirements
 
