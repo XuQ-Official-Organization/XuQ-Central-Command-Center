@@ -86,6 +86,16 @@ test("Emergency Operations consolidates owner-scoped incidents and approvals wit
   assert.ok(js.includes('does not stop services') === false || html.includes('does not stop services'));
 });
 
+test("Knowledge freshness report is visible, owner-scoped and review-only", () => {
+  assert.match(html, /id="knowledge-freshness-title"/);
+  assert.match(html, /id="knowledge-freshness-summary"/);
+  assert.match(html, /id="knowledge-freshness-list"/);
+  assert.match(html, /Published documents only/);
+  assert.ok(js.includes('api("/api/knowledge/freshness")'));
+  assert.ok(js.includes("renderKnowledgeFreshness"));
+  assert.ok(js.includes('data-knowledge-edit="'));
+});
+
 test("New Task uses an early delegated handler and does not depend on late feature initialization", () => {
   const earlyHandler = js.indexOf('const addTaskButton = target?.closest("#add-task")');
   const stateDeclaration = js.indexOf("const state = {");
