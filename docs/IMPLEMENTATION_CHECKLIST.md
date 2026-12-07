@@ -10,7 +10,11 @@
 
 Status key: [x] implemented and verified in source, automated checks, or Cloudflare configuration; [~] deployed/configured but owner-session runtime verification remains; [ ] not yet verified.
 
-**Production verification — 2026-12-06:** migrations 0004–0023 were applied sequentially under explicit owner approval after a completed D1 export. A read-only production query confirms ledger entries 0001–0023, zero foreign-key violations, 17 existing projects, and 0 shortcuts. The current Worker release is version 10 (`add3f84a-6c26-4e2e-a681-9a3b37d881f9`) at 100% traffic under deployment `d1c7a0f2-6685-4e47-932a-f83053e843aa`, built from PR #25 source commit `460347a952edb848a66a6ec574a70b004cd5116a`; it includes PR #23 mobile navigation. The D1 binding and all four existing `secret_text` bindings were preserved. Runtime compatibility and observability settings were unchanged. No production database writes or schema changes were made for this frontend release.
+**Latest production baseline — last read-only audit 2026-12-06:** production D1 migration ledger contains 0001–0023, with zero foreign-key violations, 17 existing projects, and 0 shortcuts. Production Worker `xuq-central-command-center` remains last verified at version 10 (`add3f84a-6c26-4e2e-a681-9a3b37d881f9`) with 100% traffic under deployment `d1c7a0f2-6685-4e47-932a-f83053e843aa`, built from PR #25 source commit `460347a952edb848a66a6ec574a70b004cd5116a`; it includes PR #23 mobile navigation. The D1 binding and four existing `secret_text` bindings were preserved. This is the last audited production baseline, not proof of the current runtime after any later external actions.
+
+**Merged source changes — 2026-12-07:** GitHub records PRs #57, #58, #59, #60, #61, #63, and #64 as merged into `main`. These are repository changes only. PR #57 added an unconnected backup v2 restore engine and migration 0024; PR #63 added Knowledge relational search indexing and migration 0025; PR #64 closed the shortcut owner-check/write gap. Neither migration 0024 nor 0025 is included in the last audited production D1 ledger 0001–0023. PR #68 (GitHub installation owner binding) remains open; CI, Repository Security, and Production build artifact passed at head `32af917de6c0838b262058052c2fcebd9c626b69`. No merge or production deployment is recorded for PR #68.
+
+**Release boundary:** do not infer production release from merged source or passing dry-run builds. No production deployment, D1 migration application, production/staging database write, Worker setting/secret change, paid AI activation, or external MCP execution was performed by this work.
 
 ## Scope boundary — release blocker
 
@@ -35,7 +39,7 @@ The following source inventory was checked against the active PR branch. Every r
 | Task Engine | `0008_task_engine.sql`, `0011_task_run_lifecycle.sql`, `0015_task_templates_comments.sql` | `src/operations/task-service.ts`, `src/operations/task-enhancements-service.ts` | `tasks` | `tests/task-engine.test.mjs`, `tests/task-enhancements.test.mjs`, `tests/task-filters.test.mjs` |
 | AI Offices | `0017_ai_offices.sql` | `src/operations/ai-office-service.ts` | `ai-offices` | `tests/ai-offices.test.mjs` |
 | Messenger | `0018_messenger.sql` | `src/operations/messenger-service.ts` | `messenger` | `tests/messenger.test.mjs` |
-| Knowledge | `0010_knowledge_library.sql` | `src/operations/knowledge-service.ts` | `knowledge` | `tests/knowledge.test.mjs` |
+| Knowledge | `0010_knowledge_library.sql`; `0025_knowledge_search_tokens.sql` (merged source; production migration pending) | `src/operations/knowledge-service.ts` | `knowledge` | `tests/knowledge.test.mjs`, `tests/knowledge-search-index.integration.test.mjs` |
 | Automation | `0019_automation_planning.sql` | `src/operations/automation-service.ts` | `automation` | `tests/automation.test.mjs` |
 | AI Providers | `0020_ai_provider_control_plane.sql` | `src/ai/providers/registry.ts`, `src/ai/providers/service.ts` | `ai-providers` | `tests/ai-providers.test.mjs` |
 | MCP | `0021_mcp_registry.sql` | `src/operations/mcp-registry-service.ts` | `mcp` | `tests/mcp-registry.test.mjs` |
@@ -349,6 +353,8 @@ The following source inventory was checked against the active PR branch. Every r
 - [x] Production Worker `xuq-central-command-center` updated with the redesigned application bundle.
 - [x] Portfolio expansion Worker version `cd65fa84-8a1c-4fa8-a04b-e661bfb97098` deployed at 100% traffic; deployment ID `976715c1-cb71-4f77-b9ee-b188b2c8bf55` (superseded by version 9).
 - [x] Frontend release PR #23 and callback fix PR #25 merged; Worker version `add3f84a-6c26-4e2e-a681-9a3b37d881f9` (version 10) deployed at 100% traffic; deployment ID `d1c7a0f2-6685-4e47-932a-f83053e843aa`.
+- [ ] Apply production migration 0024 (`backup_restore_receipts`) and 0025 (`knowledge_search_tokens`) only after separate owner approval and a fresh D1 backup; they are merged in source but absent from the last audited production ledger.
+- [ ] Deploy the merged post-version-10 source only after action-specific owner approval and Agent Lee's Cloudflare readiness confirmation.
 - [x] Previous production version `ac63021c-2b45-4e79-8f1d-9ca62b0d9779` superseded by portfolio expansion version 3.
 - [x] D1 binding `DB` retained.
 - [x] Access issuer domain and application audience retained on the Worker.
@@ -369,7 +375,7 @@ The following source inventory was checked against the active PR branch. Every r
 - [ ] Verify mobile layout, More / All modules navigation, each module destination, and static asset delivery in the owner browser.
 - [ ] Review live Worker logs after the owner smoke test.
 
-No staging environment was created, per owner direction. No paid AI or external MCP execution was enabled. The portfolio expansion is deployed to production at 100%. Automated CI, dependency audit, build, and Gitleaks scanning pass; owner-session browser smoke tests and live Worker log review remain before the release can be marked fully verified.
+No staging environment was created, per owner direction. No paid AI or external MCP execution was enabled. The last verified production release remains Worker version 10 at 100% traffic; later merged source changes have not been verified in production. Automated CI, dependency audit, build, and Gitleaks scanning pass on the reviewed branches; owner-session browser smoke tests, Agent Lee's Cloudflare migration/deployment review, and live Worker log review remain before production release can be marked fully verified.
 
 
 ## Frontend completeness audit
@@ -453,7 +459,7 @@ This section records branch-level implementation and test evidence. An open PR i
 - [x] Synchronize `src/assets/app.js.txt` and `public/app.js`.
 - [x] Add regression tests for unsafe URL schemes, embedded URL credentials, dynamic HTML escaping, and source/bundle parity.
 - [x] Pass typecheck, full test suite, browser JavaScript syntax, formatting, repository security, and production build-artifact workflows.
-- [ ] Merge PR #59 only after separate owner approval.
+- [x] PR #59 merged to `main` on 2026-12-07; source-level DOM-XSS and external URL hardening is integrated. Production deployment and authenticated browser verification remain pending.
 - [ ] Verify authenticated Android and desktop rendering after deployment.
 
 ### Automation audit consistency — PR #58
@@ -461,15 +467,18 @@ This section records branch-level implementation and test evidence. An open PR i
 - [x] Verify that workflow creation, workflow status changes, trigger creation, and run cancellation use atomic D1 batches for state and audit-event writes in the current main source.
 - [x] Add regression coverage to prevent future separation of audit and state changes.
 - [x] Pass CI, repository security, and production build-artifact workflows.
-- [ ] Merge PR #58 only after separate owner approval.
+- [x] PR #58 merged to `main` on 2026-12-07; automation atomicity regression coverage is integrated. Production deployment remains pending.
 
 ### Architecture decision — Knowledge full-text search
 
 Do not introduce an FTS5 virtual table into the D1 schema without a separate backup/restore compatibility plan. Cloudflare's D1 changelog states that exporting databases with virtual tables requires the `sqlite3_cli_only` compatibility option and that the resulting dump cannot be imported back into D1 using the standard import path. See [Cloudflare D1 virtual-table export guidance](https://developers.cloudflare.com/changelog/post/2026-11-12-d1-export-virtual-tables/).
 
-- [ ] Design a portable relational token-index approach or another D1-export-compatible search strategy.
-- [ ] Include existing-document backfill, transactional index maintenance, owner scoping, query ranking, migration rollback, and backup/restore tests before marking full-text indexing complete.
+- [x] Implement a portable relational token index in merged PR #63; avoid FTS5 virtual tables so standard D1 export/import remains compatible.
+- [x] Implement bounded owner-scoped backfill, transactional document/index maintenance, exact token-row verification, zero-token document markers, deterministic multi-term ranking, and LIKE fallback.
+- [x] Add Knowledge UI controls for backfill/verification and SQLite integration tests covering owner isolation, backfill, verification, ranking, fallback, cascades, restore rebuild, and portable export exclusion.
+- [ ] Apply migration 0025 only after explicit owner approval; the last audited production ledger remains 0001–0023.
+- [ ] Verify the Knowledge index against Cloudflare D1 after the separately approved migration and deployment.
 
 ### Release status
 
-PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or deployed by this work. No production database, Worker settings, secrets, billing, paid AI, or external MCP execution has been changed. Existing production-release gates and owner-session verification requirements remain open.
+GitHub records PRs #57, #58, #59, #60, #61, #63, and #64 as merged to `main` on 2026-12-07. PR #68 remains open with all three automated workflows passed; its GitHub installation owner-binding fix is not yet integrated into `main`. The last audited production Worker remains version 10 and the last audited production D1 ledger remains 0001–0023. Migrations 0024 and 0025 are merged in source but not verified as applied to production. No production deployment or migration application is recorded by this work. No production/staging writes, settings/secrets changes, billing, paid AI, or external MCP execution were performed. Owner-session verification and release gates remain open.
