@@ -388,3 +388,13 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Add frontend regression coverage and pass all four CI checks.
 - [ ] Verify discovery and inventory using the authenticated live GitHub App installation.
 - [ ] Complete repository settings, branch protection, code ownership, CI artifacts, security alerts, release lifecycle and write actions under explicit approval gates.
+
+ 
+### GitHub dependency vulnerability monitoring — 2026-12-07
+- [x] Add paginated read-only open Dependabot alert discovery.
+- [x] Normalize severity, advisory ID/summary, package, ecosystem, manifest path, vulnerable range and first patched version.
+- [x] Expose alerts through the owner-scoped, connected-organization-bound repository-insights API.
+- [x] Add a Security alerts action and severity-aware review rows in the repository review panel.
+- [x] Add adapter/API/frontend regression tests and pass all four CI checks.
+- [ ] Confirm GitHub App Dependabot alerts read permission on the live installation; no app permissions were changed here.
+- [ ] Add alert lifecycle, fix PR tracking, risk rollups and authenticated runtime verification.
