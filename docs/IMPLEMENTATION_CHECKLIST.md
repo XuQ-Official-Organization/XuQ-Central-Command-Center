@@ -843,7 +843,7 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 
 - [x] Cloudflare account ID and target Worker/database names match the XûQ Central Command Center account.
 - [x] Live Worker latest deployment remains `df2d8062-1c6b-4726-a798-09b3a690e38f`, version `9a1b9fa8-9d6f-4e11-9bf9-671fb66a91a8`, at 100% traffic. It serves source commit `5015e7f0f951e4a84d248109242711fb1f370754`, behind current main and PR #90.
-- [x] Production D1 read-only query reports 70 application tables (including the migration ledger table), 25 applied migrations, latest `0025_knowledge_search_tokens.sql`; migrations `0026_project_dependencies.sql` and `0027_organization_tenant_identity.sql` remain pending.
+- [x] Production D1 read-only query reports 70 tables total, including the `d1_migrations` ledger (69 application tables), 25 applied migrations, latest `0025_knowledge_search_tokens.sql`; migrations `0026_project_dependencies.sql` and `0027_organization_tenant_identity.sql` remain pending.
 - [x] Production D1 foreign-key check previously returned no violations; full `PRAGMA integrity_check` remains unverified because Cloudflare returned `SQLITE_AUTH`.
 - [ ] Do not apply migrations, update Worker settings/secrets, merge PRs, or deploy until the separate release gates and action-specific owner approvals are complete.
 - [ ] Production Worker must be rebuilt from the reviewed main SHA after approved merges, then authenticated Android/desktop acceptance and post-deployment verification must pass.
