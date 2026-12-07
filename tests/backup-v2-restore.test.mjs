@@ -11,10 +11,12 @@ const restoreSource = await readFile(new URL("../src/operations/backup-v2-restor
 const compilerOptions = { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 };
 const validatorJavascript = ts.transpileModule(validatorSource, { compilerOptions }).outputText;
 const validatorUrl = "data:text/javascript;base64," + Buffer.from(validatorJavascript).toString("base64");
-const restoreJavascript = ts.transpileModule(restoreSource, { compilerOptions }).outputText.replace(
-  /from ["']\.\/backup-v2-validation["']/,
-  "from " + JSON.stringify(validatorUrl)
-);
+const approvalSource = await readFile(new URL("../src/operations/approval-service.ts", import.meta.url), "utf8");
+const approvalJavascript = ts.transpileModule(approvalSource, { compilerOptions }).outputText;
+const approvalUrl = "data:text/javascript;base64," + Buffer.from(approvalJavascript).toString("base64");
+const restoreJavascript = ts.transpileModule(restoreSource, { compilerOptions }).outputText
+  .replace(/from ["']\.\/backup-v2-validation["']/, "from " + JSON.stringify(validatorUrl))
+  .replace(/from ["']\.\/approval-service["']/, "from " + JSON.stringify(approvalUrl));
 const restoreUrl = "data:text/javascript;base64," + Buffer.from(restoreJavascript).toString("base64");
 const { restoreBackupV2 } = await import(restoreUrl);
 const { createBackupV2ManifestEntry, fingerprintBackupV2Envelope, BACKUP_V2_FORMAT } = await import(validatorUrl);
