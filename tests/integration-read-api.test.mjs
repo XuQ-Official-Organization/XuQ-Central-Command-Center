@@ -197,6 +197,8 @@ test("GitHub pull request review is reachable from repository inventory and rema
   assert.match(app, /data-github-insight="commits"/);
   assert.match(app, /data-github-insight="workflow_runs"/);
   assert.match(app, /data-github-insight="workflows"/);
+  assert.match(app, /data-github-insight="branch_protection"/);
+  assert.match(app, /Default branch protection/);
   assert.match(app, /Workflow catalog/);
   assert.match(app, /GitHub CI\/CD workflow runs/);
   assert.match(app, /api\("\/api\/github\/repository-insights\?"/);
@@ -220,7 +222,8 @@ test("GitHub branch and commit insight API is read-only and bound to the connect
   assert.match(route, /listGitHubWorkflowRuns\(installation\.token/);
   assert.match(route, /listGitHubDependabotAlerts\(installation\.token/);
   assert.match(route, /listGitHubWorkflowRuns\(installation\.token/);
-  assert.match(route, /\["branches", "commits", "workflow_runs", "workflows", "dependabot_alerts"\]/);
+  assert.match(route, /\["branches", "commits", "workflow_runs", "workflows", "branch_protection", "dependabot_alerts"\]/);
+  assert.match(route, /getGitHubDefaultBranchProtection\(installation\.token/);
   assert.match(route, /listGitHubWorkflows\(installation\.token/);
   assert.doesNotMatch(route, /POST|PUT|PATCH|DELETE/);
 });
