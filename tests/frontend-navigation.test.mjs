@@ -385,3 +385,13 @@ test("PWA manifest, standalone metadata, icon and service worker are exposed wit
   assert.match(js, /serviceWorker\.register\("\/sw\.js"/);
   assert.match(css, /@media\s*\(max-width:900px\),\s*\(pointer:coarse\)\s*\{/);
 });
+
+test("desktop sidebar navigation remains scrollable so lower modules stay reachable on short screens", () => {
+  assert.match(css, /\.sidebar\{[^}]*min-height:0/);
+  assert.match(css, /\.primary-nav\{[^}]*flex:1 1 auto;[^}]*min-height:0;[^}]*overflow-y:auto/);
+  assert.match(css, /\.primary-nav\{[^}]*overscroll-behavior:contain/);
+  const desktopNav = html.match(/<nav class="primary-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] || "";
+  for (const view of ["tasks","workforce","central-agent","orchestrator","automation","ai-offices","messenger","knowledge","integrations","ai-providers","mcp","security","monitoring","analytics","approvals","admin"]) {
+    assert.match(desktopNav, new RegExp('data-view="' + view + '"'));
+  }
+});
