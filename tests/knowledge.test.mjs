@@ -138,3 +138,36 @@ test("Knowledge document create and content updates maintain the derived index i
   assert.match(service, /expected\.version/);
   assert.match(service, /offset \+= 70/);
 });
+
+test("Knowledge index backfill and verification are owner-scoped, bounded, and resumable", async () => {
+  const service = await readFile(new URL("../src/operations/knowledge-service.ts", import.meta.url), "utf8");
+  assert.match(service, /export async function backfillKnowledgeSearchIndex/);
+  assert.match(service, /export async function verifyKnowledgeSearchIndex/);
+  assert.match(service, /id > \? ORDER BY id LIMIT \?/);
+  assert.match(service, /Math\.min\(10/);
+  assert.match(service, /WHERE owner_id = \? AND document_id = \?/);
+  assert.match(service, /indexed_version = d\.current_version/);
+  assert.match(service, /verified_at IS NOT NULL/);
+  assert.match(service, /JSON\.stringify\(actualRows\) === JSON\.stringify\(expectedRows\)/);
+});
+
+test("Knowledge index readiness tracks zero-token documents and owner-safe markers", async () => {
+  const migration = await readFile(new URL("../migrations/0025_knowledge_search_tokens.sql", import.meta.url), "utf8");
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS knowledge_search_index_documents/);
+  assert.match(migration, /token_count INTEGER NOT NULL CHECK\(token_count BETWEEN 0 AND 512\)/);
+  assert.match(migration, /verified_at TEXT/);
+  assert.match(migration, /knowledge_search_index_documents_owner_insert/);
+  assert.match(migration, /knowledge search index document owner mismatch/);
+  const service = await readFile(new URL("../src/operations/knowledge-service.ts", import.meta.url), "utf8");
+  assert.match(service, /pending_documents: Math\.max\(0, total - verified\)/);
+  assert.match(service, /ready: total === verified/);
+});
+
+test("Knowledge API exposes authenticated owner-scoped index maintenance endpoints", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  assert.match(api, /\/api\/knowledge\/index\/status/);
+  assert.match(api, /\/api\/knowledge\/index\/backfill/);
+  assert.match(api, /\/api\/knowledge\/index\/verify/);
+  assert.match(api, /backfillKnowledgeSearchIndex/);
+  assert.match(api, /verifyKnowledgeSearchIndex/);
+});
