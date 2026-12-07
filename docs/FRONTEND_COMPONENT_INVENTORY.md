@@ -34,6 +34,6 @@ The application is currently a vanilla browser application. This inventory recor
 ## Known follow-up inventory
 
 - Extract shared chart primitives only if additional chart families are implemented and reuse is justified.
-- Added `tests/analytics-charts.test.mjs` covering zero-task, zero-count categories, one-snapshot, multi-snapshot, chronological trend, escaped-label and command-home target states; PR #91 CI passed (452/452 tests).
+- Added `tests/analytics-charts.test.mjs` covering zero-task, zero-count categories, one-snapshot, multi-snapshot, chronological trend, escaped-label and command-home target states; PR #91 CI passed (453/453 tests).
 - Complete visual checks for dark and light themes.
 - Complete accessibility review with keyboard and assistive technology.
