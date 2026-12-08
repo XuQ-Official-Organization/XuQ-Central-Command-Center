@@ -110,12 +110,15 @@ export interface GitHubInstallationToken {
 export async function createGitHubInstallationToken(
   env: Env,
   installationId: string,
+  expectedAccountId: string,
   fetcher: typeof fetch = fetch,
   nowMs = Date.now()
 ): Promise<GitHubInstallationToken> {
   if (!/^\d{1,20}$/.test(installationId)) throw new Error("github_installation_id_invalid");
-  // Re-verify the installation App and organization identity before minting each token.
-  await fetchGitHubInstallation(env, installationId, fetcher);
+  if (!/^\d{1,20}$/.test(expectedAccountId)) throw new Error("github_installation_identity_unpinned");
+  // Re-verify the installation App, login, and stable organization ID before minting each token.
+  const installation = await fetchGitHubInstallation(env, installationId, fetcher);
+  if (installation.accountId !== expectedAccountId) throw new Error("github_installation_organization_mismatch");
   const jwt = await createGitHubAppJwt(env, nowMs);
   let response: Response;
   try {
