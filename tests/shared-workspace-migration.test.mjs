@@ -273,7 +273,7 @@ test("migration transaction aborts when the authenticated actor loses owner stat
     const racingDB = {
       prepare: (sql) => DB.prepare(sql),
       async batch(statements) {
-        if (!membershipChanged && /^\\s*WITH expected_projects/i.test(statements[0]?.sql ?? "")) {
+        if (!membershipChanged && /^\s*WITH expected_projects/i.test(statements[0]?.sql ?? "")) {
           membershipChanged = true;
           database.prepare(
             "UPDATE organization_memberships SET role = 'operator' WHERE organization_id = ? AND subject_id = ?"
