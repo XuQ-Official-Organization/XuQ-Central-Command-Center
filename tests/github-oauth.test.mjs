@@ -36,7 +36,8 @@ const makeDb = ({ organization = null, membership = null, identity = null, sessi
           } else if (this.sql.includes("INSERT INTO organization_memberships")) {
             store.membership = { role: this.sql.includes("'operator'") ? "operator" : "owner", status: "active", subject_id: this.values[1] };
           } else if (this.sql.includes("INSERT INTO organization_external_identities")) {
-            store.identity = { status: "active", provider_subject_id: this.values[1], subject_id: this.values[2] };
+            if (!store.identity) store.identity = { status: "active", provider_subject_id: this.values[1], subject_id: this.values[2] };
+            else store.identity.status = "active";
           } else if (this.sql.includes("INSERT INTO organization_audit_events")) {
             store.auditEvents.push(this.values);
           } else if (this.sql.includes("INSERT INTO organization_sessions")) {
@@ -66,8 +67,10 @@ const makeDb = ({ organization = null, membership = null, identity = null, sessi
           }
           if (this.sql.includes("SELECT id, status FROM organizations")) return store.organization;
           if (this.sql.includes("SELECT role, status FROM organization_memberships")) return store.membership;
-          if (this.sql.includes("SELECT e.status AS identity_status")) {
-            return store.identity && store.membership ? {
+          if (this.sql.includes("SELECT subject_id FROM organization_external_identities")) return store.identity;
+          if (this.sql.includes("SELECT e.subject_id AS identity_subject")) {
+            return store.identity && store.membership && store.identity.subject_id === this.values[2] ? {
+              identity_subject: store.identity.subject_id,
               identity_status: store.identity.status,
               role: store.membership.role,
               membership_status: store.membership.status
