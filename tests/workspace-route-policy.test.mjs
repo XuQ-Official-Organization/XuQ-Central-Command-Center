@@ -43,6 +43,15 @@ const routeCases = [
   ["GET", "/api/github/installations/callback", "owner"],
   ["POST", "/api/github/installations/start", "owner"],
 
+  // AI Workforce governance records and restore operations are owner-only.
+  ["POST", "/api/agents/agent-1/versions", "owner"],
+  ["POST", "/api/agent-versions/version-1/restore", "owner"],
+  ["POST", "/api/agents/agent-1/permissions", "owner"],
+  ["PATCH", "/api/agent-permissions/permission-1", "owner"],
+  ["POST", "/api/agents/agent-1/trust-assessments", "owner"],
+  ["POST", "/api/agents/agent-1/recovery-cases", "owner"],
+  ["PATCH", "/api/agent-recovery-cases/case-1", "owner"],
+
   // Administrator-only organization membership and administrative settings.
   ["GET", "/api/organizations/1234567890abcdef/invitations", "administrator"],
   ["POST", "/api/organizations/1234567890abcdef/invitations", "administrator"],
