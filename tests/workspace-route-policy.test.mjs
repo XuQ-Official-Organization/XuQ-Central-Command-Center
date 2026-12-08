@@ -12,31 +12,132 @@ const load = async () => {
   return import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64") + "#" + (++instance));
 };
 
+const routeCases = [
+  // Owner-only identity, integration credentials, control-plane and destructive restore actions.
+  ["POST", "/api/organization/bootstrap", "owner"],
+  ["POST", "/api/organization/legacy-data-migration/apply", "owner"],
+  ["POST", "/api/import/restore", "owner"],
+  ["POST", "/api/import", "owner"],
+  ["POST", "/api/approvals/example/decision", "owner"],
+  ["POST", "/api/provider-connections", "owner"],
+  ["POST", "/api/provider-connections/verify", "owner"],
+  ["DELETE", "/api/provider-connections/connection-1", "owner"],
+  ["POST", "/api/provider-connections/connection-1/check", "owner"],
+  ["POST", "/api/provider-connections/connection-1/discover", "owner"],
+  ["DELETE", "/api/provider-connections/connection-1/credential", "owner"],
+  ["POST", "/api/ai-provider-connections", "owner"],
+  ["PUT", "/api/ai-provider-connections/connection-1/credential", "owner"],
+  ["POST", "/api/ai-providers", "owner"],
+  ["POST", "/api/ai-model-profiles", "owner"],
+  ["POST", "/api/ai-routing-profiles", "owner"],
+  ["POST", "/api/mcp/servers", "owner"],
+  ["PUT", "/api/mcp/servers/server-1/credential", "owner"],
+  ["DELETE", "/api/mcp/servers/server-1/credential", "owner"],
+  ["PATCH", "/api/mcp/servers/server-1/review", "owner"],
+  ["POST", "/api/mcp/servers/server-1/revoke", "owner"],
+  ["POST", "/api/mcp/servers/server-1/tools", "owner"],
+  ["POST", "/api/credential-vault", "owner"],
+  ["GET", "/api/github/installations/callback", "owner"],
+  ["POST", "/api/github/installations/start", "owner"],
+
+  // Administrator-only organization membership and administrative settings.
+  ["POST", "/api/organization-invitations", "administrator"],
+  ["DELETE", "/api/organization-invitations/invitation-1", "administrator"],
+  ["PATCH", "/api/organizations/xuq/members/member-1", "administrator"],
+  ["PATCH", "/api/admin/profile", "administrator"],
+  ["PATCH", "/api/admin/preferences", "administrator"],
+  ["PATCH", "/api/admin/notifications", "administrator"],
+
+  // Operator workflow actions remain available; sensitive execution is separately gated.
+  ["POST", "/api/tasks", "operator"],
+  ["POST", "/api/task-templates", "operator"],
+  ["DELETE", "/api/task-templates/template-1", "operator"],
+  ["POST", "/api/tasks/task-1/comments", "operator"],
+  ["POST", "/api/tasks/task-1/runs", "operator"],
+  ["PATCH", "/api/tasks/task-1/runs/run-1", "operator"],
+  ["POST", "/api/tasks/task-1/dependencies", "operator"],
+  ["PATCH", "/api/monitoring/incidents/incident-1", "operator"],
+  ["POST", "/api/monitoring/evaluate", "operator"],
+  ["POST", "/api/analytics/snapshots", "operator"],
+  ["POST", "/api/automations", "operator"],
+  ["POST", "/api/automations/workflow-1/runs", "operator"],
+  ["POST", "/api/automations/workflow-1/triggers", "operator"],
+  ["PATCH", "/api/automations/workflow-1/status", "operator"],
+  ["POST", "/api/automations/runs/run-1/cancel", "operator"],
+  ["POST", "/api/conversations", "operator"],
+  ["POST", "/api/conversations/conversation-1/messages", "operator"],
+  ["PATCH", "/api/conversations/conversation-1", "operator"],
+  ["POST", "/api/ai-offices", "operator"],
+  ["POST", "/api/ai-offices/office-1/members", "operator"],
+  ["PATCH", "/api/ai-offices/office-1/status", "operator"],
+  ["POST", "/api/ai-office-handoffs", "operator"],
+  ["POST", "/api/central-agent/intakes", "operator"],
+  ["POST", "/api/orchestration-plans", "operator"],
+  ["PATCH", "/api/orchestration-plans/plan-1", "operator"],
+  ["POST", "/api/agents", "operator"],
+  ["PATCH", "/api/agents/agent-1", "operator"],
+  ["POST", "/api/agent-assignments", "operator"],
+  ["POST", "/api/knowledge/index/backfill", "operator"],
+  ["POST", "/api/knowledge/index/verify", "operator"],
+  ["POST", "/api/knowledge", "operator"],
+  ["PATCH", "/api/knowledge/document-1", "operator"],
+  ["POST", "/api/approvals", "operator"],
+  ["PATCH", "/api/resources/resource-1/workspace", "operator"],
+  ["PATCH", "/api/resources/resource-1/lifecycle", "operator"],
+  ["PUT", "/api/projects/project-1/dependencies", "operator"],
+  ["POST", "/api/projects", "operator"],
+  ["PATCH", "/api/projects/project-1", "operator"],
+  ["DELETE", "/api/projects/project-1", "operator"],
+  ["POST", "/api/shortcuts", "operator"],
+  ["PATCH", "/api/shortcuts/shortcut-1", "operator"],
+  ["DELETE", "/api/shortcuts/shortcut-1", "operator"],
+];
+
 test("viewers can read but cannot mutate workspace data", async () => {
   const { authorizeWorkspaceRoute } = await load();
   assert.equal(authorizeWorkspaceRoute("GET", "/api/projects", "viewer").allowed, true);
   assert.equal(authorizeWorkspaceRoute("POST", "/api/tasks", "viewer").reason, "read_only_role");
 });
 
-test("operators can operate normal modules but cannot administer memberships or change credentials", async () => {
+test("route mutation inventory has an explicit role outcome for every covered endpoint", async () => {
   const { authorizeWorkspaceRoute } = await load();
-  assert.equal(authorizeWorkspaceRoute("POST", "/api/tasks", "operator").allowed, true);
-  assert.equal(authorizeWorkspaceRoute("PATCH", "/api/organizations/xuq-central-command-center/members", "operator").reason, "administrator_required");
-  assert.equal(authorizeWorkspaceRoute("POST", "/api/provider-connections", "operator").reason, "owner_required");
-  assert.equal(authorizeWorkspaceRoute("POST", "/api/mcp/servers/x/credential", "operator").reason, "owner_required");
-  assert.equal(authorizeWorkspaceRoute("POST", "/api/approvals/a/decision", "operator").reason, "owner_required");
+  assert.ok(routeCases.length >= 65, "route inventory unexpectedly lost coverage");
+  for (const [method, path, requiredRole] of routeCases) {
+    for (const role of ["viewer", "operator", "administrator", "owner"]) {
+      const decision = authorizeWorkspaceRoute(method, path, role);
+      const expectedAllowed = requiredRole === "operator"
+        ? ["operator", "administrator", "owner"].includes(role)
+        : requiredRole === "administrator"
+          ? ["administrator", "owner"].includes(role)
+          : role === "owner";
+      assert.equal(
+        decision.allowed,
+        expectedAllowed,
+        `${method} ${path} should require ${requiredRole}; role=${role}, reason=${decision.reason}`
+      );
+    }
+  }
 });
 
-test("administrators can manage organization members but cannot approve owner-only operations", async () => {
+test("operators can run normal workflows but cannot administer memberships or change credentials", async () => {
   const { authorizeWorkspaceRoute } = await load();
-  assert.equal(authorizeWorkspaceRoute("PATCH", "/api/organizations/xuq-central-command-center/members", "administrator").allowed, true);
+  assert.equal(authorizeWorkspaceRoute("POST", "/api/tasks", "operator").allowed, true);
+  assert.equal(authorizeWorkspaceRoute("PATCH", "/api/organizations/xuq/members/member-1", "operator").reason, "administrator_required");
+  assert.equal(authorizeWorkspaceRoute("POST", "/api/provider-connections", "operator").reason, "owner_required");
+  assert.equal(authorizeWorkspaceRoute("POST", "/api/mcp/servers/server-1/credential", "operator").reason, "owner_required");
+  assert.equal(authorizeWorkspaceRoute("POST", "/api/approvals/example/decision", "operator").reason, "owner_required");
+});
+
+test("administrators can manage organization membership but cannot perform owner-only operations", async () => {
+  const { authorizeWorkspaceRoute } = await load();
+  assert.equal(authorizeWorkspaceRoute("PATCH", "/api/organizations/xuq/members/member-1", "administrator").allowed, true);
   assert.equal(authorizeWorkspaceRoute("POST", "/api/organization-invitations", "administrator").allowed, true);
   assert.equal(authorizeWorkspaceRoute("PATCH", "/api/admin/preferences", "administrator").allowed, true);
   assert.equal(authorizeWorkspaceRoute("POST", "/api/provider-connections", "administrator").reason, "owner_required");
-  assert.equal(authorizeWorkspaceRoute("POST", "/api/approvals/a/decision", "administrator").reason, "owner_required");
+  assert.equal(authorizeWorkspaceRoute("POST", "/api/approvals/example/decision", "administrator").reason, "owner_required");
 });
 
-test("owner-only GitHub installation callback is protected even though it uses GET", async () => {
+test("owner-only GitHub callback remains protected even though it uses GET", async () => {
   const { authorizeWorkspaceRoute } = await load();
   assert.equal(authorizeWorkspaceRoute("GET", "/api/github/installations/callback", "operator").reason, "owner_required");
   assert.equal(authorizeWorkspaceRoute("GET", "/api/github/installations/callback", "owner").allowed, true);
@@ -45,5 +146,5 @@ test("owner-only GitHub installation callback is protected even though it uses G
 test("preflight remains available and owners can perform every route", async () => {
   const { authorizeWorkspaceRoute } = await load();
   assert.equal(authorizeWorkspaceRoute("OPTIONS", "/api/provider-connections", "viewer").allowed, true);
-  assert.equal(authorizeWorkspaceRoute("DELETE", "/api/provider-connections/x", "owner").allowed, true);
+  assert.equal(authorizeWorkspaceRoute("DELETE", "/api/provider-connections/connection-1", "owner").allowed, true);
 });
