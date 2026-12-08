@@ -53,7 +53,7 @@ const routeCases = [
   ["PATCH", "/api/admin/notifications", "administrator"],
 
   // Operator workflow actions remain available; sensitive execution is separately gated.
-  ["POST", "/api/organization-invitations/accept", "operator"],
+  ["POST", "/api/organization-invitations/accept", "viewer"],
   ["POST", "/api/tasks", "operator"],
   ["POST", "/api/task-templates", "operator"],
   ["DELETE", "/api/task-templates/template-1", "operator"],
