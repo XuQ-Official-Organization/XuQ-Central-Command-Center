@@ -36,6 +36,8 @@ export interface ProviderConnectionContext {
   connectionId: string;
   providerKey: ProviderKey;
   externalAccountId: string;
+  /** Stable numeric provider account ID; required for GitHub installation identity pinning. */
+  externalAccountNumericId?: string | null;
   grantedScopes: readonly string[];
   /** Opaque server-side reference. Never resolve this in browser code. */
   credentialRef: string | null;
