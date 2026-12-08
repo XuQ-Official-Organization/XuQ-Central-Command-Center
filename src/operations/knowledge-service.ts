@@ -549,7 +549,7 @@ export async function restoreKnowledgeVersion(
     source.content === current.content &&
     source.source_type === current.source_type &&
     source.source_url === current.source_url &&
-    JSON.stringify(tags) === current.tags_json;
+    JSON.stringify(normalizeTags(tags)) === JSON.stringify(normalizeTags(parseKnowledgeTags(current.tags_json)));
   if (unchanged) throw new Error("knowledge_version_already_current");
 
   const restored = await updateKnowledgeDocument(env, ownerId, actorId, documentId, {
