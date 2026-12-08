@@ -93,6 +93,8 @@ function fixture() {
       database.exec("CREATE TABLE admin_account_profiles (owner_id TEXT PRIMARY KEY)");
     } else if (name === "admin_memberships") {
       database.exec("CREATE TABLE admin_memberships (owner_id TEXT NOT NULL, subject_id TEXT NOT NULL, role TEXT NOT NULL, status TEXT NOT NULL, PRIMARY KEY(owner_id, subject_id))");
+    } else if (name === "admin_audit_events") {
+      continue;
     } else {
       database.exec(`CREATE TABLE ${name} (owner_id TEXT NOT NULL)`);
     }
