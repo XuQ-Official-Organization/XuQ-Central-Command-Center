@@ -99,14 +99,14 @@ test("only the authenticated owner can decide an approval and decisions are cond
   assert.equal(await service.decideActionApproval(env, {
     ownerId: "owner-1", approverId: "other-user", approvalId: "approval-1", decision: "approved"
   }), false);
-  assert.equal(calls.length, 0);
+  assert.equal(calls.length, 1);
   assert.equal(await service.decideActionApproval(env, {
     ownerId: "owner-1", approverId: "owner-1", approvalId: "approval-1", decision: "approved",
     now: 1_800_000_000_000, ttlMs: 3_600_000
   }), true);
-  assert.match(calls[1].sql, /status = 'pending'/);
-  assert.equal(calls[1].values[0], "approved");
-  assert.equal(calls[1].values[1], "owner-1");
+  assert.match(calls[2].sql, /status = 'pending'/);
+  assert.equal(calls[2].values[0], "approved");
+  assert.equal(calls[2].values[1], "owner-1");
 });
 
 test("usable approvals are exact-match, owner-only, time-limited and mapped to policy contracts", async () => {
@@ -134,9 +134,9 @@ test("usable approvals are exact-match, owner-only, time-limited and mapped to p
   assert.equal(result.targetId, "worker-1");
   assert.equal(result.risk, "production");
   assert.equal(result.environment, "production");
-  assert.match(calls[1].sql, /target_type = \? AND target_id = \? AND risk_level = \? AND environment = \?/);
+  assert.match(calls[2].sql, /target_type = \? AND target_id = \? AND risk_level = \? AND environment = \?/);
   assert.equal(result.consumedAt, null);
-  assert.match(calls[1].sql, /consumed_at IS NULL AND expires_at > \?/);
+  assert.match(calls[2].sql, /consumed_at IS NULL AND expires_at > \?/);
 });
 
 test("approval consumption is a single conditional replay-safe update", async () => {
