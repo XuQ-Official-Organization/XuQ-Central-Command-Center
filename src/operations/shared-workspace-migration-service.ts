@@ -131,8 +131,10 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
 
     const projects = (results[OWNER_SCOPED_TABLES.length]?.results ?? []) as unknown as ProjectRow[];
     const duplicateNameGroups = (results[OWNER_SCOPED_TABLES.length + 1]?.results ?? []) as unknown as Array<{ name: string; count: number }>;
-    const shortcutCount = count(results[OWNER_SCOPED_TABLES.length + 2]?.results?.[0]?.count);
-    const completedPartitions = count(results[OWNER_SCOPED_TABLES.length + 3]?.results?.[0]?.count);
+    const shortcutRow = results[OWNER_SCOPED_TABLES.length + 2]?.results?.[0] as { count?: unknown } | undefined;
+    const markerRow = results[OWNER_SCOPED_TABLES.length + 3]?.results?.[0] as { count?: unknown } | undefined;
+    const shortcutCount = count(shortcutRow?.count);
+    const completedPartitions = count(markerRow?.count);
     const organization = results[OWNER_SCOPED_TABLES.length + 4]?.results?.[0] as { id?: string; status?: string } | undefined;
 
     const legacyRows = tableCounts.reduce((sum, item) => sum + item.legacyRows, 0);
