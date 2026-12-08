@@ -160,8 +160,8 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
     if (completedPartitions !== 0 && completedPartitions !== 2) notes.push("A partial migration marker exists; automatic migration is blocked.");
     if (canonicalRows > 0 && completedPartitions === 0) notes.push("The canonical workspace already contains owner-scoped records; review is required before consolidation.");
     if (unexpectedRows > 0) notes.push("Additional owner partitions exist beyond the two audited sources.");
-    if (projectCount !== 17 || duplicateNameGroups.length !== 8 || controlPlaneRows !== 7 ||
-        projects.some((project) => project.status !== "active")) {
+    if (completedPartitions !== 2 && (projectCount !== 17 || duplicateNameGroups.length !== 8 || controlPlaneRows !== 7 ||
+        projects.some((project) => project.status !== "active"))) {
       notes.push("Production data no longer matches the reviewed audit baseline (17 active projects, 8 duplicate-name groups, 7 control-plane records).");
     }
     if (shortcutCount !== 0 || resourceInventoryRows !== 0) {
