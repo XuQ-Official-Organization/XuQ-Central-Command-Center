@@ -1,4 +1,4 @@
-
+| 63 | AI Workforce | Agent Trust Assessment | Workforce governance form records five review gates, risk level, rationale and calculated decision | `POST /api/agents/:id/trust-assessments`, `GET /api/agent-governance` | Migration 0032 `agent_trust_assessments` stores immutable assessments and assessor identity | Owner-only writes; trusted decision requires all five checks and low risk; high risk is restricted; no automatic trust inference | `tests/agent-governance.test.mjs` covers trusted, conditional, restricted, immutable and owner-scoped assessment behavior | No independent identity attestation, external evidence verification, trust scoring calibration or authenticated runtime acceptance. | **Partial** | Human-reviewed trust assessment is implemented; it is not an automated security certification and live acceptance remains outstanding. |
 **Canonical source:** [MASTER_FEATURE_CATALOG.md](MASTER_FEATURE_CATALOG.md)  
 **Baseline:** 224 named capabilities across 20 domains.  
 **Rule:** No capability is marked complete from a page, menu item, API route, table, or code presence alone. Each status requires evidence across the applicable columns.  
