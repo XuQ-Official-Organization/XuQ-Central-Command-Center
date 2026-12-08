@@ -42,10 +42,10 @@ test("Messenger API exposes owner-authenticated conversation, message, read, and
   for (const route of ["/api/conversations", "conversationMessagesMatch", "conversationReadMatch", "conversationEventsMatch"]) {
     assert.ok(api.includes(route), "Missing Messenger route contract: " + route);
   }
-  assert.ok(api.includes("createConversation(env, ownerId, ownerId"));
-  assert.ok(api.includes("sendConversationMessage(env, ownerId, ownerId"));
-  assert.ok(api.includes("markConversationRead(env, ownerId, ownerId"));
-  assert.ok(api.includes("updateConversationStatus(env, ownerId, ownerId"));
+  assert.ok(api.includes("createConversation(env, ownerId, actorSubject"));
+  assert.ok(api.includes("sendConversationMessage(env, ownerId, actorSubject"));
+  assert.ok(api.includes("markConversationRead(env, ownerId, actorSubject"));
+  assert.ok(api.includes("updateConversationStatus(env, ownerId, actorSubject"));
 });
 
 test("Messenger status changes and audit events are committed atomically with optimistic concurrency", async () => {
