@@ -207,3 +207,30 @@ test("tenant resolution uses only the authenticated subject and rejects missing 
     db.close();
   }
 });
+
+
+test("active tenant discovery is subject-scoped and explicit selection rejects foreign or inactive tenants", async () => {
+  const { listActiveOrganizationMemberships, resolveActiveOrganizationMembership } = await loadService();
+  const db = new DatabaseSync(":memory:");
+  try {
+    const migration = await readFile(new URL("../migrations/0027_organization_tenant_identity.sql", import.meta.url), "utf8");
+    db.exec(migration);
+    const orgA = setupOrganization(db, "organization-discovery-A01");
+    const orgB = setupOrganization(db, "organization-discovery-B01");
+    db.prepare("INSERT INTO organization_memberships (organization_id, subject_id, role, status, joined_at) VALUES (?, 'multi-tenant-user', 'operator', 'active', CURRENT_TIMESTAMP)").run(orgA);
+    db.prepare("INSERT INTO organization_memberships (organization_id, subject_id, role, status, joined_at) VALUES (?, 'multi-tenant-user', 'viewer', 'active', CURRENT_TIMESTAMP)").run(orgB);
+    db.prepare("INSERT INTO organization_memberships (organization_id, subject_id, role, status, joined_at) VALUES (?, 'multi-tenant-user', 'administrator', 'suspended', CURRENT_TIMESTAMP)").run(setupOrganization(db, "organization-discovery-C01"));
+
+    const DB = makeD1(db);
+    const memberships = await listActiveOrganizationMemberships({ DB }, "multi-tenant-user");
+    assert.equal(memberships.length, 2);
+    assert.deepEqual(new Set(memberships.map((item) => item.organization_id)), new Set([orgA, orgB]));
+    assert.ok(memberships.every((item) => item.subject_id === "multi-tenant-user"));
+    assert.equal(await listActiveOrganizationMemberships({ DB }, ""), []);
+    assert.equal((await resolveActiveOrganizationMembership({ DB }, orgA, "multi-tenant-user"))?.organization_id, orgA);
+    assert.equal(await resolveActiveOrganizationMembership({ DB }, orgA, "foreign-user"), null);
+    assert.equal(await resolveActiveOrganizationMembership({ DB }, "missing-organization", "multi-tenant-user"), null);
+  } finally {
+    db.close();
+  }
+});
