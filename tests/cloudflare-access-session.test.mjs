@@ -31,6 +31,7 @@ const makeDb = () => {
               actor_subject: this.values[2],
               identity_subject: this.values[2],
               expires_at: this.values[3],
+              authenticated_email: this.values[4] ?? null,
               role: "operator",
               membership_status: "active",
               identity_status: "active",
@@ -66,7 +67,8 @@ test("Cloudflare Access proof is exchanged for a short-lived HttpOnly session", 
     workspaceId: "xuq-central-command-center",
     actorSubject: "cloudflare-subject-1",
     provider: "cloudflare_access",
-    role: "operator"
+    role: "operator",
+    email: " Member@Example.com "
   });
   assert.equal(response.status, 303);
   assert.equal(response.headers.get("Location"), APP_ORIGIN + "/");
@@ -77,6 +79,7 @@ test("Cloudflare Access proof is exchanged for a short-lived HttpOnly session", 
   assert.ok(parseCookie(cookie, "xuq_cloudflare_session").length >= 40);
   assert.equal(store.cloudflareSession.organization_id, "xuq-central-command-center");
   assert.equal(store.cloudflareSession.actor_subject, "cloudflare-subject-1");
+  assert.equal(store.cloudflareSession.authenticated_email, "member@example.com");
 });
 
 test("Cloudflare session resolves the live organization membership role and rejects revoked access", async () => {
@@ -86,7 +89,8 @@ test("Cloudflare session resolves the live organization membership role and reje
     workspaceId: "xuq-central-command-center",
     actorSubject: "cloudflare-subject-1",
     provider: "cloudflare_access",
-    role: "operator"
+    role: "operator",
+    email: "member@example.com"
   });
   const sessionId = parseCookie(created.headers.get("Set-Cookie"), "xuq_cloudflare_session");
   const request = new Request(APP_ORIGIN + "/api/projects", {
@@ -97,7 +101,8 @@ test("Cloudflare session resolves the live organization membership role and reje
     workspaceId: "xuq-central-command-center",
     actorSubject: "cloudflare-subject-1",
     provider: "cloudflare_access",
-    role: "operator"
+    role: "operator",
+    email: "member@example.com"
   });
   store.cloudflareSession.membership_status = "suspended";
   assert.equal(await service.authenticateCloudflareAccessSession(request, env), null);
@@ -110,7 +115,8 @@ test("Cloudflare session rejects a provider-subject mapping that points to anoth
     workspaceId: "xuq-central-command-center",
     actorSubject: "cloudflare-subject-1",
     provider: "cloudflare_access",
-    role: "operator"
+    role: "operator",
+    email: "member@example.com"
   });
   const sessionId = parseCookie(created.headers.get("Set-Cookie"), "xuq_cloudflare_session");
   const request = new Request(APP_ORIGIN + "/api/projects", {
