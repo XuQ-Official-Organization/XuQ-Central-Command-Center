@@ -31,6 +31,7 @@
 - PR #105 selectively recovers AI Workforce governance onto current main (draft, open); exact-head CI, Production build artifact, and Repository Security passed on `548adaf963b39cfd103748ca9d9641bd0ae4214d`.
 - PR #106 selectively recovers GitHub App organization-boundary hardening and active-membership discovery hardening (draft, open); exact-head CI, Production build artifact, and Repository Security passed on `178c901fa233d564bb63abcc29e9a6b17524ba0a`.
 - PR #107 adds read-only credential vault key inventory and a Security UI panel (draft, open); latest exact-head CI, Production build artifact, and Repository Security passed on `80a9741548f2e8a9fdd31daea69dbee377458791`.
+- PR #108 aligns one-time Organization bootstrap with the verified GitHub Owner session and removes the obsolete static bootstrap secret requirement (draft, open); exact-head CI, Production build artifact, and Repository Security passed on `abd0ec7a50717115e6af5ef19df8a13eca37bd94`.
 - `docs/PRODUCTION_READINESS_GAP_REGISTER.md` exists on main.
 - `docs/MASTER_EXECUTION_CONTINUATION.md` did not exist on main at the start of this execution branch.
 - The feature matrix records 224 baseline capabilities: 163 Partial, 61 Unverified, 0 Verified. This is a documentation status, not proof that no implementation exists.
