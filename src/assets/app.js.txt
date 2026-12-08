@@ -4213,10 +4213,12 @@ const showSharedWorkspaceMigrationGate = (preview, message = "") => {
   button.className = "primary-button";
   button.type = "button";
   button.textContent = "Consolidate existing workspace data";
-  button.disabled = !preview || preview.status !== "ready" || !preview.safeToApply;
+  button.disabled = !preview || preview.status !== "ready" || !preview.safeToApply || preview.canApply !== true;
   const signInHint = document.createElement("p");
   signInHint.className = "workspace-migration-hint";
-  signInHint.textContent = "Only a verified GitHub Organization Owner can approve this one-time data move. Cloudflare members receive their workspace role after signing in.";
+  signInHint.textContent = preview?.canApply === true
+    ? "Only a verified workspace Owner can approve this one-time data move. Cloudflare members receive their assigned role after signing in."
+    : "A workspace Owner must approve this one-time data move. Other authorized members can view the report but cannot apply it.";
   button.addEventListener("click", async () => {
     if (!preview?.fingerprint || !window.confirm("Move all 17 existing project records and 7 control-plane records into the shared XûQ workspace? All records will be preserved, including the 8 same-name project pairs. Nothing will be deleted or deduplicated.")) return;
     button.disabled = true;
