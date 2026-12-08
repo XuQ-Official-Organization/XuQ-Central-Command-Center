@@ -29,6 +29,7 @@ const makeDb = () => {
               session_hash: this.values[0],
               organization_id: this.values[1],
               actor_subject: this.values[2],
+              identity_subject: this.values[2],
               expires_at: this.values[3],
               role: "operator",
               membership_status: "active",
@@ -44,7 +45,11 @@ const makeDb = () => {
           return { meta: { changes: 1 } };
         },
         async first() {
-          if (this.sql.includes("SELECT s.organization_id")) return store.cloudflareSession;
+          if (this.sql.includes("SELECT s.organization_id")) {
+            if (this.sql.includes("e.subject_id = s.actor_subject") &&
+                store.cloudflareSession?.identity_subject !== store.cloudflareSession?.actor_subject) return null;
+            return store.cloudflareSession;
+          }
           return null;
         }
       };
@@ -95,6 +100,23 @@ test("Cloudflare session resolves the live organization membership role and reje
     role: "operator"
   });
   store.cloudflareSession.membership_status = "suspended";
+  assert.equal(await service.authenticateCloudflareAccessSession(request, env), null);
+});
+
+test("Cloudflare session rejects a provider-subject mapping that points to another actor", async () => {
+  const service = await load();
+  const { env, store } = makeDb();
+  const created = await service.createCloudflareAccessSession(env, {
+    workspaceId: "xuq-central-command-center",
+    actorSubject: "cloudflare-subject-1",
+    provider: "cloudflare_access",
+    role: "operator"
+  });
+  const sessionId = parseCookie(created.headers.get("Set-Cookie"), "xuq_cloudflare_session");
+  const request = new Request(APP_ORIGIN + "/api/projects", {
+    headers: { Cookie: "xuq_cloudflare_session=" + sessionId }
+  });
+  store.cloudflareSession.identity_subject = "different-actor";
   assert.equal(await service.authenticateCloudflareAccessSession(request, env), null);
 });
 
