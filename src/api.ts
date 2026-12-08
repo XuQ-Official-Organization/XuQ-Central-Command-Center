@@ -47,6 +47,7 @@ import { enforceApiRateLimit } from "./security/rate-limit";
 import { buildBackupV2Envelope } from "./operations/backup-v2-export";
 import { createBackupV2RestorePreview } from "./operations/backup-v2-validation";
 import { restoreBackupV2 } from "./operations/backup-v2-restore";
+import { applySharedWorkspaceMigration, getSharedWorkspaceMigrationPreview } from "./operations/shared-workspace-migration-service";
 
 const json = (data: unknown, status = 200): Response =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -202,6 +203,32 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     if (result.status === "not_authorized") return json({ error: "This authenticated identity is not authorized to initialize the XûQ workspace." }, 403);
     return json({ error: "Workspace initialization is unavailable. No successful initialization was confirmed." }, 503);
   }
+  if (request.method === "GET" && path === "/api/organization/legacy-data-migration/preview") {
+    return json(await getSharedWorkspaceMigrationPreview(env));
+  }
+  if (request.method === "POST" && path === "/api/organization/legacy-data-migration/apply") {
+    const body = await readSmallJson(request, 4096);
+    if (!body) return json({ error: "A valid migration confirmation is required." }, 400);
+    const result = await applySharedWorkspaceMigration(
+      env,
+      actorSubject,
+      cleanText(body.fingerprint, 64),
+      cleanText(body.confirmation, 80)
+    );
+    return json(result, result.applied ? 200 : 409);
+  }
+
+  // Do not seed or expose application modules until the owner-approved
+  // shared-workspace data consolidation has completed and verified.
+  const migrationState = await getSharedWorkspaceMigrationPreview(env);
+  if (migrationState.status !== "complete") {
+    return json({
+      error: "The shared workspace data consolidation must be reviewed and completed before application modules are enabled.",
+      code: "shared_workspace_migration_required",
+      migration: migrationState
+    }, 409);
+  }
+
   // Restore preview is handled before owner bootstrap so it cannot create
   // workspace records or perform restore-side application data writes.
   if (request.method === "POST" && path === "/api/import/restore") {
@@ -224,7 +251,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       const result = await restoreBackupV2(
         env,
         ownerId,
-        ownerId,
+        actorSubject,
         cleanText(body.idempotency_key, 128),
         cleanText(body.approval_id, 128),
         body.backup
