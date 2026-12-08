@@ -2261,8 +2261,8 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       return json({ error: "Provide a connected GitHub account, owner/repository, valid state, and page." }, 400);
     }
     const connection = await env.DB.prepare(
-      "SELECT id, external_account_id FROM provider_connections WHERE id = ? AND owner_id = ? AND provider_key = 'github' AND status = 'connected'"
-    ).bind(connectionId, ownerId).first<{ id: string; external_account_id: string }>();
+      "SELECT id, external_account_id, external_account_numeric_id FROM provider_connections WHERE id = ? AND owner_id = ? AND provider_key = 'github' AND status = 'connected'"
+    ).bind(connectionId, ownerId).first<{ id: string; external_account_id: string; external_account_numeric_id: string | null }>();
     if (!connection) return json({ error: "Connected GitHub organization not found." }, 404);
     if (repositoryOwner.toLowerCase() !== connection.external_account_id.toLowerCase()) {
       return json({ error: "The repository must belong to the connected GitHub organization." }, 403);
@@ -2272,7 +2272,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       if (!payload) return json({ error: "GitHub installation credentials are unavailable. Reconnect the organization." }, 503);
       const installationId = String((JSON.parse(payload) as { installationId?: unknown }).installationId ?? "");
       if (!/^\d{1,20}$/.test(installationId)) return json({ error: "GitHub installation credentials are invalid. Reconnect the organization." }, 503);
-      const installation = await createGitHubInstallationToken(env, installationId);
+      const installation = await createGitHubInstallationToken(env, installationId, connection.external_account_numeric_id ?? "");
       const result = await listGitHubPullRequests(installation.token, repositoryOwner, repositoryName, stateValue as "open" | "closed" | "all", pageValue);
       return json({ repository, state: stateValue, pull_requests: result.pullRequests, next_page: result.nextPage });
     } catch (error) {
@@ -2463,7 +2463,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     if (!connection) return json({ error: "Connected provider account not found." }, 404);
     const context = {
       ownerId, connectionId: connection.id, providerKey: connection.provider_key,
-      externalAccountId: connection.external_account_id, grantedScopes: [] as string[],
+      externalAccountId: connection.external_account_id, externalAccountNumericId: connection.external_account_numeric_id, grantedScopes: [] as string[],
       credentialRef: connection.credential_ref
     };
     let page;
