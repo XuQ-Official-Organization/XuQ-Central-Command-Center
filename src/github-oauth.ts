@@ -1,4 +1,4 @@
-import type { Env, AccessIdentity } from "./types";
+import type { Env, AccessIdentity, WorkspaceRole } from "./types";
 import { bootstrapXuqOrganization } from "./operations/organization-bootstrap-service";
 
 const WORKSPACE_ID = "xuq-central-command-center";
@@ -15,7 +15,7 @@ export interface WorkspaceIdentity {
   workspaceId: string;
   actorSubject: string;
   provider: "cloudflare_access" | "github";
-  role: "owner" | "administrator" | "operator" | "viewer";
+  role: WorkspaceRole;
   email?: string;
   name?: string;
 }
