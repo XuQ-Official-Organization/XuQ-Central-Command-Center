@@ -58,6 +58,8 @@ function fixture() {
       db.exec("CREATE TABLE admin_account_profiles (owner_id TEXT PRIMARY KEY, organization_display_name TEXT NOT NULL DEFAULT 'XûQ')");
     } else if (name === "admin_memberships") {
       db.exec("CREATE TABLE admin_memberships (owner_id TEXT NOT NULL, subject_id TEXT NOT NULL, role TEXT NOT NULL, status TEXT NOT NULL, PRIMARY KEY(owner_id, subject_id))");
+    } else if (name === "admin_audit_events") {
+      db.exec("CREATE TABLE admin_audit_events (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, actor_id TEXT NOT NULL, event_type TEXT NOT NULL, target_type TEXT NOT NULL, target_id TEXT NOT NULL, details_json TEXT NOT NULL DEFAULT '{}', created_at TEXT DEFAULT CURRENT_TIMESTAMP)");
     } else {
       db.exec(`CREATE TABLE ${name} (owner_id TEXT NOT NULL)`);
     }
@@ -87,6 +89,9 @@ test("shared-workspace migration preserves all 17 project rows and consolidates 
     db.prepare("INSERT INTO admin_memberships (owner_id, subject_id, role, status) VALUES (?, ?, 'owner', 'active')").run(legacyB, legacyB);
 
     db.exec(await read("migrations/0029_shared_workspace_owner_partition.sql"));
+    db.exec(await read("migrations/0030_shared_workspace_admin_audit_actor.sql"));
+    db.prepare("INSERT INTO admin_audit_events (id, owner_id, actor_id, event_type, target_type, target_id) VALUES ('audit-ok', ?, 'github:12345', 'profile.updated', 'profile', ?)").run(workspace, workspace);
+    assert.throws(() => db.prepare("INSERT INTO admin_audit_events (id, owner_id, actor_id, event_type, target_type, target_id) VALUES ('audit-denied', ?, 'unverified-actor', 'profile.updated', 'profile', ?)").run(workspace, workspace), /administrative audit actor must be an active workspace member/);
 
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM projects WHERE owner_id = ?").get(workspace).n, 17);
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM projects WHERE owner_id IN (?, ?)").get(legacyA, legacyB).n, 0);
