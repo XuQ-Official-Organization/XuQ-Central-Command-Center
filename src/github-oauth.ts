@@ -213,6 +213,13 @@ const createOrRefreshWorkspaceOwner = async (
   ).bind(WORKSPACE_ID).first<{ id: string; status: string }>();
   if (!organization || organization.status !== "active") throw new Error("workspace_unavailable");
 
+  const existingIdentity = await env.DB.prepare(
+    "SELECT subject_id FROM organization_external_identities WHERE organization_id = ? AND provider = 'github' AND provider_subject_id = ? LIMIT 1"
+  ).bind(WORKSPACE_ID, String(user.id)).first<{ subject_id: string }>();
+  if (existingIdentity && existingIdentity.subject_id !== actorSubject) {
+    throw new Error("github_identity_mapping_conflict");
+  }
+
   await env.DB.prepare(
     "INSERT INTO organization_memberships (organization_id, subject_id, role, status, joined_at) VALUES (?, ?, 'owner', 'active', CURRENT_TIMESTAMP) ON CONFLICT(organization_id, subject_id) DO UPDATE SET role = 'owner', status = 'active', joined_at = COALESCE(organization_memberships.joined_at, CURRENT_TIMESTAMP), updated_at = CURRENT_TIMESTAMP"
   ).bind(WORKSPACE_ID, actorSubject).run();
@@ -426,6 +433,11 @@ export async function resolveCloudflareAccessWorkspaceIdentity(
     // Only a verified GitHub Organization Owner may create the canonical
     // workspace. Cloudflare Access members can join only after it exists.
     if (!organization || organization.status !== "active") return null;
+
+    const existingIdentity = await env.DB.prepare(
+      "SELECT subject_id FROM organization_external_identities WHERE organization_id = ? AND provider = 'cloudflare_access' AND provider_subject_id = ? LIMIT 1"
+    ).bind(WORKSPACE_ID, subject).first<{ subject_id: string }>();
+    if (existingIdentity && existingIdentity.subject_id !== subject) return null;
 
     const existing = await env.DB.prepare(
       "SELECT role, status FROM organization_memberships WHERE organization_id = ? AND subject_id = ? LIMIT 1"
