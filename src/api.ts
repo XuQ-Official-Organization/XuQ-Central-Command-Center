@@ -112,6 +112,8 @@ const providerError = (error: unknown): string => {
     github_installation_id_invalid: "The GitHub installation identifier is invalid.",
     github_installation_authorization_failed: "GitHub could not verify this App installation.",
     github_installation_response_invalid: "GitHub returned an unexpected installation response.",
+    github_installation_identity_unpinned: "Reconnect the GitHub organization through the owner-approved installation flow to pin its stable numeric identity.",
+    github_installation_organization_mismatch: "The GitHub installation belongs to a different organization identity. Disconnect and reconnect only after owner review.",
     github_provider_unavailable: "GitHub is temporarily unavailable.",
     github_installation_verification_failed: "GitHub installation verification failed.",
     github_credential_unavailable: "The encrypted GitHub installation reference is unavailable.",
@@ -2241,11 +2243,13 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       return json({ repository, kind, items: result.alerts, next_page: result.nextPage });
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
-      const status = code === "github_authorization_failed" ? 403 : code === "github_resource_not_found" ? 404 : code === "github_codeowners_too_large" ? 413 : code === "github_repository_invalid" || code === "github_cursor_invalid" ? 400 : 502;
+      const status = code === "github_authorization_failed" ? 403 : code === "github_resource_not_found" ? 404 : code === "github_codeowners_too_large" ? 413 : code === "github_repository_invalid" || code === "github_cursor_invalid" ? 400 : code === "github_installation_identity_unpinned" ? 503 : code === "github_installation_organization_mismatch" ? 409 : 502;
       const message = code === "github_authorization_failed" ? "GitHub installation cannot read this repository insight. Confirm the required GitHub App repository permission and that the security feature is enabled." :
         code === "github_resource_not_found" ? "GitHub repository was not found." :
         code === "github_codeowners_too_large" ? "The CODEOWNERS file exceeds the safe inspection limit." :
         code === "github_provider_unavailable" ? "GitHub is temporarily unavailable. Try again later." :
+        code === "github_installation_identity_unpinned" ? "Reconnect the GitHub organization to pin its stable numeric identity." :
+        code === "github_installation_organization_mismatch" ? "The GitHub installation identity changed. Disconnect and reconnect only after owner review." :
         "GitHub repository insights could not be loaded.";
       return json({ error: message }, status);
     }
@@ -2277,10 +2281,12 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       return json({ repository, state: stateValue, pull_requests: result.pullRequests, next_page: result.nextPage });
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
-      const status = code === "github_authorization_failed" ? 403 : code === "github_resource_not_found" ? 404 : code === "github_repository_invalid" || code === "github_pull_request_state_invalid" || code === "github_cursor_invalid" ? 400 : 502;
+      const status = code === "github_authorization_failed" ? 403 : code === "github_resource_not_found" ? 404 : code === "github_repository_invalid" || code === "github_pull_request_state_invalid" || code === "github_cursor_invalid" ? 400 : code === "github_installation_identity_unpinned" ? 503 : code === "github_installation_organization_mismatch" ? 409 : 502;
       const message = code === "github_authorization_failed" ? "GitHub installation cannot read this repository." :
         code === "github_resource_not_found" ? "GitHub repository was not found." :
         code === "github_provider_unavailable" ? "GitHub is temporarily unavailable. Try again later." :
+        code === "github_installation_identity_unpinned" ? "Reconnect the GitHub organization to pin its stable numeric identity." :
+        code === "github_installation_organization_mismatch" ? "The GitHub installation identity changed. Disconnect and reconnect only after owner review." :
         "GitHub pull requests could not be loaded.";
       return json({ error: message }, status);
     }
@@ -2530,11 +2536,14 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       await env.DB.prepare("UPDATE provider_connections SET last_checked_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?").bind(connection.id, ownerId).run();
       return json({ discovered: page.resources.length, resource_type: requestedType, next_cursor: page.nextCursor, complete: page.complete });
     } catch (error) {
+      const code = error instanceof Error ? error.message : "";
       const message = providerError(error);
       await env.DB.prepare(
         "INSERT INTO provider_sync_state (id, owner_id, connection_id, resource_type, cursor, status, last_attempt_at, last_error_code, updated_at) VALUES (?, ?, ?, ?, ?, 'failed', CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP) ON CONFLICT(owner_id, connection_id, resource_type) DO UPDATE SET status = 'failed', last_attempt_at = CURRENT_TIMESTAMP, last_error_code = excluded.last_error_code, updated_at = CURRENT_TIMESTAMP"
       ).bind(crypto.randomUUID(), ownerId, connection.id, requestedType, cursor, "provider_request_failed").run();
-      return json({ error: message }, 502);
+      const status = code === "github_installation_identity_unpinned" ? 503 :
+        code === "github_installation_organization_mismatch" ? 409 : 502;
+      return json({ error: message }, status);
     }
   }
 
