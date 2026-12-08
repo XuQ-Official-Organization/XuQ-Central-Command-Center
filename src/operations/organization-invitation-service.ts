@@ -34,11 +34,11 @@ export async function createOrganizationInvitation(
   const expiresAt = new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
   const results = await env.DB.batch([
     env.DB.prepare(
-      "INSERT INTO organization_invitations (id, organization_id, invitee_email_sha256, token_sha256, role, status, invited_by_subject, expires_at) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)"
-    ).bind(id, input.organizationId, emailHash, tokenHash, input.role, input.actorSubject, expiresAt),
+      "INSERT INTO organization_invitations (id, organization_id, invitee_email_sha256, token_sha256, role, status, invited_by_subject, expires_at) SELECT ?, ?, ?, ?, ?, 'pending', ?, ? WHERE EXISTS (SELECT 1 FROM organization_memberships actor JOIN organizations org ON org.id = actor.organization_id WHERE actor.organization_id = ? AND actor.subject_id = ? AND actor.status = 'active' AND org.status = 'active' AND actor.role IN ('owner','administrator') AND (? <> 'administrator' OR actor.role = 'owner'))"
+    ).bind(id, input.organizationId, emailHash, tokenHash, input.role, input.actorSubject, expiresAt, input.organizationId, input.actorSubject, input.role),
     env.DB.prepare(
-      "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, target_subject, details_json) VALUES (?, ?, ?, 'organization.invitation.created', NULL, ?)"
-    ).bind(crypto.randomUUID(), input.organizationId, input.actorSubject, JSON.stringify({ invitation_id: id, role: input.role, expires_at: expiresAt }))
+      "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, target_subject, details_json) SELECT ?, ?, ?, 'organization.invitation.created', NULL, ? WHERE EXISTS (SELECT 1 FROM organization_invitations WHERE id = ? AND organization_id = ? AND token_sha256 = ? AND invited_by_subject = ? AND status = 'pending')"
+    ).bind(crypto.randomUUID(), input.organizationId, input.actorSubject, JSON.stringify({ invitation_id: id, role: input.role, expires_at: expiresAt }), id, input.organizationId, tokenHash, input.actorSubject)
   ]);
   if (Number(results[0]?.meta?.changes ?? 0) !== 1 || Number(results[1]?.meta?.changes ?? 0) !== 1) {
     throw new Error("organization_invitation_create_failed");
@@ -65,13 +65,15 @@ export async function revokeOrganizationInvitation(
   const revokedAt = new Date().toISOString();
   const results = await env.DB.batch([
     env.DB.prepare(
-      "UPDATE organization_invitations SET status = 'revoked', updated_at = ? WHERE id = ? AND organization_id = ? AND status = 'pending' AND julianday(expires_at) > julianday('now')"
-    ).bind(revokedAt, input.invitationId, input.organizationId),
+      "UPDATE organization_invitations SET status = 'revoked', updated_at = ? WHERE id = ? AND organization_id = ? AND status = 'pending' AND julianday(expires_at) > julianday('now') AND EXISTS (SELECT 1 FROM organization_memberships actor JOIN organizations org ON org.id = actor.organization_id WHERE actor.organization_id = ? AND actor.subject_id = ? AND actor.status = 'active' AND org.status = 'active' AND actor.role IN ('owner','administrator'))"
+    ).bind(revokedAt, input.invitationId, input.organizationId, input.organizationId, input.actorSubject),
     env.DB.prepare(
       "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, details_json) SELECT ?, ?, ?, 'organization.invitation.revoked', ? WHERE EXISTS (SELECT 1 FROM organization_invitations WHERE id = ? AND organization_id = ? AND status = 'revoked' AND updated_at = ?)"
     ).bind(crypto.randomUUID(), input.organizationId, input.actorSubject, JSON.stringify({ invitation_id: input.invitationId }), input.invitationId, input.organizationId, revokedAt)
   ]);
-  return Number(results[0]?.meta?.changes ?? 0) === 1;
+  if (Number(results[0]?.meta?.changes ?? 0) !== 1) return false;
+  if (Number(results[1]?.meta?.changes ?? 0) !== 1) throw new Error("organization_invitation_audit_failed");
+  return true;
 }
 
 /**
@@ -90,7 +92,7 @@ export async function acceptOrganizationInvitation(
   if (!validEmail(email)) throw new Error("organization_invitation_email_mismatch");
   const [tokenHash, emailHash] = await Promise.all([sha256Hex(input.token), sha256Hex(email)]);
   const invitation = await env.DB.prepare(
-    "SELECT i.id, i.organization_id, i.role FROM organization_invitations i JOIN organizations o ON o.id = i.organization_id AND o.status = 'active' WHERE i.token_sha256 = ? AND i.invitee_email_sha256 = ? AND i.status = 'pending' AND i.julianday(expires_at) > julianday('now') LIMIT 1"
+    "SELECT i.id, i.organization_id, i.role FROM organization_invitations i JOIN organizations o ON o.id = i.organization_id AND o.status = 'active' WHERE i.token_sha256 = ? AND i.invitee_email_sha256 = ? AND i.status = 'pending' AND julianday(i.expires_at) > julianday('now') LIMIT 1"
   ).bind(tokenHash, emailHash).first<{ id: string; organization_id: string; role: OrganizationInviteRole }>();
   if (!invitation) throw new Error("organization_invitation_invalid_or_expired");
 
