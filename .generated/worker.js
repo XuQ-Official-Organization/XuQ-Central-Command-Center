@@ -1699,6 +1699,39 @@ async function authorizeControlPlaneChange(env, input) {
 __name(authorizeControlPlaneChange, "authorizeControlPlaneChange");
 
 // src/operations/organization-membership-service.ts
+async function listActiveOrganizationMemberships(env, authenticatedSubjectId) {
+  if (!authenticatedSubjectId || authenticatedSubjectId.length > 255) return [];
+  const result = await env.DB.prepare(
+    "SELECT o.id AS organization_id, o.display_name AS organization_name, o.status AS organization_status, m.subject_id, m.role, m.status AS membership_status FROM organizations o JOIN organization_memberships m ON m.organization_id = o.id WHERE m.subject_id = ? AND o.status = 'active' AND m.status = 'active' ORDER BY o.display_name, o.id LIMIT 100"
+  ).bind(authenticatedSubjectId).all();
+  return result.results.filter((row) => Object.hasOwn(ROLE_PERMISSIONS, row.role)).map((row) => ({
+    organization_id: row.organization_id,
+    organization_name: row.organization_name,
+    subject_id: row.subject_id,
+    role: row.role,
+    membership_status: "active",
+    organization_status: "active"
+  }));
+}
+__name(listActiveOrganizationMemberships, "listActiveOrganizationMemberships");
+async function resolveUniqueActiveOrganizationMembership(env, authenticatedSubjectId) {
+  if (!authenticatedSubjectId || authenticatedSubjectId.length > 255) return null;
+  const result = await env.DB.prepare(
+    "SELECT o.id AS organization_id, o.display_name AS organization_name, o.status AS organization_status, m.subject_id, m.role, m.status AS membership_status FROM organizations o JOIN organization_memberships m ON m.organization_id = o.id WHERE m.subject_id = ? AND o.status = 'active' AND m.status = 'active' ORDER BY o.id LIMIT 2"
+  ).bind(authenticatedSubjectId).all();
+  if (result.results.length !== 1) return null;
+  const row = result.results[0];
+  if (!Object.hasOwn(ROLE_PERMISSIONS, row.role)) return null;
+  return {
+    organization_id: row.organization_id,
+    organization_name: row.organization_name,
+    subject_id: row.subject_id,
+    role: row.role,
+    membership_status: "active",
+    organization_status: "active"
+  };
+}
+__name(resolveUniqueActiveOrganizationMembership, "resolveUniqueActiveOrganizationMembership");
 var ROLE_PERMISSIONS = {
   owner: ["organization:read", "organization:operate", "organization:administer", "organization:own"],
   administrator: ["organization:read", "organization:operate", "organization:administer"],
@@ -1731,6 +1764,94 @@ async function authorizeOrganizationPermission(env, organizationId, authenticate
   return membership;
 }
 __name(authorizeOrganizationPermission, "authorizeOrganizationPermission");
+async function listOrganizationMembers(env, organizationId, authenticatedSubjectId) {
+  const actor = await authorizeOrganizationPermission(
+    env,
+    organizationId,
+    authenticatedSubjectId,
+    "organization:administer"
+  );
+  if (!actor) throw new Error("organization_permission_denied");
+  const result = await env.DB.prepare(
+    "SELECT subject_id, role, status, invited_by_subject, joined_at, created_at, updated_at FROM organization_memberships WHERE organization_id = ? ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'administrator' THEN 1 WHEN 'operator' THEN 2 ELSE 3 END, created_at, subject_id LIMIT 500"
+  ).bind(organizationId).all();
+  return result.results;
+}
+__name(listOrganizationMembers, "listOrganizationMembers");
+async function updateOrganizationMembership(env, input) {
+  const actor = await authorizeOrganizationPermission(
+    env,
+    input.organizationId,
+    input.actorSubjectId,
+    "organization:administer"
+  );
+  if (!actor) throw new Error("organization_permission_denied");
+  if (!input.targetSubjectId || input.targetSubjectId.length > 255 || !["owner", "administrator", "operator", "viewer"].includes(input.role) || !["active", "suspended", "revoked"].includes(input.status)) {
+    throw new Error("organization_membership_update_invalid");
+  }
+  const target = await env.DB.prepare(
+    "SELECT subject_id, role, status FROM organization_memberships WHERE organization_id = ? AND subject_id = ? LIMIT 1"
+  ).bind(input.organizationId, input.targetSubjectId).first();
+  if (!target || target.status === "invited" || target.status === "revoked") return false;
+  if (actor.role !== "owner") {
+    if (target.role === "owner" || target.role === "administrator" || input.role === "owner" || input.role === "administrator") {
+      throw new Error("organization_membership_role_forbidden");
+    }
+    if (input.actorSubjectId === input.targetSubjectId) {
+      throw new Error("organization_membership_self_change_forbidden");
+    }
+  }
+  try {
+    const results = await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE organization_memberships SET role = ?, status = ?, updated_at = CURRENT_TIMESTAMP WHERE organization_id = ? AND subject_id = ? AND status IN ('active','suspended') AND role = ? AND status = ? AND EXISTS (SELECT 1 FROM organization_memberships actor JOIN organizations org ON org.id = actor.organization_id WHERE actor.organization_id = ? AND actor.subject_id = ? AND actor.status = 'active' AND org.status = 'active' AND (actor.role = 'owner' OR (actor.role = 'administrator' AND actor.subject_id <> ? AND organization_memberships.role NOT IN ('owner','administrator') AND ? NOT IN ('owner','administrator'))))"
+      ).bind(input.role, input.status, input.organizationId, input.targetSubjectId, target.role, target.status, input.organizationId, input.actorSubjectId, input.targetSubjectId, input.role),
+      env.DB.prepare(
+        "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, target_subject, details_json) SELECT ?, ?, ?, 'organization.membership.updated', ?, ? WHERE changes() = 1"
+      ).bind(
+        crypto.randomUUID(),
+        input.organizationId,
+        input.actorSubjectId,
+        input.targetSubjectId,
+        JSON.stringify({ previous_role: target.role, previous_status: target.status, role: input.role, status: input.status })
+      )
+    ]);
+    if (Number(results[0]?.meta?.changes ?? 0) !== 1) return false;
+    if (Number(results[1]?.meta?.changes ?? 0) !== 1) {
+      throw new Error("organization_membership_audit_failed");
+    }
+    return true;
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("organization must retain at least one active owner")) {
+      throw new Error("organization_last_owner_required");
+    }
+    throw error;
+  }
+}
+__name(updateOrganizationMembership, "updateOrganizationMembership");
+async function listOrganizationAuditEvents(env, organizationId, authenticatedSubjectId) {
+  const actor = await authorizeOrganizationPermission(
+    env,
+    organizationId,
+    authenticatedSubjectId,
+    "organization:administer"
+  );
+  if (!actor) throw new Error("organization_permission_denied");
+  const result = await env.DB.prepare(
+    "SELECT id, actor_subject, event_type, target_subject, details_json, created_at FROM organization_audit_events WHERE organization_id = ? ORDER BY created_at DESC, id DESC LIMIT 200"
+  ).bind(organizationId).all();
+  return result.results.map((event) => {
+    let details = {};
+    try {
+      const parsed = JSON.parse(String(event.details_json ?? "{}"));
+      details = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      details = {};
+    }
+    return { ...event, details };
+  });
+}
+__name(listOrganizationAuditEvents, "listOrganizationAuditEvents");
 
 // src/operations/organization-invitation-service.ts
 var normalizeEmail = /* @__PURE__ */ __name((value) => value.trim().toLowerCase(), "normalizeEmail");
@@ -1758,11 +1879,11 @@ async function createOrganizationInvitation(env, input) {
   const expiresAt = new Date(Date.now() + hours * 60 * 60 * 1e3).toISOString();
   const results = await env.DB.batch([
     env.DB.prepare(
-      "INSERT INTO organization_invitations (id, organization_id, invitee_email_sha256, token_sha256, role, status, invited_by_subject, expires_at) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)"
-    ).bind(id, input.organizationId, emailHash, tokenHash, input.role, input.actorSubject, expiresAt),
+      "INSERT INTO organization_invitations (id, organization_id, invitee_email_sha256, token_sha256, role, status, invited_by_subject, expires_at) SELECT ?, ?, ?, ?, ?, 'pending', ?, ? WHERE EXISTS (SELECT 1 FROM organization_memberships actor JOIN organizations org ON org.id = actor.organization_id WHERE actor.organization_id = ? AND actor.subject_id = ? AND actor.status = 'active' AND org.status = 'active' AND actor.role IN ('owner','administrator') AND (? <> 'administrator' OR actor.role = 'owner'))"
+    ).bind(id, input.organizationId, emailHash, tokenHash, input.role, input.actorSubject, expiresAt, input.organizationId, input.actorSubject, input.role),
     env.DB.prepare(
-      "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, target_subject, details_json) VALUES (?, ?, ?, 'organization.invitation.created', NULL, ?)"
-    ).bind(crypto.randomUUID(), input.organizationId, input.actorSubject, JSON.stringify({ invitation_id: id, role: input.role, expires_at: expiresAt }))
+      "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, target_subject, details_json) SELECT ?, ?, ?, 'organization.invitation.created', NULL, ? WHERE EXISTS (SELECT 1 FROM organization_invitations WHERE id = ? AND organization_id = ? AND token_sha256 = ? AND invited_by_subject = ? AND status = 'pending')"
+    ).bind(crypto.randomUUID(), input.organizationId, input.actorSubject, JSON.stringify({ invitation_id: id, role: input.role, expires_at: expiresAt }), id, input.organizationId, tokenHash, input.actorSubject)
   ]);
   if (Number(results[0]?.meta?.changes ?? 0) !== 1 || Number(results[1]?.meta?.changes ?? 0) !== 1) {
     throw new Error("organization_invitation_create_failed");
@@ -1785,13 +1906,15 @@ async function revokeOrganizationInvitation(env, input) {
   const revokedAt = (/* @__PURE__ */ new Date()).toISOString();
   const results = await env.DB.batch([
     env.DB.prepare(
-      "UPDATE organization_invitations SET status = 'revoked', updated_at = ? WHERE id = ? AND organization_id = ? AND status = 'pending' AND julianday(expires_at) > julianday('now')"
-    ).bind(revokedAt, input.invitationId, input.organizationId),
+      "UPDATE organization_invitations SET status = 'revoked', updated_at = ? WHERE id = ? AND organization_id = ? AND status = 'pending' AND julianday(expires_at) > julianday('now') AND EXISTS (SELECT 1 FROM organization_memberships actor JOIN organizations org ON org.id = actor.organization_id WHERE actor.organization_id = ? AND actor.subject_id = ? AND actor.status = 'active' AND org.status = 'active' AND actor.role IN ('owner','administrator'))"
+    ).bind(revokedAt, input.invitationId, input.organizationId, input.organizationId, input.actorSubject),
     env.DB.prepare(
       "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, details_json) SELECT ?, ?, ?, 'organization.invitation.revoked', ? WHERE EXISTS (SELECT 1 FROM organization_invitations WHERE id = ? AND organization_id = ? AND status = 'revoked' AND updated_at = ?)"
     ).bind(crypto.randomUUID(), input.organizationId, input.actorSubject, JSON.stringify({ invitation_id: input.invitationId }), input.invitationId, input.organizationId, revokedAt)
   ]);
-  return Number(results[0]?.meta?.changes ?? 0) === 1;
+  if (Number(results[0]?.meta?.changes ?? 0) !== 1) return false;
+  if (Number(results[1]?.meta?.changes ?? 0) !== 1) throw new Error("organization_invitation_audit_failed");
+  return true;
 }
 __name(revokeOrganizationInvitation, "revokeOrganizationInvitation");
 async function acceptOrganizationInvitation(env, input) {
@@ -1802,7 +1925,7 @@ async function acceptOrganizationInvitation(env, input) {
   if (!validEmail(email)) throw new Error("organization_invitation_email_mismatch");
   const [tokenHash, emailHash] = await Promise.all([sha256Hex(input.token), sha256Hex(email)]);
   const invitation = await env.DB.prepare(
-    "SELECT i.id, i.organization_id, i.role FROM organization_invitations i JOIN organizations o ON o.id = i.organization_id AND o.status = 'active' WHERE i.token_sha256 = ? AND i.invitee_email_sha256 = ? AND i.status = 'pending' AND i.julianday(expires_at) > julianday('now') LIMIT 1"
+    "SELECT i.id, i.organization_id, i.role FROM organization_invitations i JOIN organizations o ON o.id = i.organization_id AND o.status = 'active' WHERE i.token_sha256 = ? AND i.invitee_email_sha256 = ? AND i.status = 'pending' AND julianday(i.expires_at) > julianday('now') LIMIT 1"
   ).bind(tokenHash, emailHash).first();
   if (!invitation) throw new Error("organization_invitation_invalid_or_expired");
   const acceptedAt = (/* @__PURE__ */ new Date()).toISOString();
@@ -6140,6 +6263,71 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
       return json({ error: "The invitation is invalid, expired, already used, or does not match this signed-in email." }, 400);
     }
   }
+  if (request4.method === "GET" && path === "/api/organization-memberships") {
+    try {
+      return json({ memberships: await listActiveOrganizationMemberships(env, ownerId) });
+    } catch {
+      return json({ error: "Organization memberships could not be loaded." }, 503);
+    }
+  }
+  if (request4.method === "GET" && path === "/api/organization-context") {
+    const requestedOrganizationId = cleanText(url.searchParams.get("organization_id"), 80);
+    try {
+      if (requestedOrganizationId) {
+        const membership2 = await resolveActiveOrganizationMembership(env, requestedOrganizationId, ownerId);
+        return membership2 ? json({ organization: membership2, selection_required: false }) : json({ error: "The selected organization is unavailable." }, 404);
+      }
+      const membership = await resolveUniqueActiveOrganizationMembership(env, ownerId);
+      if (membership) return json({ organization: membership, selection_required: false });
+      const memberships = await listActiveOrganizationMemberships(env, ownerId);
+      return memberships.length > 1 ? json({ error: "Choose an organization before continuing.", selection_required: true, memberships }, 409) : json({ error: "No active organization membership is available.", selection_required: false }, 403);
+    } catch {
+      return json({ error: "Organization context could not be resolved." }, 503);
+    }
+  }
+  const organizationMembersMatch = path.match(/^\/api\/organizations\/([^/]{16,80})\/members$/);
+  if (organizationMembersMatch && request4.method === "GET") {
+    try {
+      return json({ members: await listOrganizationMembers(env, organizationMembersMatch[1], ownerId) });
+    } catch (error) {
+      const denied = error instanceof Error && error.message === "organization_permission_denied";
+      return json({ error: denied ? "Organization administrator permission is required." : "Organization members could not be loaded." }, denied ? 403 : 503);
+    }
+  }
+  if (organizationMembersMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid organization membership update is required." }, 400);
+    try {
+      const updated = await updateOrganizationMembership(env, {
+        organizationId: organizationMembersMatch[1],
+        actorSubjectId: ownerId,
+        targetSubjectId: cleanText(body.subject_id, 255),
+        role: cleanText(body.role, 20),
+        status: cleanText(body.status, 20)
+      });
+      return updated ? json({ updated: true }) : json({ error: "The membership is no longer active or does not exist." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const status = code === "organization_permission_denied" || code === "organization_membership_role_forbidden" || code === "organization_membership_self_change_forbidden" ? 403 : code === "organization_last_owner_required" ? 409 : code === "organization_membership_update_invalid" ? 400 : 503;
+      const messages = {
+        organization_permission_denied: "Organization administrator permission is required.",
+        organization_membership_role_forbidden: "Only an organization owner may manage owner or administrator memberships.",
+        organization_membership_self_change_forbidden: "Administrators cannot change their own membership.",
+        organization_last_owner_required: "The organization must retain at least one active owner.",
+        organization_membership_update_invalid: "Choose a valid member, role, and membership status."
+      };
+      return json({ error: messages[code] ?? "The organization membership could not be updated." }, status);
+    }
+  }
+  const organizationAuditMatch = path.match(/^\/api\/organizations\/([^/]{16,80})\/audit-events$/);
+  if (organizationAuditMatch && request4.method === "GET") {
+    try {
+      return json({ events: await listOrganizationAuditEvents(env, organizationAuditMatch[1], ownerId) });
+    } catch (error) {
+      const denied = error instanceof Error && error.message === "organization_permission_denied";
+      return json({ error: denied ? "Organization administrator permission is required." : "Organization audit events could not be loaded." }, denied ? 403 : 503);
+    }
+  }
   await ensureOwnerData(env, ownerId);
   if (path === "/api/tasks" && request4.method === "GET") {
     try {
@@ -8467,9 +8655,9 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
 __name(handleApi, "handleApi");
 
 // src/index.ts
-import indexHtml from "./d1908b06f712dc06c0a424deb7bb10cde1764410-index.html";
-import appJs from "./09cf8cf50d24d4288986a88df5a1ceaf4c7d3721-app.js.txt";
-import stylesCss from "./b6a8647f41fb8e3025bf18e306a0fe53733551a7-styles.css.txt";
+import indexHtml from "./17f6fcc8d5868b0d0a033c20b3dc4174c4a17b85-index.html";
+import appJs from "./8870d0891e421c58efd698d199d88dac2684939a-app.js.txt";
+import stylesCss from "./4555a1b54eedb8dbd20c64b13d72e419748c642a-styles.css.txt";
 import serviceWorker from "./329f05688b0504943f63baa16a24a5ad6fd93a2c-sw.js.txt";
 var securityHeaders = {
   "X-Content-Type-Options": "nosniff",

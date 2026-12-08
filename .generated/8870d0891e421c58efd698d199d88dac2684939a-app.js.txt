@@ -124,7 +124,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, mcpRegistry: null, adminData: null, agents: [], agentAssignments: [], agentEvents: [], agentEventOffset: 0, agentEventsHasMore: false, orchestrationPlans: [], analytics: null, monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare", commandOverview: null, globalSearchIndex: null, globalSearchPromise: null, globalSearchFetchedAt: 0, pendingBackupV2Restore: null, githubPullRequests: null };
+const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, mcpRegistry: null, adminData: null, agents: [], agentAssignments: [], agentEvents: [], agentEventOffset: 0, agentEventsHasMore: false, orchestrationPlans: [], analytics: null, analyticsSnapshots: [], monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare", commandOverview: null, globalSearchIndex: null, globalSearchPromise: null, globalSearchFetchedAt: 0, pendingBackupV2Restore: null, githubPullRequests: null };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -405,7 +405,7 @@ const loadCommandOverview = async () => {
   queue.innerHTML = '<div class="command-loading">Checking owner actions…</div>';
   pulse.innerHTML = '<div class="command-loading">Checking connected systems…</div>';
   activity.innerHTML = '<div class="command-loading">Loading recent activity…</div>';
-  const [monitoringResult, approvalsResult, tasksResult, connectionsResult, auditResult, approvalEventsResult, agentEventsResult, centralAgentResult, incidentsResult] = await Promise.allSettled([
+  const [monitoringResult, approvalsResult, tasksResult, connectionsResult, auditResult, approvalEventsResult, agentEventsResult, centralAgentResult, incidentsResult, analyticsResult, analyticsSnapshotsResult] = await Promise.allSettled([
     api("/api/monitoring/overview"),
     api("/api/approvals"),
     api("/api/tasks?limit=100"),
@@ -414,8 +414,31 @@ const loadCommandOverview = async () => {
     api("/api/approval-events"),
     api("/api/agent-events"),
     api("/api/central-agent/overview"),
-    api("/api/monitoring/incidents")
+    api("/api/monitoring/incidents"),
+    api("/api/analytics/overview"),
+    api("/api/analytics/snapshots")
   ]);
+  const commandChartTargets = {
+    bar: "#command-analytics-status-bar",
+    donut: "#command-analytics-status-donut",
+    trend: "#command-analytics-history-line"
+  };
+  if (analyticsResult.status === "fulfilled") {
+    renderAnalyticsCharts(
+      analyticsResult.value.analytics,
+      analyticsSnapshotsResult.status === "fulfilled" ? analyticsSnapshotsResult.value.snapshots || [] : [],
+      commandChartTargets
+    );
+    if (analyticsSnapshotsResult.status === "rejected") {
+      const trend = $(commandChartTargets.trend);
+      if (trend) trend.innerHTML = '<div class="chart-empty"><strong>Trend history is unavailable.</strong><span>'+escapeHtml(analyticsSnapshotsResult.reason?.message || "The snapshot service could not be reached.")+'</span></div>';
+    }
+  } else {
+    for (const selector of Object.values(commandChartTargets)) {
+      const target = $(selector);
+      if (target) target.innerHTML = '<div class="chart-empty"><strong>Analytics data is unavailable.</strong><span>'+escapeHtml(analyticsResult.reason?.message || "The analytics service could not be reached.")+'</span></div>';
+    }
+  }
   const monitoring = monitoringResult.status === "fulfilled" ? monitoringResult.value.monitoring : null;
   const approvals = approvalsResult.status === "fulfilled" ? approvalsResult.value.approvals || [] : [];
   const tasks = tasksResult.status === "fulfilled" ? tasksResult.value.tasks || [] : [];
@@ -1139,6 +1162,155 @@ const analyticsGroups = [
   ["Provider connections", "connectionsByProvider", "provider_key"],
   ["Discovered resources", "resourcesByProvider", "provider_key"]
 ];
+const analyticsChartPalette = ["#c9f06a", "#79b8ff", "#e6a66a", "#c29bff", "#78d5c2", "#f08e9a"];
+const renderAnalyticsCharts = (analytics, snapshots, targets = {}) => {
+  const statusRows = (analytics?.tasksByStatus || []).map((row) => ({
+    label: String(row.status || "unknown").replaceAll("_", " "),
+    value: Math.max(0, Number(row.count || 0))
+  })).sort((a, b) => b.value - a.value);
+  const barTarget = $(targets.bar || "#analytics-status-bar");
+  const donutTarget = $(targets.donut || "#analytics-status-donut");
+  const trendTarget = $(targets.trend || "#analytics-history-line");
+  if (barTarget) {
+    if (!statusRows.length || statusRows.every((row) => row.value === 0)) {
+      barTarget.innerHTML = '<div class="integration-empty">No task status records are available yet.</div>';
+    } else {
+      const max = Math.max(1, ...statusRows.map((row) => row.value));
+      const height = Math.max(120, statusRows.length * 38 + 18);
+      const bars = statusRows.map((row, index) => {
+        const y = 12 + index * 38;
+        const width = row.value / max * 280;
+        return '<text x="0" y="'+(y+15)+'" class="chart-label">'+escapeHtml(row.label)+'</text>' +
+          '<rect x="142" y="'+y+'" width="280" height="18" rx="4" class="chart-track"></rect>' +
+          '<rect x="142" y="'+y+'" width="'+width.toFixed(2)+'" height="18" rx="4" fill="'+analyticsChartPalette[index % analyticsChartPalette.length]+'"></rect>' +
+          '<text x="438" y="'+(y+15)+'" class="chart-value">'+escapeHtml(row.value)+'</text>';
+      }).join("");
+      barTarget.innerHTML = '<svg class="analytics-svg analytics-bar-svg" viewBox="0 0 480 '+height+'" role="img" aria-labelledby="task-status-bar-title task-status-bar-desc"><title id="task-status-bar-title">Tasks by status</title><desc id="task-status-bar-desc">Owner-scoped task counts grouped by current status.</desc>'+bars+'</svg>';
+    }
+  }
+  if (donutTarget) {
+    const total = statusRows.reduce((sum, row) => sum + row.value, 0);
+    if (!total) {
+      donutTarget.innerHTML = '<div class="integration-empty">No task records are available for a status breakdown.</div>';
+    } else {
+      const radius = 58, circumference = 2 * Math.PI * radius;
+      let offset = 0;
+      const segments = statusRows.map((row, index) => {
+        const length = row.value / total * circumference;
+        const circle = '<circle cx="88" cy="88" r="'+radius+'" fill="none" stroke="'+analyticsChartPalette[index % analyticsChartPalette.length]+'" stroke-width="18" stroke-dasharray="'+length.toFixed(2)+' '+(circumference-length).toFixed(2)+'" stroke-dashoffset="'+(-offset).toFixed(2)+'"></circle>';
+        offset += length;
+        return circle;
+      }).join("");
+      const legend = statusRows.map((row, index) => '<div class="chart-legend-item"><span style="--legend-color:'+analyticsChartPalette[index % analyticsChartPalette.length]+'"></span><span>'+escapeHtml(row.label)+'</span><strong>'+escapeHtml(row.value)+'</strong></div>').join("");
+      donutTarget.innerHTML = '<div class="analytics-donut-layout"><svg class="analytics-svg analytics-donut-svg" viewBox="0 0 176 176" role="img" aria-labelledby="task-status-donut-title task-status-donut-desc"><title id="task-status-donut-title">Task status mix</title><desc id="task-status-donut-desc">The '+total+' tasks are distributed across '+statusRows.length+' statuses.</desc><circle cx="88" cy="88" r="'+radius+'" class="chart-donut-track"></circle><g transform="rotate(-90 88 88)">'+segments+'</g><text x="88" y="84" text-anchor="middle" class="chart-donut-total">'+escapeHtml(total)+'</text><text x="88" y="102" text-anchor="middle" class="chart-donut-caption">TASKS</text></svg><div class="chart-legend">'+legend+'</div></div>';
+    }
+  }
+  if (trendTarget) {
+    const rangeDays = Math.max(1, Math.min(90, Number($(targets.range || "#analytics-trend-range")?.value || 90)));
+    const cutoff = Date.now() - rangeDays * 24 * 60 * 60 * 1000;
+    const selectedSnapshots = (snapshots || []).filter((item) => {
+      const raw = String(item.captured_at || "");
+      const capturedAt = new Date(raw.includes("T") ? raw : raw.replace(" ", "T") + "Z").getTime();
+      return Number.isFinite(capturedAt) && capturedAt >= cutoff;
+    });
+    const ordered = [...selectedSnapshots].sort((a, b) => String(a.captured_at).localeCompare(String(b.captured_at)));
+    if (ordered.length < 2) {
+      trendTarget.innerHTML = '<div class="chart-empty"><strong>Not enough snapshots in this range.</strong><span>Choose a longer range or capture at least two analytics snapshots at different times.</span></div>';
+    } else {
+      const series = [
+        { key: "tasks", label: "Total tasks", color: analyticsChartPalette[0] },
+        { key: "openTasks", label: "Open tasks", color: analyticsChartPalette[1] },
+        { key: "activityEvents7d", label: "Activity · 7 days", color: analyticsChartPalette[2] }
+      ];
+      const values = ordered.flatMap((item) => series.map((line) => Math.max(0, Number(item.metrics?.totals?.[line.key] || 0))));
+      const max = Math.max(1, ...values);
+      const xAt = (index) => 44 + (index / (ordered.length - 1)) * 480;
+      const yAt = (value) => 150 - (value / max) * 116;
+      const grid = [0, 0.5, 1].map((ratio) => {
+        const y = 150 - ratio * 116;
+        return '<line x1="44" y1="'+y+'" x2="524" y2="'+y+'" class="chart-grid-line"></line><text x="34" y="'+(y+4)+'" text-anchor="end" class="chart-axis-label">'+Math.round(max*ratio)+'</text>';
+      }).join("");
+      const lines = series.map((line) => {
+        const points = ordered.map((item, index) => xAt(index)+","+yAt(Math.max(0,Number(item.metrics?.totals?.[line.key]||0))).toFixed(2)).join(" ");
+        const dots = ordered.map((item, index) => '<circle cx="'+xAt(index)+'" cy="'+yAt(Math.max(0,Number(item.metrics?.totals?.[line.key]||0))).toFixed(2)+'" r="3" fill="'+line.color+'"></circle>').join("");
+        return '<polyline points="'+points+'" fill="none" stroke="'+line.color+'" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></polyline>'+dots;
+      }).join("");
+      const first = ordered[0].captured_at, last = ordered[ordered.length-1].captured_at;
+      const formatDate = (value) => { const date = new Date(String(value).includes("T") ? value : String(value).replace(" ","T")+"Z"); return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString(undefined,{month:"short",day:"numeric"}); };
+      const legend = series.map((line) => '<div class="chart-legend-item"><span style="--legend-color:'+line.color+'"></span><span>'+line.label+'</span></div>').join("");
+      trendTarget.innerHTML = '<svg class="analytics-svg analytics-line-svg" viewBox="0 0 550 180" role="img" aria-labelledby="workspace-trend-title workspace-trend-desc"><title id="workspace-trend-title">Workspace historical trends</title><desc id="workspace-trend-desc">Historical owner-scoped snapshots showing total tasks, open tasks and activity events over seven days.</desc>'+grid+lines+'<text x="44" y="174" class="chart-axis-label">'+escapeHtml(formatDate(first))+'</text><text x="524" y="174" text-anchor="end" class="chart-axis-label">'+escapeHtml(formatDate(last))+'</text></svg><div class="chart-legend chart-line-legend">'+legend+'</div>';
+    }
+  }
+};
+const renderProviderConnectionStackedChart = (analytics) => {
+  const target = $("#analytics-provider-stacked-bar");
+  if (!target) return;
+  const grouped = new Map();
+  for (const row of analytics?.connectionsByProvider || []) {
+    const provider = String(row.provider_key || "unknown");
+    const entry = grouped.get(provider) || { provider, connected: 0, other: 0 };
+    const count = Math.max(0, Number(row.count || 0));
+    if (row.status === "connected") entry.connected += count;
+    else entry.other += count;
+    grouped.set(provider, entry);
+  }
+  const rows = [...grouped.values()].filter((row) => row.connected + row.other > 0).sort((a, b) => a.provider.localeCompare(b.provider));
+  if (!rows.length) {
+    target.innerHTML = '<div class="integration-empty">No provider connection records are available for comparison.</div>';
+    return;
+  }
+  const height = Math.max(112, rows.length * 48 + 18);
+  const bars = rows.map((row, index) => {
+    const y = 12 + index * 48;
+    const total = row.connected + row.other;
+    const connectedWidth = row.connected / total * 280;
+    const otherWidth = Math.max(0, 280 - connectedWidth);
+    return '<text x="0" y="'+(y+14)+'" class="chart-label">'+escapeHtml(row.provider)+'</text>' +
+      '<rect x="145" y="'+y+'" width="280" height="18" rx="4" class="chart-track"></rect>' +
+      '<rect x="145" y="'+y+'" width="'+connectedWidth.toFixed(2)+'" height="18" rx="4" fill="'+analyticsChartPalette[0]+'"></rect>' +
+      '<rect x="'+(145+connectedWidth).toFixed(2)+'" y="'+y+'" width="'+otherWidth.toFixed(2)+'" height="18" rx="4" fill="'+analyticsChartPalette[2]+'"></rect>' +
+      '<text x="438" y="'+(y+14)+'" class="chart-value">'+escapeHtml(row.connected)+'/'+escapeHtml(total)+'</text>';
+  }).join("");
+  const legend = '<div class="chart-legend-item"><span style="--legend-color:'+analyticsChartPalette[0]+'"></span><span>Connected</span></div><div class="chart-legend-item"><span style="--legend-color:'+analyticsChartPalette[2]+'"></span><span>Other states</span></div>';
+  target.innerHTML = '<svg class="analytics-svg analytics-stacked-svg" viewBox="0 0 480 '+height+'" role="img" aria-labelledby="provider-mix-title provider-mix-desc"><title id="provider-mix-title">Provider connection mix</title><desc id="provider-mix-desc">Each provider bar represents 100 percent of its registered accounts, split between connected and other connection states.</desc>'+bars+'</svg><div class="chart-legend analytics-grouped-legend">'+legend+'</div>';
+};
+const renderProjectAnalyticsChart = (projects) => {
+  const target = $("#analytics-project-grouped-bar");
+  if (!target) return;
+  const rows = (projects || []).map((project) => ({
+    name: String(project.project_name || "Unnamed project"),
+    open: Math.max(0, Number(project.open_tasks || 0)),
+    completed: Math.max(0, Number(project.completed_tasks || 0)),
+    cancelled: Math.max(0, Number(project.cancelled_tasks || 0)),
+    total: Math.max(0, Number(project.total_tasks || 0))
+  })).sort((a, b) => b.total - a.total).slice(0, 6);
+  if (!rows.length) {
+    target.innerHTML = '<div class="integration-empty">No project task records are available for comparison.</div>';
+    return;
+  }
+  const series = [
+    { key: "open", label: "Open", color: analyticsChartPalette[0] },
+    { key: "completed", label: "Completed", color: analyticsChartPalette[1] },
+    { key: "cancelled", label: "Cancelled", color: analyticsChartPalette[3] }
+  ];
+  const max = Math.max(1, ...rows.flatMap((row) => series.map((item) => row[item.key])));
+  const height = Math.max(112, rows.length * 54 + 14);
+  const bars = rows.map((row, index) => {
+    const y = 12 + index * 54;
+    const label = '<text x="0" y="'+(y+13)+'" class="chart-label">'+escapeHtml(row.name)+'</text>';
+    const grouped = series.map((item, seriesIndex) => {
+      const value = row[item.key];
+      const barY = y + 18 + seriesIndex * 10;
+      const width = value / max * 250;
+      return '<rect x="166" y="'+barY+'" width="250" height="7" rx="3" class="chart-track"></rect>' +
+        '<rect x="166" y="'+barY+'" width="'+width.toFixed(2)+'" height="7" rx="3" fill="'+item.color+'"></rect>' +
+        '<text x="430" y="'+(barY+7)+'" class="chart-value">'+escapeHtml(value)+'</text>';
+    }).join("");
+    return label + grouped;
+  }).join("");
+  const legend = series.map((item) => '<div class="chart-legend-item"><span style="--legend-color:'+item.color+'"></span><span>'+item.label+'</span></div>').join("");
+  target.innerHTML = '<svg class="analytics-svg analytics-grouped-svg" viewBox="0 0 470 '+height+'" role="img" aria-labelledby="project-workload-title project-workload-desc"><title id="project-workload-title">Project workload mix</title><desc id="project-workload-desc">The six projects with the largest task totals, compared by open, completed and cancelled tasks.</desc>'+bars+'</svg><div class="chart-legend analytics-grouped-legend">'+legend+'</div>';
+};
 const renderAnalyticsSnapshots = (snapshots) => {
   const items = snapshots || [];
   $("#analytics-history").innerHTML = items.length ? items.map((item,index) => {
@@ -1165,8 +1337,12 @@ const loadAnalytics = async () => {
     impactSelect.innerHTML = '<option value="">Choose a project</option>' + availableProjects.map((project) => '<option value="'+escapeHtml(project.id)+'">'+escapeHtml(project.name)+'</option>').join("");
     $("#impact-project-run").disabled = availableProjects.length === 0;
     state.analytics = result.analytics;
-    renderAnalyticsSnapshots(history.snapshots || []);
+    state.analyticsSnapshots = history.snapshots || [];
+    renderAnalyticsSnapshots(state.analyticsSnapshots);
+    renderAnalyticsCharts(state.analytics, state.analyticsSnapshots);
     const projects = projectAnalytics.projects || [];
+    renderProjectAnalyticsChart(projects);
+    renderProviderConnectionStackedChart(state.analytics);
     $("#project-analytics").innerHTML = projects.length ? projects.map((project) => {
       const rate = project.completion_rate === null ? "No eligible tasks" : Number(project.completion_rate).toFixed(1) + "% complete";
       return '<article class="project-analytics-row"><div class="project-analytics-heading"><strong>'+escapeHtml(project.project_name)+'</strong><span class="integration-state state-'+escapeHtml(project.project_status)+'">'+escapeHtml(project.project_status.toUpperCase())+'</span></div><div class="project-analytics-metrics"><span>'+escapeHtml(project.total_tasks)+' tasks</span><span>'+escapeHtml(project.open_tasks)+' open</span><span>'+escapeHtml(project.blocked_tasks)+' blocked</span><span>'+escapeHtml(project.overdue_tasks)+' overdue</span><span>'+escapeHtml(project.completed_tasks)+' completed</span><span>'+escapeHtml(project.cancelled_tasks)+' cancelled</span></div><div class="project-analytics-foot"><strong>'+escapeHtml(rate)+'</strong><small>Last task activity: '+escapeHtml(project.last_task_activity || "No task activity")+'</small></div></article>';
@@ -1196,6 +1372,10 @@ const loadAnalytics = async () => {
     notice.textContent = "";
   } catch (error) {
     notice.textContent = error.message + " Required domain migrations must be applied before Analytics can aggregate every module.";
+    for (const selector of ["#analytics-status-bar", "#analytics-status-donut", "#analytics-history-line", "#analytics-project-grouped-bar", "#analytics-provider-stacked-bar"]) {
+      const target = $(selector);
+      if (target) target.innerHTML = '<div class="chart-empty"><strong>Chart data unavailable.</strong><span>'+escapeHtml(error.message)+'</span><span>Use Refresh to retry after the Analytics service is available.</span></div>';
+    }
   }
 };
 const renderProjectImpact = (impact) => {
@@ -1733,7 +1913,72 @@ const loadOrganization = async () => {
     $("#organization-members").textContent = "Membership data unavailable.";
     $("#organization-roles").textContent = "Role catalog unavailable.";
   }
-  await loadOrganizationInvitations();
+  await loadOrganizationTenantContext();
+};
+const activateOrganizationContext = async (organizationId) => {
+  const notice = $("#organization-context-notice");
+  const selectedId = String(organizationId || "").trim();
+  $("#organization-id").value = selectedId;
+  if (!selectedId) {
+    notice.textContent = "Select an active organization associated with your signed-in identity.";
+    await loadOrganizationInvitations();
+    await loadOrganizationMembers();
+    return;
+  }
+  try {
+    const result = await api("/api/organization-context?organization_id=" + encodeURIComponent(selectedId));
+    const organization = result.organization || {};
+    notice.textContent = "Active organization: " + (organization.organization_name || selectedId) +
+      " · Your role: " + String(organization.role || "member").toUpperCase();
+    await loadOrganizationInvitations();
+    await loadOrganizationMembers();
+  } catch (error) {
+    $("#organization-id").value = "";
+    notice.textContent = error.message + " This organization is not available to the signed-in identity.";
+    await loadOrganizationInvitations();
+    await loadOrganizationMembers();
+  }
+};
+const loadOrganizationTenantContext = async () => {
+  const select = $("#organization-context-select");
+  const notice = $("#organization-context-notice");
+  const previous = $("#organization-id").value.trim();
+  select.disabled = true;
+  notice.textContent = "Loading organizations for the signed-in identity…";
+  try {
+    const result = await api("/api/organization-memberships");
+    const memberships = Array.isArray(result.memberships) ? result.memberships : [];
+    select.innerHTML = '<option value="">Select an active organization</option>' + memberships.map((membership) =>
+      '<option value="' + escapeHtml(membership.organization_id) + '">' +
+      escapeHtml(membership.organization_name) + ' · ' + escapeHtml(String(membership.role).toUpperCase()) +
+      '</option>'
+    ).join("");
+    const retained = memberships.find((membership) => membership.organization_id === previous);
+    if (retained) select.value = retained.organization_id;
+    else if (memberships.length === 1) select.value = memberships[0].organization_id;
+    else select.value = "";
+    if (!memberships.length) {
+      $("#organization-id").value = "";
+      notice.textContent = "No active organization memberships are linked to this signed-in identity yet.";
+      await loadOrganizationInvitations();
+      await loadOrganizationMembers();
+    } else if (!select.value) {
+      $("#organization-id").value = "";
+      notice.textContent = "Choose one of your " + memberships.length + " active organizations to continue.";
+      await loadOrganizationInvitations();
+      await loadOrganizationMembers();
+    } else {
+      await activateOrganizationContext(select.value);
+    }
+  } catch (error) {
+    $("#organization-id").value = "";
+    select.innerHTML = '<option value="">Organization memberships unavailable</option>';
+    notice.textContent = error.message + " Organization selection could not be loaded.";
+    await loadOrganizationInvitations();
+    await loadOrganizationMembers();
+  } finally {
+    select.disabled = false;
+  }
 };
 const loadOrganizationInvitations = async () => {
   const organizationId = $("#organization-id").value.trim();
@@ -1752,6 +1997,56 @@ const loadOrganizationInvitations = async () => {
     ).join("") || '<div class="integration-empty">No invitations have been created for this organization.</div>';
   } catch (error) {
     list.textContent = error.message + " Confirm that the canonical organization ID is provisioned and your membership is active.";
+  }
+};
+const loadOrganizationMembers = async () => {
+  const organizationId = $("#organization-id").value.trim();
+  const list = $("#organization-tenant-members");
+  const audit = $("#organization-audit-events");
+  if (organizationId.length < 16 || organizationId.length > 80) {
+    list.innerHTML = '<div class="integration-empty">Enter a valid owner-provisioned organization ID to load tenant members.</div>';
+    audit.innerHTML = '<div class="integration-empty">Organization audit events require a provisioned tenant ID.</div>';
+    return;
+  }
+  list.innerHTML = '<div class="command-loading">Loading organization members…</div>';
+  audit.innerHTML = '<div class="command-loading">Loading organization audit events…</div>';
+  try {
+    const [memberData, auditData] = await Promise.all([
+      api("/api/organizations/" + encodeURIComponent(organizationId) + "/members"),
+      api("/api/organizations/" + encodeURIComponent(organizationId) + "/audit-events")
+    ]);
+    list.innerHTML = (memberData.members || []).map((member) => {
+      const subject = String(member.subject_id || "");
+      const role = String(member.role || "viewer");
+      const status = String(member.status || "invited");
+      const editable = ["active", "suspended"].includes(status);
+      const roleOptions = ["owner", "administrator", "operator", "viewer"].map((value) =>
+        '<option value="' + value + '"' + (value === role ? " selected" : "") + '>' + value.toUpperCase() + '</option>'
+      ).join("");
+      const statusOptions = ["active", "suspended", "revoked"].map((value) =>
+        '<option value="' + value + '"' + (value === status ? " selected" : "") + '>' + value.toUpperCase() + '</option>'
+      ).join("");
+      return '<article class="integration-row" data-organization-member="' + escapeHtml(subject) + '">' +
+        '<div><strong>' + escapeHtml(role.toUpperCase()) + ' · ' + escapeHtml(status.toUpperCase()) + '</strong>' +
+        '<small>Access subject: ' + escapeHtml(subject) + '</small>' +
+        '<small>Joined: ' + escapeHtml(member.joined_at || "Not recorded") + '</small></div>' +
+        (editable
+          ? '<div class="organization-member-controls"><label>Role<select data-organization-member-role>' + roleOptions + '</select></label>' +
+            '<label>Status<select data-organization-member-status>' + statusOptions + '</select></label>' +
+            '<button class="secondary-button" type="button" data-save-organization-member>Save membership</button></div>'
+          : '<span class="integration-state state-catalog">NO DIRECT EDIT</span>') +
+        '</article>';
+    }).join("") || '<div class="integration-empty">No organization memberships have been recorded.</div>';
+    audit.innerHTML = (auditData.events || []).map((event) =>
+      '<article class="integration-row"><div><strong>' + escapeHtml(event.event_type || "Organization event") + '</strong>' +
+      '<small>Actor: ' + escapeHtml(event.actor_subject || "Unavailable") + '</small>' +
+      '<small>Target: ' + escapeHtml(event.target_subject || "—") + ' · ' + escapeHtml(event.created_at || "") + '</small>' +
+      '<small>' + escapeHtml(JSON.stringify(event.details || {})) + '</small></div>' +
+      '<span class="integration-state state-catalog">AUDITED</span></article>'
+    ).join("") || '<div class="integration-empty">No organization governance events have been recorded.</div>';
+  } catch (error) {
+    list.textContent = error.message + " Confirm that the canonical organization and active administrator membership are provisioned.";
+    audit.textContent = "Organization audit events are unavailable until tenant access is authorized.";
   }
 };
 const loadAdmin = async () => {
@@ -2087,7 +2382,35 @@ for (const selector of ["#ai-model-search", "#ai-model-provider-filter", "#ai-mo
   $(selector).addEventListener("change", filterAIProviders);
 }
 $("#refresh-mcp").addEventListener("click", loadMCPRegistry);
+$("#load-organization-context").addEventListener("click", loadOrganizationTenantContext);
+$("#organization-context-select").addEventListener("change", (event) => activateOrganizationContext(event.target.value));
 $("#load-organization-invitations").addEventListener("click", loadOrganizationInvitations);
+$("#load-organization-members").addEventListener("click", loadOrganizationMembers);
+$("#organization-tenant-members").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-save-organization-member]");
+  if (!button) return;
+  const row = button.closest("[data-organization-member]");
+  const organizationId = $("#organization-id").value.trim();
+  if (!row || organizationId.length < 16 || organizationId.length > 80) return;
+  const nextRole = row.querySelector("[data-organization-member-role]").value;
+  const nextStatus = row.querySelector("[data-organization-member-status]").value;
+  if (nextStatus === "revoked" && !window.confirm("Revoke this organization membership? This cannot be silently reactivated.")) return;
+  button.disabled = true;
+  try {
+    await api("/api/organizations/" + encodeURIComponent(organizationId) + "/members", {
+      method: "PATCH",
+      body: JSON.stringify({
+        subject_id: row.dataset.organizationMember,
+        role: nextRole,
+        status: nextStatus
+      })
+    });
+    $("#organization-notice").textContent = "Organization membership updated and audit event recorded.";
+    await loadOrganizationMembers();
+  } catch (error) {
+    $("#organization-notice").textContent = error.message + " The server enforces organization roles and last-owner protection.";
+  } finally { button.disabled = false; }
+});
 $("#organization-invitation-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
@@ -2108,6 +2431,7 @@ $("#organization-invitation-form").addEventListener("submit", async (event) => {
     $("#organization-invitation-token").textContent = "One-time invitation token — copy and deliver securely now: " + result.invitation.token;
     form.elements.email.value = "";
     await loadOrganizationInvitations();
+    await loadOrganizationMembers();
   } catch (error) {
     $("#organization-invitations").textContent = error.message;
   } finally { button.disabled = false; }
@@ -3072,6 +3396,7 @@ $("#capture-analytics-snapshot").addEventListener("click", async () => {
   finally { button.disabled = false; }
 });
 $("#refresh-analytics").addEventListener("click", loadAnalytics);
+$("#analytics-trend-range")?.addEventListener("change", () => renderAnalyticsCharts(state.analytics, state.analyticsSnapshots));
 $("#evaluate-monitoring").addEventListener("click", async () => {
   const button = $("#evaluate-monitoring");
   button.disabled = true;
