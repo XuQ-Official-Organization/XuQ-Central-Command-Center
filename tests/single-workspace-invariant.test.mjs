@@ -18,7 +18,9 @@ test("single-workspace migration permits the canonical workspace and rejects a s
     db.prepare("INSERT INTO organizations (id, display_name, created_by_subject) VALUES (?, ?, ?)").run(
       "xuq-central-command-center", "XûQ Central Command Center", "github:342948820"
     );
-    db.exec(await readFile(new URL("0033_single_private_workspace.sql", migrationDirectory), "utf8"));
+    const migration = await readFile(new URL("0033_single_private_workspace.sql", migrationDirectory), "utf8");
+    db.exec(migration);
+    db.exec(migration);
 
     assert.throws(
       () => db.prepare("INSERT INTO organizations (id, display_name, created_by_subject) VALUES (?, ?, ?)").run(
@@ -47,10 +49,8 @@ test("single-workspace migration fails closed when existing data contains multip
       "legacy-workspace-0002", "Legacy Workspace Two", "legacy-owner-two"
     );
 
-    assert.throws(
-      () => db.exec("CREATE UNIQUE INDEX idx_organizations_single_workspace ON organizations((1));"),
-      /UNIQUE constraint failed/
-    );
+    const migration = await readFile(new URL("0033_single_private_workspace.sql", migrationDirectory), "utf8");
+    assert.throws(() => db.exec(migration), /UNIQUE constraint failed/);
     assert.equal(db.prepare("SELECT COUNT(*) AS count FROM organizations").get().count, 2);
   } finally {
     db.close();
