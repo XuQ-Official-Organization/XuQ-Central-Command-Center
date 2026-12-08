@@ -1,5 +1,8 @@
 # API route authorization inventory — static baseline 2026-12-08
 
+> **Audit correction (2026-12-08, current main SHA `99bc48d5bedf9c1fe8d43da5536582a0e8b03693`):** A fresh static extraction from `src/api.ts` found **60 unique literal path equality checks and 62 regex matcher occurrences**. The 56/60 counts below belong to an earlier source snapshot and are superseded. This updated count is still a discovery inventory only; it is not a method-level route-to-service-to-SQL authorization sign-off. The current identity model also accepts GitHub Organization Owner OAuth and Cloudflare Access sessions; see [Deep Source and Identity Audit](DEEP_SOURCE_AND_IDENTITY_AUDIT_2026-12-08.md).
+
+
 **Repository source inspected:** `src/api.ts` on `main` as read during this audit.  
 **Method:** static extraction of literal `path === "..."` checks and regex route matchers.  
 **Purpose:** establish a route-pattern inventory for the route-to-service-to-query security review.
