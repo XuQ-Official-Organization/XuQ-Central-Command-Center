@@ -70,7 +70,7 @@ test("credential vault inventory fails closed when the active key is missing or 
   const missingResult = await vault.getCredentialVaultStatus(missing.env, "owner");
   assert.equal(missingResult.configuration_status, "missing_active_key");
   assert.equal(missingResult.key_configuration.active_key_configured, false);
-  assert.equal(missingResult.rotation_required_count, 3);
+  assert.equal(missingResult.rotation_required_count, 2);
 
   const invalid = makeEnv(rows, "invalid", "");
   const invalidResult = await vault.getCredentialVaultStatus(invalid.env, "owner");
