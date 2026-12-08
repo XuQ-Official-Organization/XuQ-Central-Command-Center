@@ -86,6 +86,13 @@ export async function createAgent(
       "INSERT INTO agent_profiles (id, owner_id, display_name, role, description, agent_type, provider_key, model_key, capabilities_json, operating_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
     ).bind(id, ownerId, displayName, role, description, agentType, providerKey, modelKey, JSON.stringify(capabilities), operatingMode),
     env.DB.prepare(
+      "INSERT INTO agent_versions (id, owner_id, agent_id, version_number, profile_snapshot_json, change_note, created_by) SELECT ?, ?, ?, 1, ?, 'Initial agent profile', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, id, JSON.stringify({
+      display_name: displayName, role, description, agent_type: agentType,
+      provider_key: providerKey, model_key: modelKey, capabilities_json: JSON.stringify(capabilities),
+      operating_mode: operatingMode
+    }), actorId),
+    env.DB.prepare(
       "INSERT INTO agent_events (id, owner_id, agent_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1"
     ).bind(crypto.randomUUID(), ownerId, id, actorId, "agent.created",
       JSON.stringify({ agent_type: agentType, status: "draft", operating_mode: operatingMode, capabilities }))
