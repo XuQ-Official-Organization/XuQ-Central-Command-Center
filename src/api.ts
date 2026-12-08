@@ -11,6 +11,7 @@ import { createActionApproval, decideActionApproval } from "./operations/approva
 import { authorizeControlPlaneChange } from "./operations/control-plane-authorization";
 import { acceptOrganizationInvitation, createOrganizationInvitation, listOrganizationInvitations, revokeOrganizationInvitation } from "./operations/organization-invitation-service";
 import { listActiveOrganizationMemberships, resolveActiveOrganizationMembership, resolveUniqueActiveOrganizationMembership, listOrganizationAuditEvents, listOrganizationMembers, updateOrganizationMembership } from "./operations/organization-membership-service";
+import { bootstrapXuqOrganization } from "./operations/organization-bootstrap-service";
 import { addTaskDependency, createManualTaskRun, createTask, listTaskDependencies, listTaskEvents, listTaskRunEvents, listTaskRuns, listTasks, updateTask, updateTaskRunStatus } from "./operations/task-service";
 import { getProjectImpactReport, listProjectDependencies, replaceProjectDependencies } from "./operations/project-dependency-service";
 import type { TaskPriority, TaskRunStatus, TaskStatus } from "./operations/task-service";
@@ -329,6 +330,18 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     } catch {
       return json({ error: "The invitation is invalid, expired, already used, or does not match this signed-in email." }, 400);
     }
+  }
+
+  // Explicit, one-time workspace initialization. The configured secret must
+  // contain the exact verified Cloudflare Access subject of the initial owner.
+  if (request.method === "POST" && path === "/api/organization/bootstrap") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid bootstrap confirmation request is required." }, 400);
+    const result = await bootstrapXuqOrganization(env, ownerId);
+    if (result.status === "created") return json({ initialized: true, organization_id: result.organization_id }, 201);
+    if (result.status === "already_initialized") return json({ error: "The XûQ workspace has already been initialized." }, 409);
+    if (result.status === "not_authorized") return json({ error: "This identity is not configured as the initial workspace owner." }, 403);
+    return json({ error: "Workspace initialization could not be completed safely." }, 503);
   }
 
   // Tenant discovery is derived only from the verified Access subject.
