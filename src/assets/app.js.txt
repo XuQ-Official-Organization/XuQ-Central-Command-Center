@@ -968,7 +968,7 @@ const renderAgentGovernance = (governance) => {
   $("#agent-governance-versions").innerHTML = versions.length ? versions.map((item) => {
     let snapshot = {};
     try { snapshot = JSON.parse(item.profile_snapshot_json || "{}"); } catch {}
-    return '<article class="integration-row"><div><strong>'+escapeHtml(item.agent_name)+' · v'+escapeHtml(item.version_number)+'</strong><small>'+escapeHtml(snapshot.role || "Profile snapshot")+' · '+escapeHtml(item.change_note || "")+'</small><small>Created '+escapeHtml(item.created_at)+' by '+escapeHtml(item.created_by)+'</small></div><span class="integration-state state-catalog">IMMUTABLE</span></article>';
+    return '<article class="integration-row"><div><strong>'+escapeHtml(item.agent_name)+' · v'+escapeHtml(item.version_number)+'</strong><small>'+escapeHtml(snapshot.role || "Profile snapshot")+' · '+escapeHtml(item.change_note || "")+'</small><small>Created '+escapeHtml(item.created_at)+' by '+escapeHtml(item.created_by)+'</small></div><div><span class="integration-state state-catalog">IMMUTABLE</span><button class="mini-button" type="button" data-restore-agent-version="'+escapeHtml(item.id)+'" data-restore-agent="'+escapeHtml(item.agent_id)+'" data-version-number="'+escapeHtml(item.version_number)+'">Restore as new version</button></div></article>';
   }).join("") : '<div class="integration-empty">No profile versions are recorded.</div>';
   const permissions = governance.permissions || [];
   $("#agent-governance-permissions").innerHTML = permissions.length ? permissions.map((item) => {
@@ -3653,6 +3653,25 @@ const governanceForm = (id) => $("#"+id).addEventListener("submit", async (event
   } finally { button.disabled = false; }
 });
 ["agent-version-form","agent-permission-form","agent-trust-form","agent-recovery-form"].forEach(governanceForm);
+$("#agent-governance-versions").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-restore-agent-version]");
+  if (!button) return;
+  const versionNumber = button.dataset.versionNumber;
+  const note = window.prompt("Enter a reason for restoring version " + versionNumber + ":", "Restore from version " + versionNumber);
+  if (note === null || !note.trim()) return;
+  button.disabled = true;
+  try {
+    await api("/api/agent-versions/" + encodeURIComponent(button.dataset.restoreAgentVersion) + "/restore", {
+      method: "POST",
+      body: JSON.stringify({ agent_id: button.dataset.restoreAgent, change_note: note.trim() })
+    });
+    $("#workforce-notice").textContent = "Profile restored as a new immutable version. Previous versions were not changed.";
+    await loadWorkforce();
+  } catch (error) {
+    $("#workforce-notice").textContent = error.message;
+    button.disabled = false;
+  }
+});
 $("#agent-governance-permissions").addEventListener("click", async (event) => {
   const button = event.target.closest("[data-agent-permission-review]");
   if (!button) return;
