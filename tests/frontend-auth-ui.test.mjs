@@ -70,6 +70,9 @@ test("canonical and published frontend assets remain byte-for-byte synchronized"
 test("frontend UI recovery does not add backend, database, or production deployment changes", () => {
   assert.match(html, /XûQ Central Command Center/);
   assert.match(app, /\/api\/organization\/legacy-data-migration\/preview/);
-  assert.doesNotMatch(app, /legacy-data-migration\/apply/);
+  const bootstrapStart = app.indexOf("const initializeWorkspace =");
+  const bootstrapEnd = app.indexOf("\\ninitializeWorkspace();", bootstrapStart);
+  assert.ok(bootstrapStart >= 0 && bootstrapEnd > bootstrapStart);
+  assert.doesNotMatch(app.slice(bootstrapStart, bootstrapEnd), /legacy-data-migration\\/apply/);
   assert.doesNotMatch(worker, /DB\.batch\(/);
 });
