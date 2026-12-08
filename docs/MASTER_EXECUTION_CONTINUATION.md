@@ -2,57 +2,93 @@
 
 **Project:** XûQ Central Command Center  
 **Repository:** XuQ-Official-Organization/XuQ-Central-Command-Center  
-**Baseline branch:** main  
-**Baseline commit at document creation:** a09891fceee74789278b746d724c8864cba5fcc8  
-**Execution branch:** execution/continuation-ledger-2026-12-08  
-**Latest ledger checkpoint commit:** aa68a3c36ec0513a6b791526b63fc83add5314c6  
-**Status:** Active execution; not a production-readiness certification.
+**Current main HEAD at checkpoint:** `e5f91901fb24a89d44f586633f564918cfff39fe`  
+**Active repair branch:** `fix/credential-vault-test-newlines-2026-12-08`  
+**Latest repair commit:** `670c901d63232d1266a44c25d7fad10cd84c8177`  
+**Repair PR:** #111 — https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/111  
+**Status:** Active execution. Main is not yet CI/build clean. Not production-ready.
 
 ## Operating rules
 
-- Continue implementation from the latest verified repository state. Do not repeat broad audits unless new evidence or a material change requires one.
-- Implement the complete product scope; the 224-capability catalog is an initial baseline, not a scope ceiling.
-- Preserve existing behavior and recover work selectively from divergent branches.
-- For every task: inspect relevant code, implement, test, review security implications, commit, and record evidence.
-- Never mark a capability complete based only on a UI element, route, schema object, or code presence.
-- Never claim tests/builds passed unless an exact commit has successful workflow/test evidence.
-- Production deployment, production/staging database writes, production/staging settings or secret changes, paid AI activation, external MCP execution, and PR merges require explicit user approval.
-- Development branches, source edits, tests, documentation, commits, and PR creation are permitted.
-- If a tool/session limit interrupts work, update this file and the completion ledger with exact branch, commit, completed work, remaining work, and next action.
+- Continue implementation from the latest verified repository state. Do not repeat broad audits unless new evidence requires one.
+- The complete original project scope and all discovered supporting capabilities remain in scope. The 224-capability matrix is a historical baseline, not a scope ceiling.
+- Development branches, source edits, tests, commits, documentation updates and PR creation are authorized.
+- Do not merge PRs, deploy production, modify production/staging databases, change production/staging settings or secrets, enable paid AI, activate external MCP execution, or perform destructive operations without specific user approval.
+- Never claim tests, builds, visual behavior or runtime behavior passed without exact evidence.
+- If a task is blocked, record it and continue with independent work.
+- Keep the ledger and this continuation document synchronized.
 
-## Verified repository state
+## Verified repository and PR state
 
-- Current `main` baseline recorded for this execution: `a09891fceee74789278b746d724c8864cba5fcc8`.
-- PR #101 was merged into `feature/github-owner-oauth-2026-12-08`, not directly into `main`; merge commit `8eba7c39c9dd1e6c4e25a548359cddaecc712979`. Its branch diverged from main, so it was not merged wholesale.
-- PR #97 remains an unsafe wholesale integration candidate because of substantial divergence. Selected changes are recovered separately.
-- PR #104 contains the execution continuation and completion ledger; documentation-only, draft/open.
-- PR #105 recovers AI Workforce governance onto a clean main-based branch; latest verified head `59d7e15b8eb09b082f06bd7e00212a6517b6f9f0`; CI, Production build artifact and Repository Security all passed.
-- PR #106 recovers GitHub App organization-boundary hardening and active-membership filtering; latest verified head `75de38d0d9afd4b631c8015d5590894fbfe53c53`; CI, Production build artifact and Repository Security all passed.
-- PR #107 adds read-only credential-vault inventory; latest verified head `80a9741548f2e8a9fdd31daea69dbee377458791`; CI, Production build artifact and Repository Security all passed. Rotation remains disabled.
-- PR #109 adds immutable Knowledge version restore; latest verified head `27ef53d7ed64942b516548c1da04307ffffc27b6`; CI 48088282624, Production build artifact 48088282580, Repository Security 48088282774 all passed. A typecheck failure on the prior merge head exposed an unused audit-event parameter; the event type is now bound into the insert and the corrected head passes all three checks.
-- PR #108 aligns bootstrap with the authenticated GitHub Owner identity; latest verified head `abd0ec7a50717115e6af5ef19df8a13eca37bd94`; CI run 48084093386, build 48084093459 and security run 48084093143 all passed.
-- PR #102 and #103 are merged documentation PRs.
-- Current feature matrix snapshot: 224 baseline capabilities; 167 Partial, 57 Unverified, 0 Verified. This is a status snapshot, not a scope ceiling or runtime certification.
-- No PR has been merged to main and no production deployment/database/settings/secrets have been changed as part of this execution.
+- Current main: `e5f91901fb24a89d44f586633f564918cfff39fe`.
+- Merged into main: PRs #104, #105, #106, #107, #108, #109 and #110.
+- Open at last verified PR inventory: #97 and #69. Do not merge or close them without approval; inspect for unique, non-superseded work.
+- PR #100 was closed without merging. Its atomic shared-workspace migration guard was independently confirmed present in current main source and regression tests.
+- Migration `0032_ai_workforce_governance.sql` is present in main; it has not been applied to production or staging.
+- Main exact-head checks: CI failed; production build failed; dependency audit passed; secret scanning passed.
+- Failure source: four literal backslash-n sequences embedded in `tests/credential-vault-status.test.mjs`, causing invalid JavaScript syntax.
+
+## Completed repair — PR #111
+
+- Branch: `fix/credential-vault-test-newlines-2026-12-08`.
+- Commit: `670c901d63232d1266a44c25d7fad10cd84c8177`.
+- Changed file: `tests/credential-vault-status.test.mjs`.
+- Replaced four literal backslash-n sequences with actual line breaks.
+- Re-fetched the branch file and verified zero remaining literal backslash-n sequences.
+- PR #111 remains open and unmerged.
+- Exact-head CI run `48096725179`: success.
+- Exact-head production build run `48096724913`: success.
+- Exact-head repository security run `48096725024`: success.
+- Exact-head check runs: Typecheck/tests, Dependency audit, Secret scanning, and Worker/static build all completed successfully.
+- This repair has not changed main. Main remains failing until the PR is integrated with explicit approval.
+
+## Current implementation and release gaps
+
+- Reconcile Organization bootstrap with actual production identity/configuration and authenticated E2E; do not change production settings/secrets without approval.
+- Review GitHub App organization identity boundary. Exact organization login and App ID checks exist; stable numeric organization ID pinning remains a hardening question and must not be guessed.
+- Complete route-to-handler-to-service-to-SQL authorization review and adversarial multi-tenant tests.
+- Review legacy owner-scoped data partitioning and migration guard; do not consolidate or mutate live data based on assumptions.
+- Finish Central Agent inference/delegation lifecycle under explicit provider and permission controls.
+- Finish Orchestrator execution, durable state, retries, cancellation and recovery.
+- Finish Task Engine scheduling/execution boundaries and cross-module integration.
+- Finish Automation triggers, scheduler, event delivery, retries and recovery.
+- Finish AI Offices operational workflows and cross-office handoffs.
+- Finish Messenger delivery, unread/read state, realtime transport and notifications.
+- Finish Knowledge ingestion, search, freshness, tenant authorization and restore runtime acceptance.
+- Finish AI Provider routing, health, budget controls and credential lifecycle. Paid inference remains disabled without approval.
+- Finish MCP security, sandboxing, SSRF/DNS-rebinding and egress controls. External execution remains disabled without approval.
+- Finish Analytics snapshots, live data, chart rendering and tenant isolation.
+- Finish Monitoring probes, telemetry, alerts and incident lifecycle.
+- Finish Administration, session/device controls, retention, backup and recovery.
+- Complete responsive/accessibility/visual acceptance and full authenticated cross-module E2E.
+- Reconcile stale feature matrix and production-readiness gap register against current main; do not carry forward outdated PR states or status counts as current facts.
 
 ## Immediate execution queue
 
-1. Continue code-level security review of PR #105: inspect every governance route, service, migration trigger/constraint, owner-only route rule, browser workflow, and tenant-isolation test. Fix defects on its feature branch and rerun exact-head checks.
-2. Review PR #106's GitHub App installation identity verification, token minting boundary, active membership discovery and associated regression tests. Confirm the configured App identity through read-only evidence; do not alter production configuration.
-3. Review PR #108 bootstrap authorization and idempotency against the existing GitHub OAuth callback. Verify it cannot grant ownership to a Cloudflare Access identity or non-owner session.
-4. Review PR #107 credential inventory for tenant scoping, key-version accounting, and secret non-disclosure.
-5. Continue selective recovery from PR #97 only where code is not already superseded by main; preserve the newer organization membership and invitation implementation.
-6. Work through remaining product domains and cross-module workflows using the feature catalog and production-readiness gap register. Prioritize the frontend analytics/dashboard experience, authenticated route coverage, operational execution boundaries, and end-to-end tenant isolation.
-7. Keep this continuation file and `docs/MASTER_EXECUTION_COMPLETION_LEDGER.md` synchronized with each coherent checkpoint.
+1. Recheck PR #111 exact-head status after any further commit; do not assume prior checks cover newer commits.
+2. Prepare an accurate PR #111 description and verify no unrelated files were changed.
+3. Continue selective PR #97 review and compare every candidate change against current main; preserve only unique, required work.
+4. Reconcile unique PR #69 documentation only after comparing it with merged PR #104 and current docs.
+5. Update the feature matrix and gap register from current source evidence; preserve explicit unknowns and runtime blockers.
+6. Select the next P0/P1 implementation gap from verified source and tests, implement it on a focused branch, and add regression coverage.
+7. Continue module-by-module and cross-module implementation until all applicable acceptance gates are met.
+8. Prepare production release evidence and request specific approval only for protected operations.
 
-## Evidence policy
+## Production and migration boundaries
 
-For each ledger item, record:
-- source files, routes, migrations, and integration contracts;
-- tests and exact commit SHA;
-- exact CI workflow run IDs and conclusions;
-- authorization, audit, and failure-handling evidence;
-- runtime/release evidence where applicable;
-- unresolved blockers and next action.
+- No production or staging migration is authorized by this document.
+- No production or staging database writes are authorized.
+- No production Worker settings/secrets changes are authorized.
+- No deployment or PR merge is authorized.
+- Paid AI and external MCP execution remain disabled pending explicit approval.
+- A merged PR, passing CI, or successful build artifact does not prove production runtime behavior.
 
-A passing main-branch CI run does not certify unrelated feature branches. A successful build artifact does not prove authenticated production behavior. Production release remains blocked until all release gates are met and the user explicitly approves protected actions.
+## Evidence required for every checkpoint
+
+Record exact branch, commit SHA, PR, changed files, test results, workflow run IDs, security evidence, integration evidence, blockers and next executable task. A check result is valid only for the exact commit SHA it reports.
+
+## Final objective
+
+Complete every original and discovered XûQ Central Command Center capability, integrate all modules, pass applicable tests and security acceptance, complete authenticated runtime verification, obtain required protected-action approvals, deploy the verified release, and pass post-deployment smoke/recovery checks.
+
+Do not declare 100% complete or production released until the evidence exists.
