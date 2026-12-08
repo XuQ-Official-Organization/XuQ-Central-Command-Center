@@ -123,8 +123,8 @@ test("invitation API uses the verified Access email claim and never accepts a br
     readFile(new URL("../src/api.ts", import.meta.url), "utf8"),
     readFile(new URL("../src/index.ts", import.meta.url), "utf8")
   ]);
-  assert.match(api, /handleApi\(request: Request, env: Env, ownerId: string, authenticatedEmail\?: string\)/);
-  assert.match(worker, /handleApi\(request, env, identity\.sub, identity\.email\)/);
+  assert.match(api, /handleApi\(request: Request, env: Env, ownerId: string, authenticatedEmail\?: string, authenticatedActorSubject = ownerId, authenticatedRole: WorkspaceRole = "owner"\)/);
+  assert.match(worker, /handleApi\(request, env, identity\.workspaceId, identity\.email, identity\.actorSubject, identity\.role\)/);
   assert.match(api, /authenticatedSubject: ownerId/);
   assert.match(api, /authenticatedEmail/);
   assert.match(api, /token: typeof body\.token === "string" \? body\.token : ""/);
