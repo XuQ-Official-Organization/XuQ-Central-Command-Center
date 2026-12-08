@@ -128,3 +128,20 @@ The PR #97 integration branch advanced to exact head `b3f7dbcaad017355ab3f1848aa
 ## Cloudflare connector identity recheck — 2026-12-08
 
 A fresh read-only `whoami` call still identifies the connected Cloudflare profile as `elianssotero11@gmail.com`, not the expected XûQ Command Center account `xuq.official@gmail.com`. Production resource inspection and release preflight remain blocked until the correct account is connected. No Cloudflare resources were changed.
+
+
+## Organization membership discovery regression coverage — 2026-12-08
+
+**Candidate source:** PR #97 integration branch, test commit `811ce91d493d1054b3596acac08893e0b777bbbb`.
+
+Added three focused tests to `tests/organization-membership.test.mjs`:
+
+- Membership discovery returns only active memberships for the authenticated Access subject, excluding suspended organizations, inactive memberships and unknown roles.
+- The unique-membership resolver returns no implicit tenant when two active memberships exist; it queries at most two rows and requires explicit selection.
+- The unique-membership resolver returns the sole active membership and rejects an empty subject without issuing a database query.
+
+These tests strengthen the membership discovery/selection contract only. They do **not** establish route-wide tenant authorization: `src/api.ts` invokes organization membership/context resolvers only in the Organization membership/context routes, while ordinary module routes still reach the legacy `ensureOwnerData(env, ownerId)` bootstrap and owner-scoped services. No migration of existing project/module data to a canonical organization tenant has been implemented.
+
+**Verification status:** the exact commit was checked through the available GitHub Actions run and combined-status readers; neither returned a workflow run or status for this commit at the time of audit. Therefore the new tests are committed but **not CI-verified**. Do not reuse the previous 476/476 result from commit `b3f7dbcaad017355ab3f1848aa41d9452604b497` as evidence for this newer commit.
+
+No PR was merged, no deployment or D1 write occurred, and no production/staging settings, secrets, paid AI or external MCP execution were changed.
