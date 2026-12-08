@@ -8,7 +8,10 @@
     status.dataset.state = "error";
     status.textContent = "The workspace interface encountered a browser error and could not finish starting. Reload this page. If the issue continues, share this message with the workspace maintainer.";
   };
-  window.addEventListener("error", report, true);
+  window.addEventListener("error", (event) => {
+    if (event.target !== window && event.target?.tagName !== "SCRIPT") return;
+    report();
+  }, true);
   window.addEventListener("unhandledrejection", report);
 })();
 

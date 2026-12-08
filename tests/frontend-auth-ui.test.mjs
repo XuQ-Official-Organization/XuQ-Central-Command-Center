@@ -33,7 +33,8 @@ test("authentication UI reflects session results and API requests explicitly sen
 
 test("workspace bootstrap exposes fatal browser errors and has a visible startup timeout", () => {
   assert.match(html, /id="frontend-runtime-status"[^>]*role="alert"/);
-  assert.match(app, /window\.addEventListener\("error", report, true\)/);
+  assert.match(app, /window\.addEventListener\("error", \(event\) =>/);
+  assert.match(app, /event\.target !== window && event\.target\?\.tagName !== "SCRIPT"/);
   assert.match(app, /window\.addEventListener\("unhandledrejection", report\)/);
   assert.match(app, /Workspace startup is taking longer than expected/);
   assert.match(app, /setFrontendRuntimeStatus\("Workspace access verified/);
