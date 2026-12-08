@@ -17,7 +17,7 @@ import { getProjectImpactReport, listProjectDependencies, replaceProjectDependen
 import type { TaskPriority, TaskRunStatus, TaskStatus } from "./operations/task-service";
 import { createTaskComment, createTaskFromTemplate, createTaskTemplateFromTask, deleteTaskTemplate, listTaskComments, listTaskTemplates } from "./operations/task-enhancements-service";
 import { assignAgentToTask, createAgent, getAgentPerformanceOverview, getTaskRoutingPreview, listAgentAssignments, listAgentEvents, listAgents, updateAgentAssignment, updateAgentStatus } from "./operations/agent-service";
-import { createAgentRecoveryCase, createAgentTrustAssessment, createAgentVersion, getAgentGovernanceOverview, requestAgentPermission, reviewAgentPermission, updateAgentRecoveryCase } from "./operations/agent-governance-service";
+import { createAgentRecoveryCase, createAgentTrustAssessment, createAgentVersion, getAgentGovernanceOverview, requestAgentPermission, restoreAgentVersion, reviewAgentPermission, updateAgentRecoveryCase } from "./operations/agent-governance-service";
 import type { AgentPermissionKey, AgentPermissionStatus, AgentRecoveryStatus } from "./operations/agent-governance-service";
 import type { AgentOperatingMode, AgentType, AgentStatus, AssignmentStatus } from "./operations/agent-service";
 import { serializeAuditEventsCsv } from "./operations/audit-export";
@@ -1733,6 +1733,34 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         agent_version_conflict: "This profile changed concurrently. Refresh and create the version again."
       };
       return json({ error: messages[code] ?? "Agent version could not be created." }, code === "agent_version_conflict" ? 409 : 400);
+    }
+  }
+
+  const agentVersionRestoreMatch = path.match(/^\/api\/agent-versions\/([\w-]+)\/restore$/);
+  if (agentVersionRestoreMatch && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid agent version restore request is required." }, 400);
+    try {
+      const version = await restoreAgentVersion(
+        env, ownerId, actorSubject,
+        cleanText(body.agent_id, 80),
+        agentVersionRestoreMatch[1],
+        cleanText(body.change_note, 401)
+      );
+      return json({ version, restored_as_new_version: true }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        agent_not_found: "Agent not found.",
+        agent_version_not_found: "The selected version does not belong to this agent or workspace.",
+        agent_version_snapshot_invalid: "The selected version snapshot is invalid and cannot be restored.",
+        agent_version_note_invalid: "A restore note of 1–400 characters is required.",
+        agent_archived: "Archived agent profiles cannot be restored.",
+        agent_version_conflict: "This profile changed concurrently. Refresh and try again."
+      };
+      const status = code === "agent_not_found" || code === "agent_version_not_found" ? 404 :
+        code === "agent_version_conflict" ? 409 : 400;
+      return json({ error: messages[code] ?? "Agent version could not be restored." }, status);
     }
   }
 
