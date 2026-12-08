@@ -1,6 +1,6 @@
 # GitHub OAuth owner access — implementation decision
 
-Status: design approved for implementation on feature branch only. This document does not authorize production configuration changes, database migrations, deployment, or PR merge.
+Status: proposed implementation design on the feature branch. This document does not authorize production configuration changes, database migrations, deployment, or PR merge.
 
 ## Required authorization rule
 
