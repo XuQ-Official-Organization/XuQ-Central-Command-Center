@@ -230,6 +230,7 @@ test("migration transaction aborts when reviewed project rows change after previ
       async batch(statements) {
         if (!migrationBatchReached && /^\s*WITH expected_projects/i.test(statements[0]?.sql ?? "")) {
           migrationBatchReached = true;
+          assert.ok(statements[0].values.length <= 100, "atomic guard must respect Cloudflare D1's 100-binding limit");
           database.prepare("UPDATE projects SET name = ? WHERE id = ?")
             .run("Changed after preview", "current-0");
         }
