@@ -114,6 +114,8 @@ export async function createGitHubInstallationToken(
   nowMs = Date.now()
 ): Promise<GitHubInstallationToken> {
   if (!/^\d{1,20}$/.test(installationId)) throw new Error("github_installation_id_invalid");
+  // Re-verify the installation App and organization identity before minting each token.
+  await fetchGitHubInstallation(env, installationId, fetcher);
   const jwt = await createGitHubAppJwt(env, nowMs);
   let response: Response;
   try {
@@ -201,7 +203,8 @@ export async function fetchGitHubInstallation(
     !Number.isSafeInteger(body.account?.id) ||
     typeof body.account?.login !== "string" ||
     !(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(body.account.login) && body.account.login.length <= 39) ||
-    body.account.type !== "Organization"
+    body.account.type !== "Organization" ||
+    body.account.login.toLowerCase() !== "xuq-official-organization"
   ) throw new Error("github_installation_response_invalid");
   return {
     id: installationId,
