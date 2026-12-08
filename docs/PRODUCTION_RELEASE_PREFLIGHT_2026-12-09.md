@@ -3,7 +3,7 @@
 **Verified:** 2026-12-09 UTC  
 **Repository:** `XuQ-Official-Organization/XuQ-Central-Command-Center`  
 **Target:** `xuq-central-command-center`  
-**Release status:** PREPARATION IN PROGRESS — NOT YET DEPLOYED FROM CURRENT MAIN
+**Release status:** PRODUCTION DEPLOYED — POST-DEPLOYMENT INTERACTIVE ACCEPTANCE PENDING
 
 ## Verified source and build
 
@@ -60,3 +60,26 @@ Paid AI, agent execution, automation dispatch, and external MCP execution remain
 This document records read-only verification and build-artifact inspection only. No PR merge, production deployment, production/staging database write, migration, Access-policy change, Worker setting/secret change, paid AI activation, or external MCP execution was performed.
 
 **Current conclusion:** The current main build is CI/build/security green and is a viable release candidate, but production is not yet updated to that build. Database migrations, verified backup, edge-auth reachability, authenticated runtime acceptance, and owner approvals remain release gates.
+
+## Production deployment record — 2026-12-09 UTC
+
+**Production deployment completed:** yes. This is a deployment milestone, not a claim that every original product capability is complete.
+
+- Production D1 migrations 0032_ai_workforce_governance.sql and 0033_single_private_workspace.sql were successfully applied in order and recorded as migration IDs 32 and 33.
+- Post-migration read-only checks confirmed the four governance tables, the unique single-workspace index, one organization, two active memberships, and no foreign-key violations. The four new governance tables currently contain zero rows; agent execution remains disabled.
+- Production Worker version: 17 (81f63c65-e7b4-480d-be01-e3af58630ff5).
+- Production deployment: 100% traffic (f92f9d29-223e-4768-a392-add43435927d).
+- Deployed source annotation: 50c1994270b21727c11d0831dff972e38c891c6e.
+- Worker settings preserved: compatibility date 2026-12-02, nodejs_compat, standard usage model, observability enabled, and existing plain-text, D1, and secret-text bindings. Secret values were not read or changed.
+- Cloudflare Access policies were not modified. Paid AI, agent execution, automation dispatch, and external MCP execution remain disabled.
+- API verification confirms version 17 is the active 100% deployment and the D1 migration ledger is at 0033.
+- An external HTTP/browser smoke test could not be completed from this connector environment: its network guard blocks requests outside the Cloudflare API base URL, and the web reader cannot open the workers.dev hostname. This is a tooling limitation, not a successful app-runtime test. Owner must complete the interactive login and core workflow checks from a normal browser.
+- Remaining production acceptance: GitHub Owner login and Cloudflare Access login; session expiry/sign-out; dashboard and analytics charts; project read/write permissions; unauthorized mutation denial; disabled execution states; Android and desktop responsive UI. Account-level 2FA enforcement and GitHub-only Owner edge reachability remain known hardening gaps.
+
+### Rollback reference
+
+A fresh D1 Time Travel bookmark was captured immediately before the migrations. Keep the bookmark in the owner-controlled recovery record, not in this public repository. Restoring a bookmark is destructive and must be used only if recovery is required and explicitly authorized.
+
+### Change-control
+
+The owner explicitly approved migrations 0032/0033 and deployment of main SHA 50c1994. The approved actions were completed. No Access policy, account-level security setting, secret value, paid AI, or external MCP execution setting was changed.
