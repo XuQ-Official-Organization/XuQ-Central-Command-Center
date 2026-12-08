@@ -2444,7 +2444,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       env.DB.prepare("SELECT COUNT(*) AS total FROM shortcuts s JOIN projects p ON p.id = s.project_id WHERE p.owner_id = ?").bind(ownerId).first<{total:number}>(),
       env.DB.prepare("SELECT status, COUNT(*) AS total FROM projects WHERE owner_id = ? GROUP BY status").bind(ownerId).all<{status:string;total:number}>(),
       env.DB.prepare("SELECT COUNT(*) AS total FROM projects p LEFT JOIN projects parent ON parent.id = p.parent_id WHERE p.owner_id = ? AND p.parent_id IS NOT NULL AND (parent.id IS NULL OR parent.owner_id <> p.owner_id)").bind(ownerId).first<{total:number}>(),
-      env.DB.prepare("WITH RECURSIVE ancestors(origin, node_id) AS (SELECT id, id FROM projects WHERE owner_id = ? UNION SELECT a.origin, p.parent_id FROM ancestors a JOIN projects p ON p.id = a.node_id WHERE p.parent_id IS NOT NULL AND p.owner_id = ?) SELECT COUNT(DISTINCT a.origin) AS total FROM ancestors a JOIN projects p ON p.id = a.node_id WHERE p.parent_id = a.origin").bind(ownerId, actorSubject).first<{total:number}>()
+      env.DB.prepare("WITH RECURSIVE ancestors(origin, node_id) AS (SELECT id, id FROM projects WHERE owner_id = ? UNION SELECT a.origin, p.parent_id FROM ancestors a JOIN projects p ON p.id = a.node_id WHERE p.parent_id IS NOT NULL AND p.owner_id = ?) SELECT COUNT(DISTINCT a.origin) AS total FROM ancestors a JOIN projects p ON p.id = a.node_id WHERE p.parent_id = a.origin").bind(ownerId, ownerId).first<{total:number}>()
     ]);
     const lifecycleCounts = Object.fromEntries((lifecycle.results || []).map((row) => [row.status, row.total]));
     const integrityIssues = (ownership?.total ?? 0) + (hierarchyCycles?.total ?? 0);
