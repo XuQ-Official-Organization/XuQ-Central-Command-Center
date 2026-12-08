@@ -51,7 +51,7 @@ test("Security-sensitive API surfaces remain owner-derived and no provider or MC
     readFile(new URL("../src/index.ts", import.meta.url), "utf8")
   ]);
   assert.ok(worker.includes("handleApi(request, env, identity.workspaceId, identity.email, identity.actorSubject, identity.role)"));
-  assert.ok(api.includes("handleApi(request: Request, env: Env, ownerId: string, authenticatedEmail?: string, authenticatedActorSubject = ownerId, authenticatedRole: WorkspaceRole = "owner")"));
+  assert.ok(api.includes('handleApi(request: Request, env: Env, ownerId: string, authenticatedEmail?: string, authenticatedActorSubject = ownerId, authenticatedRole: WorkspaceRole = "owner")'));
   assert.ok(api.includes("createAIProviderConnection(env, ownerId, actorSubject"));
   assert.ok(api.includes("storeMCPServerCredential(env, ownerId, actorSubject"));
   assert.ok(api.includes("planAutomationRun(env, ownerId, actorSubject"));
