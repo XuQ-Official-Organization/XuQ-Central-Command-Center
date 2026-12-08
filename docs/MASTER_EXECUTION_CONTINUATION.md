@@ -28,7 +28,7 @@
 - PR #97 remains open and diverged from main (44 ahead, 279 behind at the time of inspection); selectively recover relevant Organization work onto a fresh branch.
 - PR #102 and #103 are merged documentation PRs.
 - PR #104 adds this continuation document and the completion ledger (draft, open).
-- PR #105 selectively recovers AI Workforce governance onto current main (draft, open); exact-head CI, Production build artifact, and Repository Security passed on latest head `b7846e1ee77c60535246d27bcac223497fe73bc2`.
+- PR #105 selectively recovers AI Workforce governance onto current main (draft, open); exact-head CI, Production build artifact, and Repository Security passed on latest head `59d7e15b8eb09b082f06bd7e00212a6517b6f9f0`; added profile snapshot comparison and restore-as-new-version, with all three exact-head checks passing.
 - PR #106 selectively recovers GitHub App organization-boundary hardening and active-membership discovery hardening (draft, open); exact-head CI, Production build artifact, and Repository Security passed on latest head `75de38d0d9afd4b631c8015d5590894fbfe53c53`.
 - PR #107 adds read-only credential vault key inventory and a Security UI panel (draft, open); latest exact-head CI, Production build artifact, and Repository Security passed on `80a9741548f2e8a9fdd31daea69dbee377458791`.
 - PR #108 aligns one-time Organization bootstrap with the verified GitHub Owner session and removes the obsolete static bootstrap secret requirement (draft, open); exact-head CI, Production build artifact, and Repository Security passed on `abd0ec7a50717115e6af5ef19df8a13eca37bd94`.
