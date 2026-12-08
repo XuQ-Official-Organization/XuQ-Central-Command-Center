@@ -168,6 +168,8 @@ test("failure recovery cases are auditable plans and never trigger automatic ret
     });
     assert.equal(planned.status, "retry_planned");
     assert.equal((await service.getAgentGovernanceOverview(env, "owner-a")).automaticRecoveryEnabled, false);
+    database.prepare("DELETE FROM agent_assignments WHERE id = 'assignment-a'").run();
+    assert.equal(database.prepare("SELECT assignment_id FROM agent_recovery_cases WHERE id = ?").get(created.id).assignment_id, null);
     await assert.rejects(() => service.updateAgentRecoveryCase(env, "owner-a", "owner-a", created.id, { status: "resolved" }), /agent_recovery_transition_invalid/);
     await assert.rejects(() => service.createAgentRecoveryCase(env, "owner-b", "owner-b", "agent-available", {
       failureCategory: "other", summary: "Cross-tenant recovery"
