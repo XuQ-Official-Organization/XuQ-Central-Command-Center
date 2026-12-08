@@ -143,3 +143,16 @@ test("GitHub installation verification rejects another App and personal-account 
     }), { status: 200 })
   ), /github_installation_response_invalid/);
 });
+
+
+test("GitHub installation verification rejects an installation outside the XûQ organization", async () => {
+  const { fetchGitHubInstallation } = await loadAuth();
+  const { pkcs8Pem } = await makeKeys();
+  const env = { GITHUB_APP_ID: "123456", GITHUB_APP_PRIVATE_KEY: pkcs8Pem };
+  await assert.rejects(() => fetchGitHubInstallation(env, "987654", async () =>
+    new Response(JSON.stringify({
+      id: 987654, app_id: 123456,
+      account: { id: 7654321, login: "Another-Organization", type: "Organization" }
+    }), { status: 200 })
+  ), /github_installation_response_invalid/);
+});
