@@ -201,7 +201,8 @@ export async function fetchGitHubInstallation(
     !Number.isSafeInteger(body.account?.id) ||
     typeof body.account?.login !== "string" ||
     !(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(body.account.login) && body.account.login.length <= 39) ||
-    body.account.type !== "Organization"
+    body.account.type !== "Organization" ||
+    body.account.login.toLowerCase() !== "xuq-official-organization"
   ) throw new Error("github_installation_response_invalid");
   return {
     id: installationId,
