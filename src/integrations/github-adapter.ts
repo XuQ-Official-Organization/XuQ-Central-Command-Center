@@ -76,10 +76,15 @@ export function createGitHubAdapter(
         return { status: "connected", checkedAt };
       } catch (error) {
         const code = error instanceof Error ? error.message : "";
+        const needsReauthorization = [
+          "github_authorization_failed",
+          "github_installation_identity_unpinned",
+          "github_installation_organization_mismatch"
+        ].includes(code);
         return {
-          status: code === "github_authorization_failed" ? "needs_reauthorization" : "degraded",
+          status: needsReauthorization ? "needs_reauthorization" : "degraded",
           checkedAt,
-          messageCode: code === "github_authorization_failed" ? code : "provider_verification_failed"
+          messageCode: needsReauthorization ? code : "provider_verification_failed"
         };
       }
     },
