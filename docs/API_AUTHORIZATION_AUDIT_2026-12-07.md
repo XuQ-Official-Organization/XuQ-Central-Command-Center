@@ -201,3 +201,14 @@ The current Organization membership feature is not a tenant migration. The addit
 ### Release-gate correction
 
 The prior section's phrase “canonical organization-wide tenant migration” is too broad for the clarified product intent. The actual blocker is **a consistent, verified single-workspace identity and authorization model**. A full multi-customer organization platform is not a release requirement. Whether owner-scoped data must be migrated depends on the final single-workspace sharing policy; until that is established, do not rewrite production data or apply a tenant migration. The source/runtime security and release gates remain in force.
+
+
+## Integration candidate recheck — 2026-12-08
+
+- Rechecked PR #97 candidate commit `97b4ae571b356ef4f3da6262eaae4fa31c39e1e8`.
+- Exact-head CI run `47965168035` passed TypeScript and **479/479 tests**, plus browser JavaScript syntax and formatting checks.
+- Exact-head Production build artifact run `47965168029` passed dependency audit, Cloudflare Worker build dry-run and artifact upload. No deployment was performed.
+- Exact-head Repository Security run `47965167921` passed dependency audit and Gitleaks secret scanning.
+- These checks validate the integration candidate's build and automated suite only. They do not establish authenticated Android/desktop runtime acceptance, live provider acceptance, production Cloudflare account membership/permissions, D1 migration/backup/restore, or post-deployment health.
+- PR #97 remains draft/open/unmerged. Production remains unreleased.
+- Architecture scope is one private XûQ ecosystem workspace. Do not implement a multi-customer organization directory or rewrite owner-scoped records without a verified owner mapping and explicit sharing policy.
