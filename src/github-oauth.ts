@@ -220,6 +220,12 @@ const createOrRefreshWorkspaceOwner = async (
   await env.DB.prepare(
     "INSERT INTO organization_external_identities (organization_id, provider, provider_subject_id, subject_id, status, verified_at) VALUES (?, 'github', ?, ?, 'active', CURRENT_TIMESTAMP) ON CONFLICT(provider, provider_subject_id) DO UPDATE SET status = 'active', verified_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP"
   ).bind(WORKSPACE_ID, String(user.id), actorSubject).run();
+  const mappedIdentity = await env.DB.prepare(
+    "SELECT subject_id FROM organization_external_identities WHERE organization_id = ? AND provider = 'github' AND provider_subject_id = ? LIMIT 1"
+  ).bind(WORKSPACE_ID, String(user.id)).first<{ subject_id: string }>();
+  if (mappedIdentity?.subject_id !== actorSubject) {
+    throw new Error("github_identity_mapping_conflict");
+  }
 
   await env.DB.prepare(
     "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, details_json) VALUES (?, ?, ?, 'organization.identity.github_owner_verified', ?)"
@@ -342,7 +348,7 @@ export async function authenticateGitHubSession(request: Request, env: Env): Pro
   try {
     const sessionHash = await sha256Hex(sessionId);
     const session = await env.DB.prepare(
-      "SELECT s.organization_id, s.provider_subject_id, s.actor_subject, s.access_token_ciphertext, s.access_token_iv, s.expires_at, s.last_verified_at, e.status AS identity_status, m.status AS membership_status, o.status AS organization_status FROM organization_sessions s JOIN organization_external_identities e ON e.provider = s.provider AND e.provider_subject_id = s.provider_subject_id AND e.organization_id = s.organization_id JOIN organization_memberships m ON m.organization_id = s.organization_id AND m.subject_id = s.actor_subject JOIN organizations o ON o.id = s.organization_id WHERE s.session_hash = ? AND s.provider = 'github' AND s.revoked_at IS NULL AND s.expires_at > CURRENT_TIMESTAMP LIMIT 1"
+      "SELECT s.organization_id, s.provider_subject_id, s.actor_subject, s.access_token_ciphertext, s.access_token_iv, s.expires_at, s.last_verified_at, e.status AS identity_status, m.status AS membership_status, o.status AS organization_status FROM organization_sessions s JOIN organization_external_identities e ON e.provider = s.provider AND e.provider_subject_id = s.provider_subject_id AND e.organization_id = s.organization_id AND e.subject_id = s.actor_subject JOIN organization_memberships m ON m.organization_id = s.organization_id AND m.subject_id = s.actor_subject JOIN organizations o ON o.id = s.organization_id WHERE s.session_hash = ? AND s.provider = 'github' AND s.revoked_at IS NULL AND s.expires_at > CURRENT_TIMESTAMP LIMIT 1"
     ).bind(sessionHash).first<SessionRow>();
 
     if (!session || session.identity_status !== "active" || session.membership_status !== "active" ||
@@ -437,8 +443,8 @@ export async function resolveCloudflareAccessWorkspaceIdentity(
     ).bind(WORKSPACE_ID, subject, subject).run();
 
     const linked = await env.DB.prepare(
-      "SELECT e.status AS identity_status, m.role, m.status AS membership_status FROM organization_external_identities e JOIN organization_memberships m ON m.organization_id = e.organization_id AND m.subject_id = e.subject_id WHERE e.organization_id = ? AND e.provider = 'cloudflare_access' AND e.provider_subject_id = ? LIMIT 1"
-    ).bind(WORKSPACE_ID, subject).first<{ identity_status: string; role: string; membership_status: string }>();
+      "SELECT e.subject_id AS identity_subject, e.status AS identity_status, m.role, m.status AS membership_status FROM organization_external_identities e JOIN organization_memberships m ON m.organization_id = e.organization_id AND m.subject_id = e.subject_id WHERE e.organization_id = ? AND e.provider = 'cloudflare_access' AND e.provider_subject_id = ? AND e.subject_id = ? LIMIT 1"
+    ).bind(WORKSPACE_ID, subject, subject).first<{ identity_subject: string; identity_status: string; role: string; membership_status: string }>();
     if (!linked || linked.identity_status !== "active" || linked.membership_status !== "active" ||
         !["owner", "administrator", "operator", "viewer"].includes(linked.role)) return null;
 
