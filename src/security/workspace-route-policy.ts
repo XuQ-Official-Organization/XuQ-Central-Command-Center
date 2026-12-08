@@ -27,6 +27,9 @@ const isOwnerOnlyOperation = (method: string, path: string): boolean => {
   if (path === "/api/ai-routing-profiles" && !isReadMethod(verb)) return true;
   if (path.startsWith("/api/mcp") && !isReadMethod(verb)) return true;
   if (path === "/api/credential-vault" && !isReadMethod(verb)) return true;
+  if (/^\/api\/agents\/[^/]+\/(?:versions|permissions|trust-assessments|recovery-cases)$/.test(path) && !isReadMethod(verb)) return true;
+  if (/^\/api\/agent-permissions\/[^/]+$/.test(path) && !isReadMethod(verb)) return true;
+  if (/^\/api\/agent-recovery-cases\/[^/]+$/.test(path) && !isReadMethod(verb)) return true;
   return false;
 };
 
