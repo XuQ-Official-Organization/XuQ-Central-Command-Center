@@ -179,6 +179,7 @@ const makeSqliteInvitationDb = (existingMembership = null) => {
       let values = [];
       return {
         sql,
+        get values() { return values; },
         bind(...args) { values = args; return this; },
         async first() { return database.prepare(sql).get(...values) ?? null; },
         async run() {
@@ -215,10 +216,8 @@ test("invitation acceptance upgrades an existing active Cloudflare member and co
       authenticatedEmail: "Member@Example.com"
     });
     assert.deepEqual(result, { organizationId: "org-xuq-central-001", role: "viewer" });
-    assert.deepEqual(
-      fixture.database.prepare("SELECT role, status FROM organization_memberships WHERE subject_id = ?").get("access-member-sub"),
-      { role: "viewer", status: "active" }
-    );
+    const updatedMember = fixture.database.prepare("SELECT role, status FROM organization_memberships WHERE subject_id = ?").get("access-member-sub");
+    assert.deepEqual({ ...updatedMember }, { role: "viewer", status: "active" });
     assert.equal(fixture.database.prepare("SELECT COUNT(*) AS count FROM organization_audit_events").get().count, 1);
     await assert.rejects(() => acceptOrganizationInvitation(fixture.DB, {
       token: fixture.token,
@@ -248,10 +247,8 @@ test("invitation acceptance cannot demote an owner or reactivate a suspended mem
         fixture.database.prepare("SELECT status FROM organization_invitations WHERE id = ?").get("invite-sqlite-1").status,
         "pending"
       );
-      assert.deepEqual(
-        fixture.database.prepare("SELECT role, status FROM organization_memberships WHERE subject_id = ?").get("access-member-sub"),
-        existing
-      );
+      const unchangedMember = fixture.database.prepare("SELECT role, status FROM organization_memberships WHERE subject_id = ?").get("access-member-sub");
+      assert.deepEqual({ ...unchangedMember }, existing);
       assert.equal(fixture.database.prepare("SELECT COUNT(*) AS count FROM organization_audit_events").get().count, 0);
     } finally {
       fixture.database.close();
