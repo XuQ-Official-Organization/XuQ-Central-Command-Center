@@ -90,7 +90,7 @@ test("Knowledge restore appends a new immutable version and preserves current pu
     const event = database.prepare(
       "SELECT event_type, details_json FROM knowledge_events WHERE owner_id = ? AND document_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1"
     ).get("owner-a", created.id);
-    assert.equal(event.event_type, "knowledge.updated");
+    assert.equal(event.event_type, "knowledge.restored");
     assert.equal(JSON.parse(event.details_json).restored_from_version, 1);
     assert.equal(JSON.parse(event.details_json).restore_note, "Return to approved baseline");
 
