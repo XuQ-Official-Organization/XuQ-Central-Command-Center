@@ -56,8 +56,8 @@ test("Orchestrator API and mobile UI provide owner-scoped plan creation and read
   const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
   const app = await readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8");
   assert.match(api, /path === "\/api\/orchestration-plans"/);
-  assert.match(api, /createOrchestrationPlan\(env, ownerId, ownerId/);
-  assert.match(api, /updateOrchestrationPlanStatus\(env, ownerId, ownerId/);
+  assert.match(api, /createOrchestrationPlan\(env, ownerId, actorSubject/);
+  assert.match(api, /updateOrchestrationPlanStatus\(env, ownerId, actorSubject/);
   assert.ok(api.includes('code === "orchestration_status_conflict" ? 409 : 400'));
   assert.match(api, /listOrchestrationEvents\(env, ownerId/);
   assert.ok(api.includes("simulateOrchestrationPlan(env, ownerId"));
