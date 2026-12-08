@@ -58,7 +58,7 @@ const seedAgent = (database, owner = "owner-a", id = "agent-a") => {
   database.prepare("INSERT INTO agent_profiles (id, owner_id, display_name, role, description) VALUES (?, ?, ?, ?, ?)")
     .run(id, owner, "Research Agent", "Research", "Research only");
   database.prepare("INSERT INTO agent_versions (id, owner_id, agent_id, version_number, profile_snapshot_json, created_by) VALUES (?, ?, ?, 1, ?, ?)")
-    .run("version-initial-" + id, owner, id, JSON.stringify({ display_name: "Research Agent", role: "Research" }), owner);
+    .run("version-initial-" + id, owner, id, JSON.stringify({ display_name: "Research Agent", role: "Research", description: "Research only", capabilities_json: "[]", agent_type: "assistant", provider_key: null, model_key: null, operating_mode: "manual" }), owner);
 };
 
 test("AI Workforce governance migration creates tenant-scoped immutable and constrained records", async () => {
@@ -101,6 +101,19 @@ test("agent version history updates the profile atomically and retains immutable
     assert.deepEqual(JSON.parse(profile.capabilities_json), ["research", "analysis"]);
     assert.equal(database.prepare("SELECT COUNT(*) AS n FROM agent_versions WHERE owner_id = 'owner-a' AND agent_id = 'agent-a'").get().n, 2);
     assert.throws(() => database.prepare("UPDATE agent_versions SET change_note = 'rewrite' WHERE id = ?").run(version.id), /append-only/);
+    const restored = await service.restoreAgentVersion(
+      env, "owner-a", "actor-a", "agent-a", "version-initial-agent-a", "Return to the approved baseline"
+    );
+    assert.equal(restored.version_number, 3);
+    assert.equal(restored.created_by, "actor-a");
+    assert.match(restored.change_note, /^Restore from version 1:/);
+    const restoredProfile = database.prepare("SELECT display_name, role, description, capabilities_json FROM agent_profiles WHERE id = 'agent-a'").get();
+    assert.deepEqual(restoredProfile, {
+      display_name: "Research Agent", role: "Research", description: "Research only", capabilities_json: "[]"
+    });
+    assert.deepEqual(database.prepare("SELECT version_number FROM agent_versions WHERE owner_id = 'owner-a' AND agent_id = 'agent-a' ORDER BY version_number").all().map((row) => row.version_number), [1, 2, 3]);
+    await assert.rejects(() => service.restoreAgentVersion(env, "owner-b", "actor-b", "agent-a", "version-initial-agent-a", "Cross-tenant"), /agent_version_not_found/);
+    await assert.rejects(() => service.restoreAgentVersion(env, "owner-a", "actor-a", "agent-a", "missing-version", "Missing"), /agent_version_not_found/);
     await assert.rejects(() => service.createAgentVersion(env, "owner-b", "actor-b", "agent-a", { changeNote: "Cross-tenant" }), /agent_not_found/);
   } finally { database.close(); }
 });
@@ -194,9 +207,10 @@ test("failure recovery cases are auditable plans and never trigger automatic ret
 test("AI Workforce governance API and role policy expose owner-controlled operations only", async () => {
   const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
   const policy = await readFile(new URL("../src/security/workspace-route-policy.ts", import.meta.url), "utf8");
-  for (const route of ["/api/agent-governance", "agentVersionMatch", "agentPermissionRequestMatch", "agentTrustMatch", "agentRecoveryMatch", "agentRecoveryCaseMatch"]) assert.ok(api.includes(route), route);
+  for (const route of ["/api/agent-governance", "agentVersionMatch", "agentVersionRestoreMatch", "agentPermissionRequestMatch", "agentTrustMatch", "agentRecoveryMatch", "agentRecoveryCaseMatch"]) assert.ok(api.includes(route), route);
   assert.match(api, /effective: false/);
   assert.match(api, /automatic_retry: false/);
+  assert.match(policy, /agent-versions/);
   assert.match(policy, /trust-assessments/);
   assert.match(policy, /agent-permissions/);
   assert.match(policy, /agent-recovery-cases/);
