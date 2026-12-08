@@ -204,19 +204,29 @@ export async function getCredentialVaultStatus(
   ownerId: string
 ): Promise<Record<string, unknown>> {
   if (!ownerId || ownerId.length > 255) throw new Error("Credential vault owner is invalid.");
+
   let activeVersion: KeyVersion | null = null;
-  let configurationStatus: "ready" | "missing_active_key" | "invalid" = "ready";
   try {
     activeVersion = activeKeyVersion(env);
   } catch {
-    configurationStatus = "invalid";
+    activeVersion = null;
   }
-  const keyV1Configured = Boolean(
-    env.PROVIDER_CREDENTIAL_ENCRYPTION_KEY_V1?.trim() || env.PROVIDER_CREDENTIAL_ENCRYPTION_KEY?.trim()
-  );
-  const keyV2Configured = Boolean(env.PROVIDER_CREDENTIAL_ENCRYPTION_KEY_V2?.trim());
-  const activeKeyConfigured = activeVersion === 1 ? keyV1Configured : activeVersion === 2 ? keyV2Configured : false;
-  if (configurationStatus === "ready" && !activeKeyConfigured) configurationStatus = "missing_active_key";
+
+  const inspectKey = (version: KeyVersion): "ready" | "missing" | "invalid" => {
+    const encoded = version === 1
+      ? env.PROVIDER_CREDENTIAL_ENCRYPTION_KEY_V1?.trim() || env.PROVIDER_CREDENTIAL_ENCRYPTION_KEY?.trim()
+      : env.PROVIDER_CREDENTIAL_ENCRYPTION_KEY_V2?.trim();
+    if (!encoded) return "missing";
+    try {
+      if (decodeBase64Url(encoded).byteLength !== 32) return "invalid";
+      return "ready";
+    } catch {
+      return "invalid";
+    }
+  };
+  const keyV1Status = inspectKey(1);
+  const keyV2Status = inspectKey(2);
+  const activeKeyStatus = activeVersion === 1 ? keyV1Status : activeVersion === 2 ? keyV2Status : "invalid";
 
   const [provider, aiProvider, mcp] = await Promise.all([
     env.DB.prepare(
@@ -242,19 +252,36 @@ export async function getCredentialVaultStatus(
   const rotationRequired = activeVersion === null
     ? totalCredentials
     : all.filter((item) => item.key_version !== activeVersion).reduce((sum, item) => sum + item.count, 0);
+  const keyStatusForVersion = (version: number): "ready" | "missing" | "invalid" =>
+    version === 1 ? keyV1Status : version === 2 ? keyV2Status : "invalid";
+  const unavailableCredentialCount = all
+    .filter((item) => keyStatusForVersion(item.key_version) !== "ready")
+    .reduce((sum, item) => sum + item.count, 0);
+
+  let configurationStatus: "ready" | "missing_active_key" | "missing_credential_key" | "invalid" = "ready";
+  if (activeVersion === null || activeKeyStatus === "invalid") {
+    configurationStatus = "invalid";
+  } else if (activeKeyStatus === "missing") {
+    configurationStatus = "missing_active_key";
+  } else if (unavailableCredentialCount > 0) {
+    configurationStatus = "missing_credential_key";
+  }
 
   return {
     algorithm: ALGORITHM,
     active_key_version: activeVersion,
     configuration_status: configurationStatus,
     key_configuration: {
-      version_1_configured: keyV1Configured,
-      version_2_configured: keyV2Configured,
-      active_key_configured: activeKeyConfigured
+      version_1_configured: keyV1Status === "ready",
+      version_2_configured: keyV2Status === "ready",
+      version_1_status: keyV1Status,
+      version_2_status: keyV2Status,
+      active_key_configured: activeKeyStatus === "ready"
     },
     credential_counts: records,
     total_credentials: totalCredentials,
     rotation_required_count: rotationRequired,
+    unavailable_credential_count: unavailableCredentialCount,
     rotation_execution_enabled: false
   };
 }
