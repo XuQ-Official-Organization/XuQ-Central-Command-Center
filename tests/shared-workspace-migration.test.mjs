@@ -141,11 +141,6 @@ test("dry run matches the audited 17-project, 7-control-plane baseline and apply
   try {
     await applyBaseSchema(database);
     seedReviewedProductionBaseline(database);
-    database.prepare("INSERT INTO admin_audit_events (id, owner_id, actor_id, event_type, target_type, target_id) VALUES ('audit-ok', ?, ?, 'profile.updated', 'profile', ?)")
-      .run(workspace, actor, workspace);
-    assert.throws(() => database.prepare("INSERT INTO admin_audit_events (id, owner_id, actor_id, event_type, target_type, target_id) VALUES ('audit-denied', ?, 'unverified-actor', 'profile.updated', 'profile', ?)")
-      .run(workspace, workspace), /administrative audit actor must be an active workspace member/);
-
     const service = await loadMigrationService();
     const before = await service.getSharedWorkspaceMigrationPreview({ DB });
     assert.equal(before.status, "ready", JSON.stringify({
@@ -176,6 +171,11 @@ test("dry run matches the audited 17-project, 7-control-plane baseline and apply
     assert.equal(result.preview.status, "complete");
     assert.equal(result.preview.legacyRows, 0);
     assert.equal(result.preview.canonicalRows, 24);
+
+    database.prepare("INSERT INTO admin_audit_events (id, owner_id, actor_id, event_type, target_type, target_id) VALUES ('audit-ok', ?, ?, 'profile.updated', 'profile', ?)")
+      .run(workspace, actor, workspace);
+    assert.throws(() => database.prepare("INSERT INTO admin_audit_events (id, owner_id, actor_id, event_type, target_type, target_id) VALUES ('audit-denied', ?, 'unverified-actor', 'profile.updated', 'profile', ?)")
+      .run(workspace, workspace), /administrative audit actor must be an active workspace member/);
 
     assert.equal(database.prepare("SELECT COUNT(*) AS n FROM projects WHERE owner_id = ?").get(workspace).n, 17);
     assert.equal(database.prepare("SELECT COUNT(*) AS n FROM projects WHERE owner_id IN (?, ?)").get(legacyA, legacyB).n, 0);
