@@ -148,7 +148,16 @@ test("dry run matches the audited 17-project, 7-control-plane baseline and apply
 
     const service = await loadMigrationService();
     const before = await service.getSharedWorkspaceMigrationPreview({ DB });
-    assert.equal(before.status, "ready");
+    assert.equal(before.status, "ready", JSON.stringify({
+      notes: before.notes,
+      projectCount: before.projectCount,
+      legacyRows: before.legacyRows,
+      canonicalRows: before.canonicalRows,
+      unexpectedRows: before.unexpectedRows,
+      controlPlaneRows: before.controlPlaneRows,
+      duplicateNameGroups: before.duplicateNameGroups.length,
+      tableCounts: before.tableCounts.filter((item) => item.legacyRows || item.partitionARows || item.partitionBRows || item.unexpectedRows)
+    }));
     assert.equal(before.safeToApply, true);
     assert.equal(before.projectCount, 17);
     assert.equal(before.controlPlaneRows, 7);
@@ -197,7 +206,7 @@ test("migration schema can be installed without a workspace, but dry-run and dat
     const preview = await service.getSharedWorkspaceMigrationPreview({ DB });
     assert.equal(preview.status, "blocked");
     assert.equal(preview.safeToApply, false);
-    assert.equal(preview.projectCount, 17);
+    assert.equal(preview.projectCount, 17, JSON.stringify({ status: preview.status, notes: preview.notes, tables: preview.tableCounts.filter((item) => item.legacyRows) }));
     const result = await service.applySharedWorkspaceMigration(
       { DB }, actor, preview.fingerprint ?? "", "CONSOLIDATE_SHARED_WORKSPACE_DATA"
     );
