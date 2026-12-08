@@ -9,11 +9,20 @@ test("Organization UI exposes member administration and audit panels with the ca
   ]);
   for (const id of [
     "organization-id",
+    "organization-context-select",
+    "load-organization-context",
+    "organization-context-notice",
     "load-organization-members",
     "organization-tenant-members",
     "organization-audit-events"
   ]) assert.match(html, new RegExp('id="' + id + '"'));
   assert.match(app, /const loadOrganizationMembers = async/);
+  assert.match(app, /const loadOrganizationTenantContext = async/);
+  assert.match(app, /const activateOrganizationContext = async/);
+  assert.match(app, /\/api\/organization-memberships/);
+  assert.match(app, /\/api\/organization-context\?organization_id=/);
+  assert.match(app, /Choose one of your /);
+  assert.match(app, /organization-context-select.*addEventListener\("change"/s);
   assert.match(app, /\/api\/organizations\/.*\/members/);
   assert.match(app, /\/api\/organizations\/.*\/audit-events/);
   assert.match(app, /data-save-organization-member/);
