@@ -494,8 +494,8 @@ export async function updateKnowledgeDocument(
   }
   if (versionChanged || statusChanged) {
     statements.push(env.DB.prepare(
-      "INSERT INTO knowledge_events (id, owner_id, document_id, actor_id, event_type, details_json) SELECT ?, owner_id, id, ?, 'knowledge.updated', ? FROM knowledge_documents WHERE id = ? AND owner_id = ? AND current_version = ? AND status = ? AND changes() > 0"
-    ).bind(crypto.randomUUID(), actorId,
+      "INSERT INTO knowledge_events (id, owner_id, document_id, actor_id, event_type, details_json) SELECT ?, owner_id, id, ?, ?, ? FROM knowledge_documents WHERE id = ? AND owner_id = ? AND current_version = ? AND status = ? AND changes() > 0"
+    ).bind(crypto.randomUUID(), actorId, eventType,
       JSON.stringify({ version: nextVersion, status: { from: current.status, to: status }, ...eventDetails }),
       documentId, ownerId, nextVersion, status));
   }
