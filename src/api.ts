@@ -191,7 +191,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     }
   }
 
-  // Explicit one-time initialization; only the authenticated Access subject can be the initial owner.
+  // Explicit one-time initialization; only a verified, currently active GitHub Organization Owner can initialize the workspace.
   if (request.method === "POST" && path === "/api/organization/bootstrap") {
     const body = await readSmallJson(request, 1024);
     if (!body || body.confirm !== "initialize-xuq-workspace") {
