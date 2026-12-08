@@ -87,6 +87,52 @@ export async function createAgentVersion(
     .bind(versionId, ownerId).first<Record<string, unknown>>() ?? {};
 }
 
+export async function restoreAgentVersion(
+  env: Env,
+  ownerId: string,
+  actorId: string,
+  agentId: string,
+  versionId: string,
+  changeNote: string
+): Promise<Record<string, unknown>> {
+  const source = await env.DB.prepare(
+    "SELECT version_number, profile_snapshot_json FROM agent_versions WHERE id = ? AND owner_id = ? AND agent_id = ? LIMIT 1"
+  ).bind(versionId, ownerId, agentId).first<{ version_number: number; profile_snapshot_json: string }>();
+  if (!source) throw new Error("agent_version_not_found");
+
+  let snapshot: Record<string, unknown>;
+  try {
+    const parsed = JSON.parse(source.profile_snapshot_json);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid");
+    snapshot = parsed as Record<string, unknown>;
+  } catch {
+    throw new Error("agent_version_snapshot_invalid");
+  }
+
+  const displayName = typeof snapshot.display_name === "string" ? snapshot.display_name : "";
+  const role = typeof snapshot.role === "string" ? snapshot.role : "";
+  const description = typeof snapshot.description === "string" ? snapshot.description : "";
+  let capabilities: string[];
+  try {
+    const parsed = JSON.parse(typeof snapshot.capabilities_json === "string" ? snapshot.capabilities_json : "[]");
+    if (!Array.isArray(parsed) || parsed.some((value) => typeof value !== "string")) throw new Error("invalid");
+    capabilities = parsed;
+  } catch {
+    throw new Error("agent_version_snapshot_invalid");
+  }
+
+  const note = changeNote.trim();
+  if (!note || note.length > 400) throw new Error("agent_version_note_invalid");
+  const restoreNote = `Restore from version ${source.version_number}: ${note}`;
+  return createAgentVersion(env, ownerId, actorId, agentId, {
+    displayName,
+    role,
+    description,
+    capabilities,
+    changeNote: restoreNote
+  });
+}
+
 export async function requestAgentPermission(
   env: Env, ownerId: string, actorId: string, agentId: string,
   permission: AgentPermissionKey, justification: string
