@@ -86,7 +86,7 @@ These are security and identity-design gaps requiring owner review. This audit d
 - Default branch: `main`.
 - Main SHA at audit time: `99bc48d5bedf9c1fe8d43da5536582a0e8b03693`.
 - Repository is public and not archived.
-- The repository tree at that SHA contains **221 entries** (including directories), **31 SQL migration files**, and **66 named test files** matching `tests/*.test.*`.
+- The repository tree at that SHA contains **221 entries** (including directories), **31 SQL migration files**, and **65 named test files** matching `tests/*.test.*`.
 - Three workflows exist: `.github/workflows/ci.yml`, `production-build.yml`, and `security.yml`.
 - The branch API returned **107 branches** across two pages. All returned branch objects reported `protected: false`; the repository rulesets endpoint returned an empty list. The classic branch-protection endpoint returned 403 to this integration, so its detailed settings could not be independently read. Treat protection enforcement as **NOT VERIFIED / likely absent**, not as a proven policy configuration.
 - The production-build workflow requests `contents: write` and automatically commits/pushes generated Worker artifacts and the lockfile to `main` after a push build. This automation should be included in the repository governance/security review.
