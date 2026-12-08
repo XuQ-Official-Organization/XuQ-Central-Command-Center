@@ -107,6 +107,7 @@ const routeCases = [
   ["POST", "/api/knowledge/index/verify", "administrator"],
   ["POST", "/api/knowledge", "operator"],
   ["PATCH", "/api/knowledge/document-1", "operator"],
+  ["POST", "/api/knowledge/document-1/versions/version-1/restore", "operator"],
   ["POST", "/api/approvals", "operator"],
   ["PATCH", "/api/resources/resource-1/workspace", "operator"],
   ["PATCH", "/api/resources/resource-1/lifecycle", "operator"],
@@ -189,4 +190,31 @@ test("workspace bootstrap is owner-only for every HTTP method", async () => {
     assert.equal(authorizeWorkspaceRoute(method, "/api/organization/bootstrap", "operator").reason, "owner_required");
     assert.equal(authorizeWorkspaceRoute(method, "/api/organization/bootstrap", "viewer").reason, "owner_required");
   }
+});
+
+
+test("unclassified mutation routes fail closed for every non-owner role", async () => {
+  const { authorizeWorkspaceRoute } = await load();
+  for (const role of ["viewer", "operator", "administrator"]) {
+    for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+      const decision = authorizeWorkspaceRoute(method, "/api/unregistered/side-effect", role);
+      assert.equal(decision.allowed, false, `unknown ${method} mutation must be denied for ${role}`);
+      assert.equal(
+        decision.reason,
+        role === "viewer" ? "read_only_role" : "owner_required",
+        `unknown ${method} mutation should fail closed for ${role}`
+      );
+    }
+  }
+  assert.equal(authorizeWorkspaceRoute("GET", "/api/unregistered/read", "viewer").allowed, true);
+  assert.equal(authorizeWorkspaceRoute("OPTIONS", "/api/unregistered/write", "viewer").allowed, true);
+});
+
+test("known operator routes remain explicitly allowed while nearby unknown paths are denied", async () => {
+  const { authorizeWorkspaceRoute } = await load();
+  assert.equal(authorizeWorkspaceRoute("POST", "/api/tasks", "operator").allowed, true);
+  assert.equal(authorizeWorkspaceRoute("PATCH", "/api/tasks/task-1", "operator").allowed, true);
+  assert.equal(authorizeWorkspaceRoute("POST", "/api/tasks/task-1/unknown-action", "operator").reason, "owner_required");
+  assert.equal(authorizeWorkspaceRoute("POST", "/api/knowledge/document-1/versions/version-1/restore", "operator").allowed, true);
+  assert.equal(authorizeWorkspaceRoute("POST", "/api/knowledge/document-1/versions/version-1/publish", "operator").reason, "owner_required");
 });
