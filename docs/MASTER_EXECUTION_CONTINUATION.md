@@ -39,7 +39,8 @@
 - Updated migration-integrity and incremental-upgrade test expectations from 32 to 33 migrations.
 - Hardened `src/operations/shared-workspace-migration-service.ts`: the atomic guard now revalidates that the actor is still an active workspace owner inside the D1 migration batch.
 - Added a race regression test proving that demoting the actor after preview aborts the migration without moving rows or writing partition markers/audit events.
-- Refreshed `MASTER_EXECUTION_COMPLETION_LEDGER.md` and this continuation document. The authoritative snapshot in `IMPLEMENTATION_CHECKLIST.md` is the next documentation task.
+- Refreshed `MASTER_EXECUTION_COMPLETION_LEDGER.md`, this continuation document, and the authoritative snapshot at the top of `IMPLEMENTATION_CHECKLIST.md`.
+- Documentation-only commits follow application commit `e6545a63e3a9f1f458f62c9eadd447a947be15f9`; the PR's final documentation-inclusive head must receive fresh exact-head checks before validation is current.
 - PR #111 remains open and unmerged.
 - Exact-head CI run `48098997272`: **526 passed, 0 failed**; TypeScript, browser JavaScript syntax and formatting checks passed.
 - Exact-head Worker build run `48098997409`: passed; production build artifact uploaded, no deployment.
@@ -79,7 +80,7 @@
 
 ## Immediate execution queue
 
-1. Update the authoritative continuation snapshot at the top of `docs/IMPLEMENTATION_CHECKLIST.md` to current main, merged PRs, PR #111 exact-head evidence, and production blockers.
+1. Recheck PR #111 after the documentation commits; only exact latest-head CI/build/security results count.
 2. Review remaining unique documentation in PR #97 and PR #69; selectively recover useful evidence without merging stale branches.
 3. Reconcile the feature matrix and gap register from current source evidence; preserve explicit unknowns and runtime blockers.
 4. Continue the P0/P1 route-wide authorization and shared-workspace identity/data-mapping review.
