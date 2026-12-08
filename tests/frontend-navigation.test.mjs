@@ -269,6 +269,7 @@ test("every user-facing literal backend route has a browser UI caller", () => {
   const backendRoutes = new Set([...apiSource.matchAll(/path === ["'`]([^"'`]+)["'`]/g)].map((match) => match[1]));
   const browserRoutes = new Set([...js.matchAll(/(?:api|fetch)\(\s*"([^"]+)"/g)].map((match) => match[1].split("?")[0]));
   const internalOrAlias = new Set(["/api/health","/api/github/installations/callback","/api/admin/overview","/api/organization-memberships","/api/organization-context"]);
+  assert.match(js, /api\("\/api\/security\/credential-vault-status"\)/);
   const uncovered = [...backendRoutes].filter((path) => !browserRoutes.has(path) && !internalOrAlias.has(path));
   assert.deepEqual(uncovered, []);
 });
