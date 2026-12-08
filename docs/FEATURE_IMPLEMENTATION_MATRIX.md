@@ -2,7 +2,7 @@
 **Canonical source:** [MASTER_FEATURE_CATALOG.md](MASTER_FEATURE_CATALOG.md)  
 **Baseline:** 224 named capabilities across 20 domains.  
 **Rule:** No capability is marked complete from a page, menu item, API route, table, or code presence alone. Each status requires evidence across the applicable columns.  
-**Current assessment:** 224 rows total; **163 Partial, 61 Unverified, 0 Verified**. The Universal Command Interface has deterministic explicit and natural-language command matching; runtime acceptance and AI interpretation remain incomplete.
+**Current assessment:** 224 rows total; **167 Partial, 57 Unverified, 0 Verified**. The Universal Command Interface has deterministic explicit and natural-language command matching; runtime acceptance and AI interpretation remain incomplete.
 
 ## Status definitions
 - **Unverified** — not yet assessed against implementation and acceptance evidence.
