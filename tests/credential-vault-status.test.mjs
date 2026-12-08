@@ -106,3 +106,14 @@ test("credential vault reports missing or malformed historical keys used by stor
   assert.equal(malformedResult.key_configuration.version_1_status, "invalid");
   assert.equal(malformedResult.unavailable_credential_count, 2);
 });
+
+
+test("Security UI surfaces credentials whose historical encryption keys are unavailable", async () => {
+  const app = await readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8");
+  const publicApp = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  for (const source of [app, publicApp]) {
+    assert.match(source, /unavailable_credential_count/);
+    assert.match(source, /unavailable with configured keys/);
+    assert.match(source, /rotation execution disabled/);
+  }
+});
