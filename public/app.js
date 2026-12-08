@@ -2082,7 +2082,7 @@ const loadAdmin = async () => {
     $("#admin-events").innerHTML = (result.events || []).map((event) =>
       '<div class="integration-list-row"><div><strong>'+escapeHtml(event.event_type)+'</strong><small>'+escapeHtml(event.target_type)+' · '+escapeHtml(event.created_at)+'</small></div><span class="integration-state state-active">RECORDED</span></div>'
     ).join("") || '<div class="integration-empty">No administrative changes recorded.</div>';
-    notice.textContent = result.membership_management_enabled ? "" : "Role definitions are read-only. Member invitations and delegated access are not enabled.";
+    notice.textContent = result.membership_management_enabled ? "" : "Owner-scoped workspace settings loaded. Manage shared tenant members and invitations in the Organization module.";
   } catch (error) { notice.textContent = error.message + " Confirm migration 0022 is available."; }
 };
 const loadSecurity = async () => {
@@ -2096,7 +2096,7 @@ const loadSecurity = async () => {
   activity.innerHTML='<div class="command-loading">Loading security activity…</div>';
   const capabilityBoundaries=[
     {module:"Task Engine",state:"MANUAL RECORDS ONLY",detail:"Tasks, dependencies, comments, templates, and manual run records are supported; no autonomous dispatcher.",view:"tasks"},
-    {module:"Organization",state:"OWNER PROFILE / ACCESS MODEL",detail:"Owner profile, organization label, and read-only membership/role visibility are supported; invitations and delegated access are not implemented.",view:"admin"},
+    {module:"Organization",state:"TENANT MEMBERSHIP MANAGEMENT",detail:"Authenticated tenant discovery, explicit organization selection, member role/status management, invitation lifecycle and append-only audit are implemented; canonical tenant provisioning and route-wide legacy tenant migration remain outstanding.",view:"admin"},
     {module:"GitHub",state:"READ-ONLY INVENTORY",detail:"GitHub App connection and supported organization/repository discovery are available; repository write operations are not exposed.",view:"integrations"},
     {module:"AI Workforce",state:"PROFILES / ASSIGNMENTS ONLY",detail:"Agent profiles, status, and task assignments are available; model inference and autonomous agent execution are disabled.",view:"workforce"},
     {module:"Central Agent",state:"OWNER INTAKE ONLY",detail:"Owner intake and read-only context are available; autonomous delegation, model inference, and side effects are disabled.",view:"central-agent"},
@@ -2105,7 +2105,7 @@ const loadSecurity = async () => {
     {module:"AI Providers",state:"CONFIGURATION ONLY",detail:"Encrypted credentials, model profiles, and routing profiles are configuration records; paid AI and inference are disabled.",view:"ai-providers"},
     {module:"MCP",state:"REGISTRY ONLY",detail:"Server trust review and tool metadata are supported; remote discovery and tool execution are disabled.",view:"mcp"},
     {module:"Monitoring",state:"ON-DEMAND VISIBILITY",detail:"Health summaries and incident lifecycle are available; scheduled probes and alert delivery are not active.",view:"monitoring"},
-    {module:"Administration",state:"OWNER SETTINGS ONLY",detail:"Owner profile, workspace preferences, and notification preferences are supported; invitations, role changes, and session management are not implemented.",view:"admin"},
+    {module:"Administration",state:"OWNER SETTINGS / TENANT GOVERNANCE",detail:"Owner profile, workspace preferences and notifications are supported; tenant member and invitation governance is provided in Organization. Session management remains outstanding.",view:"admin"},
     {module:"Messenger",state:"MESSAGE RECORDS",detail:"Conversations, messages, and read state are supported; real-time delivery and notification routing are not active.",view:"messenger"},
     {module:"Knowledge",state:"OWNER LIBRARY",detail:"Owner-scoped documents, search, and immutable versions are supported; external source fetching is not automatic.",view:"knowledge"},
     {module:"AI Offices",state:"COORDINATION METADATA",detail:"Office membership, resource links, and handoffs are stored; cross-application execution is not enabled.",view:"ai-offices"}
