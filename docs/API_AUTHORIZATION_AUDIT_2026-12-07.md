@@ -68,3 +68,40 @@ A static scan of `src/api.ts` found 84 direct `DB.prepare(...).bind(...)` statem
 - The resource-inventory count query builds its `WHERE` clause dynamically. The filter array is initialized with `r.owner_id = ?` and the first bound value is the authenticated `ownerId`; the corresponding item query reuses the same filter.
 
 This is a source-pattern scan, not a formal SQL taint analysis. It does not replace a full review of every service-layer statement, migration trigger, export/import edge case, or runtime cross-tenant test.
+
+
+## Supplemental Project API and legacy-tenant audit — 2026-12-08
+
+**Candidate source examined:** PR #97 integration branch `integration/organization-full-stack-2026-12-08`, head `fd6a7512157cce8ec2bf873d33acdf56a6f3e15a`. This is a source review of an unmerged candidate, not production runtime evidence.
+
+### Project-family findings
+
+- `handleApi` receives the authenticated Cloudflare Access subject as `ownerId`. Before ordinary route dispatch, `ensureOwnerData(env, ownerId)` is called globally. The bootstrap checks whether that subject already has rows in `projects`; if not, it creates a deterministic set of owner-specific default projects and hierarchy rows.
+- The current project list/create/update/delete routes, parent validation, project dependency endpoints, shortcut routes, resource-to-workspace assignment, analytics project queries, and backup/import/export paths are built around `owner_id = ownerId` or ownership inherited through a project join.
+- `migrations/0026_project_dependencies.sql` enforces that both ends of a dependency edge belong to the same `owner_id`. It does not yet model a shared organization tenant key.
+- The organization membership resolver/UI in the candidate establishes membership discovery and explicit selection, but this alone does not migrate the Projects data model or make these project-family queries tenant-aware.
+- Consequently, a selected organization context cannot safely be treated as the owner of existing project data. Simply substituting an organization ID for the Access subject would cause missing/duplicated bootstrap data and would not migrate or correctly scope related shortcuts, dependencies, resource inventory, analytics, backup/import records, and other project-linked data.
+
+### Required implementation before Projects can be marked tenant-complete
+
+1. Define one canonical tenant identity and a trusted initial owner-to-tenant mapping, with explicit behavior for users belonging to multiple organizations.
+2. Design a forward-only, idempotent migration that maps every existing owner-scoped project and all dependent records to the approved tenant identity while preserving stable IDs, parent relationships, shortcuts, dependency edges, audit provenance, resource links, and backup compatibility.
+3. Replace global owner bootstrap with an explicit, idempotent tenant bootstrap/provisioning operation that cannot silently create a personal tenant or select an arbitrary organization.
+4. Update every Projects-family API route, service, SQL join, analytics query, export/import flow, resource workspace association, and dependency trigger to use the same resolved active tenant and role authorization.
+5. Add adversarial multi-tenant tests for read, create, update, delete, parent changes, dependency replacement, shortcut mutation, resource assignment, analytics, import/export, and identifier substitution. Include membership suspension/revocation and concurrent role-change cases.
+6. Verify migration ordering, D1 engine compatibility, backup/restore and rollback strategy, and authenticated Android/desktop acceptance with distinct member identities before release.
+
+### Assessment
+
+| Project-family control | Assessment |
+|---|---|
+| Authenticated Access subject passed to API | Implemented in source |
+| Legacy per-subject project isolation | Implemented in source for reviewed queries |
+| Organization membership discovery and selection | Candidate implementation; not merged/deployed |
+| Stable organization identity and initial owner mapping | Blocked |
+| Project/shortcut/dependency migration to tenant identity | Not implemented |
+| Route-wide tenant role checks for Projects family | Not verified / incomplete |
+| Adversarial multi-tenant Projects acceptance | Not verified |
+| Production D1 migration and runtime acceptance | Not performed |
+
+**Release decision:** Projects and Organization remain incomplete. Do not apply migration 0026/0027 or change the current owner-scoped data model in production on the basis of this source review. No production or staging writes, merges, deployments, settings/secrets changes, paid AI, or external MCP execution were performed.
