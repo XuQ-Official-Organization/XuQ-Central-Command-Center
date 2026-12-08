@@ -238,6 +238,7 @@ test("migration transaction aborts when reviewed project rows change after previ
       }
     };
     const service = await loadMigrationService();
+    const auditEventsBefore = database.prepare("SELECT COUNT(*) AS n FROM organization_audit_events").get().n;
     const before = await service.getSharedWorkspaceMigrationPreview({ DB: racingDB });
     assert.equal(before.safeToApply, true);
 
@@ -251,7 +252,7 @@ test("migration transaction aborts when reviewed project rows change after previ
     assert.equal(database.prepare("SELECT COUNT(*) AS n FROM projects WHERE owner_id IN (?, ?)").get(legacyA, legacyB).n, 17);
     assert.equal(database.prepare("SELECT COUNT(*) AS n FROM projects WHERE owner_id = ?").get(workspace).n, 0);
     assert.equal(database.prepare("SELECT COUNT(*) AS n FROM organization_legacy_owner_partitions").get().n, 0);
-    assert.equal(database.prepare("SELECT COUNT(*) AS n FROM organization_audit_events").get().n, 0);
+    assert.equal(database.prepare("SELECT COUNT(*) AS n FROM organization_audit_events").get().n, auditEventsBefore);
     assert.equal(database.prepare("SELECT name FROM projects WHERE id = ?").get("current-0").name, "Changed after preview");
   } finally {
     database.close();
