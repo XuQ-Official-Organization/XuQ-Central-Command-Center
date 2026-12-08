@@ -1704,7 +1704,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     return json({ governance: await getAgentGovernanceOverview(env, ownerId) });
   }
 
-  const agentVersionMatch = path.match(/^\/api\/agents\/([\\w-]+)\/versions$/);
+  const agentVersionMatch = path.match(/^\/api\/agents\/([\w-]+)\/versions$/);
   if (agentVersionMatch && request.method === "POST") {
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid agent version snapshot is required." }, 400);
@@ -1736,7 +1736,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     }
   }
 
-  const agentPermissionRequestMatch = path.match(/^\/api\/agents\/([\\w-]+)\/permissions$/);
+  const agentPermissionRequestMatch = path.match(/^\/api\/agents\/([\w-]+)\/permissions$/);
   if (agentPermissionRequestMatch && request.method === "POST") {
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid permission request is required." }, 400);
@@ -1755,7 +1755,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     }
   }
 
-  const agentPermissionMatch = path.match(/^\/api\/agent-permissions\/([\\w-]+)$/);
+  const agentPermissionMatch = path.match(/^\/api\/agent-permissions\/([\w-]+)$/);
   if (agentPermissionMatch && request.method === "PATCH") {
     const body = await readSmallJson(request);
     try {
@@ -1774,7 +1774,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     }
   }
 
-  const agentTrustMatch = path.match(/^\/api\/agents\/([\\w-]+)\/trust-assessments$/);
+  const agentTrustMatch = path.match(/^\/api\/agents\/([\w-]+)\/trust-assessments$/);
   if (agentTrustMatch && request.method === "POST") {
     const body = await readSmallJson(request);
     if (!body || ["identity_verified","profile_reviewed","capabilities_reviewed","permissions_reviewed","history_reviewed"].some((key) => typeof body[key] !== "boolean")) {
@@ -1802,7 +1802,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     }
   }
 
-  const agentRecoveryMatch = path.match(/^\/api\/agents\/([\\w-]+)\/recovery-cases$/);
+  const agentRecoveryMatch = path.match(/^\/api\/agents\/([\w-]+)\/recovery-cases$/);
   if (agentRecoveryMatch && request.method === "POST") {
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid recovery case is required." }, 400);
@@ -1825,7 +1825,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     }
   }
 
-  const agentRecoveryCaseMatch = path.match(/^\/api\/agent-recovery-cases\/([\\w-]+)$/);
+  const agentRecoveryCaseMatch = path.match(/^\/api\/agent-recovery-cases\/([\w-]+)$/);
   if (agentRecoveryCaseMatch && request.method === "PATCH") {
     const body = await readSmallJson(request);
     try {
