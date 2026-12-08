@@ -622,6 +622,11 @@
         </div>
         <p id="organization-notice" class="operations-checked" role="status" aria-live="polite">Loading organization profile…</p>
         <div id="organization-summary" class="integration-summary"></div>
+        <section class="integration-block admin-card" aria-labelledby="organization-context-title">
+          <div class="integration-block-heading"><div><h3 id="organization-context-title">Active organization</h3><p>Choose only from organizations linked to your signed-in Cloudflare Access identity.</p></div><button id="load-organization-context" class="secondary-button" type="button">Load my organizations</button></div>
+          <label for="organization-context-select">Organization<select id="organization-context-select"><option value="">Load available organizations</option></select></label>
+          <p id="organization-context-notice" class="integration-empty" role="status" aria-live="polite">Organization membership is resolved from your authenticated identity.</p>
+        </section>
         <div class="admin-grid">
           <section class="integration-block admin-card" aria-labelledby="organization-profile-title"><div class="integration-block-heading"><div><h3 id="organization-profile-title">Organization profile</h3><p>Current owner-scoped workspace identity.</p></div></div><div id="organization-profile" class="integration-list"><div class="loading">Loading profile…</div></div></section>
           <section class="integration-block admin-card" aria-labelledby="organization-members-title">
@@ -636,7 +641,7 @@
           <section class="integration-block admin-card" aria-labelledby="organization-invitations-title">
             <div class="integration-block-heading"><div><h3 id="organization-invitations-title">Member invitations</h3><p>Issue single-use, expiring invitations. The canonical organization ID and an active owner membership must already exist.</p></div><button id="load-organization-invitations" class="secondary-button" type="button">Load invitations</button></div>
             <form id="organization-invitation-form" class="admin-form">
-              <label>Canonical organization ID<input id="organization-id" name="organization_id" maxlength="80" minlength="16" required autocomplete="off" placeholder="Owner-provisioned organization ID"></label>
+              <label>Selected organization ID<input id="organization-id" name="organization_id" maxlength="80" minlength="16" required readonly autocomplete="off" placeholder="Select an active organization above"></label>
               <label>Invitee email<input name="email" type="email" maxlength="254" required autocomplete="email"></label>
               <label>Role<select name="role"><option value="viewer">Viewer</option><option value="operator">Operator</option><option value="administrator">Administrator (owner only)</option></select></label>
               <label>Expires in<select name="expires_in_hours"><option value="24">24 hours</option><option value="72" selected>72 hours</option><option value="168">7 days</option></select></label>
