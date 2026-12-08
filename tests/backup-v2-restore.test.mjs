@@ -73,6 +73,9 @@ function createEnv({ receipt = null, failBatch = false, receiptAfterBatch = null
                 if (sql.includes("FROM organization_memberships")) {
                   return values[0] === values[1] ? { allowed: 1 } : null;
                 }
+                if (sql.includes("FROM organization_memberships")) {
+                  return values[0] === values[1] ? { allowed: 1 } : null;
+                }
                 if (sql.includes("FROM action_approvals")) {
                   return approval ? {
                     id: values[0], owner_id: values[1], requester_id: values[2], approver_id: values[3],
