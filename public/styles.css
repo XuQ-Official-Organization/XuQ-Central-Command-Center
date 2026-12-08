@@ -1228,3 +1228,32 @@ input::placeholder,textarea::placeholder{color:#71819b}
 .organization-member-controls button{grid-column:1/-1;justify-self:start}
 .integration-row[data-organization-member]{align-items:flex-start}
 @media(max-width:640px){.integration-row[data-organization-member]{flex-direction:column;align-items:stretch}.organization-member-controls{width:100%;grid-template-columns:repeat(2,minmax(0,1fr))}.organization-member-controls button{width:100%}}
+
+
+/* Authentication controls */
+.sidebar-auth-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.sidebar-auth-actions .auth-link {
+  min-height: 34px;
+  padding: 7px 10px;
+  font-size: 11px;
+  line-height: 1.2;
+  text-decoration: none;
+}
+.sidebar-auth-actions .auth-link:disabled {
+  opacity: .55;
+  cursor: wait;
+}
+@media (max-width: 640px) {
+  .sidebar-auth-actions {
+    gap: 6px;
+  }
+  .sidebar-auth-actions .auth-link {
+    min-height: 32px;
+    padding: 6px 8px;
+  }
+}
