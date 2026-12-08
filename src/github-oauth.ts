@@ -307,7 +307,7 @@ export async function handleGitHubOAuthCallback(request: Request, env: Env): Pro
     const tokenTtl = Number.isFinite(tokenPayload.expires_in) && Number(tokenPayload.expires_in) > 0
       ? Math.min(SESSION_TTL_SECONDS, Math.trunc(Number(tokenPayload.expires_in)))
       : SESSION_TTL_SECONDS;
-    const expiresAt = new Date(Date.now() + tokenTtl * 1000).toISOString();
+    const expiresAt = new Date(Date.now() + tokenTtl * 1000).toISOString().slice(0, 19).replace("T", " ");
 
     await env.DB.prepare(
       "INSERT INTO organization_sessions (session_hash, organization_id, provider, provider_subject_id, actor_subject, access_token_ciphertext, access_token_iv, expires_at, last_verified_at) VALUES (?, ?, 'github', ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)"
