@@ -210,7 +210,7 @@ const api = async (path, options = {}) => {
     setWorkspaceAuthState("signed-out");
     throw new Error("Your sign-in session is not available to this request. Sign in again, then retry.");
   }
-  if (response.status === 403) setWorkspaceAuthState("restricted");
+  if (response.status === 403) setWorkspaceAuthState("authenticated");
   const raw = await response.text();
   let data = {};
   let invalidPayload = false;

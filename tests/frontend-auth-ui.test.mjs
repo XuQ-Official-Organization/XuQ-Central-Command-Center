@@ -30,6 +30,7 @@ test("authentication UI reflects session results and API requests explicitly sen
   assert.match(app, /credentials: "same-origin"/);
   assert.match(app, /response\.status === 401/);
   assert.match(app, /response\.status === 403/);
+  assert.match(app, /if \(response\.status === 403\) setWorkspaceAuthState\("authenticated"\)/);
   assert.match(app, /if \(response\.redirected\)/);
   assert.match(app, /let invalidPayload = false/);
   assert.match(app, /if \(!response\.ok \|\| invalidPayload\)/);
