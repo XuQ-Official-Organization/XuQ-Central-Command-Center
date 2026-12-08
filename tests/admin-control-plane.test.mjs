@@ -69,3 +69,14 @@ test("Administration view is wired into the Android-responsive workspace and syn
   assert.equal(css, cssAsset);
   assert.match(css, /\.admin-grid/);
 });
+
+
+test("shared-workspace admin audit actors are checked against canonical organization membership", async () => {
+  const sql = await readFile(new URL("../migrations/0030_shared_workspace_admin_audit_actor.sql", import.meta.url), "utf8");
+  assert.match(sql, /DROP TRIGGER IF EXISTS admin_audit_events_actor_owner_guard/);
+  assert.match(sql, /FROM organization_memberships m/);
+  assert.match(sql, /m\.organization_id = NEW\.owner_id/);
+  assert.match(sql, /m\.subject_id = NEW\.actor_id/);
+  assert.match(sql, /m\.status = 'active'/);
+  assert.match(sql, /administrative audit actor must be an active workspace member/);
+});
