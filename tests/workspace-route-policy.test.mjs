@@ -42,14 +42,18 @@ const routeCases = [
   ["POST", "/api/github/installations/start", "owner"],
 
   // Administrator-only organization membership and administrative settings.
-  ["POST", "/api/organization-invitations", "administrator"],
-  ["DELETE", "/api/organization-invitations/invitation-1", "administrator"],
-  ["PATCH", "/api/organizations/xuq/members/member-1", "administrator"],
+  ["POST", "/api/organizations/1234567890abcdef/invitations", "administrator"],
+  ["DELETE", "/api/organizations/1234567890abcdef/invitations/invitation-1", "administrator"],
+  ["PATCH", "/api/organizations/1234567890abcdef/members", "administrator"],
+  ["GET", "/api/organizations/1234567890abcdef/audit-events", "administrator"],
+  ["GET", "/api/audit-events", "administrator"],
+  ["GET", "/api/audit-events/export", "administrator"],
   ["PATCH", "/api/admin/profile", "administrator"],
   ["PATCH", "/api/admin/preferences", "administrator"],
   ["PATCH", "/api/admin/notifications", "administrator"],
 
   // Operator workflow actions remain available; sensitive execution is separately gated.
+  ["POST", "/api/organization-invitations/accept", "operator"],
   ["POST", "/api/tasks", "operator"],
   ["POST", "/api/task-templates", "operator"],
   ["DELETE", "/api/task-templates/template-1", "operator"],
@@ -133,7 +137,7 @@ test("route mutation inventory has an explicit role outcome for every covered en
 test("operators can run normal workflows but cannot administer memberships or change credentials", async () => {
   const { authorizeWorkspaceRoute } = await load();
   assert.equal(authorizeWorkspaceRoute("POST", "/api/tasks", "operator").allowed, true);
-  assert.equal(authorizeWorkspaceRoute("PATCH", "/api/organizations/xuq/members/member-1", "operator").reason, "administrator_required");
+  assert.equal(authorizeWorkspaceRoute("PATCH", "/api/organizations/1234567890abcdef/members", "operator").reason, "administrator_required");
   assert.equal(authorizeWorkspaceRoute("POST", "/api/provider-connections", "operator").reason, "owner_required");
   assert.equal(authorizeWorkspaceRoute("POST", "/api/mcp/servers/server-1/credential", "operator").reason, "owner_required");
   assert.equal(authorizeWorkspaceRoute("POST", "/api/approvals/example/decision", "operator").reason, "owner_required");
@@ -141,7 +145,7 @@ test("operators can run normal workflows but cannot administer memberships or ch
 
 test("administrators can manage organization membership but cannot perform owner-only operations", async () => {
   const { authorizeWorkspaceRoute } = await load();
-  assert.equal(authorizeWorkspaceRoute("PATCH", "/api/organizations/xuq/members/member-1", "administrator").allowed, true);
+  assert.equal(authorizeWorkspaceRoute("PATCH", "/api/organizations/1234567890abcdef/members", "administrator").allowed, true);
   assert.equal(authorizeWorkspaceRoute("POST", "/api/organization-invitations", "administrator").allowed, true);
   assert.equal(authorizeWorkspaceRoute("PATCH", "/api/admin/preferences", "administrator").allowed, true);
   assert.equal(authorizeWorkspaceRoute("POST", "/api/knowledge/index/backfill", "operator").reason, "administrator_required");
