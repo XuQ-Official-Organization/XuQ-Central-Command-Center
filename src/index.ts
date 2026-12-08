@@ -2,10 +2,14 @@ import { authenticate } from "./auth";
 import {
   authenticateGitHubSession,
   handleGitHubOAuthCallback,
-  handleGitHubOAuthLogout,
   handleGitHubOAuthStart,
   resolveCloudflareAccessWorkspaceIdentity
 } from "./github-oauth";
+import {
+  authenticateCloudflareAccessSession,
+  createCloudflareAccessSession,
+  handleWorkspaceLogout
+} from "./cloudflare-access-session";
 import { handleApi } from "./api";
 import type { Env } from "./types";
 import { authorizeWorkspaceRoute } from "./security/workspace-route-policy";
@@ -76,8 +80,15 @@ export default {
     if (url.pathname === "/auth/github/callback") {
       return secure(await handleGitHubOAuthCallback(request, env));
     }
-    if (url.pathname === "/auth/github/logout") {
-      return secure(await handleGitHubOAuthLogout(request, env));
+    if (url.pathname === "/cloudflare-auth/session") {
+      const accessIdentity = await authenticate(request, env);
+      if (!accessIdentity) return secure(Response.json({ error: "Cloudflare Access authentication required." }, { status: 401, headers: { "Cache-Control": "no-store" } }));
+      const workspaceIdentity = await resolveCloudflareAccessWorkspaceIdentity(env, accessIdentity);
+      if (!workspaceIdentity) return secure(Response.json({ error: "This Cloudflare account identity is not authorized for the workspace." }, { status: 403, headers: { "Cache-Control": "no-store" } }));
+      return secure(await createCloudflareAccessSession(env, workspaceIdentity));
+    }
+    if (url.pathname === "/auth/logout") {
+      return secure(await handleWorkspaceLogout(request, env));
     }
     if (url.pathname.startsWith("/api/")) {
       if (request.method === "OPTIONS") return secure(new Response(null, { status: 204, headers: {
@@ -87,10 +98,8 @@ export default {
         "Access-Control-Allow-Headers": "Content-Type"
       }}));
       const githubIdentity = await authenticateGitHubSession(request, env);
-      const accessIdentity = githubIdentity ? null : await authenticate(request, env);
-      const identity = githubIdentity ?? (accessIdentity
-        ? await resolveCloudflareAccessWorkspaceIdentity(env, accessIdentity)
-        : null);
+      const cloudflareSessionIdentity = githubIdentity ? null : await authenticateCloudflareAccessSession(request, env);
+      const identity = githubIdentity ?? cloudflareSessionIdentity;
       if (!identity) return secure(Response.json({ error: "Authentication required." }, { status: 401, headers: { "Cache-Control": "no-store" } }));
       const authorization = authorizeWorkspaceRoute(request.method, url.pathname.replace(/\/+$/, "") || "/", identity.role);
       if (!authorization.allowed) {
