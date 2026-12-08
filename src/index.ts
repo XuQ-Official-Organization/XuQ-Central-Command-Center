@@ -8,6 +8,7 @@ import {
 } from "./github-oauth";
 import { handleApi } from "./api";
 import type { Env } from "./types";
+import { authorizeWorkspaceRoute } from "./security/workspace-route-policy";
 import indexHtml from "../public/index.html";
 import appJs from "./assets/app.js.txt";
 import stylesCss from "./assets/styles.css.txt";
@@ -91,7 +92,14 @@ export default {
         ? await resolveCloudflareAccessWorkspaceIdentity(env, accessIdentity)
         : null);
       if (!identity) return secure(Response.json({ error: "Authentication required." }, { status: 401, headers: { "Cache-Control": "no-store" } }));
-      return secure(await handleApi(request, env, identity.workspaceId, identity.email, identity.actorSubject));
+      const authorization = authorizeWorkspaceRoute(request.method, url.pathname.replace(/\\/+$/, "") || "/", identity.role);
+      if (!authorization.allowed) {
+        return secure(Response.json({
+          error: "This workspace role does not have permission for the requested operation.",
+          code: authorization.reason
+        }, { status: 403, headers: { "Cache-Control": "no-store" } }));
+      }
+      return secure(await handleApi(request, env, identity.workspaceId, identity.email, identity.actorSubject, identity.role));
     }
     return secure(staticAsset(url.pathname));
   }
