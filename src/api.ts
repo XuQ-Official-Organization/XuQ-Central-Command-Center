@@ -1713,10 +1713,10 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       : typeof body.capabilities === "string" ? body.capabilities.split(",") : undefined;
     try {
       const version = await createAgentVersion(env, ownerId, actorSubject, agentVersionMatch[1], {
-        displayName: body.display_name === undefined ? undefined : cleanText(body.display_name, 101),
-        role: body.role === undefined ? undefined : cleanText(body.role, 81),
-        description: body.description === undefined ? undefined : cleanText(body.description, 2001),
-        capabilities: rawCapabilities?.map((value) => value.trim()).filter(Boolean),
+        ...(body.display_name === undefined ? {} : { displayName: cleanText(body.display_name, 101) }),
+        ...(body.role === undefined ? {} : { role: cleanText(body.role, 81) }),
+        ...(body.description === undefined ? {} : { description: cleanText(body.description, 2001) }),
+        ...(rawCapabilities === undefined ? {} : { capabilities: rawCapabilities.map((value) => value.trim()).filter(Boolean) }),
         changeNote: cleanText(body.change_note, 501)
       });
       return json({ version }, 201);
