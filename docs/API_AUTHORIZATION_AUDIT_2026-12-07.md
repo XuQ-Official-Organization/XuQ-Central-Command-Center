@@ -105,3 +105,11 @@ This is a source-pattern scan, not a formal SQL taint analysis. It does not repl
 | Production D1 migration and runtime acceptance | Not performed |
 
 **Release decision:** Projects and Organization remain incomplete. Do not apply migration 0026/0027 or change the current owner-scoped data model in production on the basis of this source review. No production or staging writes, merges, deployments, settings/secrets changes, paid AI, or external MCP execution were performed.
+
+
+## Project dependency regression tests — 2026-12-08
+
+- Added three tests to PR #97 candidate test suite `tests/tenant-isolation.test.mjs` for foreign-owner project dependency listing, dependency replacement, and project impact-report access.
+- Test commit: `b3f7dbcaad017355ab3f1848aa41d9452604b497` on `integration/organization-full-stack-2026-12-08`.
+- The tests assert the authenticated owner is bound in the initial project lookup and that foreign-owner identifiers are rejected before dependency reads or writes.
+- Exact-commit CI results were not available at the time of this update. These are added regression tests, **not yet CI-verified** and not a substitute for full route-level multi-tenant tests or runtime acceptance.
