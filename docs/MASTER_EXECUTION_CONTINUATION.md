@@ -4,7 +4,7 @@
 **Repository:** XuQ-Official-Organization/XuQ-Central-Command-Center  
 **Current main HEAD at checkpoint:** `e5f91901fb24a89d44f586633f564918cfff39fe`  
 **Active implementation branch:** `fix/credential-vault-test-newlines-2026-12-08`  
-**Latest branch head:** `e6545a63e3a9f1f458f62c9eadd447a947be15f9`  
+**Latest verified application commit:** `e6545a63e3a9f1f458f62c9eadd447a947be15f9`  
 **Repair PR:** #111 — https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/111  
 **Status:** Active execution. Main remains CI/build failing until approved integration. Not production-ready.
 
@@ -32,7 +32,7 @@
 ## Completed implementation — PR #111
 
 - Branch: `fix/credential-vault-test-newlines-2026-12-08`.
-- Latest verified head: `e6545a63e3a9f1f458f62c9eadd447a947be15f9`.
+- Latest verified application commit: `e6545a63e3a9f1f458f62c9eadd447a947be15f9`.
 - Repaired four literal backslash-n sequences in `tests/credential-vault-status.test.mjs`.
 - Added migration `0033_single_private_workspace.sql` with a unique expression index enforcing the single private XûQ workspace invariant.
 - Added tests proving a second organization is rejected, migration reapplication is idempotent, and existing multiple organization rows cause a fail-closed migration error without deleting data.
@@ -40,12 +40,12 @@
 - Hardened `src/operations/shared-workspace-migration-service.ts`: the atomic guard now revalidates that the actor is still an active workspace owner inside the D1 migration batch.
 - Added a race regression test proving that demoting the actor after preview aborts the migration without moving rows or writing partition markers/audit events.
 - Refreshed `MASTER_EXECUTION_COMPLETION_LEDGER.md`, this continuation document, and the authoritative snapshot at the top of `IMPLEMENTATION_CHECKLIST.md`.
-- Documentation-only commits follow application commit `e6545a63e3a9f1f458f62c9eadd447a947be15f9`; the PR's final documentation-inclusive head must receive fresh exact-head checks before validation is current.
+- Documentation-only commits follow the verified application commit; the final documentation-inclusive PR head must receive fresh exact-head checks before validation is current.
 - PR #111 remains open and unmerged.
 - Exact-head CI run `48098997272`: **526 passed, 0 failed**; TypeScript, browser JavaScript syntax and formatting checks passed.
 - Exact-head Worker build run `48098997409`: passed; production build artifact uploaded, no deployment.
 - Exact-head Repository Security run `48098997303`: dependency audit and secret scanning passed.
-- All four exact-head checks passed on `e6545a63e3a9f1f458f62c9eadd447a947be15f9`.
+- All four exact-head checks passed on application commit `e6545a63e3a9f1f458f62c9eadd447a947be15f9`.
 - Migration 0033 and all other pending migrations remain repository-only. No production or staging database was modified.
 
 ## Product architecture and identity constraints
