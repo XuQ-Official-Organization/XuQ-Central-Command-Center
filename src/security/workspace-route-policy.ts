@@ -48,6 +48,7 @@ export function authorizeWorkspaceRoute(
   path: string,
   role: WorkspaceRole
 ): WorkspaceRouteDecision {
+  if (method.toUpperCase() === "OPTIONS") return { allowed: true, reason: "allowed" };
   if (role === "owner") return { allowed: true, reason: "allowed" };
 
   if (isOwnerOnlyOperation(method, path)) {
