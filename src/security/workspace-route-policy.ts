@@ -53,6 +53,63 @@ const isAdministratorOperation = (method: string, path: string): boolean => {
   return false;
 };
 
+const OPERATOR_MUTATIONS: ReadonlyArray<readonly [string, RegExp]> = [
+  ["POST", /^\\/api\\/tasks$/],
+  ["POST", /^\\/api\\/task-templates$/],
+  ["DELETE", /^\\/api\\/task-templates\\/[\\w-]+$/],
+  ["POST", /^\\/api\\/task-templates\\/[\\w-]+\\/tasks$/],
+  ["POST", /^\\/api\\/tasks\\/[\\w-]+\\/comments$/],
+  ["POST", /^\\/api\\/tasks\\/[\\w-]+\\/runs$/],
+  ["PATCH", /^\\/api\\/task-runs\\/[\\w-]+$/],
+  ["POST", /^\\/api\\/tasks\\/[\\w-]+\\/dependencies$/],
+  ["PATCH", /^\\/api\\/tasks\\/[\\w-]+$/],
+  ["POST", /^\\/api\\/monitoring\\/evaluate$/],
+  ["PATCH", /^\\/api\\/monitoring\\/incidents\\/[\\w-]+$/],
+  ["POST", /^\\/api\\/analytics\\/snapshots$/],
+  ["POST", /^\\/api\\/automations$/],
+  ["POST", /^\\/api\\/automations\\/[\\w-]+\\/runs$/],
+  ["POST", /^\\/api\\/automations\\/[\\w-]+\\/versions$/],
+  ["PATCH", /^\\/api\\/automations\\/[\\w-]+$/],
+  ["POST", /^\\/api\\/automations\\/[\\w-]+\\/triggers$/],
+  ["POST", /^\\/api\\/automation-runs\\/[\\w-]+\\/cancel$/],
+  ["POST", /^\\/api\\/conversations$/],
+  ["POST", /^\\/api\\/conversations\\/[\\w-]+\\/messages$/],
+  ["POST", /^\\/api\\/conversations\\/[\\w-]+\\/read$/],
+  ["PATCH", /^\\/api\\/conversations\\/[\\w-]+$/],
+  ["POST", /^\\/api\\/ai-offices$/],
+  ["POST", /^\\/api\\/ai-offices\\/[\\w-]+\\/members$/],
+  ["POST", /^\\/api\\/ai-offices\\/[\\w-]+\\/resources$/],
+  ["PATCH", /^\\/api\\/ai-offices\\/[\\w-]+$/],
+  ["PATCH", /^\\/api\\/ai-office-memberships\\/[\\w-]+$/],
+  ["POST", /^\\/api\\/ai-office-handoffs$/],
+  ["PATCH", /^\\/api\\/ai-office-handoffs\\/[\\w-]+$/],
+  ["POST", /^\\/api\\/central-agent\\/intakes$/],
+  ["POST", /^\\/api\\/orchestration-plans$/],
+  ["PATCH", /^\\/api\\/orchestration-plans\\/[\\w-]+$/],
+  ["POST", /^\\/api\\/agents$/],
+  ["PATCH", /^\\/api\\/agents\\/[\\w-]+$/],
+  ["POST", /^\\/api\\/tasks\\/[\\w-]+\\/assignment$/],
+  ["PATCH", /^\\/api\\/agent-assignments\\/[\\w-]+$/],
+  ["POST", /^\\/api\\/knowledge$/],
+  ["PATCH", /^\\/api\\/knowledge\\/[\\w-]+$/],
+  ["POST", /^\\/api\\/knowledge\\/[\\w-]+\\/versions\\/[\\w-]+\\/restore$/],
+  ["POST", /^\\/api\\/approvals$/],
+  ["PATCH", /^\\/api\\/resources\\/[\\w-]+\\/workspace$/],
+  ["PATCH", /^\\/api\\/resources\\/[\\w-]+\\/lifecycle$/],
+  ["PUT", /^\\/api\\/projects\\/[\\w-]+\\/dependencies$/],
+  ["POST", /^\\/api\\/projects$/],
+  ["PATCH", /^\\/api\\/projects\\/[\\w-]+$/],
+  ["DELETE", /^\\/api\\/projects\\/[\\w-]+$/],
+  ["POST", /^\\/api\\/shortcuts$/],
+  ["PATCH", /^\\/api\\/shortcuts\\/[\\w-]+$/],
+  ["DELETE", /^\\/api\\/shortcuts\\/[\\w-]+$/]
+];
+
+const isOperatorAllowedOperation = (method: string, path: string): boolean => {
+  const verb = method.toUpperCase();
+  return OPERATOR_MUTATIONS.some(([allowedVerb, pattern]) => allowedVerb === verb && pattern.test(path));
+};
+
 export function authorizeWorkspaceRoute(
   method: string,
   path: string,
@@ -73,5 +130,6 @@ export function authorizeWorkspaceRoute(
 
   if (isReadMethod(method) || isViewerAllowedOperation(method, path)) return { allowed: true, reason: "allowed" };
   if (role === "viewer") return { allowed: false, reason: "read_only_role" };
-  return { allowed: true, reason: "allowed" };
+  if (isOperatorAllowedOperation(method, path)) return { allowed: true, reason: "allowed" };
+  return { allowed: false, reason: "owner_required" };
 }
