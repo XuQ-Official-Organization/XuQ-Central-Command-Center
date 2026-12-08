@@ -175,3 +175,19 @@ After separate approvals and execution:
 - Do not modify the separate aûXQént AI Office Worker or repository.
 - Do not claim production release from a successful build, GitHub merge, Worker upload, or 100% traffic allocation alone.
 - Do not mark the full Command Center production-released until the complete capability matrix, authenticated Android/desktop runtime acceptance, security/recovery checks and post-deployment verification pass.
+
+
+## Dynamic Cloudflare account membership and connector identity — owner clarification, 2026-12-08
+
+The owner clarified that `elianssotero11@gmail.com` must be treated in relation to the **current member roster of the intended Cloudflare account**, not as a permanently fixed account identity or a hard-coded allowlist entry.
+
+Operational rules:
+
+1. The Cloudflare **account** is the resource boundary; an email address identifies a user/member who may currently have access to that account. Never confuse the member identity with the account owner's identity or the account ID.
+2. `elianssotero11@gmail.com` is eligible to act on the Command Center account only if a fresh, authoritative Cloudflare account-membership check confirms that this identity is currently a member of the exact intended account and has the required permission for the requested read/action.
+3. Membership is dynamic. A member may be added, removed, suspended, or have roles changed. Re-check current membership and effective permissions at the time of each release preflight; do not rely on an old audit, remembered email, cached roster, or a permanent email allowlist.
+4. If the current connector identity is not present in the intended account's current member roster, or its role is insufficient/ambiguous, stop and request the owner to connect an authorized account/member. Do not switch to another Cloudflare account, infer access from a matching email, or attempt production operations.
+5. Keep the stable target-account identifier (Cloudflare account ID) separate from the changing member roster. Record the account ID and the timestamp/source of membership verification in release evidence; record member email only as the identity observed for that verification.
+6. This clarification does not authorize production reads through an unrelated account, writes, settings/secrets changes, D1 migrations, deployment, traffic changes, or any other protected operation. Existing explicit approval gates remain in force.
+
+**Current status:** the last fresh connector identity observation in this chat was `elianssotero11@gmail.com`, while the previously expected Command Center account was associated with `xuq.official@gmail.com`. That identity observation alone does not establish current membership in the intended account. The target account ID and current member roster still require authoritative read-only confirmation before production preflight can proceed.
