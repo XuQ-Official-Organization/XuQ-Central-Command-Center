@@ -1,3 +1,7 @@
+> **LATEST LIVE RELEASE PREFLIGHT — 2026-12-09:** Current `main` HEAD is `50c1994270b21727c11d0831dff972e38c891c6e`. PRs #91, #111, #112, and #113 are merged; PRs #97 and #69 remain open and must not be merged wholesale. Exact-main CI/build/security runs `48107331923`, `48107331601`, and `48107331587` all succeeded. The current production Worker is version 16 at 100% traffic and does not contain the latest main default-deny route policy; its exact source SHA is unproven. Production D1 has 79 tables and migrations 0001–0031 applied; 0032 and 0033 are pending. Read-only checks show one organization, two active memberships, 17 projects, zero agent profiles, no foreign-key violations; full `integrity_check` was blocked by `SQLITE_AUTH`. Backup/restore verification, migrations, deployment, GitHub-owner edge reachability, and authenticated runtime acceptance remain open. See [Production Release Preflight](PRODUCTION_RELEASE_PREFLIGHT_2026-12-09.md) for exact evidence and gates. No production changes were made.
+
+---
+
 # XûQ Central Command Center — Production Readiness Gap Register
 
 > **Count reconciliation — 2026-12-09:** The canonical matrix currently has 224 capability rows: 167 Partial, 57 Unverified, 0 Verified. Older audit narratives elsewhere in this document may contain dated runtime findings; do not use their old counts or commit baselines as current without revalidation. The live main HEAD at this handoff is `dcaf08bae624789daab5c3df2deba7794ecfd7d8`.
