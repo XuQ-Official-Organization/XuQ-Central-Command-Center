@@ -207,10 +207,14 @@ test("failure recovery cases are auditable plans and never trigger automatic ret
 test("AI Workforce governance API and role policy expose owner-controlled operations only", async () => {
   const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
   const policy = await readFile(new URL("../src/security/workspace-route-policy.ts", import.meta.url), "utf8");
+  const ui = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
   for (const route of ["/api/agent-governance", "agentVersionMatch", "agentVersionRestoreMatch", "agentPermissionRequestMatch", "agentTrustMatch", "agentRecoveryMatch", "agentRecoveryCaseMatch"]) assert.ok(api.includes(route), route);
   assert.match(api, /effective: false/);
   assert.match(api, /automatic_retry: false/);
   assert.match(policy, /agent-versions/);
+  assert.match(ui, /data-restore-agent-version/);
+  assert.match(ui, /Compare with current/);
+  assert.match(ui, /restored as a new immutable version/);
   assert.match(policy, /trust-assessments/);
   assert.match(policy, /agent-permissions/);
   assert.match(policy, /agent-recovery-cases/);
