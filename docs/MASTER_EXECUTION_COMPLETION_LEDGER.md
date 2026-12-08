@@ -44,7 +44,7 @@
 | Task Engine | Partial | Full lifecycle, scheduling/execution boundaries, retries, cancellation, recovery |
 | AI Offices | Partial | Office/member/resource/handoff workflows and integration evidence |
 | Messenger | Partial | Conversation lifecycle, delivery/read state, realtime/notification behavior |
-| Knowledge | Partial | Document ingestion/versioning/search/freshness and tenant access controls; draft PR #109 adds immutable version restore with provenance and search-index refresh, pending exact-head CI |
+| Knowledge | Partial | Document ingestion/versioning/search/freshness and tenant access controls; draft PR #109 adds immutable version restore with provenance and search-index refresh; exact-head CI, build and security checks passed on `4e29c860fb2ea71cf4e8a45d03b95d76fd43c765` |
 | Automation | Partial | Workflow versioning, triggers, scheduler, retries, approvals and audit |
 | AI Providers | Partial | Provider health, routing, credential isolation, budget controls; paid inference remains disabled absent approval |
 | MCP | Partial | Registry, permission scopes, approval and sandbox/security tests; external execution remains disabled absent approval |
