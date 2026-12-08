@@ -6,7 +6,7 @@ const COOKIE_NAME = "xuq_cloudflare_session";
 const SESSION_TTL_SECONDS = 30 * 60;
 const encoder = new TextEncoder();
 const validEmail = (value: string): boolean =>
-  value.length <= 254 && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value);
+  value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 
 const base64UrlEncode = (value: Uint8Array): string => {
   let binary = "";
