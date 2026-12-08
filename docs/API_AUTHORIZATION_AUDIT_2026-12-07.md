@@ -113,3 +113,18 @@ This is a source-pattern scan, not a formal SQL taint analysis. It does not repl
 - Test commit: `b3f7dbcaad017355ab3f1848aa41d9452604b497` on `integration/organization-full-stack-2026-12-08`.
 - The tests assert the authenticated owner is bound in the initial project lookup and that foreign-owner identifiers are rejected before dependency reads or writes.
 - Exact-commit CI results were not available at the time of this update. These are added regression tests, **not yet CI-verified** and not a substitute for full route-level multi-tenant tests or runtime acceptance.
+
+
+## Exact-head CI verification — Project dependency tests — 2026-12-08
+
+The PR #97 integration branch advanced to exact head `b3f7dbcaad017355ab3f1848aa41d9452604b497`. GitHub Actions results fetched for that exact commit:
+
+- CI run `47963737371`: passed TypeScript typecheck, test suite, browser JavaScript syntax, and formatting/whitespace checks.
+- Test log summary: **476 tests passed, 0 failed**. The three new Project dependency isolation tests are present as tests 447–449 and passed.
+- Production build artifact run `47963737454`: dependency audit and Cloudflare Worker build without deployment passed; lockfile/artifact upload completed.
+- Repository Security run `47963737370`: secret scanning and dependency audit passed.
+- This is candidate-branch CI/build evidence only. The build workflow explicitly did **not** deploy. PR #97 remains open and unmerged; no production runtime, D1 migration, Android/desktop acceptance, or tenant-wide isolation proof is implied.
+
+## Cloudflare connector identity recheck — 2026-12-08
+
+A fresh read-only `whoami` call still identifies the connected Cloudflare profile as `elianssotero11@gmail.com`, not the expected XûQ Command Center account `xuq.official@gmail.com`. Production resource inspection and release preflight remain blocked until the correct account is connected. No Cloudflare resources were changed.
