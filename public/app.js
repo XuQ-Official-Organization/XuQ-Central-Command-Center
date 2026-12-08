@@ -4152,8 +4152,129 @@ $("#command-center").addEventListener("click", (event) => {
   if (target) setView(target.dataset.commandView);
 });
 $("#refresh-command-center").addEventListener("click", () => loadCommandOverview());
-load();
-loadOperations();
+const showSharedWorkspaceMigrationGate = (preview, message = "") => {
+  const main = document.querySelector(".main-content");
+  if (!main) return;
+  main.querySelectorAll(":scope > :not(.workspace-migration-gate)").forEach((node) => { node.hidden = true; });
+  let gate = main.querySelector(".workspace-migration-gate");
+  if (!gate) {
+    gate = document.createElement("section");
+    gate.className = "workspace-migration-gate";
+    main.prepend(gate);
+  }
+  gate.replaceChildren();
+  const card = document.createElement("div");
+  card.className = "workspace-migration-card";
+  const kicker = document.createElement("span");
+  kicker.className = "section-kicker";
+  kicker.textContent = "SHARED WORKSPACE SETUP";
+  const title = document.createElement("h1");
+  title.textContent = "Prepare the shared XûQ workspace";
+  const intro = document.createElement("p");
+  intro.textContent = message || "The existing project records must be consolidated into the single shared workspace before the application modules are enabled.";
+  card.append(kicker, title, intro);
+
+  if (preview) {
+    const summary = document.createElement("div");
+    summary.className = "workspace-migration-summary";
+    summary.textContent = preview.status === "ready"
+      ? preview.projectCount + " project records · " + preview.controlPlaneRows + " control-plane records · " + preview.duplicateNameGroups.length + " duplicate-name groups. No records will be deleted or deduplicated."
+      : "Migration status: " + preview.status + ".";
+    card.append(summary);
+
+    if (Array.isArray(preview.projects) && preview.projects.length) {
+      const projectHeading = document.createElement("h2");
+      projectHeading.textContent = "Project records to preserve";
+      const projectList = document.createElement("ul");
+      projectList.className = "workspace-migration-list";
+      preview.projects.forEach((project) => {
+        const item = document.createElement("li");
+        item.textContent = project.name + " — " + (project.kind || "project") + (project.parent_id ? " (hierarchical)" : "");
+        projectList.append(item);
+      });
+      card.append(projectHeading, projectList);
+    }
+
+    if (Array.isArray(preview.notes) && preview.notes.length) {
+      const notes = document.createElement("ul");
+      notes.className = "workspace-migration-notes";
+      preview.notes.forEach((note) => {
+        const item = document.createElement("li");
+        item.textContent = note;
+        notes.append(item);
+      });
+      card.append(notes);
+    }
+  }
+
+  const actions = document.createElement("div");
+  actions.className = "workspace-migration-actions";
+  const button = document.createElement("button");
+  button.className = "primary-button";
+  button.type = "button";
+  button.textContent = "Consolidate existing workspace data";
+  button.disabled = !preview || preview.status !== "ready" || !preview.safeToApply;
+  const signInHint = document.createElement("p");
+  signInHint.className = "workspace-migration-hint";
+  signInHint.textContent = "Only a verified GitHub Organization Owner can approve this one-time data move. Cloudflare members receive their workspace role after signing in.";
+  button.addEventListener("click", async () => {
+    if (!preview?.fingerprint || !window.confirm("Move all 17 existing project records and 7 control-plane records into the shared XûQ workspace? All records will be preserved, including the 8 same-name project pairs. Nothing will be deleted or deduplicated.")) return;
+    button.disabled = true;
+    button.textContent = "Consolidating…";
+    try {
+      const response = await fetch("/api/organization/legacy-data-migration/apply", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        body: JSON.stringify({
+          fingerprint: preview.fingerprint,
+          confirmation: "CONSOLIDATE_SHARED_WORKSPACE_DATA"
+        })
+      });
+      const result = await response.json();
+      if (!response.ok || !result.applied || result.preview?.status !== "complete") {
+        throw new Error(result.error || result.migration?.notes?.join(" ") || "The migration could not be verified.");
+      }
+      window.location.reload();
+    } catch (error) {
+      button.disabled = false;
+      button.textContent = "Consolidate existing workspace data";
+      signInHint.textContent = error.message || "The migration did not complete. No successful result was confirmed.";
+    }
+  });
+  actions.append(button);
+  card.append(actions, signInHint);
+  gate.append(card);
+};
+
+const initializeWorkspace = async () => {
+  try {
+    const response = await fetch("/api/organization/legacy-data-migration/preview", {
+      headers: { "Accept": "application/json" },
+      cache: "no-store"
+    });
+    if (response.status === 401) {
+      showSharedWorkspaceMigrationGate(null, "Sign in with GitHub as a verified XûQ Organization Owner or use the Cloudflare sign-in option to enter the shared workspace.");
+      return;
+    }
+    if (response.status === 403) {
+      showSharedWorkspaceMigrationGate(null, "A verified workspace Owner must review and complete the one-time shared-data consolidation before the modules can open.");
+      return;
+    }
+    const preview = await response.json();
+    if (!response.ok || preview.status !== "complete") {
+      showSharedWorkspaceMigrationGate(preview, preview.status === "schema_pending"
+        ? "The required identity and migration schema has not been applied yet. No project data has been changed."
+        : "Review the production data report below. The migration is available only when the live records match the verified dry-run baseline.");
+      return;
+    }
+    await load();
+    await loadOperations();
+  } catch {
+    showSharedWorkspaceMigrationGate(null, "Workspace sign-in or migration status could not be verified. The application modules remain locked.");
+  }
+};
+
+initializeWorkspace();
 
 if ("serviceWorker" in navigator && window.isSecureContext) {
   window.addEventListener("load", () => {
