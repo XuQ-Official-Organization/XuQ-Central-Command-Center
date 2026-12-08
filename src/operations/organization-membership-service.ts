@@ -12,6 +12,43 @@ export interface ActiveOrganizationMembership {
   organization_status: "active";
 }
 
+/**
+ * Resolve the authenticated subject's tenant without trusting a browser-supplied
+ * organization ID. A subject with zero or multiple active organizations has no
+ * implicit tenant context and must be handled by an explicit tenant-selection
+ * flow; never silently choose the first matching organization.
+ */
+export async function resolveUniqueActiveOrganizationMembership(
+  env: Env,
+  authenticatedSubjectId: string
+): Promise<ActiveOrganizationMembership | null> {
+  if (!authenticatedSubjectId || authenticatedSubjectId.length > 255) return null;
+
+  const result = await env.DB.prepare(
+    "SELECT o.id AS organization_id, o.display_name AS organization_name, o.status AS organization_status, m.subject_id, m.role, m.status AS membership_status FROM organizations o JOIN organization_memberships m ON m.organization_id = o.id WHERE m.subject_id = ? AND o.status = 'active' AND m.status = 'active' ORDER BY o.id LIMIT 2"
+  ).bind(authenticatedSubjectId).all<{
+    organization_id: string;
+    organization_name: string;
+    organization_status: string;
+    subject_id: string;
+    role: string;
+    membership_status: string;
+  }>();
+
+  if (result.results.length !== 1) return null;
+  const row = result.results[0]!;
+  if (!Object.hasOwn(ROLE_PERMISSIONS, row.role)) return null;
+
+  return {
+    organization_id: row.organization_id,
+    organization_name: row.organization_name,
+    subject_id: row.subject_id,
+    role: row.role as OrganizationRole,
+    membership_status: "active",
+    organization_status: "active"
+  };
+}
+
 const ROLE_PERMISSIONS: Record<OrganizationRole, readonly OrganizationPermission[]> = {
   owner: ["organization:read", "organization:operate", "organization:administer", "organization:own"],
   administrator: ["organization:read", "organization:operate", "organization:administer"],
