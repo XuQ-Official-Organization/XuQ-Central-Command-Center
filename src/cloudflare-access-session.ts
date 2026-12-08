@@ -17,11 +17,11 @@ const sha256Hex = async (value: string): Promise<string> => {
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
 };
 
-const cookieValue = (request: Request): string | null => {
+const cookieValue = (request: Request, name = COOKIE_NAME): string | null => {
   const header = request.headers.get("Cookie") ?? "";
   for (const part of header.split(";")) {
     const separator = part.indexOf("=");
-    if (separator >= 0 && part.slice(0, separator).trim() === COOKIE_NAME) {
+    if (separator >= 0 && part.slice(0, separator).trim() === name) {
       return part.slice(separator + 1).trim();
     }
   }
