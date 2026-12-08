@@ -27,6 +27,9 @@
 - Comparing that feature branch merge commit to main showed divergence (28 ahead, 13 behind); do not merge it wholesale.
 - PR #97 remains open and diverged from main (44 ahead, 279 behind at the time of inspection); selectively recover relevant Organization work onto a fresh branch.
 - PR #102 and #103 are merged documentation PRs.
+- PR #104 adds this continuation document and the completion ledger (draft, open).
+- PR #105 selectively recovers AI Workforce governance onto current main (draft, open); exact-head CI, Production build artifact, and Repository Security passed on `548adaf963b39cfd103748ca9d9641bd0ae4214d`.
+- PR #106 selectively recovers GitHub App organization-boundary hardening (draft, open); exact-head CI, Production build artifact, and Repository Security passed on `2672d3c079653c16d8680cc1ed4f5a1d604197fd`.
 - `docs/PRODUCTION_READINESS_GAP_REGISTER.md` exists on main.
 - `docs/MASTER_EXECUTION_CONTINUATION.md` did not exist on main at the start of this execution branch.
 - The feature matrix records 224 baseline capabilities: 163 Partial, 61 Unverified, 0 Verified. This is a documentation status, not proof that no implementation exists.
@@ -37,7 +40,7 @@
 2. Inspect migration `0032_ai_workforce_governance.sql` and related service, route policy, UI, and tests. Specifically verify recovery-case assignment identity enforcement and whether revoked/blocked permissions can be safely requested again.
 3. Correct the feature matrix row placement and policy test assertions in the recovered implementation.
 4. Run exact-head CI, tests, production build, and security checks. Resolve failures before proposing integration.
-5. Recover PR #97 Organization work selectively onto a separate clean branch based on current main. Resolve the GitHub OAuth subject versus bootstrap-owner identity mismatch and validate authorization boundaries.
+5. Recover PR #97 Organization work selectively onto a separate clean branch based on current main. First reconcile its bootstrap implementation with the existing GitHub OAuth owner-bootstrap flow; do not introduce a duplicate Cloudflare-subject bootstrap secret. Then recover and validate membership administration and authorization boundaries.
 6. Continue remaining product domains and cross-module workflows from the feature catalog and gap register.
 7. Maintain this document and `docs/MASTER_EXECUTION_COMPLETION_LEDGER.md` at every coherent checkpoint.
 
