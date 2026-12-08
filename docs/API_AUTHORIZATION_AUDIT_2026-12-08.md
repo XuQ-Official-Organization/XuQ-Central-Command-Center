@@ -109,3 +109,27 @@ Accordingly, do not enable shared organization access by merely resolving an org
 The previously recorded exact-head CI, production-build dry-run, dependency audit, and secret scan correspond to commit `97b4ae571b356ef4f3da6262eaae4fa31c39e1e8`. This supplemental documentation change does not change application source and does not imply that CI has run against the documentation commit.
 
 **Release decision remains: NOT READY for full production release.** No production or staging writes, migrations, Access-policy changes, settings/secrets changes, deployments, paid AI activation, or external MCP execution were performed.
+
+
+## Supplemental authentication-boundary inspection — candidate source
+
+Inspected `src/index.ts`, `src/auth.ts`, `src/operations/organization-membership-service.ts`, `src/api.ts`, `package.json`, and `wrangler.toml` on the candidate branch.
+
+### Verified behavior
+
+- `src/index.ts` invokes `authenticate(request, env)` for every `/api/*` request and rejects requests without a valid identity before calling `handleApi`.
+- `src/auth.ts` validates the Cloudflare Access JWT signature using the configured Access JWKS, issuer, audience, expiry, not-before, and subject claims. It returns the Access `sub` and optional email/name.
+- The application API currently has a **single Cloudflare Access authentication boundary**. No GitHub Organization Owner identity proof is composed into `authenticate` in the inspected source.
+- Organization membership resolution is based on the authenticated Access `subject_id`, active organization status, active membership status, and supported application role. It is not a GitHub organization membership/Owner-role check.
+- The GitHub integration service path inspected by name was not present at the guessed source path; no claim is made that the GitHub App integration implements interactive GitHub login.
+- `wrangler.toml` identifies the intended XûQ Cloudflare account ID and D1 database binding. This source configuration does not correct the separately observed live Cloudflare Access policy account-ID mismatch.
+
+### Security decision
+
+Do **not** implement a GitHub-Owner alternative by trusting an email claim, browser-supplied GitHub username, organization membership table role, or GitHub App installation presence. A correct second identity path needs a server-verified GitHub OAuth/OIDC authorization-code flow (or equivalent supported proof), state/nonce and PKCE protections as applicable, exact organization membership/Owner-role verification against GitHub's authoritative API, secure server-side session issuance, revocation/refresh behavior, and negative tests. The existing GitHub App integration and its installation permissions are not by themselves proof that a person is an Organization Owner.
+
+Until that flow exists and is tested, the only verified API identity mechanism in this source is Cloudflare Access JWT authentication.
+
+### Build/test posture
+
+The candidate package exposes `typecheck` and `test` scripts. Existing exact-head CI evidence remains tied to the previously tested candidate commit, not this documentation update. No application source was changed in this supplemental audit.
