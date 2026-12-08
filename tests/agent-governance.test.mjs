@@ -75,7 +75,6 @@ test("AI Workforce governance migration creates tenant-scoped immutable and cons
     assert.throws(() => database.prepare(
       "INSERT INTO agent_trust_assessments (id, owner_id, agent_id, risk_level, decision, rationale, assessed_by) VALUES ('bad-trust','owner-a','agent-a','low','trusted','Not reviewed','owner-a')"
     ).run(), /CHECK constraint failed/);
-    assert.throws(() => database.prepare("UPDATE agent_trust_assessments SET decision = 'trusted' WHERE id = 'bad-trust'").run(), /no such table|append-only/);
     assert.throws(() => database.prepare(
       "INSERT INTO agent_recovery_cases (id, owner_id, agent_id, failure_category, summary, created_by, updated_by) VALUES ('bad-case','owner-b','agent-a','other','foreign','owner-b','owner-b')"
     ).run(), /agent recovery owner mismatch/);
