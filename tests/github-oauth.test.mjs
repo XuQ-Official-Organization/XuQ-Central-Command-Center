@@ -9,7 +9,9 @@ const SESSION_COOKIE = "xuq_session";
 let moduleCounter = 0;
 
 const load = async () => {
-  const source = await readFile(new URL("../src/github-oauth.ts", import.meta.url), "utf8");
+  const source = (await readFile(new URL("../src/github-oauth.ts", import.meta.url), "utf8"))
+    .replace('import { bootstrapXuqOrganization } from "./operations/organization-bootstrap-service";',
+      'const bootstrapXuqOrganization = async () => ({ status: "not_authorized" });');
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
   }).outputText;
@@ -32,7 +34,7 @@ const makeDb = ({ organization = null, membership = null, identity = null, sessi
             store.organization = { id: this.values[0], status: "active" };
             store.membership = { role: "owner", status: "active", subject_id: this.values[2] };
           } else if (this.sql.includes("INSERT INTO organization_memberships")) {
-            store.membership = { role: "owner", status: "active", subject_id: this.values[1] };
+            store.membership = { role: this.sql.includes("'operator'") ? "operator" : "owner", status: "active", subject_id: this.values[1] };
           } else if (this.sql.includes("INSERT INTO organization_external_identities")) {
             store.identity = { status: "active", provider_subject_id: this.values[1], subject_id: this.values[2] };
           } else if (this.sql.includes("INSERT INTO organization_audit_events")) {
