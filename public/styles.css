@@ -1308,3 +1308,15 @@ input::placeholder,textarea::placeholder{color:#71819b}
 .workspace-migration-gate[hidden] {
   display: none;
 }
+
+.agent-governance-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px;margin:16px 0}
+.agent-governance-form{display:grid;gap:10px;padding:16px;border:1px solid var(--border,#d9dee7);border-radius:12px;background:var(--surface,#fff)}
+.agent-governance-form h4,.agent-governance-results h4{margin:0 0 4px}
+.agent-governance-form label{display:grid;gap:5px;font-size:.88rem}
+.agent-governance-form input:not([type=checkbox]),.agent-governance-form textarea,.agent-governance-form select{width:100%;min-width:0}
+.agent-governance-form label:has(input[type=checkbox]){display:flex;align-items:center;gap:8px}
+.agent-governance-form input[type=checkbox]{width:auto}
+.agent-governance-results{display:grid;gap:18px;margin-top:18px}
+.agent-governance-results>section{min-width:0}
+.agent-governance-results .integration-row>div:last-child{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+
