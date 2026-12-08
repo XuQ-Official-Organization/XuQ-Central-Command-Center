@@ -10,7 +10,7 @@
 > - Latest observed push CI, production-build-artifact, and repository-security runs all succeeded on commit 1af5a3ffe2519b27a00be23dd0a0f95891d1c716 (run IDs 48104632778, 48104632851, 48104632971 respectively). The later HEAD dcaf08bae624789daab5c3df2deba7794ecfd7d8 is a dependency-lock/build-module refresh commit with [skip ci]; therefore the successful runs are on its parent, not the exact current HEAD. Trigger or otherwise obtain exact-HEAD verification before treating current HEAD as validated.
 > - The canonical feature matrix contains 224 rows: 167 Partial, 57 Unverified, 0 Verified. The gap register previously said 163/61; that count was inconsistent with the matrix and is corrected in the handoff update.
 > - Existing documentation is substantial, but the old ledger/continuation snapshots are stale. This snapshot is the current reference; retain older sections below as historical evidence only.
-> - A dedicated Claude handoff branch is being prepared. No PR merge, production deployment, production/staging database write, secret/configuration change, paid AI activation, or external MCP execution is authorized by this documentation.
+> - Draft handoff PR #113 is open and unmerged at https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/113. Its branch is docs/claude-execution-handoff-2026-12-09; recheck the live PR head before review. No PR merge, production deployment, production/staging database write, secret/configuration change, paid AI activation, or external MCP execution is authorized by this documentation.
 
 
 **Last updated:** 2026-12-08  
