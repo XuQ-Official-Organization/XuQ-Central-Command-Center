@@ -92,7 +92,7 @@ export default {
         ? await resolveCloudflareAccessWorkspaceIdentity(env, accessIdentity)
         : null);
       if (!identity) return secure(Response.json({ error: "Authentication required." }, { status: 401, headers: { "Cache-Control": "no-store" } }));
-      const authorization = authorizeWorkspaceRoute(request.method, url.pathname.replace(/\\/+$/, "") || "/", identity.role);
+      const authorization = authorizeWorkspaceRoute(request.method, url.pathname.replace(/\/+$/, "") || "/", identity.role);
       if (!authorization.allowed) {
         return secure(Response.json({
           error: "This workspace role does not have permission for the requested operation.",
