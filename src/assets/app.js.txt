@@ -138,7 +138,7 @@ const safeHttpUrl = (value) => {
   } catch { return null; }
 };
 const githubSignOut = $("#github-sign-out");
-if (githubSignOut) githubSignOut.addEventListener("click", async () => {
+if (githubSignOut) $("#github-sign-out").addEventListener("click", async () => {
   githubSignOut.disabled = true;
   try {
     await fetch("/auth/logout", {
