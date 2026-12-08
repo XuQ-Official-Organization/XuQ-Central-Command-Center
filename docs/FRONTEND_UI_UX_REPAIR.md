@@ -15,7 +15,9 @@ This branch is limited to the browser interface for XûQ Central Command Center.
 
 ## Verification
 - Added focused frontend auth/bootstrap regression tests.
-- Existing full CI remains required: TypeScript typecheck, complete Node test suite, browser JavaScript syntax validation, and diff whitespace validation.
+- GitHub Actions CI passed on commit `5cff73d878e53ff90599844aca152b83e9fa96de`: TypeScript typecheck, all 536 Node tests (536 passed, 0 failed), browser JavaScript syntax validation, and `git diff --check`.
+- Production build-artifact workflow passed without deploying.
+- Repository Security passed, including secret scanning and dependency audit.
 - Android/desktop visual and authenticated production smoke tests still require browser acceptance after the proposed change is reviewed and separately approved for release.
 
 ## Protected boundaries
