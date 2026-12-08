@@ -10,7 +10,7 @@ import { createVercelAdapter, verifyVercelToken } from "./integrations/vercel-ad
 import { createActionApproval, decideActionApproval } from "./operations/approval-service";
 import { authorizeControlPlaneChange } from "./operations/control-plane-authorization";
 import { acceptOrganizationInvitation, createOrganizationInvitation, listOrganizationInvitations, revokeOrganizationInvitation } from "./operations/organization-invitation-service";
-import { listOrganizationAuditEvents, listOrganizationMembers, updateOrganizationMembership } from "./operations/organization-membership-service";
+import { listActiveOrganizationMemberships, resolveActiveOrganizationMembership, resolveUniqueActiveOrganizationMembership, listOrganizationAuditEvents, listOrganizationMembers, updateOrganizationMembership } from "./operations/organization-membership-service";
 import { addTaskDependency, createManualTaskRun, createTask, listTaskDependencies, listTaskEvents, listTaskRunEvents, listTaskRuns, listTasks, updateTask, updateTaskRunStatus } from "./operations/task-service";
 import { getProjectImpactReport, listProjectDependencies, replaceProjectDependencies } from "./operations/project-dependency-service";
 import type { TaskPriority, TaskRunStatus, TaskStatus } from "./operations/task-service";
@@ -328,6 +328,34 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       return json({ accepted: true, membership });
     } catch {
       return json({ error: "The invitation is invalid, expired, already used, or does not match this signed-in email." }, 400);
+    }
+  }
+
+  // Tenant discovery is derived only from the verified Access subject.
+  if (request.method === "GET" && path === "/api/organization-memberships") {
+    try {
+      return json({ memberships: await listActiveOrganizationMemberships(env, ownerId) });
+    } catch {
+      return json({ error: "Organization memberships could not be loaded." }, 503);
+    }
+  }
+  if (request.method === "GET" && path === "/api/organization-context") {
+    const requestedOrganizationId = cleanText(url.searchParams.get("organization_id"), 80);
+    try {
+      if (requestedOrganizationId) {
+        const membership = await resolveActiveOrganizationMembership(env, requestedOrganizationId, ownerId);
+        return membership
+          ? json({ organization: membership, selection_required: false })
+          : json({ error: "The selected organization is unavailable." }, 404);
+      }
+      const membership = await resolveUniqueActiveOrganizationMembership(env, ownerId);
+      if (membership) return json({ organization: membership, selection_required: false });
+      const memberships = await listActiveOrganizationMemberships(env, ownerId);
+      return memberships.length > 1
+        ? json({ error: "Choose an organization before continuing.", selection_required: true, memberships }, 409)
+        : json({ error: "No active organization membership is available.", selection_required: false }, 403);
+    } catch {
+      return json({ error: "Organization context could not be resolved." }, 503);
     }
   }
 
