@@ -32,7 +32,7 @@ export async function listActiveOrganizationMemberships(
     membership_status: string;
   }>();
   return result.results
-    .filter((row) => Object.hasOwn(ROLE_PERMISSIONS, row.role))
+    .filter((row) => row.organization_status === "active" && row.membership_status === "active" && Object.hasOwn(ROLE_PERMISSIONS, row.role))
     .map((row) => ({
       organization_id: row.organization_id,
       organization_name: row.organization_name,
