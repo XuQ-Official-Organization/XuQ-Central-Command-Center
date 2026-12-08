@@ -18,6 +18,7 @@ const routeCases = [
   ["POST", "/api/organization/legacy-data-migration/apply", "owner"],
   ["POST", "/api/import/restore", "owner"],
   ["POST", "/api/import", "owner"],
+  ["POST", "/api/import/preview", "viewer"],
   ["POST", "/api/approvals/example/decision", "owner"],
   ["POST", "/api/provider-connections", "owner"],
   ["POST", "/api/provider-connections/verify", "owner"],
@@ -84,8 +85,8 @@ const routeCases = [
   ["PATCH", "/api/agents/agent-1", "operator"],
   ["POST", "/api/tasks/task-1/assignment", "operator"],
   ["PATCH", "/api/agent-assignments/assignment-1", "operator"],
-  ["POST", "/api/knowledge/index/backfill", "operator"],
-  ["POST", "/api/knowledge/index/verify", "operator"],
+  ["POST", "/api/knowledge/index/backfill", "administrator"],
+  ["POST", "/api/knowledge/index/verify", "administrator"],
   ["POST", "/api/knowledge", "operator"],
   ["PATCH", "/api/knowledge/document-1", "operator"],
   ["POST", "/api/approvals", "operator"],
@@ -104,6 +105,7 @@ test("viewers can read but cannot mutate workspace data", async () => {
   const { authorizeWorkspaceRoute } = await load();
   assert.equal(authorizeWorkspaceRoute("GET", "/api/projects", "viewer").allowed, true);
   assert.equal(authorizeWorkspaceRoute("POST", "/api/tasks", "viewer").reason, "read_only_role");
+  assert.equal(authorizeWorkspaceRoute("POST", "/api/import/preview", "viewer").allowed, true);
 });
 
 test("route mutation inventory has an explicit role outcome for every covered endpoint", async () => {
@@ -112,11 +114,13 @@ test("route mutation inventory has an explicit role outcome for every covered en
   for (const [method, path, requiredRole] of routeCases) {
     for (const role of ["viewer", "operator", "administrator", "owner"]) {
       const decision = authorizeWorkspaceRoute(method, path, role);
-      const expectedAllowed = requiredRole === "operator"
-        ? ["operator", "administrator", "owner"].includes(role)
-        : requiredRole === "administrator"
-          ? ["administrator", "owner"].includes(role)
-          : role === "owner";
+      const expectedAllowed = requiredRole === "viewer"
+        ? ["viewer", "operator", "administrator", "owner"].includes(role)
+        : requiredRole === "operator"
+          ? ["operator", "administrator", "owner"].includes(role)
+          : requiredRole === "administrator"
+            ? ["administrator", "owner"].includes(role)
+            : role === "owner";
       assert.equal(
         decision.allowed,
         expectedAllowed,
@@ -140,6 +144,8 @@ test("administrators can manage organization membership but cannot perform owner
   assert.equal(authorizeWorkspaceRoute("PATCH", "/api/organizations/xuq/members/member-1", "administrator").allowed, true);
   assert.equal(authorizeWorkspaceRoute("POST", "/api/organization-invitations", "administrator").allowed, true);
   assert.equal(authorizeWorkspaceRoute("PATCH", "/api/admin/preferences", "administrator").allowed, true);
+  assert.equal(authorizeWorkspaceRoute("POST", "/api/knowledge/index/backfill", "operator").reason, "administrator_required");
+  assert.equal(authorizeWorkspaceRoute("POST", "/api/knowledge/index/verify", "operator").reason, "administrator_required");
   assert.equal(authorizeWorkspaceRoute("POST", "/api/provider-connections", "administrator").reason, "owner_required");
   assert.equal(authorizeWorkspaceRoute("POST", "/api/approvals/example/decision", "administrator").reason, "owner_required");
 });
