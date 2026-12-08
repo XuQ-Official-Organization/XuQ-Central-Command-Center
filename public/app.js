@@ -1913,7 +1913,72 @@ const loadOrganization = async () => {
     $("#organization-members").textContent = "Membership data unavailable.";
     $("#organization-roles").textContent = "Role catalog unavailable.";
   }
-  await loadOrganizationInvitations();
+  await loadOrganizationTenantContext();
+};
+const activateOrganizationContext = async (organizationId) => {
+  const notice = $("#organization-context-notice");
+  const selectedId = String(organizationId || "").trim();
+  $("#organization-id").value = selectedId;
+  if (!selectedId) {
+    notice.textContent = "Select an active organization associated with your signed-in identity.";
+    await loadOrganizationInvitations();
+    await loadOrganizationMembers();
+    return;
+  }
+  try {
+    const result = await api("/api/organization-context?organization_id=" + encodeURIComponent(selectedId));
+    const organization = result.organization || {};
+    notice.textContent = "Active organization: " + (organization.organization_name || selectedId) +
+      " · Your role: " + String(organization.role || "member").toUpperCase();
+    await loadOrganizationInvitations();
+    await loadOrganizationMembers();
+  } catch (error) {
+    $("#organization-id").value = "";
+    notice.textContent = error.message + " This organization is not available to the signed-in identity.";
+    await loadOrganizationInvitations();
+    await loadOrganizationMembers();
+  }
+};
+const loadOrganizationTenantContext = async () => {
+  const select = $("#organization-context-select");
+  const notice = $("#organization-context-notice");
+  const previous = $("#organization-id").value.trim();
+  select.disabled = true;
+  notice.textContent = "Loading organizations for the signed-in identity…";
+  try {
+    const result = await api("/api/organization-memberships");
+    const memberships = Array.isArray(result.memberships) ? result.memberships : [];
+    select.innerHTML = '<option value="">Select an active organization</option>' + memberships.map((membership) =>
+      '<option value="' + escapeHtml(membership.organization_id) + '">' +
+      escapeHtml(membership.organization_name) + ' · ' + escapeHtml(String(membership.role).toUpperCase()) +
+      '</option>'
+    ).join("");
+    const retained = memberships.find((membership) => membership.organization_id === previous);
+    if (retained) select.value = retained.organization_id;
+    else if (memberships.length === 1) select.value = memberships[0].organization_id;
+    else select.value = "";
+    if (!memberships.length) {
+      $("#organization-id").value = "";
+      notice.textContent = "No active organization memberships are linked to this signed-in identity yet.";
+      await loadOrganizationInvitations();
+      await loadOrganizationMembers();
+    } else if (!select.value) {
+      $("#organization-id").value = "";
+      notice.textContent = "Choose one of your " + memberships.length + " active organizations to continue.";
+      await loadOrganizationInvitations();
+      await loadOrganizationMembers();
+    } else {
+      await activateOrganizationContext(select.value);
+    }
+  } catch (error) {
+    $("#organization-id").value = "";
+    select.innerHTML = '<option value="">Organization memberships unavailable</option>';
+    notice.textContent = error.message + " Organization selection could not be loaded.";
+    await loadOrganizationInvitations();
+    await loadOrganizationMembers();
+  } finally {
+    select.disabled = false;
+  }
 };
 const loadOrganizationInvitations = async () => {
   const organizationId = $("#organization-id").value.trim();
@@ -1932,6 +1997,56 @@ const loadOrganizationInvitations = async () => {
     ).join("") || '<div class="integration-empty">No invitations have been created for this organization.</div>';
   } catch (error) {
     list.textContent = error.message + " Confirm that the canonical organization ID is provisioned and your membership is active.";
+  }
+};
+const loadOrganizationMembers = async () => {
+  const organizationId = $("#organization-id").value.trim();
+  const list = $("#organization-tenant-members");
+  const audit = $("#organization-audit-events");
+  if (organizationId.length < 16 || organizationId.length > 80) {
+    list.innerHTML = '<div class="integration-empty">Enter a valid owner-provisioned organization ID to load tenant members.</div>';
+    audit.innerHTML = '<div class="integration-empty">Organization audit events require a provisioned tenant ID.</div>';
+    return;
+  }
+  list.innerHTML = '<div class="command-loading">Loading organization members…</div>';
+  audit.innerHTML = '<div class="command-loading">Loading organization audit events…</div>';
+  try {
+    const [memberData, auditData] = await Promise.all([
+      api("/api/organizations/" + encodeURIComponent(organizationId) + "/members"),
+      api("/api/organizations/" + encodeURIComponent(organizationId) + "/audit-events")
+    ]);
+    list.innerHTML = (memberData.members || []).map((member) => {
+      const subject = String(member.subject_id || "");
+      const role = String(member.role || "viewer");
+      const status = String(member.status || "invited");
+      const editable = ["active", "suspended"].includes(status);
+      const roleOptions = ["owner", "administrator", "operator", "viewer"].map((value) =>
+        '<option value="' + value + '"' + (value === role ? " selected" : "") + '>' + value.toUpperCase() + '</option>'
+      ).join("");
+      const statusOptions = ["active", "suspended", "revoked"].map((value) =>
+        '<option value="' + value + '"' + (value === status ? " selected" : "") + '>' + value.toUpperCase() + '</option>'
+      ).join("");
+      return '<article class="integration-row" data-organization-member="' + escapeHtml(subject) + '">' +
+        '<div><strong>' + escapeHtml(role.toUpperCase()) + ' · ' + escapeHtml(status.toUpperCase()) + '</strong>' +
+        '<small>Access subject: ' + escapeHtml(subject) + '</small>' +
+        '<small>Joined: ' + escapeHtml(member.joined_at || "Not recorded") + '</small></div>' +
+        (editable
+          ? '<div class="organization-member-controls"><label>Role<select data-organization-member-role>' + roleOptions + '</select></label>' +
+            '<label>Status<select data-organization-member-status>' + statusOptions + '</select></label>' +
+            '<button class="secondary-button" type="button" data-save-organization-member>Save membership</button></div>'
+          : '<span class="integration-state state-catalog">NO DIRECT EDIT</span>') +
+        '</article>';
+    }).join("") || '<div class="integration-empty">No organization memberships have been recorded.</div>';
+    audit.innerHTML = (auditData.events || []).map((event) =>
+      '<article class="integration-row"><div><strong>' + escapeHtml(event.event_type || "Organization event") + '</strong>' +
+      '<small>Actor: ' + escapeHtml(event.actor_subject || "Unavailable") + '</small>' +
+      '<small>Target: ' + escapeHtml(event.target_subject || "—") + ' · ' + escapeHtml(event.created_at || "") + '</small>' +
+      '<small>' + escapeHtml(JSON.stringify(event.details || {})) + '</small></div>' +
+      '<span class="integration-state state-catalog">AUDITED</span></article>'
+    ).join("") || '<div class="integration-empty">No organization governance events have been recorded.</div>';
+  } catch (error) {
+    list.textContent = error.message + " Confirm that the canonical organization and active administrator membership are provisioned.";
+    audit.textContent = "Organization audit events are unavailable until tenant access is authorized.";
   }
 };
 const loadAdmin = async () => {
@@ -2267,7 +2382,35 @@ for (const selector of ["#ai-model-search", "#ai-model-provider-filter", "#ai-mo
   $(selector).addEventListener("change", filterAIProviders);
 }
 $("#refresh-mcp").addEventListener("click", loadMCPRegistry);
+$("#load-organization-context").addEventListener("click", loadOrganizationTenantContext);
+$("#organization-context-select").addEventListener("change", (event) => activateOrganizationContext(event.target.value));
 $("#load-organization-invitations").addEventListener("click", loadOrganizationInvitations);
+$("#load-organization-members").addEventListener("click", loadOrganizationMembers);
+$("#organization-tenant-members").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-save-organization-member]");
+  if (!button) return;
+  const row = button.closest("[data-organization-member]");
+  const organizationId = $("#organization-id").value.trim();
+  if (!row || organizationId.length < 16 || organizationId.length > 80) return;
+  const nextRole = row.querySelector("[data-organization-member-role]").value;
+  const nextStatus = row.querySelector("[data-organization-member-status]").value;
+  if (nextStatus === "revoked" && !window.confirm("Revoke this organization membership? This cannot be silently reactivated.")) return;
+  button.disabled = true;
+  try {
+    await api("/api/organizations/" + encodeURIComponent(organizationId) + "/members", {
+      method: "PATCH",
+      body: JSON.stringify({
+        subject_id: row.dataset.organizationMember,
+        role: nextRole,
+        status: nextStatus
+      })
+    });
+    $("#organization-notice").textContent = "Organization membership updated and audit event recorded.";
+    await loadOrganizationMembers();
+  } catch (error) {
+    $("#organization-notice").textContent = error.message + " The server enforces organization roles and last-owner protection.";
+  } finally { button.disabled = false; }
+});
 $("#organization-invitation-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
@@ -2288,6 +2431,7 @@ $("#organization-invitation-form").addEventListener("submit", async (event) => {
     $("#organization-invitation-token").textContent = "One-time invitation token — copy and deliver securely now: " + result.invitation.token;
     form.elements.email.value = "";
     await loadOrganizationInvitations();
+    await loadOrganizationMembers();
   } catch (error) {
     $("#organization-invitations").textContent = error.message;
   } finally { button.disabled = false; }
