@@ -170,3 +170,28 @@ test("provider connection chart shows an honest empty state when there are no pr
   context.renderProviderConnectionStackedChart({ connectionsByProvider: [] });
   assert.match(elements["#analytics-provider-stacked-bar"].innerHTML, /No provider connection records/);
 });
+
+
+test("command home HTML exposes the three operational chart mount points", async () => {
+  for (const id of [
+    "command-analytics-status-bar",
+    "command-analytics-status-donut",
+    "command-analytics-history-line"
+  ]) assert.match(html, new RegExp('id="' + id + '"'));
+  assert.match(html, /aria-label="Operational dashboard charts"/);
+});
+
+test("Analytics page exposes every chart mount point and the responsive chart layout", async () => {
+  const css = await readFile(new URL("../public/styles.css", import.meta.url), "utf8");
+  for (const id of [
+    "analytics-status-bar",
+    "analytics-status-donut",
+    "analytics-history-line",
+    "analytics-project-grouped-bar",
+    "analytics-provider-stacked-bar",
+    "analytics-trend-range"
+  ]) assert.match(html, new RegExp('id="' + id + '"'));
+  assert.match(css, /\.analytics-chart-grid/);
+  assert.match(css, /\.analytics-chart-card/);
+  assert.match(css, /@media\(max-width:700px\).*analytics-chart-grid/s);
+});
