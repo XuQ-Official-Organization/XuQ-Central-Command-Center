@@ -217,3 +217,42 @@ test("migration schema can be installed without a workspace, but dry-run and dat
     database.close();
   }
 });
+
+
+test("migration transaction aborts when reviewed project rows change after preview", async () => {
+  const { database, DB } = fixture();
+  try {
+    await applyBaseSchema(database);
+    seedReviewedProductionBaseline(database);
+    let migrationBatchReached = false;
+    const racingDB = {
+      prepare: (sql) => DB.prepare(sql),
+      async batch(statements) {
+        if (!migrationBatchReached && /^\s*WITH expected_projects/i.test(statements[0]?.sql ?? "")) {
+          migrationBatchReached = true;
+          database.prepare("UPDATE projects SET name = ? WHERE id = ?")
+            .run("Changed after preview", "current-0");
+        }
+        return DB.batch(statements);
+      }
+    };
+    const service = await loadMigrationService();
+    const before = await service.getSharedWorkspaceMigrationPreview({ DB: racingDB });
+    assert.equal(before.safeToApply, true);
+
+    const result = await service.applySharedWorkspaceMigration(
+      { DB: racingDB }, actor, before.fingerprint, "CONSOLIDATE_SHARED_WORKSPACE_DATA"
+    );
+
+    assert.equal(migrationBatchReached, true);
+    assert.equal(result.applied, false);
+    assert.equal(result.error, "migration_transaction_failed_no_rows_were_committed");
+    assert.equal(database.prepare("SELECT COUNT(*) AS n FROM projects WHERE owner_id IN (?, ?)").get(legacyA, legacyB).n, 17);
+    assert.equal(database.prepare("SELECT COUNT(*) AS n FROM projects WHERE owner_id = ?").get(workspace).n, 0);
+    assert.equal(database.prepare("SELECT COUNT(*) AS n FROM organization_legacy_owner_partitions").get().n, 0);
+    assert.equal(database.prepare("SELECT COUNT(*) AS n FROM organization_audit_events").get().n, 0);
+    assert.equal(database.prepare("SELECT name FROM projects WHERE id = ?").get("current-0").name, "Changed after preview");
+  } finally {
+    database.close();
+  }
+});
