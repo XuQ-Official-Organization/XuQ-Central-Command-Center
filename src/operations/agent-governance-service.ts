@@ -75,8 +75,8 @@ export async function createAgentVersion(
   };
   const versionId = crypto.randomUUID();
   const results = await env.DB.batch([
-    env.DB.prepare("UPDATE agent_profiles SET display_name = ?, role = ?, description = ?, capabilities_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND updated_at = ? AND status <> 'archived'")
-      .bind(displayName, role, description, JSON.stringify(cleanCapabilities), agentId, ownerId, current.updated_at),
+    env.DB.prepare("UPDATE agent_profiles SET display_name = ?, role = ?, description = ?, capabilities_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND updated_at = ? AND display_name = ? AND role = ? AND description = ? AND capabilities_json = ? AND status <> 'archived'")
+      .bind(displayName, role, description, JSON.stringify(cleanCapabilities), agentId, ownerId, current.updated_at, current.display_name, current.role, current.description, current.capabilities_json),
     env.DB.prepare("INSERT INTO agent_versions (id, owner_id, agent_id, version_number, profile_snapshot_json, change_note, created_by) SELECT ?, ?, ?, COALESCE(MAX(version_number),0)+1, ?, ?, ? FROM agent_versions WHERE owner_id = ? AND agent_id = ? AND changes() = 1")
       .bind(versionId, ownerId, agentId, JSON.stringify(snapshot), changeNote, actorId, ownerId, agentId),
     env.DB.prepare("INSERT INTO agent_events (id, owner_id, agent_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'agent.version.created', ? WHERE changes() = 1")
