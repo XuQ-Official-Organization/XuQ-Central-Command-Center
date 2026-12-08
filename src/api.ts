@@ -2534,7 +2534,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     if (parentId === id) return json({ error: "A project cannot be its own parent." }, 400);
     if (parentId && !(await ownsProject(env, ownerId, parentId))) return json({ error: "Choose a parent in your workspace." }, 400);
     if (parentId) {
-      const descendants = await env.DB.prepare("WITH RECURSIVE tree(id) AS (SELECT id FROM projects WHERE parent_id = ? AND owner_id = ? UNION ALL SELECT p.id FROM projects p JOIN tree t ON p.parent_id = t.id WHERE p.owner_id = ?) SELECT id FROM tree").bind(id, ownerId, actorSubject).all<{id:string}>();
+      const descendants = await env.DB.prepare("WITH RECURSIVE tree(id) AS (SELECT id FROM projects WHERE parent_id = ? AND owner_id = ? UNION ALL SELECT p.id FROM projects p JOIN tree t ON p.parent_id = t.id WHERE p.owner_id = ?) SELECT id FROM tree").bind(id, ownerId, ownerId).all<{id:string}>();
       if (descendants.results.some((row) => row.id === parentId)) return json({ error: "Moving this item would create a hierarchy loop." }, 400);
     }
     const status = body.status === undefined ? current.status : ["active", "paused", "archived"].includes(String(body.status)) ? String(body.status) : current.status;
