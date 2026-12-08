@@ -174,3 +174,30 @@ Do not change legacy owner-scoped records to organization scope by a broad SQL r
 ### Release gate
 
 The current Organization membership feature is not a tenant migration. The additive `0027_organization_tenant_identity.sql` intentionally creates organization/membership tables but does not backfill existing module data. The legacy `owner_id` data model and global `ensureOwnerData(env, ownerId)` bootstrap remain in use for ordinary modules. Production release must remain blocked until the sequence above is implemented and verified; do not apply migration 0027 or any future tenant migration to production based only on CI or source inspection.
+
+
+## Architecture clarification — one XûQ workspace, not multiple customer organizations — 2026-12-08
+
+**Owner intent clarified:** XûQ Central Command Center is a private, single control workspace for the XûQ ecosystem. The application must not assume that the owner wants a multi-customer SaaS product or a directory of unrelated organizations.
+
+### Canonical model
+
+- The product has **one canonical workspace**: XûQ Central Command Center / the XûQ ecosystem workspace.
+- The existing `organizations` and `organization_id` schema names may be retained as an internal implementation detail for the one workspace record; they do not imply a separate legal entity, an external GitHub organization, or support for creating multiple customer tenants.
+- The Organization module should manage this workspace's identity, its authenticated members/roles (if enabled), invitations and audit history. It should not expose create/switch-between-many-organizations behavior unless the owner later explicitly requests that product scope.
+- GitHub's `XuQ-Official-Organization` is a separate external integration/account boundary. It is not the canonical database workspace ID.
+- A Cloudflare Access `sub` remains the authenticated person identifier. A trusted membership record maps that subject to the single XûQ workspace and role. Do not infer membership from an email address or a connected Cloudflare account identity alone.
+- Existing `owner_id` records must not be blindly reassigned to an organization ID. Preserve the current per-subject isolation until the owner identity mapping and sharing semantics are explicitly verified.
+
+### Revised implementation sequence
+
+1. Define and provision exactly one stable XûQ workspace record and its initial owner membership from the verified Access subject. Do not create arbitrary organizations or infer an ID from a display name.
+2. Decide which existing owner-scoped records belong to the workspace owner and which, if any, should be shared with invited workspace members. Keep private-by-default behavior until that policy is explicit.
+3. If the workspace will support multiple authenticated members accessing shared data, add a trusted subject-to-workspace membership check and migrate each relevant table/query/route to the single workspace boundary. Preserve private records where the owner has not approved sharing.
+4. If the product remains single-user, retain the existing Access-subject `owner_id` boundary; do not perform a needless owner-to-organization data migration merely to satisfy a multi-tenant architecture pattern.
+5. Remove or hide multi-organization discovery/selection UX that is not part of the single-workspace product contract. Keep member administration only if it serves the one workspace and is protected by role checks.
+6. Test both the intended single-owner flow and, if member sharing is implemented, invited-member role boundaries and cross-user isolation. Do not invent a second customer organization just to test a multi-tenant SaaS model; use isolated test fixtures that cannot affect production data.
+
+### Release-gate correction
+
+The prior section's phrase “canonical organization-wide tenant migration” is too broad for the clarified product intent. The actual blocker is **a consistent, verified single-workspace identity and authorization model**. A full multi-customer organization platform is not a release requirement. Whether owner-scoped data must be migrated depends on the final single-workspace sharing policy; until that is established, do not rewrite production data or apply a tenant migration. The source/runtime security and release gates remain in force.
