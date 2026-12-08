@@ -6,6 +6,18 @@ const LEGACY_PARTITIONS = [
   { id: "cefa0d78-f9f8-55a4-a036-a011064e4502", label: "primary-workspace-partition-2026-12-06" }
 ] as const;
 
+const EXPECTED_PARTITION_A: Record<string, number> = { projects: 8 };
+const EXPECTED_PARTITION_B: Record<string, number> = {
+  projects: 9,
+  admin_account_profiles: 1,
+  admin_memberships: 1,
+  admin_notification_preferences: 1,
+  admin_preferences: 1,
+  ai_provider_policy: 1,
+  central_agent_profiles: 1,
+  mcp_policy: 1
+};
+
 const OWNER_SCOPED_TABLES = [
   "action_approval_events","action_approvals","admin_account_profiles","admin_audit_events","admin_memberships",
   "admin_notification_preferences","admin_preferences","agent_assignments","agent_events","agent_profiles",
@@ -26,6 +38,8 @@ const OWNER_SCOPED_TABLES = [
 interface TableCounts {
   table: string;
   legacyRows: number;
+  partitionARows: number;
+  partitionBRows: number;
   canonicalRows: number;
   unexpectedRows: number;
 }
@@ -71,10 +85,14 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
     const countStatements = OWNER_SCOPED_TABLES.map((table) => env.DB.prepare(
       `SELECT
         SUM(CASE WHEN owner_id IN (?, ?) THEN 1 ELSE 0 END) AS legacy_rows,
+        SUM(CASE WHEN owner_id = ? THEN 1 ELSE 0 END) AS partition_a_rows,
+        SUM(CASE WHEN owner_id = ? THEN 1 ELSE 0 END) AS partition_b_rows,
         SUM(CASE WHEN owner_id = ? THEN 1 ELSE 0 END) AS canonical_rows,
         SUM(CASE WHEN owner_id NOT IN (?, ?, ?) THEN 1 ELSE 0 END) AS unexpected_rows
        FROM ${table}`
     ).bind(
+      LEGACY_PARTITIONS[0].id,
+      LEGACY_PARTITIONS[1].id,
       LEGACY_PARTITIONS[0].id,
       LEGACY_PARTITIONS[1].id,
       WORKSPACE_ID,
@@ -104,6 +122,8 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
       return {
         table,
         legacyRows: count(row?.legacy_rows),
+        partitionARows: count(row?.partition_a_rows),
+        partitionBRows: count(row?.partition_b_rows),
         canonicalRows: count(row?.canonical_rows),
         unexpectedRows: count(row?.unexpected_rows)
       };
@@ -128,8 +148,9 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
     if (completedPartitions !== 0 && completedPartitions !== 2) notes.push("A partial migration marker exists; automatic migration is blocked.");
     if (canonicalRows > 0) notes.push("The canonical workspace already contains owner-scoped records; review is required before consolidation.");
     if (unexpectedRows > 0) notes.push("Additional owner partitions exist beyond the two audited sources.");
-    if (projectCount !== 17 || duplicateNameGroups.length !== 8 || controlPlaneRows !== 7) {
-      notes.push("Production data no longer matches the reviewed audit baseline (17 projects, 8 duplicate-name groups, 7 control-plane records).");
+    if (projectCount !== 17 || duplicateNameGroups.length !== 8 || controlPlaneRows !== 7 ||
+        projects.some((project) => project.status !== "active")) {
+      notes.push("Production data no longer matches the reviewed audit baseline (17 active projects, 8 duplicate-name groups, 7 control-plane records).");
     }
     if (shortcutCount !== 0 || resourceInventoryRows !== 0) {
       notes.push("Shortcut or resource inventory rows are present and require a refreshed migration review.");
@@ -143,6 +164,11 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
       canonicalRows === 0 &&
       unexpectedRows === 0 &&
       projectCount === 17 &&
+      tableCounts.every((item) =>
+        item.partitionARows === (EXPECTED_PARTITION_A[item.table] ?? 0) &&
+        item.partitionBRows === (EXPECTED_PARTITION_B[item.table] ?? 0)
+      ) &&
+      projects.every((project) => project.status === "active") &&
       duplicateNameGroups.length === 8 &&
       controlPlaneRows === 7 &&
       shortcutCount === 0 &&
@@ -219,7 +245,6 @@ export async function applySharedWorkspaceMigration(
     return { applied: false, preview: before, error: "migration_preview_changed_or_not_safe" };
   }
 
-  const rowCounts = new Map(before.tableCounts.map((item) => [item.table, item.legacyRows]));
   const statements = [
     ...LEGACY_PARTITIONS.map((partition) => env.DB.prepare(
       "INSERT INTO organization_legacy_owner_partitions (legacy_owner_id, organization_id, source_label, row_counts_json) VALUES (?, ?, ?, ?) ON CONFLICT(legacy_owner_id) DO NOTHING"
@@ -227,11 +252,22 @@ export async function applySharedWorkspaceMigration(
       partition.id,
       WORKSPACE_ID,
       partition.label,
-      JSON.stringify(Object.fromEntries(before.tableCounts.map((item) => [item.table, item.table === "projects" ? (partition.id === LEGACY_PARTITIONS[0].id ? 8 : 9) : 0])))
+      JSON.stringify(Object.fromEntries(before.tableCounts.map((item) => [
+        item.table,
+        partition.id === LEGACY_PARTITIONS[0].id ? item.partitionARows : item.partitionBRows
+      ])))
     )),
     ...OWNER_SCOPED_TABLES.map((table) => env.DB.prepare(
       `UPDATE ${table} SET owner_id = ? WHERE owner_id IN (?, ?)`
-    ).bind(WORKSPACE_ID, LEGACY_PARTITIONS[0].id, LEGACY_PARTITIONS[1].id))
+    ).bind(WORKSPACE_ID, LEGACY_PARTITIONS[0].id, LEGACY_PARTITIONS[1].id)),
+    env.DB.prepare(
+      "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, details_json) VALUES (?, ?, ?, 'organization.legacy_owner_partitions.consolidated', ?)"
+    ).bind(
+      crypto.randomUUID(),
+      WORKSPACE_ID,
+      actorSubject,
+      JSON.stringify({ projectCount: before.projectCount, controlPlaneRows: before.controlPlaneRows, duplicateNameGroups: before.duplicateNameGroups.length })
+    )
   ];
 
   try {
@@ -246,17 +282,8 @@ export async function applySharedWorkspaceMigration(
 
   const after = await getSharedWorkspaceMigrationPreview(env);
   if (after.status !== "complete" || after.legacyRows !== 0 || after.canonicalRows !== 24) {
-    return { applied: false, preview: after, error: "post_migration_verification_failed" };
+    return { applied: true, preview: after, error: "post_migration_verification_failed_review_required" };
   }
-
-  await env.DB.prepare(
-    "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, details_json) VALUES (?, ?, ?, 'organization.legacy_owner_partitions.consolidated', ?)"
-  ).bind(
-    crypto.randomUUID(),
-    WORKSPACE_ID,
-    actorSubject,
-    JSON.stringify({ projectCount: before.projectCount, controlPlaneRows: before.controlPlaneRows, duplicateNameGroups: before.duplicateNameGroups.length })
-  ).run();
 
   return { applied: true, preview: after };
 }
