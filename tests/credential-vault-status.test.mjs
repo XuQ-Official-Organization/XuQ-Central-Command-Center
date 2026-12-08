@@ -9,13 +9,13 @@ const compiled = ts.transpileModule(source, {
 }).outputText;
 const vault = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
 
-const makeEnv = (rows, keyVersion = "2", key = Buffer.alloc(32).toString("base64url")) => {
+const makeEnv = (rows, keyVersion = "2", key = Buffer.alloc(32).toString("base64url"), keyV1 = Buffer.alloc(32, 1).toString("base64url")) => {
   const queries = [];
   return {
     queries,
     env: {
       PROVIDER_CREDENTIAL_ENCRYPTION_KEY_VERSION: keyVersion,
-      PROVIDER_CREDENTIAL_ENCRYPTION_KEY_V2: key,
+      PROVIDER_CREDENTIAL_ENCRYPTION_KEY_V1: keyV1,\n      PROVIDER_CREDENTIAL_ENCRYPTION_KEY_V2: key,
       DB: {
         prepare(sql) {
           let values = [];
@@ -44,7 +44,7 @@ test("credential vault inventory returns owner-scoped key-version counts without
   const result = await vault.getCredentialVaultStatus(env, "workspace-owner");
   assert.equal(result.algorithm, "AES-256-GCM");
   assert.equal(result.active_key_version, 2);
-  assert.equal(result.configuration_status, "ready");
+  assert.equal(result.configuration_status, "ready");\n  assert.equal(result.key_configuration.version_1_status, "ready");\n  assert.equal(result.key_configuration.version_2_status, "ready");\n  assert.equal(result.unavailable_credential_count, 0);
   assert.equal(result.total_credentials, 6);
   assert.equal(result.rotation_required_count, 3);
   assert.equal(result.rotation_execution_enabled, false);
@@ -83,4 +83,26 @@ test("credential vault inventory rejects an invalid owner before querying D1", a
   const { env, queries } = makeEnv({});
   await assert.rejects(() => vault.getCredentialVaultStatus(env, ""), /Credential vault owner is invalid/);
   assert.equal(queries.length, 0);
+});
+
+
+test("credential vault reports missing or malformed historical keys used by stored credentials", async () => {
+  const rows = {
+    provider: [{ key_version: 1, total: 2 }],
+    ai_provider: [{ key_version: 2, total: 1 }],
+    mcp: []
+  };
+  const missingHistorical = makeEnv(rows, "2", Buffer.alloc(32).toString("base64url"), "");
+  const missingResult = await vault.getCredentialVaultStatus(missingHistorical.env, "owner");
+  assert.equal(missingResult.configuration_status, "missing_credential_key");
+  assert.equal(missingResult.key_configuration.active_key_configured, true);
+  assert.equal(missingResult.key_configuration.version_1_status, "missing");
+  assert.equal(missingResult.unavailable_credential_count, 2);
+  assert.equal(missingResult.rotation_required_count, 2);
+
+  const malformedHistorical = makeEnv(rows, "2", Buffer.alloc(32).toString("base64url"), "not-a-valid-key");
+  const malformedResult = await vault.getCredentialVaultStatus(malformedHistorical.env, "owner");
+  assert.equal(malformedResult.configuration_status, "missing_credential_key");
+  assert.equal(malformedResult.key_configuration.version_1_status, "invalid");
+  assert.equal(malformedResult.unavailable_credential_count, 2);
 });
