@@ -55,10 +55,10 @@ const makeDb = async () => {
 };
 
 const seedAgent = (database, owner = "owner-a", id = "agent-a") => {
-  database.prepare("INSERT INTO agent_profiles (id, owner_id, display_name, role, description) VALUES (?, ?, ?, ?, ?)")
-    .run(id, owner, "Research Agent", "Research", "Research only");
+  database.prepare("INSERT INTO agent_profiles (id, owner_id, display_name, role, description, agent_type, provider_key, model_key, operating_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(id, owner, "Research Agent", "Research", "Research only", "human", "openai", "gpt-test", "approval_required");
   database.prepare("INSERT INTO agent_versions (id, owner_id, agent_id, version_number, profile_snapshot_json, created_by) VALUES (?, ?, ?, 1, ?, ?)")
-    .run("version-initial-" + id, owner, id, JSON.stringify({ display_name: "Research Agent", role: "Research", description: "Research only", capabilities_json: "[]", agent_type: "assistant", provider_key: null, model_key: null, operating_mode: "manual" }), owner);
+    .run("version-initial-" + id, owner, id, JSON.stringify({ display_name: "Research Agent", role: "Research", description: "Research only", capabilities_json: "[]", agent_type: "human", provider_key: "openai", model_key: "gpt-test", operating_mode: "approval_required" }), owner);
 };
 
 test("AI Workforce governance migration creates tenant-scoped immutable and constrained records", async () => {
@@ -107,9 +107,11 @@ test("agent version history updates the profile atomically and retains immutable
     assert.equal(restored.version_number, 3);
     assert.equal(restored.created_by, "actor-a");
     assert.match(restored.change_note, /^Restore from version 1:/);
-    const restoredProfile = database.prepare("SELECT display_name, role, description, capabilities_json FROM agent_profiles WHERE id = 'agent-a'").get();
+    const restoredProfile = database.prepare("SELECT display_name, role, description, agent_type, provider_key, model_key, capabilities_json, operating_mode FROM agent_profiles WHERE id = 'agent-a'").get();
     assert.deepEqual({ ...restoredProfile }, {
-      display_name: "Research Agent", role: "Research", description: "Research only", capabilities_json: "[]"
+      display_name: "Research Agent", role: "Research", description: "Research only",
+      agent_type: "human", provider_key: "openai", model_key: "gpt-test",
+      capabilities_json: "[]", operating_mode: "approval_required"
     });
     assert.deepEqual(database.prepare("SELECT version_number FROM agent_versions WHERE owner_id = 'owner-a' AND agent_id = 'agent-a' ORDER BY version_number").all().map((row) => row.version_number), [1, 2, 3]);
     await assert.rejects(() => service.restoreAgentVersion(env, "owner-b", "actor-b", "agent-a", "version-initial-agent-a", "Cross-tenant"), /agent_version_not_found/);
