@@ -1,4 +1,11 @@
 import { authenticate } from "./auth";
+import {
+  authenticateGitHubSession,
+  handleGitHubOAuthCallback,
+  handleGitHubOAuthLogout,
+  handleGitHubOAuthStart,
+  resolveCloudflareAccessWorkspaceIdentity
+} from "./github-oauth";
 import { handleApi } from "./api";
 import type { Env } from "./types";
 import indexHtml from "../public/index.html";
@@ -62,6 +69,15 @@ const staticAsset = (pathname: string): Response => {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname === "/auth/github/start") {
+      return secure(await handleGitHubOAuthStart(request, env));
+    }
+    if (url.pathname === "/auth/github/callback") {
+      return secure(await handleGitHubOAuthCallback(request, env));
+    }
+    if (url.pathname === "/auth/github/logout") {
+      return secure(await handleGitHubOAuthLogout(request, env));
+    }
     if (url.pathname.startsWith("/api/")) {
       if (request.method === "OPTIONS") return secure(new Response(null, { status: 204, headers: {
         "Allow": "GET, POST, PATCH, DELETE, OPTIONS",
@@ -69,9 +85,13 @@ export default {
         "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type"
       }}));
-      const identity = await authenticate(request, env);
+      const githubIdentity = await authenticateGitHubSession(request, env);
+      const accessIdentity = githubIdentity ? null : await authenticate(request, env);
+      const identity = githubIdentity ?? (accessIdentity
+        ? await resolveCloudflareAccessWorkspaceIdentity(env, accessIdentity)
+        : null);
       if (!identity) return secure(Response.json({ error: "Authentication required." }, { status: 401, headers: { "Cache-Control": "no-store" } }));
-      return secure(await handleApi(request, env, identity.sub, identity.email));
+      return secure(await handleApi(request, env, identity.workspaceId, identity.email, identity.actorSubject));
     }
     return secure(staticAsset(url.pathname));
   }
