@@ -179,3 +179,86 @@ The cases cover representative foreign-owner identifiers, mutation denial before
 4. Keep the legacy owner boundary in force until an explicit owner-approved data-sharing model and verified principal mapping exist.
 
 **Updated assessment:** Existing service-level isolation coverage is meaningful but does not close the route-wide authorization audit. The release blocker remains open. No application code, production/staging data, settings, secrets, or deployment were changed during this review.
+
+
+## Supplemental literal API dispatcher inventory — 2026-12-08
+
+A fresh lexical scan of `src/api.ts` at candidate head `e6f9d8c8cc6e85fa82754d8d410c195aecb11522` found 67 explicit method/path dispatcher branches. This is an inventory for review, **not** proof that each route's complete nested-resource authorization is correct. Dynamic `path.match(...)` routes and helper-dispatched operations require separate treatment.
+
+| Method | Literal path | Source line |
+|---|---|---:|
+| `GET` | `/api/health` | 144 |
+| `POST` | `/api/import/restore` | 189 |
+| `GET` | `/api/import/restore/status` | 232 |
+| `POST` | `/api/import/preview` | 259 |
+| `POST` | `/api/organization-invitations/accept` | 318 |
+| `GET` | `/api/organization-memberships` | 335 |
+| `GET` | `/api/organization-context` | 342 |
+| `GET` | `/api/security/credential-vault-status` | 409 |
+| `GET` | `/api/monitoring/incidents` | 671 |
+| `POST` | `/api/monitoring/evaluate` | 679 |
+| `GET` | `/api/monitoring/overview` | 715 |
+| `GET` | `/api/analytics/snapshots` | 723 |
+| `POST` | `/api/analytics/snapshots` | 731 |
+| `GET` | `/api/analytics/projects` | 742 |
+| `GET` | `/api/analytics/overview` | 746 |
+| `GET` | `/api/mcp` | 754 |
+| `GET` | `/api/ai-providers` | 883 |
+| `POST` | `/api/ai-provider-connections` | 888 |
+| `POST` | `/api/ai-model-profiles` | 965 |
+| `POST` | `/api/ai-routing-profiles` | 991 |
+| `GET` | `/api/automations` | 1022 |
+| `POST` | `/api/automations` | 1026 |
+| `GET` | `/api/conversations` | 1202 |
+| `POST` | `/api/conversations` | 1206 |
+| `GET` | `/api/ai-offices` | 1292 |
+| `POST` | `/api/ai-offices` | 1296 |
+| `GET` | `/api/ai-office-handoffs` | 1388 |
+| `POST` | `/api/ai-office-handoffs` | 1392 |
+| `GET` | `/api/central-agent/overview` | 1447 |
+| `POST` | `/api/central-agent/intakes` | 1459 |
+| `GET` | `/api/orchestration-plans` | 1483 |
+| `POST` | `/api/orchestration-plans` | 1487 |
+| `GET` | `/api/agents` | 1547 |
+| `POST` | `/api/agents` | 1551 |
+| `GET` | `/api/agent-performance` | 1584 |
+| `GET` | `/api/agent-assignments` | 1588 |
+| `GET` | `/api/agent-events` | 1593 |
+| `GET` | `/api/knowledge/freshness` | 1664 |
+| `GET` | `/api/knowledge/index/status` | 1668 |
+| `POST` | `/api/knowledge/index/backfill` | 1676 |
+| `POST` | `/api/knowledge/index/verify` | 1689 |
+| `GET` | `/api/knowledge` | 1702 |
+| `POST` | `/api/knowledge` | 1713 |
+| `GET` | `/api/providers` | 1791 |
+| `GET` | `/api/approvals` | 1795 |
+| `GET` | `/api/approval-events` | 1802 |
+| `POST` | `/api/approvals` | 1816 |
+| `POST` | `/api/github/installations/start` | 1861 |
+| `GET` | `/api/github/installations/callback` | 1886 |
+| `GET` | `/api/github/repository-insights` | 1941 |
+| `GET` | `/api/github/pull-requests` | 2012 |
+| `GET` | `/api/provider-connections` | 2047 |
+| `POST` | `/api/provider-connections/verify` | 2057 |
+| `POST` | `/api/provider-connections` | 2077 |
+| `GET` | `/api/resources` | 2345 |
+| `GET` | `/api/provider-sync-state` | 2397 |
+| `GET` | `/api/audit-events/export` | 2404 |
+| `GET` | `/api/audit-events` | 2423 |
+| `GET` | `/api/operations` | 2430 |
+| `GET` | `/api/projects` | 2495 |
+| `POST` | `/api/projects` | 2499 |
+| `POST` | `/api/shortcuts` | 2549 |
+| `GET` | `/api/export` | 2602 |
+| `POST` | `/api/import` | 2620 |
+| `PATCH` | `/api/admin/profile` | 2718 |
+| `PATCH` | `/api/admin/preferences` | 2735 |
+| `PATCH` | `/api/admin/notifications` | 2749 |
+
+### Required next audit pass
+
+For every route above and every dynamic matcher, record: accepted HTTP method; authentication principal source; role/owner gate; request schema and CSRF boundary; handler; service calls; every SQL table and predicate; nested parent/child ownership joins; side effects; audit event; negative tests for a foreign principal; and any background/async continuation. Routes that read or mutate multiple resource families must be decomposed into separate operations. Do not mark a route verified from a global `ensureOwnerData` call or a static source-pattern assertion alone.
+
+The existing single-workspace decision remains unchanged: preserve the two observed project owner partitions until trusted principals are mapped and sharing intent is explicitly confirmed. The requested Cloudflare account-member OR GitHub Organization Owner authentication rule remains unimplemented; installation identity validation is not human Owner authentication.
+
+This inventory was generated from source text and should be refreshed whenever `src/api.ts` changes. It is not a substitute for runtime authorization tests.
