@@ -968,7 +968,21 @@ const renderAgentGovernance = (governance) => {
   $("#agent-governance-versions").innerHTML = versions.length ? versions.map((item) => {
     let snapshot = {};
     try { snapshot = JSON.parse(item.profile_snapshot_json || "{}"); } catch {}
-    return '<article class="integration-row"><div><strong>'+escapeHtml(item.agent_name)+' · v'+escapeHtml(item.version_number)+'</strong><small>'+escapeHtml(snapshot.role || "Profile snapshot")+' · '+escapeHtml(item.change_note || "")+'</small><small>Created '+escapeHtml(item.created_at)+' by '+escapeHtml(item.created_by)+'</small></div><div><span class="integration-state state-catalog">IMMUTABLE</span><button class="mini-button" type="button" data-restore-agent-version="'+escapeHtml(item.id)+'" data-restore-agent="'+escapeHtml(item.agent_id)+'" data-version-number="'+escapeHtml(item.version_number)+'">Restore as new version</button></div></article>';
+    const currentAgent = state.agents.find((agent) => agent.id === item.agent_id);
+    let snapshotCapabilities = [];
+    let currentCapabilities = [];
+    try { snapshotCapabilities = JSON.parse(snapshot.capabilities_json || "[]"); } catch {}
+    try { currentCapabilities = JSON.parse(currentAgent?.capabilities_json || "[]"); } catch {}
+    const comparisons = [
+      ["Display name", snapshot.display_name, currentAgent?.display_name],
+      ["Role", snapshot.role, currentAgent?.role],
+      ["Description", snapshot.description, currentAgent?.description],
+      ["Capabilities", Array.isArray(snapshotCapabilities) ? snapshotCapabilities.join(", ") : "", Array.isArray(currentCapabilities) ? currentCapabilities.join(", ") : ""]
+    ].filter(([, before, after]) => String(before ?? "") !== String(after ?? ""));
+    const comparison = currentAgent
+      ? '<details class="agent-version-diff"><summary>Compare with current ('+comparisons.length+' changed)</summary>'+(comparisons.length ? comparisons.map(([label,before,after])=>'<div class="agent-version-diff-row"><strong>'+escapeHtml(label)+'</strong><small>Version: '+escapeHtml(before ?? "—")+'</small><small>Current: '+escapeHtml(after ?? "—")+'</small></div>').join("") : '<small>This version matches the current editable profile fields.</small>')+'</details>'
+      : "";
+    return '<article class="integration-row"><div><strong>'+escapeHtml(item.agent_name)+' · v'+escapeHtml(item.version_number)+'</strong><small>'+escapeHtml(snapshot.role || "Profile snapshot")+' · '+escapeHtml(item.change_note || "")+'</small><small>Created '+escapeHtml(item.created_at)+' by '+escapeHtml(item.created_by)+'</small>'+comparison+'</div><div><span class="integration-state state-catalog">IMMUTABLE</span><button class="mini-button" type="button" data-restore-agent-version="'+escapeHtml(item.id)+'" data-restore-agent="'+escapeHtml(item.agent_id)+'" data-version-number="'+escapeHtml(item.version_number)+'">Restore as new version</button></div></article>';
   }).join("") : '<div class="integration-empty">No profile versions are recorded.</div>';
   const permissions = governance.permissions || [];
   $("#agent-governance-permissions").innerHTML = permissions.length ? permissions.map((item) => {
