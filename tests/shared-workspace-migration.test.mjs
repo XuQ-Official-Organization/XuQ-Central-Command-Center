@@ -104,7 +104,8 @@ test("shared-workspace migration fails closed when the canonical workspace is no
   try {
     db.exec(await read("migrations/0027_organization_tenant_identity.sql"));
     db.exec(await read("migrations/0028_external_identity_and_sessions.sql"));
-    assert.throws(() => db.exec(await read("migrations/0029_shared_workspace_owner_partition.sql")), /CHECK constraint failed/);
+    const sql = await read("migrations/0029_shared_workspace_owner_partition.sql");
+    assert.throws(() => db.exec(sql), /CHECK constraint failed/);
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM projects").get().n, 0);
   } finally { db.close(); }
 });
