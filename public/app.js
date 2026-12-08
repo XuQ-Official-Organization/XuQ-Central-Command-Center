@@ -2111,10 +2111,17 @@ const loadSecurity = async () => {
     {module:"AI Offices",state:"COORDINATION METADATA",detail:"Office membership, resource links, and handoffs are stored; cross-application execution is not enabled.",view:"ai-offices"}
   ];
   $("#security-capability-boundaries").innerHTML=capabilityBoundaries.map((item)=>'<article class="security-control-card"><div><strong>'+escapeHtml(item.module)+'</strong><small>'+escapeHtml(item.detail)+'</small></div><span class="security-state unknown">'+escapeHtml(item.state)+'</span><button class="mini-button" type="button" data-security-view="'+escapeHtml(item.view)+'" aria-label="Open '+escapeHtml(item.module)+'">↗</button></article>').join("");
-  const [operationsResult,adminResult,approvalsResult,connectionsResult,mcpResult,monitoringResult,auditResult,approvalEventsResult]=await Promise.allSettled([
+  const [operationsResult,adminResult,approvalsResult,connectionsResult,mcpResult,monitoringResult,auditResult,approvalEventsResult,vaultResult]=await Promise.allSettled([
     api("/api/operations"),api("/api/admin"),api("/api/approvals"),api("/api/provider-connections"),
-    api("/api/mcp"),api("/api/monitoring/overview"),api("/api/audit-events"),api("/api/approval-events")
+    api("/api/mcp"),api("/api/monitoring/overview"),api("/api/audit-events"),api("/api/approval-events"),api("/api/security/credential-vault-status")
   ]);
+  const vault = vaultResult.status === "fulfilled" ? vaultResult.value.credential_vault : null;
+  const vaultCounts = vault?.credential_counts || {};
+  const vaultTotal = Number(vault?.total_credentials || 0);
+  const vaultRotation = Number(vault?.rotation_required_count || 0);
+  $("#security-credential-vault").textContent = vault
+    ? `${vault.algorithm || "Encryption"} · active key v${vault.active_key_version ?? "not configured"} · ${vault.configuration_status || "unknown"} · ${vaultTotal} encrypted credential(s) · ${vaultRotation} require rotation · rotation execution disabled.`
+    : "Credential vault inventory unavailable. No secret values are displayed.";
   const operations=operationsResult.status==="fulfilled"?operationsResult.value:null;
   const admin=adminResult.status==="fulfilled"?adminResult.value:null;
   const approvals=approvalsResult.status==="fulfilled"?approvalsResult.value.approvals||[]:[];
@@ -2157,7 +2164,7 @@ const loadSecurity = async () => {
   if(approvalEventsResult.status==="fulfilled")for(const item of approvalEventsResult.value.events||[]){const detail=item.details||{};activityRows.push({title:detail.action||item.event_type||"Approval event",detail:["Approval",detail.target_type,detail.target_id,item.event_type].filter(Boolean).join(" · "),created_at:item.created_at,kind:"APPROVAL"});}
   activityRows.sort((a,b)=>Date.parse(b.created_at||0)-Date.parse(a.created_at||0));
   activity.innerHTML=activityRows.length?activityRows.slice(0,8).map((item)=>'<div class="command-activity-row"><span class="command-activity-dot"></span><div><strong>'+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.detail||item.created_at||"Security event")+'</small></div><span class="command-activity-kind">'+escapeHtml(item.kind)+'</span></div>').join(""):'<div class="command-empty">No security audit events have been recorded yet.</div>';
-  const failures=[operationsResult,adminResult,approvalsResult,connectionsResult,mcpResult,monitoringResult,auditResult,approvalEventsResult].filter((item)=>item.status==="rejected").length;
+  const failures=[operationsResult,adminResult,approvalsResult,connectionsResult,mcpResult,monitoringResult,auditResult,approvalEventsResult,vaultResult].filter((item)=>item.status==="rejected").length;
   notice.textContent=failures?failures+" security data source(s) unavailable. This is a partial view, not a security certification.":"Read-only security overview refreshed. This view is operational visibility, not an independent security certification.";
 };
 const filterSecurity = () => {
