@@ -48,6 +48,25 @@ This section supersedes the older warning below that the connector identity was 
 - **Applied migration ledger:** exactly `0001_init.sql` through `0025_knowledge_search_tokens.sql` are present. `0026_project_dependencies.sql` and `0027_organization_tenant_identity.sql` are not applied. No migration was run.
 - **D1 size metadata:** `1,134,592` bytes. The table-list and migration-ledger SELECT queries reported `rows_written: 0` and `changed_db: false`.
 
+#### Production D1 owner-partition snapshot — SELECT-only
+
+A limited read-only aggregate query checked owner partition counts for the core module tables. It returned `rows_written: 0` and `changed_db: false`.
+
+| Table | Rows | Distinct `owner_id` values |
+|---|---:|---:|
+| `projects` | 17 | 2 |
+| `tasks` | 0 | 0 |
+| `conversations` | 0 | 0 |
+| `knowledge_documents` | 0 | 0 |
+| `ai_offices` | 0 | 0 |
+| `agent_profiles` | 0 | 0 |
+| `automation_workflows` | 0 | 0 |
+| `mcp_servers` | 0 | 0 |
+| `provider_connections` | 0 | 0 |
+| `resource_inventory` | 0 | 0 |
+
+The 17 existing projects are split across **two distinct owner principals**, with 9 rows under one and 8 under the other. The subject IDs were intentionally not copied into this report. This disproves any assumption that production project data is already a single-owner partition. Do not collapse, merge, or reassign those records to a workspace until both principals are identified through trusted Access identity evidence and the owner explicitly confirms whether their project sets should be shared. Preserve existing `owner_id` isolation meanwhile.
+
 #### Critical Access policy account-boundary mismatch
 
 A read-only lookup of the Access application for `xuq-central-command-center.xuq-official.workers.dev` returned:
