@@ -7,15 +7,16 @@ const migration = await readFile(new URL("../migrations/0027_organization_tenant
 const source = await readFile(new URL("../src/operations/organization-bootstrap-service.ts", import.meta.url), "utf8");
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
 const service = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
-test("migration atomically creates the only workspace, initial owner, and audit event", () => {
+test("migration atomically creates the canonical workspace, initial owner, and audit event", () => {
  const db = new DatabaseSync(":memory:"); db.exec(migration);
  db.prepare("INSERT INTO organizations (id, display_name, status, created_by_subject) VALUES (?, ?, 'active', ?)").run("xuq-central-command-center", "XûQ Central Command Center", "access-sub-initial-owner");
  const membership = db.prepare("SELECT role, status FROM organization_memberships WHERE organization_id = ? AND subject_id = ?").get("xuq-central-command-center", "access-sub-initial-owner");
  const audit = db.prepare("SELECT event_type, actor_subject FROM organization_audit_events WHERE organization_id = ?").get("xuq-central-command-center");
  assert.deepEqual({ ...membership }, { role: "owner", status: "active" });
  assert.deepEqual({ ...audit }, { event_type: "organization.workspace.bootstrapped", actor_subject: "access-sub-initial-owner" });
- assert.throws(() => db.prepare("INSERT INTO organizations (id, display_name, status, created_by_subject) VALUES (?, ?, 'active', ?)").run("another-workspace-id", "Another workspace", "other-subject"));
- assert.equal(db.prepare("SELECT COUNT(*) AS count FROM organizations").get().count, 1); db.close();
+ db.prepare("INSERT INTO organizations (id, display_name, status, created_by_subject) VALUES (?, ?, 'active', ?)").run("another-workspace-id", "Another organization fixture", "other-subject");
+ assert.equal(db.prepare("SELECT COUNT(*) AS count FROM organization_memberships WHERE organization_id = ?").get("another-workspace-id").count, 0);
+ assert.equal(db.prepare("SELECT COUNT(*) AS count FROM organizations").get().count, 2); db.close();
 });
 test("bootstrap rejects a subject other than the configured Access subject without querying D1", async () => {
  let queried = false; const env = { ORGANIZATION_BOOTSTRAP_OWNER_SUBJECT: "trusted-access-subject", DB: { prepare() { queried = true; throw new Error("unexpected query"); } } };
