@@ -40,6 +40,8 @@ These endpoints provide a safe tenant-selection primitive; they do not yet chang
 - Invitation acceptance remains the only membership creation path.
 - The database trigger prevents demotion, suspension, or deletion of the last active owner.
 - Membership changes revalidate the actor's active tenant membership and current role in the mutation SQL, preventing a stale authorization check from surviving a concurrent suspension or role change.
+- Invitation creation and revocation also revalidate the actor's active membership and current role inside their mutation SQL; administrator invitations remain owner-only even if the actor is concurrently demoted.
+- Invitation acceptance checks expiry using SQLite `julianday` comparisons and consumes the invitation, creates the membership, and appends the acceptance audit event in one D1 batch.
 - Membership changes and their audit events are written in one D1 batch.
 - Audit events are append-only and the database requires the audit actor to be an active member.
 
@@ -49,8 +51,8 @@ These endpoints provide a safe tenant-selection primitive; they do not yet chang
 - Tenant discovery tests verify results are limited to the authenticated subject, explicit tenant selection rejects foreign/inactive memberships, and ambiguous tenant contexts are not implicitly selected.
 - Role tests verify administrator restrictions and owner-only privileged role assignment.
 - Last-owner tests verify the migration trigger and ensure failed changes leave no audit event.
-- A race regression test suspends the administrator after the initial authorization read but before the write batch, verifying that the target membership remains unchanged and no audit event is appended.
-- Revoked-membership tests verify that revoked records cannot be silently reactivated.
+- Race regression tests suspend or demote the actor after the initial authorization read but before invitation or membership mutation batches, verifying that unauthorized writes and their audit events do not occur.
+- Invitation SQL tests cover acceptance expiry, complete acceptance-batch behavior and rollback. Revoked-membership tests verify that revoked records cannot be silently reactivated.
 - API tests verify that routes use the authenticated Access subject and do not expose a direct deletion or invitation bypass.
 
 ## Explicitly incomplete release prerequisites
