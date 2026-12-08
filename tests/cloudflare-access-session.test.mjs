@@ -1,0 +1,117 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import ts from "typescript";
+import { readFile } from "node:fs/promises";
+
+const APP_ORIGIN = "https://xuq-central-command-center.xuq-official.workers.dev";
+let moduleCounter = 0;
+const load = async () => {
+  const source = await readFile(new URL("../src/cloudflare-access-session.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  return import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64") + "#" + (++moduleCounter));
+};
+const parseCookie = (header, name) => {
+  const match = new RegExp("(?:^|[,;]\\s*)" + name + "=([^;,]+)").exec(header ?? "");
+  return match?.[1] ?? "";
+};
+const makeDb = () => {
+  const store = { cloudflareSession: null, githubRevoked: false, cloudflareRevoked: false };
+  const DB = {
+    prepare(sql) {
+      const statement = {
+        sql, values: [],
+        bind(...values) { this.values = values; return this; },
+        async run() {
+          if (this.sql.includes("INSERT INTO cloudflare_access_sessions")) {
+            store.cloudflareSession = {
+              session_hash: this.values[0],
+              organization_id: this.values[1],
+              actor_subject: this.values[2],
+              expires_at: this.values[3],
+              role: "operator",
+              membership_status: "active",
+              identity_status: "active",
+              organization_status: "active",
+              revoked_at: null
+            };
+          } else if (this.sql.includes("UPDATE cloudflare_access_sessions")) {
+            store.cloudflareRevoked = true;
+          } else if (this.sql.includes("UPDATE organization_sessions")) {
+            store.githubRevoked = true;
+          }
+          return { meta: { changes: 1 } };
+        },
+        async first() {
+          if (this.sql.includes("SELECT s.organization_id")) return store.cloudflareSession;
+          return null;
+        }
+      };
+      return statement;
+    }
+  };
+  return { env: { DB }, store };
+};
+
+test("Cloudflare Access proof is exchanged for a short-lived HttpOnly session", async () => {
+  const service = await load();
+  const { env, store } = makeDb();
+  const response = await service.createCloudflareAccessSession(env, {
+    workspaceId: "xuq-central-command-center",
+    actorSubject: "cloudflare-subject-1",
+    provider: "cloudflare_access",
+    role: "operator"
+  });
+  assert.equal(response.status, 303);
+  assert.equal(response.headers.get("Location"), APP_ORIGIN + "/");
+  const cookie = response.headers.get("Set-Cookie");
+  assert.match(cookie, /HttpOnly/);
+  assert.match(cookie, /Secure/);
+  assert.match(cookie, /SameSite=Lax/);
+  assert.ok(parseCookie(cookie, "xuq_cloudflare_session").length >= 40);
+  assert.equal(store.cloudflareSession.organization_id, "xuq-central-command-center");
+  assert.equal(store.cloudflareSession.actor_subject, "cloudflare-subject-1");
+});
+
+test("Cloudflare session resolves the live organization membership role and rejects revoked access", async () => {
+  const service = await load();
+  const { env, store } = makeDb();
+  const created = await service.createCloudflareAccessSession(env, {
+    workspaceId: "xuq-central-command-center",
+    actorSubject: "cloudflare-subject-1",
+    provider: "cloudflare_access",
+    role: "operator"
+  });
+  const sessionId = parseCookie(created.headers.get("Set-Cookie"), "xuq_cloudflare_session");
+  const request = new Request(APP_ORIGIN + "/api/projects", {
+    headers: { Cookie: "xuq_cloudflare_session=" + sessionId }
+  });
+  const identity = await service.authenticateCloudflareAccessSession(request, env);
+  assert.deepEqual(identity, {
+    workspaceId: "xuq-central-command-center",
+    actorSubject: "cloudflare-subject-1",
+    provider: "cloudflare_access",
+    role: "operator"
+  });
+  store.cloudflareSession.membership_status = "suspended";
+  assert.equal(await service.authenticateCloudflareAccessSession(request, env), null);
+});
+
+test("same-origin logout revokes both provider sessions and clears both cookies", async () => {
+  const service = await load();
+  const { env, store } = makeDb();
+  const request = new Request(APP_ORIGIN + "/auth/logout", {
+    method: "POST",
+    headers: {
+      Origin: APP_ORIGIN,
+      Cookie: "xuq_cloudflare_session=" + "a".repeat(43) + "; xuq_session=" + "b".repeat(43)
+    }
+  });
+  const response = await service.handleWorkspaceLogout(request, env);
+  assert.equal(response.status, 303);
+  assert.equal(store.cloudflareRevoked, true);
+  assert.equal(store.githubRevoked, true);
+  assert.match(response.headers.get("Set-Cookie"), /xuq_cloudflare_session=; Path=\/; Max-Age=0/);
+  assert.match(response.headers.get("Set-Cookie"), /xuq_session=; Path=\/; Max-Age=0/);
+});
