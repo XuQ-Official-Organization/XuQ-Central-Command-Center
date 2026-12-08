@@ -125,7 +125,7 @@ test("invitation API uses the verified Access email claim and never accepts a br
   ]);
   assert.match(api, /handleApi\(request: Request, env: Env, ownerId: string, authenticatedEmail\?: string, authenticatedActorSubject = ownerId, authenticatedRole: WorkspaceRole = "owner"\)/);
   assert.match(worker, /handleApi\(request, env, identity\.workspaceId, identity\.email, identity\.actorSubject, identity\.role\)/);
-  assert.match(api, /authenticatedSubject: ownerId/);
+  assert.match(api, /authenticatedSubject: actorSubject/);
   assert.match(api, /authenticatedEmail/);
   assert.match(api, /token: typeof body\.token === "string" \? body\.token : ""/);
   assert.doesNotMatch(api, /token: cleanText\(body\.token/);
