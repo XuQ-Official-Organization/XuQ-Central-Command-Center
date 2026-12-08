@@ -14,6 +14,17 @@
 
 Every actor is taken from the Cloudflare Access subject validated by the Worker. The API never accepts an actor subject from the browser.
 
+## Authenticated tenant discovery and selection
+
+| Method | Endpoint | Authorization | Behavior |
+|---|---|---|---|
+| GET | `/api/organization-memberships` | Verified Cloudflare Access subject | Lists only that subject's active memberships in active organizations; does not accept a subject ID from the browser. |
+| GET | `/api/organization-context` | Verified Cloudflare Access subject | Resolves the sole active tenant automatically, or accepts `organization_id` only when the authenticated subject is an active member of that organization. |
+ 
+When no organization ID is supplied and the subject belongs to multiple active organizations, the context endpoint returns HTTP 409 with `selection_required: true` and the subject's own active memberships. It never silently selects the first tenant. A supplied organization ID that is not an active membership returns HTTP 404. A subject with no active membership receives HTTP 403.
+
+These endpoints provide a safe tenant-selection primitive; they do not yet change the owner-scoped data model used by legacy modules.
+
 ## Role and lifecycle rules
 
 | Actor | Can manage operator/viewer | Can manage administrator | Can manage owner | Can grant administrator/owner |
@@ -35,6 +46,7 @@ Every actor is taken from the Cloudflare Access subject validated by the Worker.
 ## Tests
 
 - SQLite-backed tests execute migration 0027 and verify tenant-scoped member listing.
+- Tenant discovery tests verify results are limited to the authenticated subject, explicit tenant selection rejects foreign/inactive memberships, and ambiguous tenant contexts are not implicitly selected.
 - Role tests verify administrator restrictions and owner-only privileged role assignment.
 - Last-owner tests verify the migration trigger and ensure failed changes leave no audit event.
 - A race regression test suspends the administrator after the initial authorization read but before the write batch, verifying that the target membership remains unchanged and no audit event is appended.
