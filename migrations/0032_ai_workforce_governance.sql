@@ -120,7 +120,7 @@ BEGIN SELECT RAISE(ABORT, 'agent recovery owner mismatch'); END;
 CREATE TRIGGER IF NOT EXISTS agent_recovery_cases_identity_immutable
 BEFORE UPDATE OF id, owner_id, agent_id, assignment_id, created_by ON agent_recovery_cases
 WHEN NEW.id <> OLD.id OR NEW.owner_id <> OLD.owner_id OR NEW.agent_id <> OLD.agent_id
-  OR NEW.assignment_id IS NOT OLD.assignment_id OR NEW.created_by <> OLD.created_by
+  OR NEW.created_by <> OLD.created_by
 BEGIN SELECT RAISE(ABORT, 'agent recovery identity is immutable'); END;
 CREATE TRIGGER IF NOT EXISTS agent_recovery_cases_status_transition
 BEFORE UPDATE OF status ON agent_recovery_cases
