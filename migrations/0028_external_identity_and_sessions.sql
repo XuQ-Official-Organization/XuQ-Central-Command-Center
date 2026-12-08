@@ -73,3 +73,22 @@ WHEN NEW.session_hash <> OLD.session_hash
 BEGIN
   SELECT RAISE(ABORT, 'organization session identity is immutable');
 END;
+
+
+-- Cloudflare Access is used only as an identity proof on the dedicated
+-- /cloudflare-auth/session path. The Worker then issues a short-lived session
+-- so the shared API can accept either GitHub or Cloudflare identities.
+CREATE TABLE IF NOT EXISTS cloudflare_access_sessions (
+  session_hash TEXT PRIMARY KEY CHECK(length(session_hash) = 64),
+  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT,
+  actor_subject TEXT NOT NULL CHECK(length(actor_subject) BETWEEN 1 AND 255),
+  expires_at TEXT NOT NULL,
+  revoked_at TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY(organization_id, actor_subject)
+    REFERENCES organization_memberships(organization_id, subject_id) ON DELETE RESTRICT
+);
+CREATE INDEX IF NOT EXISTS idx_cloudflare_access_sessions_expiry
+  ON cloudflare_access_sessions(expires_at, revoked_at);
+CREATE INDEX IF NOT EXISTS idx_cloudflare_access_sessions_actor
+  ON cloudflare_access_sessions(organization_id, actor_subject, revoked_at);
