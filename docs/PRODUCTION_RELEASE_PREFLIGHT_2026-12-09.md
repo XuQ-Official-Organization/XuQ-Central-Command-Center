@@ -1,0 +1,62 @@
+# XûQ Central Command Center — Production Release Preflight
+
+**Verified:** 2026-12-09 UTC  
+**Repository:** `XuQ-Official-Organization/XuQ-Central-Command-Center`  
+**Target:** `xuq-central-command-center`  
+**Release status:** PREPARATION IN PROGRESS — NOT YET DEPLOYED FROM CURRENT MAIN
+
+## Verified source and build
+
+- Current `main` HEAD: `50c1994270b21727c11d0831dff972e38c891c6e`.
+- Application/security source is on merged main through PR #112 (merge commit `1af5a3ffe2519b27a00be23dd0a0f95891d1c716`). PR #113 is merged and adds the permanent execution handoff.
+- PR #91 is merged; the chart-enabled dashboard and Analytics frontend are in main. The current production Worker bundle contains analytics overview, project analytics, snapshot endpoints and chart assets.
+- PR #111 and #112 are merged. PR #111 adds migration 0033 and transaction-time owner revalidation. PR #112 adds the explicit operator mutation allowlist and default-deny behavior for unclassified non-owner mutations.
+- PR #97 and #69 remain open and stale/divergent. Do not merge either wholesale; selectively recover only unique, still-valid work.
+- Exact-main CI run `48107331923`, Production build artifact run `48107331601`, and Repository Security run `48107331587` all completed successfully for `50c1994270b21727c11d0831dff972e38c891c6e`.
+- Build artifact ID `16188002531`, size 419,626 bytes; verified SHA-256 `2f44e022befb993a29fd56be0b0be238838fe81e31d0247d30d7f79375fae42d`. The artifact contains the current default-deny policy and analytics frontend/API bundle. Artifact expires 2026-12-15.
+
+## Live production Worker
+
+- Worker `xuq-central-command-center` is deployed at version 16 with 100% traffic.
+- Latest observed deployment was created 2026-12-08 07:14:17 UTC; version ID `cc1283d1-d8cc-4cb3-bedd-fc4004f838c7`.
+- The live version has no source-commit annotation, so exact source provenance is not established.
+- Read-only inspection of the live bundle confirms it does not contain the current `OPERATOR_MUTATIONS` fail-closed route policy. The verified main build does contain it. This is a security-relevant deployment gap and should be closed by deploying the reviewed main artifact after the database prerequisites below.
+- Live settings show the expected Worker name, compatibility date/flag, D1 binding, and required secret bindings. Secret values were not read or exposed.
+
+## Live production D1
+
+- Database: `xuq-central-command-center-db`; 79 tables; file size approximately 1.30 MB.
+- Read-only migration ledger: `0001` through `0031` applied. Migrations `0032_ai_workforce_governance.sql` and `0033_single_private_workspace.sql` are pending.
+- Read-only aggregate state: 1 organization, 2 active memberships (1 owner and 1 operator), 0 legacy owner-partition markers, 17 projects, and 0 agent profiles.
+- `PRAGMA foreign_key_check` returned no violations.
+- `PRAGMA integrity_check` was denied by Cloudflare with `SQLITE_AUTH`; full database integrity is therefore not verified.
+- Application backup/restore receipt table currently has 0 receipts. This does not establish whether Cloudflare-managed backups exist; a verified backup/export and restore plan is still required before schema changes.
+
+## Migration preflight
+
+- Migration 0032 creates AI Workforce governance/version/permission/trust/recovery tables. The current main Worker bundle references these tables, so applying 0032 is required before enabling those current-main endpoints. The live agent profile count is 0, so the migration's initial-version backfill currently has no existing agent profiles to process.
+- Migration 0033 adds a unique expression index enforcing the single-private-workspace invariant. The live database has exactly one organization row, so the known duplicate-row precondition is clear. The migration must still be applied only after a verified backup and owner approval.
+- No production or staging migration has been run by this preflight.
+
+## Authentication and edge access
+
+- The current Worker hostname Access application allows current members of the intended Cloudflare account. A second Access application targeting the Worker also exists; both were read-only inspected.
+- GitHub OAuth source verifies an active `admin` membership in `XuQ-Official-Organization` before granting the GitHub-owner identity. However, the hostname-level Access policy currently admits Cloudflare account members only, so a GitHub Organization Owner who is not also a Cloudflare account member cannot reach the OAuth entrypoint. This is a reachability/policy gap, not a reason to broaden access to all GitHub organization members.
+- Cloudflare account-level 2FA enforcement is currently disabled. No Access policy, 2FA setting, account role, Worker setting, or secret was changed.
+
+## Release gates still open
+
+1. Obtain and verify a production D1 backup/export and a practical restore plan.
+2. Obtain explicit approval, then apply migrations 0032 and 0033 in order and verify the resulting ledger/schema.
+3. Obtain explicit production deployment approval, then deploy the exact reviewed main artifact corresponding to `50c1994270b21727c11d0831dff972e38c891c6e` (or a newer fully checked main SHA), preserving all existing bindings/secrets.
+4. Resolve the intended GitHub-Owner versus Cloudflare-member edge-access policy without opening the app to all organization members.
+5. Perform authenticated Android and desktop smoke tests: GitHub OAuth owner login, Cloudflare member login, sign-out/session expiry, dashboard charts, core CRUD, authorization denials, and disabled execution states.
+6. Verify live Worker version/traffic, health, D1 migration ledger, logs, and rollback readiness after deployment.
+
+Paid AI, agent execution, automation dispatch, and external MCP execution remain disabled unless separately security-accepted and explicitly approved. Unverified modules must show honest disabled/unavailable states; do not present them as complete.
+
+## Change-control record
+
+This document records read-only verification and build-artifact inspection only. No PR merge, production deployment, production/staging database write, migration, Access-policy change, Worker setting/secret change, paid AI activation, or external MCP execution was performed.
+
+**Current conclusion:** The current main build is CI/build/security green and is a viable release candidate, but production is not yet updated to that build. Database migrations, verified backup, edge-auth reachability, authenticated runtime acceptance, and owner approvals remain release gates.
