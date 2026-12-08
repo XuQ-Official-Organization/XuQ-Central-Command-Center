@@ -13,6 +13,37 @@ export interface ActiveOrganizationMembership {
 }
 
 /**
+ * List every active tenant membership belonging to the verified Access subject.
+ * This is the safe discovery path for accounts that belong to multiple tenants.
+ */
+export async function listActiveOrganizationMemberships(
+  env: Env,
+  authenticatedSubjectId: string
+): Promise<ActiveOrganizationMembership[]> {
+  if (!authenticatedSubjectId || authenticatedSubjectId.length > 255) return [];
+  const result = await env.DB.prepare(
+    "SELECT o.id AS organization_id, o.display_name AS organization_name, o.status AS organization_status, m.subject_id, m.role, m.status AS membership_status FROM organizations o JOIN organization_memberships m ON m.organization_id = o.id WHERE m.subject_id = ? AND o.status = 'active' AND m.status = 'active' ORDER BY o.display_name, o.id LIMIT 100"
+  ).bind(authenticatedSubjectId).all<{
+    organization_id: string;
+    organization_name: string;
+    organization_status: string;
+    subject_id: string;
+    role: string;
+    membership_status: string;
+  }>();
+  return result.results
+    .filter((row) => Object.hasOwn(ROLE_PERMISSIONS, row.role))
+    .map((row) => ({
+      organization_id: row.organization_id,
+      organization_name: row.organization_name,
+      subject_id: row.subject_id,
+      role: row.role as OrganizationRole,
+      membership_status: "active" as const,
+      organization_status: "active" as const
+    }));
+}
+
+/**
  * Resolve the authenticated subject's tenant without trusting a browser-supplied
  * organization ID. A subject with zero or multiple active organizations has no
  * implicit tenant context and must be handled by an explicit tenant-selection
