@@ -128,3 +128,7 @@ WHEN NEW.id <> OLD.id
 BEGIN
   SELECT RAISE(ABORT, 'organization invitation identity is immutable');
 END;
+
+-- This product is a single private XûQ workspace, not a multi-customer tenant platform.
+-- Enforce the singleton invariant in the database, including concurrent bootstrap attempts.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_organizations_single_workspace ON organizations((1));
