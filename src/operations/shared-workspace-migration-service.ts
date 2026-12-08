@@ -17,6 +17,16 @@ const EXPECTED_PARTITION_B: Record<string, number> = {
   central_agent_profiles: 1,
   mcp_policy: 1
 };
+const EXPECTED_CANONICAL_BASELINE: Record<string, number> = {
+  projects: 17,
+  admin_account_profiles: 1,
+  admin_memberships: 1,
+  admin_notification_preferences: 1,
+  admin_preferences: 1,
+  ai_provider_policy: 1,
+  central_agent_profiles: 1,
+  mcp_policy: 1
+};
 
 const OWNER_SCOPED_TABLES = [
   "action_approval_events","action_approvals","admin_account_profiles","admin_audit_events","admin_memberships",
@@ -148,7 +158,7 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
     if (!organization || organization.status !== "active") notes.push("The canonical organization workspace is not active.");
     if (completedPartitions === 2) notes.push("Both legacy owner partitions have already been consolidated.");
     if (completedPartitions !== 0 && completedPartitions !== 2) notes.push("A partial migration marker exists; automatic migration is blocked.");
-    if (canonicalRows > 0) notes.push("The canonical workspace already contains owner-scoped records; review is required before consolidation.");
+    if (canonicalRows > 0 && completedPartitions === 0) notes.push("The canonical workspace already contains owner-scoped records; review is required before consolidation.");
     if (unexpectedRows > 0) notes.push("Additional owner partitions exist beyond the two audited sources.");
     if (projectCount !== 17 || duplicateNameGroups.length !== 8 || controlPlaneRows !== 7 ||
         projects.some((project) => project.status !== "active")) {
@@ -156,6 +166,20 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
     }
     if (shortcutCount !== 0 || resourceInventoryRows !== 0) {
       notes.push("Shortcut or resource inventory rows are present and require a refreshed migration review.");
+    }
+
+    const canonicalBaselinePreserved = tableCounts.every((item) =>
+      item.canonicalRows >= (EXPECTED_CANONICAL_BASELINE[item.table] ?? 0)
+    );
+    const migrationComplete = Boolean(
+      completedPartitions === 2 &&
+      legacyRows === 0 &&
+      canonicalRows >= 24 &&
+      unexpectedRows === 0 &&
+      canonicalBaselinePreserved
+    );
+    if (completedPartitions === 2 && !migrationComplete) {
+      notes.push("The consolidation markers exist, but baseline records or owner-partition checks no longer verify. Application access remains locked.");
     }
 
     const safeToApply = Boolean(
@@ -178,7 +202,7 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
     );
 
     const status: SharedWorkspaceMigrationPreview["status"] =
-      completedPartitions === 2 && legacyRows === 0 ? "complete" :
+      migrationComplete ? "complete" :
       safeToApply ? "ready" : "blocked";
 
     const fingerprintValue = {
