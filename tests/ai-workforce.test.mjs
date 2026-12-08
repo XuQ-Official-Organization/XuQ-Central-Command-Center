@@ -66,6 +66,24 @@ test("AI Workforce service stores descriptive agent metadata only and never exec
 });
 
 
+test("AI Workforce creates an immutable initial profile version with each new agent", async () => {
+  const source = await readFile(new URL("../src/operations/agent-service.ts", import.meta.url), "utf8");
+  assert.match(source, /INSERT INTO agent_versions[\s\S]*?version_number, profile_snapshot_json/);
+  assert.match(source, /Initial agent profile/);
+  const migration = await readFile(new URL("../migrations/0032_ai_workforce_governance.sql", import.meta.url), "utf8");
+  assert.match(migration, /INSERT INTO agent_versions[\s\S]*?FROM agent_profiles/);
+});
+
+test("AI Workforce governance browser UI is wired and browser bundles remain identical", async () => {
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  const source = await readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8");
+  for (const id of ["agent-governance", "agent-version-form", "agent-permission-form", "agent-trust-form", "agent-recovery-form", "agent-governance-versions", "agent-governance-permissions", "agent-governance-trust", "agent-governance-recovery"]) assert.ok(html.includes('id="'+id+'"'), id);
+  for (const route of ["/api/agent-governance", "/versions", "/permissions", "/trust-assessments", "/recovery-cases"]) assert.ok(app.includes(route), route);
+  assert.match(app, /effectivePermissions/);
+  assert.equal(source, app, "canonical and public browser bundles must remain identical");
+});
+
 test("AI Workforce activity history is owner-scoped, append-only, paginated and inspectable", async () => {
   const service = await readFile(new URL("../src/operations/agent-service.ts", import.meta.url), "utf8");
   assert.match(service, /FROM agent_events WHERE owner_id = \? ORDER BY created_at DESC, id DESC LIMIT \? OFFSET \?/);
