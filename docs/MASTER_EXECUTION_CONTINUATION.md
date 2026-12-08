@@ -29,7 +29,8 @@
 - PR #102 and #103 are merged documentation PRs.
 - PR #104 adds this continuation document and the completion ledger (draft, open).
 - PR #105 selectively recovers AI Workforce governance onto current main (draft, open); exact-head CI, Production build artifact, and Repository Security passed on `548adaf963b39cfd103748ca9d9641bd0ae4214d`.
-- PR #106 selectively recovers GitHub App organization-boundary hardening (draft, open); exact-head CI, Production build artifact, and Repository Security passed on `2672d3c079653c16d8680cc1ed4f5a1d604197fd`.
+- PR #106 selectively recovers GitHub App organization-boundary hardening and active-membership discovery hardening (draft, open); exact-head CI, Production build artifact, and Repository Security passed on `178c901fa233d564bb63abcc29e9a6b17524ba0a`.
+- PR #107 adds read-only credential vault key inventory and a Security UI panel (draft, open); its earlier exact-head checks passed on `100f714e1f2697d72119d2f9f7a7ff77557f9e95`; a subsequent documentation update is awaiting its own exact-head CI.
 - `docs/PRODUCTION_READINESS_GAP_REGISTER.md` exists on main.
 - `docs/MASTER_EXECUTION_CONTINUATION.md` did not exist on main at the start of this execution branch.
 - The feature matrix records 224 baseline capabilities: 163 Partial, 61 Unverified, 0 Verified. This is a documentation status, not proof that no implementation exists.
