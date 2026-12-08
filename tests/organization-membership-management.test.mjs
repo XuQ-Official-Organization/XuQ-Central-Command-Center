@@ -179,3 +179,31 @@ test("membership mutation revalidates the actor inside the write transaction", a
     db.close();
   }
 });
+
+
+test("tenant resolution uses only the authenticated subject and rejects missing or ambiguous active tenants", async () => {
+  const { resolveUniqueActiveOrganizationMembership } = await loadService();
+  const db = new DatabaseSync(":memory:");
+  try {
+    const migration = await readFile(new URL("../migrations/0027_organization_tenant_identity.sql", import.meta.url), "utf8");
+    db.exec(migration);
+    const orgA = setupOrganization(db, "organization-resolve-A01");
+    const orgB = setupOrganization(db, "organization-resolve-B01");
+    db.prepare("INSERT INTO organization_memberships (organization_id, subject_id, role, status, joined_at) VALUES (?, 'single-tenant-user', 'operator', 'active', CURRENT_TIMESTAMP)").run(orgA);
+    db.prepare("INSERT INTO organization_memberships (organization_id, subject_id, role, status, joined_at) VALUES (?, 'ambiguous-user', 'viewer', 'active', CURRENT_TIMESTAMP)").run(orgA);
+    db.prepare("INSERT INTO organization_memberships (organization_id, subject_id, role, status, joined_at) VALUES (?, 'ambiguous-user', 'operator', 'active', CURRENT_TIMESTAMP)").run(orgB);
+    db.prepare("INSERT INTO organization_memberships (organization_id, subject_id, role, status, joined_at) VALUES (?, 'suspended-user', 'viewer', 'suspended', CURRENT_TIMESTAMP)").run(orgA);
+
+    const DB = makeD1(db);
+    const unique = await resolveUniqueActiveOrganizationMembership({ DB }, "single-tenant-user");
+    assert.equal(unique?.organization_id, orgA);
+    assert.equal(unique?.subject_id, "single-tenant-user");
+    assert.equal(unique?.role, "operator");
+    assert.equal(await resolveUniqueActiveOrganizationMembership({ DB }, "unknown-user"), null);
+    assert.equal(await resolveUniqueActiveOrganizationMembership({ DB }, "suspended-user"), null);
+    assert.equal(await resolveUniqueActiveOrganizationMembership({ DB }, "ambiguous-user"), null);
+    assert.equal(await resolveUniqueActiveOrganizationMembership({ DB }, ""), null);
+  } finally {
+    db.close();
+  }
+});
