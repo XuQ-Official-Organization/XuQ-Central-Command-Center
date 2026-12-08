@@ -202,6 +202,10 @@ const api = async (path, options = {}) => {
     cache: options.cache || "no-store",
     headers: { "Content-Type": "application/json", ...(options.headers || {}) }
   });
+  if (response.redirected) {
+    setWorkspaceAuthState("signed-out");
+    throw new Error("This request was redirected to a sign-in page. Complete workspace sign-in, then retry.");
+  }
   if (response.status === 401) {
     setWorkspaceAuthState("signed-out");
     throw new Error("Your sign-in session is not available to this request. Sign in again, then retry.");
@@ -209,15 +213,20 @@ const api = async (path, options = {}) => {
   if (response.status === 403) setWorkspaceAuthState("restricted");
   const raw = await response.text();
   let data = {};
+  let invalidPayload = false;
   if (raw) {
     try { data = JSON.parse(raw); }
     catch {
+      invalidPayload = true;
       data = { error: response.ok
         ? "The server returned a non-JSON response where workspace data was expected."
         : "The server returned an unexpected response (HTTP " + response.status + ")." };
     }
   }
-  if (!response.ok) throw new Error(data.error || "The request could not be completed (HTTP " + response.status + ").");
+  if (!response.ok || invalidPayload) {
+    if (invalidPayload) setWorkspaceAuthState("unknown");
+    throw new Error(data.error || "The request could not be completed (HTTP " + response.status + ").");
+  }
   if (!["GET","HEAD"].includes(String(options.method || "GET").toUpperCase())) { state.globalSearchIndex = null; state.globalSearchPromise = null; state.globalSearchFetchedAt = 0; }
   setWorkspaceAuthState("authenticated");
   return data;
@@ -4518,6 +4527,13 @@ const initializeWorkspace = async () => {
       headers: { "Accept": "application/json" },
       cache: "no-store"
     });
+    if (response.redirected) {
+      setWorkspaceAuthState("signed-out");
+      showSharedWorkspaceMigrationGate(null, "The workspace request was redirected to a sign-in page. Complete Cloudflare Access or GitHub sign-in, then reload this page.");
+      finishInitialization();
+      setFrontendRuntimeStatus("The workspace redirected this request to authentication instead of returning its status.", "warning");
+      return;
+    }
     if (response.status === 401) {
       setWorkspaceAuthState("signed-out");
       showSharedWorkspaceMigrationGate(null, "Your browser is not presenting an active workspace session. Use one of the sign-in options above, then reload the workspace.");
@@ -4533,9 +4549,9 @@ const initializeWorkspace = async () => {
       return;
     }
     const preview = await response.json().catch(() => null);
-    if (response.ok) setWorkspaceAuthState("authenticated");
+    if (response.ok && preview && typeof preview.status === "string") setWorkspaceAuthState("authenticated");
     else setWorkspaceAuthState("unknown");
-    if (!response.ok || !preview || preview.status !== "complete") {
+    if (!response.ok || !preview || typeof preview.status !== "string" || preview.status !== "complete") {
       showSharedWorkspaceMigrationGate(preview, !preview
         ? "The workspace returned an unreadable status response. Reload the page and retry; no data changes were made."
         : preview.status === "schema_pending"

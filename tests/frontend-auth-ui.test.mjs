@@ -30,6 +30,9 @@ test("authentication UI reflects session results and API requests explicitly sen
   assert.match(app, /credentials: "same-origin"/);
   assert.match(app, /response\.status === 401/);
   assert.match(app, /response\.status === 403/);
+  assert.match(app, /if \(response\.redirected\)/);
+  assert.match(app, /let invalidPayload = false/);
+  assert.match(app, /if \(!response\.ok \|\| invalidPayload\)/);
 });
 
 test("workspace bootstrap exposes fatal browser errors and has a visible startup timeout", () => {
@@ -45,7 +48,8 @@ test("workspace bootstrap exposes fatal browser errors and has a visible startup
 test("workspace bootstrap distinguishes signed-out, restricted, and authenticated responses", () => {
   assert.match(app, /if \(response\.status === 401\)[\s\S]*?setWorkspaceAuthState\("signed-out"\)/);
   assert.match(app, /if \(response\.status === 403\)[\s\S]*?setWorkspaceAuthState\("restricted"\)/);
-  assert.match(app, /if \(response\.ok\) setWorkspaceAuthState\("authenticated"\)/);
+  assert.match(app, /if \(response\.ok && preview && typeof preview\.status === "string"\) setWorkspaceAuthState\("authenticated"\)/);
+  assert.match(app, /if \(response\.redirected\)/);
   assert.match(app, /credentials: "same-origin",[\s\S]*?cache: "no-store"/);
 });
 
