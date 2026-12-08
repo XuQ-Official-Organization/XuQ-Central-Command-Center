@@ -114,6 +114,9 @@ export async function createGitHubInstallationToken(
   nowMs = Date.now()
 ): Promise<GitHubInstallationToken> {
   if (!/^\d{1,20}$/.test(installationId)) throw new Error("github_installation_id_invalid");
+  // Re-verify the installation's App and XûQ organization identity before
+  // minting every short-lived token; never rely solely on a stored ID.
+  await fetchGitHubInstallation(env, installationId, fetcher);
   const jwt = await createGitHubAppJwt(env, nowMs);
   let response: Response;
   try {
