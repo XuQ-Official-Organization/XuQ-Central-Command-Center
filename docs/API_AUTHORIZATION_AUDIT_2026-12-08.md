@@ -73,3 +73,39 @@ The tenant selector fails closed: it never trusts a browser-supplied subject, ne
 | Production Access policy and canonical owner provisioning | **Not verified** |
 
 **Release decision:** Security and Organization must remain incomplete. Do not merge, migrate, or deploy on the basis of this source audit. PR #94 and PR #95 remain unmerged candidates. No production/staging writes, migrations, settings/secrets changes, paid AI or external MCP execution were performed.
+
+
+## Supplemental exact-head route scan — PR #97 candidate
+
+**Candidate branch:** `integration/organization-full-stack-2026-12-08`  
+**Candidate commit inspected:** `97b4ae571b356ef4f3da6262eaae4fa31c39e1e8`  
+**File inspected:** `src/api.ts` (2,763 lines)
+
+A repeatable lexical scan of the current candidate source found:
+
+- 73 literal `path === "..."` comparisons, representing **58 unique literal paths**.
+- 58 `path.match(...)` matcher occurrences.
+- A single global `ensureOwnerData(env, ownerId)` call before the legacy module route groups.
+- Organization membership/context routes are handled before the legacy owner-scoped module routes.
+
+These counts are source-pattern counts, not proof that every HTTP method, route alias, nested resource, or service query has been covered. The 58 matchers may overlap and do not constitute a formal route graph.
+
+### Authorization interpretation
+
+The current candidate still authenticates the request as a Cloudflare Access subject and passes that subject as `ownerId`. Organization membership APIs authorize organization administration, but this does not automatically grant organization members access to legacy module records. Those records remain scoped to the Access subject's `owner_id`.
+
+Accordingly, do not enable shared organization access by merely resolving an organization membership at the top of the request. Each route must explicitly establish its intended data scope, role permission, and query-boundary enforcement. Existing two-principal project data must remain isolated until its owners and sharing intent are established.
+
+### Release-blocking completion items confirmed
+
+1. The route-to-handler-to-service-to-query authorization matrix remains incomplete.
+2. Cross-tenant authorization must be tested for every route family, including nested IDs, history/events, analytics, export/import, background operations, and credential/control-plane changes.
+3. Organization membership must not be treated as proof of Cloudflare account membership or GitHub Organization Owner status. Those are separate identity proofs and require a trusted, revocable verification flow.
+4. The proposed Cloudflare-member OR GitHub-Organization-Owner access rule is a product requirement only; it is **not implemented or runtime-verified** by this candidate.
+5. Authenticated Android and desktop runtime acceptance remains outstanding.
+
+### Evidence freshness
+
+The previously recorded exact-head CI, production-build dry-run, dependency audit, and secret scan correspond to commit `97b4ae571b356ef4f3da6262eaae4fa31c39e1e8`. This supplemental documentation change does not change application source and does not imply that CI has run against the documentation commit.
+
+**Release decision remains: NOT READY for full production release.** No production or staging writes, migrations, Access-policy changes, settings/secrets changes, deployments, paid AI activation, or external MCP execution were performed.
