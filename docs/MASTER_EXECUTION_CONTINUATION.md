@@ -1,12 +1,26 @@
 # Master Execution Continuation — XûQ Central Command Center
 
+> **CURRENT VERIFIED HANDOFF SNAPSHOT — 2026-12-09 (supersedes older checkpoint claims below)**
+>
+> - Canonical default branch: main
+> - Current main HEAD: dcaf08bae624789daab5c3df2deba7794ecfd7d8
+> - PR #111 merged at 2026-12-08T16:19:56Z; merge commit eee9c8a58f50ea1982ce1bdfb45fa61b816a2c98.
+> - PR #112 merged at 2026-12-08T16:20:07Z; merge commit 1af5a3ffe2519b27a00be23dd0a0f95891d1c716.
+> - PR #97 and PR #69 remain open and are not safe to merge wholesale. PR #97 contains a large stale/divergent source-and-documentation candidate; review and selectively recover only unique, still-valid work. PR #69 changes a historically stale implementation checklist and must not be merged wholesale.
+> - Latest observed push CI, production-build-artifact, and repository-security runs all succeeded on commit 1af5a3ffe2519b27a00be23dd0a0f95891d1c716 (run IDs 48104632778, 48104632851, 48104632971 respectively). The later HEAD dcaf08bae624789daab5c3df2deba7794ecfd7d8 is a dependency-lock/build-module refresh commit with [skip ci]; therefore the successful runs are on its parent, not the exact current HEAD. Trigger or otherwise obtain exact-HEAD verification before treating current HEAD as validated.
+> - The canonical feature matrix contains 224 rows: 167 Partial, 57 Unverified, 0 Verified. The gap register previously said 163/61; that count was inconsistent with the matrix and is corrected in the handoff update.
+> - Existing documentation is substantial, but the old ledger/continuation snapshots are stale. This snapshot is the current reference; retain older sections below as historical evidence only.
+> - Draft handoff PR #113 is open and unmerged at https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/113. Its branch is docs/claude-execution-handoff-2026-12-09; recheck the live PR head before review. No PR merge, production deployment, production/staging database write, secret/configuration change, paid AI activation, or external MCP execution is authorized by this documentation.
+
+
 **Project:** XûQ Central Command Center  
 **Repository:** XuQ-Official-Organization/XuQ-Central-Command-Center  
 **Current main HEAD at checkpoint:** `e5f91901fb24a89d44f586633f564918cfff39fe`  
 **Active implementation branch:** `fix/credential-vault-test-newlines-2026-12-08`  
 **Latest verified application commit:** `e6545a63e3a9f1f458f62c9eadd447a947be15f9`  
 **Repair PR:** #111 — https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/111  
-**Status:** Active execution. Main remains CI/build failing until approved integration. Not production-ready.
+**Status:** Active execution. Not production-ready. PR #113 is the draft documentation handoff; verify its latest head and review checks before proceeding.
+> - Documentation handoff PR: #113 (draft, open, unmerged), branch `docs/claude-execution-handoff-2026-12-09`, targeting `main`; latest reviewed PR head at creation was `cc2bfd08dc1796125dd676a517b7d85405b4c760`. The PR contains the permanent master prompt and refreshed continuation/ledger/gap-register records. Recheck the live PR head and checks before any review-state change. Do not merge without explicit owner approval.
 
 ## Operating rules
 
