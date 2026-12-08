@@ -23,7 +23,7 @@ test("Administration service is owner-scoped and exposes only profile, preferenc
   assert.match(service, /admin_account_profiles WHERE owner_id = \?/);
   assert.match(service, /admin_preferences WHERE owner_id = \?/);
   assert.match(service, /admin_notification_preferences WHERE owner_id = \?/);
-  assert.match(service, /admin_memberships WHERE owner_id = \?/);
+  assert.match(service, /organization_memberships WHERE organization_id = \\?/);
   assert.match(service, /admin_audit_events WHERE owner_id = \?/);
   assert.match(service, /membership_management_enabled: false/);
   assert.match(service, /admin\.profile\.updated/);
