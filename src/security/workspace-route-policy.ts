@@ -12,6 +12,7 @@ const isOwnerOnlyOperation = (method: string, path: string): boolean => {
   const verb = method.toUpperCase();
   if (path === "/api/github/installations/start" || path === "/api/github/installations/callback") return true;
   if (path === "/api/organization/bootstrap") return true;
+  if (path.startsWith("/api/organization/legacy-data-migration/")) return true;
   if (path === "/api/import" && verb !== "GET") return true;
   if (path.startsWith("/api/import/restore")) return true;
   if (/^\/api\/approvals\/[^/]+\/decision$/.test(path)) return true;
