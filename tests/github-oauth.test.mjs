@@ -210,8 +210,15 @@ test("OAuth callback rejects mismatched state and replay before exchanging any c
   }
 });
 
-test("Cloudflare Access identities are provisioned as operators and inactive memberships remain denied", async () => {
+test("Cloudflare Access identities join an existing workspace as operators and cannot bootstrap it", async () => {
   const service = await load();
+  const uninitialized = makeDb();
+  assert.equal(await service.resolveCloudflareAccessWorkspaceIdentity(uninitialized.env, {
+    sub: "first-cloudflare-member"
+  }), null);
+  assert.equal(uninitialized.store.organization, null);
+  assert.equal(uninitialized.store.membership, null);
+
   const fresh = makeDb({ organization: { id: "xuq-central-command-center", status: "active" } });
   const identity = await service.resolveCloudflareAccessWorkspaceIdentity(fresh.env, {
     sub: "cloudflare-subject-1", email: "member@example.invalid", name: "Cloudflare Member"
