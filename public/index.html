@@ -123,6 +123,20 @@
           <section class="command-panel" aria-labelledby="command-pulse-title"><div class="command-panel-heading"><div><span class="section-kicker">LIVE WORKSPACE SIGNALS</span><h3 id="command-pulse-title">Ecosystem pulse</h3></div><span class="command-panel-index">02</span></div><div id="command-platform-pulse" class="command-platform-pulse" aria-live="polite"><div class="command-loading">Checking connected systems…</div></div></section>
           <section class="command-panel command-activity-panel" aria-labelledby="command-activity-title"><div class="command-panel-heading"><div><span class="section-kicker">CROSS-MODULE ACTIVITY</span><h3 id="command-activity-title">Recent workspace activity</h3></div><button type="button" class="command-text-link" data-command-view="integrations">View integrations ↗</button></div><div id="command-recent-activity" class="command-recent-activity" aria-live="polite"><div class="command-loading">Loading recent activity…</div></div></section>
         </div>
+        <section class="analytics-chart-grid command-chart-grid" aria-label="Operational dashboard charts">
+          <article class="analytics-chart-card">
+            <div class="analytics-chart-heading"><div><span class="section-kicker">TASK ENGINE</span><h3>Workload by status</h3></div><span class="chart-source">LIVE COUNTS</span></div>
+            <div id="command-analytics-status-bar" class="analytics-chart"><div class="command-loading">Loading task distribution…</div></div>
+          </article>
+          <article class="analytics-chart-card">
+            <div class="analytics-chart-heading"><div><span class="section-kicker">WORK MIX</span><h3>Task status composition</h3></div><span class="chart-source">LIVE COUNTS</span></div>
+            <div id="command-analytics-status-donut" class="analytics-chart"><div class="command-loading">Loading task composition…</div></div>
+          </article>
+          <article class="analytics-chart-card analytics-chart-wide">
+            <div class="analytics-chart-heading"><div><span class="section-kicker">HISTORICAL SNAPSHOTS</span><h3>Workload trend</h3><p>Historical points only; capture snapshots in Analytics to extend the trend.</p></div><button class="command-text-link" type="button" data-command-view="analytics">Open Analytics ↗</button></div>
+            <div id="command-analytics-history-line" class="analytics-chart"><div class="command-loading">Loading historical trend…</div></div>
+          </article>
+        </section>
       </section>
 
       <section class="overview" aria-label="Workspace overview">
@@ -496,6 +510,28 @@
           <div class="integration-summary-card"><span>OVERDUE</span><strong>—</strong></div>
           <div class="integration-summary-card"><span>ACTIVITY · 7 DAYS</span><strong>—</strong></div>
         </div>
+        <section class="analytics-chart-grid" aria-label="Workspace analytics charts">
+          <article class="analytics-chart-card">
+            <div class="analytics-chart-heading"><div><span class="section-kicker">WORKLOAD DISTRIBUTION</span><h3>Tasks by status</h3></div><span class="chart-source">LIVE · TASK ENGINE</span></div>
+            <div id="analytics-status-bar" class="analytics-chart"><div class="loading">Loading task status distribution…</div></div>
+          </article>
+          <article class="analytics-chart-card">
+            <div class="analytics-chart-heading"><div><span class="section-kicker">COMPOSITION</span><h3>Task status mix</h3></div><span class="chart-source">LIVE · TASK ENGINE</span></div>
+            <div id="analytics-status-donut" class="analytics-chart"><div class="loading">Loading task status mix…</div></div>
+          </article>
+          <article class="analytics-chart-card analytics-chart-wide">
+            <div class="analytics-chart-heading"><div><span class="section-kicker">HISTORICAL MOVEMENT</span><h3>Workspace trends</h3><p>Captured snapshots only. Save snapshots over time to build a reliable trend line.</p></div><div class="analytics-chart-actions"><label class="chart-range-label" for="analytics-trend-range">RANGE<select id="analytics-trend-range" aria-label="Historical trend range"><option value="7">7 days</option><option value="30">30 days</option><option value="90" selected>90 days</option></select></label><span class="chart-source">SNAPSHOT HISTORY</span></div></div>
+            <div id="analytics-history-line" class="analytics-chart"><div class="loading">Loading historical trend…</div></div>
+          </article>
+          <article class="analytics-chart-card analytics-chart-wide">
+            <div class="analytics-chart-heading"><div><span class="section-kicker">PORTFOLIO COMPARISON</span><h3>Project workload mix</h3><p>Compare open, completed and cancelled tasks across the six busiest projects.</p></div><span class="chart-source">PROJECT ANALYTICS</span></div>
+            <div id="analytics-project-grouped-bar" class="analytics-chart"><div class="loading">Loading project comparison…</div></div>
+          </article>
+          <article class="analytics-chart-card">
+            <div class="analytics-chart-heading"><div><span class="section-kicker">INTEGRATION HEALTH</span><h3>Provider connection mix</h3><p>100% stacked view of connected accounts versus other connection states.</p></div><span class="chart-source">LIVE INVENTORY</span></div>
+            <div id="analytics-provider-stacked-bar" class="analytics-chart"><div class="loading">Loading provider connection mix…</div></div>
+          </article>
+        </section>
         <div id="analytics-breakdowns" class="analytics-breakdowns"><div class="loading">Loading cross-module metrics…</div></div>
         <section class="integration-block" aria-labelledby="project-analytics-title">
           <div class="integration-block-heading"><div><h3 id="project-analytics-title">Project performance</h3><p>Task workload, blocked and overdue work, completion outcomes, and latest task activity by project.</p></div></div>

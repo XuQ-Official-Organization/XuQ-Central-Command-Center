@@ -506,3 +506,20 @@ Nested dynamic routes (task comments/runs/dependencies, office members/resources
 - [x] Existing classification test continues to require view routing, form submission or dialog-close semantics for static buttons without IDs.
 - [x] CI and Worker build passed on code head `2266d7e908a64362335f027c27e602ba470d4ab8`.
 - [ ] Authenticated Android and desktop click-through remains outstanding.
+
+
+### Analytics dashboard and chart experience — 2026-12-07
+- [x] Add task-status horizontal Bar and Donut charts to the primary command-home dashboard and Analytics module using `GET /api/analytics/overview`.
+- [x] Add historical Multi-line trend visualization from persisted owner-scoped snapshots only; provide a 7/30/90-day filter and an honest insufficient-snapshot state.
+- [x] Add grouped project workload Bar chart from `GET /api/analytics/projects`, comparing open, completed and cancelled counts across the six highest-workload projects.
+- [x] Reuse the same chart renderer on the command home and Analytics module without duplicate chart libraries or synthetic data.
+- [x] Keep charts accessible: SVG titles/descriptions, textual legends exposed to assistive technology, escaped labels, and non-color-only interpretation.
+- [x] Add error states for unavailable analytics and snapshot APIs; do not leave permanent chart loaders.
+- [x] Synchronize `public/app.js` / `public/styles.css` with canonical `src/assets/*.txt` Worker assets.
+- [x] Add focused chart, range-filter, command-home integration and accessibility regression tests.
+- [x] PR #91 validation passed: 455/455 tests, TypeScript, browser JavaScript syntax, diff checks, Worker dry-run build, dependency audit and Gitleaks secret scan.
+- [ ] Merge PR #91 only after explicit owner authorization.
+- [ ] Deploy the approved merged version only after separate explicit production authorization.
+- [ ] Complete authenticated Android and desktop runtime acceptance, visual/accessibility review, and post-deployment verification.
+
+**Current state:** Tested source implementation on PR #91; not merged or deployed. The dashboard remains a partial capability until authenticated runtime and release gates pass.
