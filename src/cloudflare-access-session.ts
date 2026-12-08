@@ -5,6 +5,8 @@ const APP_ORIGIN = "https://xuq-central-command-center.xuq-official.workers.dev"
 const COOKIE_NAME = "xuq_cloudflare_session";
 const SESSION_TTL_SECONDS = 30 * 60;
 const encoder = new TextEncoder();
+const validEmail = (value: string): boolean =>
+  value.length <= 254 && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value);
 
 const base64UrlEncode = (value: Uint8Array): string => {
   let binary = "";
@@ -35,9 +37,11 @@ export async function createCloudflareAccessSession(
   const sessionId = base64UrlEncode(crypto.getRandomValues(new Uint8Array(32)));
   const sessionHash = await sha256Hex(sessionId);
   const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1000).toISOString().slice(0, 19).replace("T", " ");
+  const candidateEmail = typeof identity.email === "string" ? identity.email.trim().toLowerCase() : "";
+  const authenticatedEmail = validEmail(candidateEmail) ? candidateEmail : null;
   await env.DB.prepare(
-    "INSERT INTO cloudflare_access_sessions (session_hash, organization_id, actor_subject, expires_at) VALUES (?, ?, ?, ?)"
-  ).bind(sessionHash, identity.workspaceId, identity.actorSubject, expiresAt).run();
+    "INSERT INTO cloudflare_access_sessions (session_hash, organization_id, actor_subject, expires_at, authenticated_email) VALUES (?, ?, ?, ?, ?)"
+  ).bind(sessionHash, identity.workspaceId, identity.actorSubject, expiresAt, authenticatedEmail).run();
 
   const headers = new Headers({
     Location: APP_ORIGIN + "/",
@@ -58,10 +62,11 @@ export async function authenticateCloudflareAccessSession(
   try {
     const sessionHash = await sha256Hex(sessionId);
     const row = await env.DB.prepare(
-      "SELECT s.organization_id, s.actor_subject, m.role, m.status AS membership_status, e.status AS identity_status, o.status AS organization_status FROM cloudflare_access_sessions s JOIN organization_memberships m ON m.organization_id = s.organization_id AND m.subject_id = s.actor_subject JOIN organization_external_identities e ON e.organization_id = s.organization_id AND e.provider = 'cloudflare_access' AND e.provider_subject_id = s.actor_subject AND e.subject_id = s.actor_subject JOIN organizations o ON o.id = s.organization_id WHERE s.session_hash = ? AND s.revoked_at IS NULL AND s.expires_at > CURRENT_TIMESTAMP LIMIT 1"
+      "SELECT s.organization_id, s.actor_subject, s.authenticated_email, m.role, m.status AS membership_status, e.status AS identity_status, o.status AS organization_status FROM cloudflare_access_sessions s JOIN organization_memberships m ON m.organization_id = s.organization_id AND m.subject_id = s.actor_subject JOIN organization_external_identities e ON e.organization_id = s.organization_id AND e.provider = 'cloudflare_access' AND e.provider_subject_id = s.actor_subject AND e.subject_id = s.actor_subject JOIN organizations o ON o.id = s.organization_id WHERE s.session_hash = ? AND s.revoked_at IS NULL AND s.expires_at > CURRENT_TIMESTAMP LIMIT 1"
     ).bind(sessionHash).first<{
       organization_id: string;
       actor_subject: string;
+      authenticated_email: string | null;
       role: string;
       membership_status: string;
       identity_status: string;
@@ -77,7 +82,8 @@ export async function authenticateCloudflareAccessSession(
       workspaceId: row.organization_id,
       actorSubject: row.actor_subject,
       provider: "cloudflare_access",
-      role: row.role as WorkspaceIdentity["role"]
+      role: row.role as WorkspaceIdentity["role"],
+      ...(row.authenticated_email && validEmail(row.authenticated_email) ? { email: row.authenticated_email } : {})
     };
   } catch {
     return null;
