@@ -2183,10 +2183,17 @@ const loadSecurity = async () => {
     {module:"AI Offices",state:"COORDINATION METADATA",detail:"Office membership, resource links, and handoffs are stored; cross-application execution is not enabled.",view:"ai-offices"}
   ];
   $("#security-capability-boundaries").innerHTML=capabilityBoundaries.map((item)=>'<article class="security-control-card"><div><strong>'+escapeHtml(item.module)+'</strong><small>'+escapeHtml(item.detail)+'</small></div><span class="security-state unknown">'+escapeHtml(item.state)+'</span><button class="mini-button" type="button" data-security-view="'+escapeHtml(item.view)+'" aria-label="Open '+escapeHtml(item.module)+'">↗</button></article>').join("");
-  const [operationsResult,adminResult,approvalsResult,connectionsResult,mcpResult,monitoringResult,auditResult,approvalEventsResult]=await Promise.allSettled([
+  const [operationsResult,adminResult,approvalsResult,connectionsResult,mcpResult,monitoringResult,auditResult,approvalEventsResult,vaultResult]=await Promise.allSettled([
     api("/api/operations"),api("/api/admin"),api("/api/approvals"),api("/api/provider-connections"),
-    api("/api/mcp"),api("/api/monitoring/overview"),api("/api/audit-events"),api("/api/approval-events")
+    api("/api/mcp"),api("/api/monitoring/overview"),api("/api/audit-events"),api("/api/approval-events"),api("/api/security/credential-vault-status")
   ]);
+  const vault = vaultResult.status === "fulfilled" ? vaultResult.value.credential_vault : null;
+  const vaultTotal = Number(vault?.total_credentials || 0);
+  const vaultRotation = Number(vault?.rotation_required_count || 0);
+  const vaultUnavailable = Number(vault?.unavailable_credential_count || 0);
+  $("#security-credential-vault").textContent = vault
+    ? `${vault.algorithm || "Encryption"} · active key v${vault.active_key_version ?? "not configured"} · ${vault.configuration_status || "unknown"} · ${vaultTotal} encrypted credential(s) · ${vaultRotation} require rotation · ${vaultUnavailable} unavailable with configured keys · rotation execution disabled.`
+    : "Credential vault inventory unavailable. No secret values are displayed.";
   const operations=operationsResult.status==="fulfilled"?operationsResult.value:null;
   const admin=adminResult.status==="fulfilled"?adminResult.value:null;
   const approvals=approvalsResult.status==="fulfilled"?approvalsResult.value.approvals||[]:[];

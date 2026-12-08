@@ -1,7 +1,7 @@
 import { ensureOwnerData, listProjects, ownsProject } from "./db";
 import type { Env, Project, WorkspaceRole } from "./types";
 import { getProviderDefinition, listProviderDefinitions } from "./integrations/registry";
-import { deleteProviderCredential, loadProviderCredential, storeProviderCredential } from "./integrations/credential-vault";
+import { deleteProviderCredential, getCredentialVaultStatus, loadProviderCredential, storeProviderCredential } from "./integrations/credential-vault";
 import { createCloudflareAdapter, verifyCloudflareToken } from "./integrations/cloudflare-adapter";
 import { createGitHubAdapter, listGitHubActionsArtifacts, listGitHubBranches, listGitHubCodeScanningAlerts, listGitHubCommits, listGitHubDependabotAlerts, getGitHubDefaultBranchProtection, getGitHubCodeOwners, listGitHubPullRequests, listGitHubWorkflowRuns, listGitHubWorkflows } from "./integrations/github-adapter";
 import { createGitHubInstallationToken, fetchGitHubInstallation } from "./integrations/github-app-auth";
@@ -2638,6 +2638,14 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       "SELECT id, actor_id, action, target_type, target_id, provider_key, result, correlation_id, created_at FROM audit_events WHERE owner_id = ? ORDER BY created_at DESC, id DESC LIMIT 50"
     ).bind(ownerId).all<Record<string, unknown>>();
     return json({ events: result.results });
+  }
+
+  if (request.method === "GET" && path === "/api/security/credential-vault-status") {
+    try {
+      return json({ credential_vault: await getCredentialVaultStatus(env, ownerId) });
+    } catch {
+      return json({ error: "Credential vault status is unavailable. Confirm that the credential tables are migrated." }, 503);
+    }
   }
 
   if (request.method === "GET" && path === "/api/operations") {
