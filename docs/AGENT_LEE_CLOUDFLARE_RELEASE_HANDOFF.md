@@ -48,6 +48,10 @@ This section supersedes the older warning below that the connector identity was 
 - **Applied migration ledger:** exactly `0001_init.sql` through `0025_knowledge_search_tokens.sql` are present. `0026_project_dependencies.sql` and `0027_organization_tenant_identity.sql` are not applied. No migration was run.
 - **D1 size metadata:** `1,134,592` bytes. The table-list and migration-ledger SELECT queries reported `rows_written: 0` and `changed_db: false`.
 
+#### D1 integrity diagnostic recheck — 2026-12-08
+
+A fresh read-only `PRAGMA integrity_check` request through the Cloudflare D1 query API returned `not authorized: SQLITE_AUTH` (HTTP 400 / D1 error 7500). No rows were written and no database state changed. Therefore database-file integrity remains **unverified**; this is not evidence of corruption, but the available query route does not permit this diagnostic. Agent Lee should identify an authorized, non-mutating integrity-check path or document the platform limitation. Do not report integrity as clean until a supported check completes.
+
 #### Production D1 owner-partition snapshot — SELECT-only
 
 A limited read-only aggregate query checked owner partition counts for the core module tables. It returned `rows_written: 0` and `changed_db: false`.
