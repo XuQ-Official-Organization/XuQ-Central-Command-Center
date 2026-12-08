@@ -1959,18 +1959,22 @@ const loadOrganizationTenantContext = async () => {
     else select.value = "";
     if (!memberships.length) {
       $("#organization-id").value = "";
+      $("#organization-bootstrap-panel").hidden = false;
       notice.textContent = "No active organization memberships are linked to this signed-in identity yet.";
       await loadOrganizationInvitations();
       await loadOrganizationMembers();
     } else if (!select.value) {
+      $("#organization-bootstrap-panel").hidden = true;
       $("#organization-id").value = "";
       notice.textContent = "Choose one of your " + memberships.length + " active organizations to continue.";
       await loadOrganizationInvitations();
       await loadOrganizationMembers();
     } else {
+      $("#organization-bootstrap-panel").hidden = true;
       await activateOrganizationContext(select.value);
     }
   } catch (error) {
+    $("#organization-bootstrap-panel").hidden = true;
     $("#organization-id").value = "";
     select.innerHTML = '<option value="">Organization memberships unavailable</option>';
     notice.textContent = error.message + " Organization selection could not be loaded.";
@@ -2383,6 +2387,20 @@ for (const selector of ["#ai-model-search", "#ai-model-provider-filter", "#ai-mo
 }
 $("#refresh-mcp").addEventListener("click", loadMCPRegistry);
 $("#load-organization-context").addEventListener("click", loadOrganizationTenantContext);
+$("#organization-bootstrap-button").addEventListener("click", async () => {
+  const button = $("#organization-bootstrap-button");
+  const notice = $("#organization-bootstrap-notice");
+  if (!window.confirm("Initialize the single private XûQ Central Command Center workspace for the currently signed-in identity? This action can happen only once.")) return;
+  button.disabled = true;
+  notice.textContent = "Requesting one-time workspace initialization…";
+  try {
+    await api("/api/organization/bootstrap", { method: "POST", body: JSON.stringify({ confirm: "initialize-xuq-workspace" }) });
+    notice.textContent = "Workspace initialized. Reloading organization membership and audit details…";
+    await loadOrganization();
+  } catch (error) {
+    notice.textContent = error.message + " Initialization was not confirmed. Verify owner configuration and migration status before retrying.";
+  } finally { button.disabled = false; }
+});
 $("#organization-context-select").addEventListener("change", (event) => activateOrganizationContext(event.target.value));
 $("#load-organization-invitations").addEventListener("click", loadOrganizationInvitations);
 $("#load-organization-members").addEventListener("click", loadOrganizationMembers);
