@@ -133,3 +133,49 @@ Until that flow exists and is tested, the only verified API identity mechanism i
 ### Build/test posture
 
 The candidate package exposes `typecheck` and `test` scripts. Existing exact-head CI evidence remains tied to the previously tested candidate commit, not this documentation update. No application source was changed in this supplemental audit.
+
+
+## Supplemental tenant-isolation test review — PR #97 candidate
+
+**Test file:** `tests/tenant-isolation.test.mjs`  
+**Candidate branch:** `integration/organization-full-stack-2026-12-08`  
+**File SHA inspected:** `8fd823390fe5b7acc342a990a52945c670073af1`
+
+The current tenant-isolation test file contains **29 test cases** exercising **10 service modules**:
+
+- AI Office
+- Messenger
+- Knowledge
+- Task Engine
+- Monitoring incidents
+- MCP registry and credential lifecycle
+- Automation
+- Orchestration
+- AI Workforce assignments
+- Project dependencies and impact reporting
+
+The cases cover representative foreign-owner identifiers, mutation denial before writes, owner-scoped history/list queries, parent/dependency joins, credential operations, and the additive organization identity migration's owner-continuity constraints.
+
+### What this evidence establishes
+
+- The tested service functions use owner-constrained SQL predicates for the tested foreign-owner identifiers.
+- Several nested relationships and history/event queries explicitly constrain both the child and parent owner.
+- The fake D1 harness asserts that selected foreign-owner mutations stop before a write batch or credential operation.
+- These are useful regression tests for the specific service functions and SQL fragments asserted.
+
+### What this evidence does not establish
+
+- The test harness uses a deliberately empty fake D1 implementation and transpiles individual service modules. It is not a live D1 integration test and does not prove database behavior under real concurrent requests.
+- The 29 tests are representative, not exhaustive: they do not test every HTTP method/route in the 2,763-line API dispatcher.
+- They do not prove every route passes the authenticated principal to the correct service function, nor do they cover every alias, nested identifier, list filter, pagination cursor, aggregate, analytics query, export/import path, or administrative/control-plane operation.
+- They do not validate the proposed Cloudflare-account-member OR GitHub-Organization-Owner authentication policy.
+- They do not resolve the two existing production project owner partitions or authorize cross-principal sharing.
+
+### Required next authorization work
+
+1. Build a route-level matrix for all 58 unique literal paths and 58 path matcher occurrences, recording HTTP method, authenticated principal, handler, service call, SQL ownership predicate, parent/child joins, and expected denial behavior.
+2. Add dispatcher-level tests that invoke `handleApi` with two owner principals and attempt foreign-ID reads, writes, history/events, exports, imports, and administrative actions for each route family.
+3. Add real D1 integration tests for relationship constraints, transaction behavior, pagination and race conditions using an isolated disposable database.
+4. Keep the legacy owner boundary in force until an explicit owner-approved data-sharing model and verified principal mapping exist.
+
+**Updated assessment:** Existing service-level isolation coverage is meaningful but does not close the route-wide authorization audit. The release blocker remains open. No application code, production/staging data, settings, secrets, or deployment were changed during this review.
