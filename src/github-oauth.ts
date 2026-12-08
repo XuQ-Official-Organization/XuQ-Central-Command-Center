@@ -353,7 +353,10 @@ export async function authenticateGitHubSession(request: Request, env: Env): Pro
     if (!Number.isFinite(lastVerifiedAt) || Date.now() - lastVerifiedAt > MEMBERSHIP_RECHECK_MS) {
       const token = await decryptAccessToken(session.access_token_ciphertext, session.access_token_iv, config.clientSecret);
       try {
-        await verifyGitHubOrganizationOwner(token);
+        const verifiedUser = await verifyGitHubOrganizationOwner(token);
+        if (String(verifiedUser.id) !== session.provider_subject_id) {
+          throw new Error("github_identity_not_authorized");
+        }
       } catch (error) {
         const reason = error instanceof Error ? error.message : "";
         if (reason === "github_identity_not_owner" || reason === "github_identity_not_authorized") {
