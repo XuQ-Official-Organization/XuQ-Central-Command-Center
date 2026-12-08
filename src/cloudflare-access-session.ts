@@ -93,9 +93,8 @@ export async function handleWorkspaceLogout(request: Request, env: Env): Promise
     return Response.json({ error: "Same-origin logout is required." }, { status: 403, headers: { "Cache-Control": "no-store" } });
   }
 
-  const cookies = request.headers.get("Cookie") ?? "";
   const sessionId = cookieValue(request);
-  const githubMatch = /(?:^|;\\s*)xuq_session=([A-Za-z0-9_-]{40,64})(?:;|$)/.exec(cookies);
+  const githubSessionId = cookieValue(request, "xuq_session");
   try {
     if (sessionId) {
       const sessionHash = await sha256Hex(sessionId);
@@ -103,8 +102,8 @@ export async function handleWorkspaceLogout(request: Request, env: Env): Promise
         "UPDATE cloudflare_access_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE session_hash = ? AND revoked_at IS NULL"
       ).bind(sessionHash).run();
     }
-    if (githubMatch?.[1]) {
-      const githubHash = await sha256Hex(githubMatch[1]);
+    if (githubSessionId && /^[A-Za-z0-9_-]{40,64}$/.test(githubSessionId)) {
+      const githubHash = await sha256Hex(githubSessionId);
       await env.DB.prepare(
         "UPDATE organization_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE session_hash = ? AND revoked_at IS NULL"
       ).bind(githubHash).run();
