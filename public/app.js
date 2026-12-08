@@ -137,9 +137,23 @@ const safeHttpUrl = (value) => {
       : null;
   } catch { return null; }
 };
+const githubSignOut = document.querySelector("#github-sign-out");
+if (githubSignOut) githubSignOut.addEventListener("click", async () => {
+  githubSignOut.disabled = true;
+  try {
+    await fetch("/auth/github/logout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}"
+    });
+  } finally {
+    window.location.assign("/");
+  }
+});
+
 const api = async (path, options = {}) => {
   const response = await fetch(path, { ...options, headers: { "Content-Type": "application/json", ...(options.headers || {}) } });
-  if (response.status === 401) throw new Error("Your private Cloudflare Access session is missing or has expired. Sign in, then reload this page.");
+  if (response.status === 401) throw new Error("Your sign-in session is missing or expired. Sign in with GitHub or use an authorized Cloudflare account, then reload this page.");
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || "The request could not be completed.");
   if (!["GET","HEAD"].includes(String(options.method || "GET").toUpperCase())) { state.globalSearchIndex = null; state.globalSearchPromise = null; state.globalSearchFetchedAt = 0; }
