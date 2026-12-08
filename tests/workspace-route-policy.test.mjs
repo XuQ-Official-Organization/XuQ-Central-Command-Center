@@ -179,3 +179,14 @@ test("preflight remains available and owners can perform every route", async () 
   assert.equal(authorizeWorkspaceRoute("OPTIONS", "/api/provider-connections", "viewer").allowed, true);
   assert.equal(authorizeWorkspaceRoute("DELETE", "/api/provider-connections/connection-1", "owner").allowed, true);
 });
+
+
+test("workspace bootstrap is owner-only for every HTTP method", async () => {
+  const { authorizeWorkspaceRoute } = await load();
+  for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+    assert.equal(authorizeWorkspaceRoute(method, "/api/organization/bootstrap", "owner").allowed, true);
+    assert.equal(authorizeWorkspaceRoute(method, "/api/organization/bootstrap", "administrator").reason, "owner_required");
+    assert.equal(authorizeWorkspaceRoute(method, "/api/organization/bootstrap", "operator").reason, "owner_required");
+    assert.equal(authorizeWorkspaceRoute(method, "/api/organization/bootstrap", "viewer").reason, "owner_required");
+  }
+});

@@ -18,8 +18,6 @@ export interface Env {
   GITHUB_APP_PRIVATE_KEY?: string;
   /** GitHub App slug used to construct the owner-authorized installation URL. */
   GITHUB_APP_SLUG?: string;
-  /** Exact Cloudflare Access subject authorized for one-time XûQ workspace bootstrap. */
-  ORGANIZATION_BOOTSTRAP_OWNER_SUBJECT?: string;
   /** Default-off gate for owner-approved portable backup restore execution. */
   BACKUP_V2_RESTORE_ENABLED?: string;
 }

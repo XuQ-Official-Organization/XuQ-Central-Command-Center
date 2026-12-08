@@ -193,13 +193,13 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     }
   }
 
-  // Explicit one-time initialization; only the authenticated Access subject can be the initial owner.
+  // Explicit one-time initialization; only a verified, currently active GitHub Organization Owner can initialize the workspace.
   if (request.method === "POST" && path === "/api/organization/bootstrap") {
     const body = await readSmallJson(request, 1024);
     if (!body || body.confirm !== "initialize-xuq-workspace") {
       return json({ error: "Explicit workspace initialization confirmation is required." }, 400);
     }
-    const result = await bootstrapXuqOrganization(env, actorSubject);
+    const result = await bootstrapXuqOrganization(env, actorSubject, actorRole);
     if (result.status === "created") return json({ organization_id: result.organization_id, status: result.status }, 201);
     if (result.status === "already_initialized") return json({ status: result.status }, 409);
     if (result.status === "not_authorized") return json({ error: "This authenticated identity is not authorized to initialize the XûQ workspace." }, 403);
