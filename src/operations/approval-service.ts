@@ -154,7 +154,7 @@ export async function consumeActionApproval(
     now?: number;
   }
 ): Promise<boolean> {
-  if (!input.ownerId || input.approverId !== input.ownerId) return false;
+  if (!(await isActiveWorkspaceOwner(env, input.ownerId, input.approverId))) return false;
   const nowIso = new Date(input.now ?? Date.now()).toISOString();
   const result = await env.DB.prepare(
     "UPDATE action_approvals SET status = 'consumed', consumed_at = ?, consumed_by = ? WHERE id = ? AND owner_id = ? AND requester_id = ? AND approver_id = ? AND action = ? AND target_type = ? AND target_id = ? AND risk_level = ? AND environment = ? AND status = 'approved' AND consumed_at IS NULL AND expires_at > ?"
