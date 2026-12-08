@@ -3443,7 +3443,40 @@ $("#knowledge-form").addEventListener("submit", async (event) => {
     await loadKnowledge();
   } catch (error) { $("#knowledge-notice").textContent = error.message; }
 });
+const renderKnowledgeVersionHistory = (documentId, versions) => {
+  const current = state.knowledge.find((item) => item.id === documentId);
+  return versions?.length ? versions.map((version) => {
+    const isCurrent = Number(version.version_number) === Number(current?.current_version);
+    return '<details class="knowledge-version"><summary>Version '+escapeHtml(version.version_number)+' · '+escapeHtml(version.title)+' · '+escapeHtml(version.created_at)+'</summary><p>'+escapeHtml(version.description || "")+'</p><pre>'+escapeHtml(version.content || "")+'</pre><button class="mini-button" type="button" data-knowledge-restore="'+escapeHtml(version.id)+'" data-knowledge-document="'+escapeHtml(documentId)+'" data-version-number="'+escapeHtml(version.version_number)+'" '+(isCurrent?'disabled':'')+'>'+(isCurrent?'Current version':'Restore as new version')+'</button></details>';
+  }).join("") : '<div class="integration-empty">No versions are available.</div>';
+};
 $("#knowledge-list").addEventListener("click", async (event) => {
+  const restore = event.target.closest("[data-knowledge-restore]");
+  if (restore) {
+    const documentId = restore.dataset.knowledgeDocument;
+    const versionNumber = restore.dataset.versionNumber;
+    const note = window.prompt("Enter a reason for restoring Knowledge version " + versionNumber + ":", "Restore from version " + versionNumber);
+    if (note === null || !note.trim()) return;
+    if (!window.confirm("Restore this snapshot as a new version? Existing version history will remain unchanged.")) return;
+    restore.disabled = true;
+    try {
+      await api("/api/knowledge/" + encodeURIComponent(documentId) + "/versions/" + encodeURIComponent(restore.dataset.knowledgeRestore) + "/restore", {
+        method: "POST", body: JSON.stringify({ change_note: note.trim() })
+      });
+      $("#knowledge-notice").textContent = "Knowledge restored as a new immutable version. Earlier versions were preserved.";
+      await loadKnowledge();
+      const panel = $("#knowledge-list").querySelector('[data-knowledge-panel="'+CSS.escape(documentId)+'"]');
+      if (panel) {
+        panel.hidden = false;
+        const result = await api("/api/knowledge/" + encodeURIComponent(documentId) + "/versions");
+        panel.innerHTML = renderKnowledgeVersionHistory(documentId, result.versions);
+      }
+    } catch (error) {
+      $("#knowledge-notice").textContent = error.message;
+      restore.disabled = false;
+    }
+    return;
+  }
   const edit = event.target.closest("[data-knowledge-edit]");
   if (edit) { await openKnowledgeEditor(edit.dataset.knowledgeEdit); return; }
   const versions = event.target.closest("[data-knowledge-versions]");
@@ -3456,9 +3489,7 @@ $("#knowledge-list").addEventListener("click", async (event) => {
   panel.innerHTML = '<div class="loading">Loading version history…</div>';
   try {
     const result = await api("/api/knowledge/" + encodeURIComponent(documentId) + "/versions");
-    panel.innerHTML = result.versions?.length ? result.versions.map((version) =>
-      '<details class="knowledge-version"><summary>Version '+escapeHtml(version.version_number)+' · '+escapeHtml(version.title)+' · '+escapeHtml(version.created_at)+'</summary><p>'+escapeHtml(version.description || "")+'</p><pre>'+escapeHtml(version.content || "")+'</pre></details>'
-    ).join("") : '<div class="integration-empty">No versions are available.</div>';
+    panel.innerHTML = renderKnowledgeVersionHistory(documentId, result.versions);
   } catch (error) { panel.textContent = error.message; }
 });
 $("#knowledge-freshness-list").addEventListener("click", async (event) => {

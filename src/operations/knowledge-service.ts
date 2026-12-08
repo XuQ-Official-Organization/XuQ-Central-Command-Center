@@ -455,7 +455,9 @@ export async function createKnowledgeDocument(
 }
 
 export async function updateKnowledgeDocument(
-  env: Env, ownerId: string, actorId: string, documentId: string, input: KnowledgeInput
+  env: Env, ownerId: string, actorId: string, documentId: string, input: KnowledgeInput,
+  eventDetails: Record<string, unknown> = {},
+  eventType: "knowledge.updated" | "knowledge.restored" = "knowledge.updated"
 ): Promise<KnowledgeDocument | null> {
   const current = await getKnowledgeDocument(env, ownerId, documentId);
   if (!current) return null;
@@ -492,9 +494,9 @@ export async function updateKnowledgeDocument(
   }
   if (versionChanged || statusChanged) {
     statements.push(env.DB.prepare(
-      "INSERT INTO knowledge_events (id, owner_id, document_id, actor_id, event_type, details_json) SELECT ?, owner_id, id, ?, 'knowledge.updated', ? FROM knowledge_documents WHERE id = ? AND owner_id = ? AND current_version = ? AND status = ? AND changes() > 0"
-    ).bind(crypto.randomUUID(), actorId,
-      JSON.stringify({ version: nextVersion, status: { from: current.status, to: status } }),
+      "INSERT INTO knowledge_events (id, owner_id, document_id, actor_id, event_type, details_json) SELECT ?, owner_id, id, ?, ?, ? FROM knowledge_documents WHERE id = ? AND owner_id = ? AND current_version = ? AND status = ? AND changes() > 0"
+    ).bind(crypto.randomUUID(), actorId, eventType,
+      JSON.stringify({ version: nextVersion, status: { from: current.status, to: status }, ...eventDetails }),
       documentId, ownerId, nextVersion, status));
   }
   if (versionChanged && await hasKnowledgeSearchIndex(env)) {
@@ -512,6 +514,59 @@ export async function updateKnowledgeDocument(
     throw new Error("knowledge_update_conflict");
   }
   return updated;
+}
+
+export async function restoreKnowledgeVersion(
+  env: Env,
+  ownerId: string,
+  actorId: string,
+  documentId: string,
+  versionId: string,
+  changeNote: string
+): Promise<KnowledgeDocument> {
+  const current = await getKnowledgeDocument(env, ownerId, documentId);
+  if (!current) throw new Error("knowledge_document_not_found");
+  const source = await env.DB.prepare(
+    "SELECT version_number, title, description, content, source_type, source_url, tags_json FROM knowledge_versions WHERE id = ? AND owner_id = ? AND document_id = ? LIMIT 1"
+  ).bind(versionId, ownerId, documentId).first<{
+    version_number: number; title: string; description: string; content: string;
+    source_type: KnowledgeSourceType; source_url: string | null; tags_json: string;
+  }>();
+  if (!source) throw new Error("knowledge_version_not_found");
+
+  let tags: string[];
+  try {
+    const parsed = JSON.parse(source.tags_json || "[]");
+    if (!Array.isArray(parsed) || parsed.some((tag) => typeof tag !== "string")) throw new Error("invalid");
+    tags = parsed;
+  } catch {
+    throw new Error("knowledge_version_snapshot_invalid");
+  }
+
+  const note = changeNote.trim();
+  if (!note || note.length > 500) throw new Error("knowledge_restore_note_invalid");
+  const unchanged = source.title === current.title &&
+    source.description === current.description &&
+    source.content === current.content &&
+    source.source_type === current.source_type &&
+    source.source_url === current.source_url &&
+    JSON.stringify(normalizeTags(tags)) === JSON.stringify(normalizeTags(parseKnowledgeTags(current.tags_json)));
+  if (unchanged) throw new Error("knowledge_version_already_current");
+
+  const restored = await updateKnowledgeDocument(env, ownerId, actorId, documentId, {
+    title: source.title,
+    description: source.description,
+    content: source.content,
+    sourceType: source.source_type,
+    sourceUrl: source.source_url,
+    status: current.status,
+    tags
+  }, {
+    restored_from_version: source.version_number,
+    restore_note: note
+  }, "knowledge.restored");
+  if (!restored) throw new Error("knowledge_document_not_found");
+  return restored;
 }
 
 export async function listKnowledgeVersions(

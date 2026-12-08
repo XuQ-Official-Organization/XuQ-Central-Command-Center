@@ -41,6 +41,8 @@ test("Knowledge APIs support bounded 50 KiB content, owner-scoped versions, and 
   assert.match(api, /readSmallJson\(request, 60_000\)/);
   assert.match(api, /getKnowledgeDocument\(env, ownerId/);
   assert.match(api, /listKnowledgeVersions\(env, ownerId/);
+  assert.match(api, /knowledgeVersionRestoreMatch/);
+  assert.match(service, /export async function restoreKnowledgeVersion/);
   assert.match(service, /WHERE id = \? AND owner_id = \?/);
   assert.match(service, /INSERT INTO knowledge_versions/);
   assert.match(service, /env\.DB\.batch\(\[/);
@@ -65,6 +67,8 @@ test("Knowledge UI exposes owner-scoped document editing and version history wit
   assert.match(html, /id="knowledge-dialog"/);
   assert.match(app, /api\("\/api\/knowledge/);
   assert.match(app, /data-knowledge-versions/);
+  assert.match(app, /data-knowledge-restore/);
+  assert.match(app, /Restore as new version/);
   assert.match(app, /Open HTTPS reference/);
   assert.doesNotMatch(app, /fetch\(item\.source_url/);
 });

@@ -21,7 +21,7 @@ import { createAgentRecoveryCase, createAgentTrustAssessment, createAgentVersion
 import type { AgentPermissionKey, AgentPermissionStatus, AgentRecoveryStatus } from "./operations/agent-governance-service";
 import type { AgentOperatingMode, AgentType, AgentStatus, AssignmentStatus } from "./operations/agent-service";
 import { serializeAuditEventsCsv } from "./operations/audit-export";
-import { backfillKnowledgeSearchIndex, createKnowledgeDocument, getKnowledgeDocument, getKnowledgeFreshnessReport, getKnowledgeSearchIndexStatus, listKnowledgeDocuments, listKnowledgeEvents, listKnowledgeVersions, updateKnowledgeDocument, verifyKnowledgeSearchIndex } from "./operations/knowledge-service";
+import { backfillKnowledgeSearchIndex, createKnowledgeDocument, getKnowledgeDocument, getKnowledgeFreshnessReport, getKnowledgeSearchIndexStatus, listKnowledgeDocuments, listKnowledgeEvents, listKnowledgeVersions, restoreKnowledgeVersion, updateKnowledgeDocument, verifyKnowledgeSearchIndex } from "./operations/knowledge-service";
 import { getAnalyticsOverview, getProjectAnalytics } from "./operations/analytics-service";
 import { captureAnalyticsSnapshot, listAnalyticsSnapshots } from "./operations/analytics-snapshot-service";
 import { getMonitoringOverview } from "./operations/monitoring-service";
@@ -1947,6 +1947,32 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         knowledge_source_url_invalid: "Link sources must use a valid HTTPS URL without embedded credentials."
       };
       return json({ error: messages[code] ?? "The Knowledge document could not be created." }, 400);
+    }
+  }
+
+  const knowledgeVersionRestoreMatch = path.match(/^\/api\/knowledge\/([\w-]+)\/versions\/([\w-]+)\/restore$/);
+  if (knowledgeVersionRestoreMatch && request.method === "POST") {
+    const body = await readSmallJson(request, 2048);
+    if (!body) return json({ error: "A valid Knowledge restore request is required." }, 400);
+    try {
+      const document = await restoreKnowledgeVersion(
+        env, ownerId, actorSubject,
+        knowledgeVersionRestoreMatch[1],
+        knowledgeVersionRestoreMatch[2],
+        cleanText(body.change_note, 501)
+      );
+      return json({ document, restored_as_new_version: true }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        knowledge_document_not_found: "Knowledge document not found.",
+        knowledge_version_not_found: "The selected version does not belong to this document or workspace.",
+        knowledge_version_snapshot_invalid: "The selected Knowledge version is invalid and cannot be restored.",
+        knowledge_restore_note_invalid: "A restore note of 1–500 characters is required.",
+        knowledge_version_already_current: "The selected version already matches the current document."
+      };
+      const status = code === "knowledge_document_not_found" || code === "knowledge_version_not_found" ? 404 : 400;
+      return json({ error: messages[code] ?? "Knowledge version could not be restored." }, status);
     }
   }
 
