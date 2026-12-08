@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { DatabaseSync } from "node:sqlite";
+import { createHash } from "node:crypto";
 import ts from "typescript";
 
 const loadService = async (authorized = true, role = "owner") => {
@@ -89,9 +91,13 @@ test("invitation acceptance binds the token to the signed-in email and subject a
   assert.match(db.statements[1].sql, /julianday\(expires_at\) > julianday\('now'\)/);
   assert.match(db.statements[0].sql, /token_sha256/);
   assert.match(db.statements[2].sql, /INSERT INTO organization_memberships/);
-  assert.match(db.statements[2].sql, /CASE WHEN i.status = 'accepted'/);
-  assert.equal(db.statements[2].values[2], "access-member-sub");
+  assert.match(db.statements[2].sql, /ON CONFLICT\(organization_id, subject_id\) DO UPDATE SET/);
+  assert.match(db.statements[2].sql, /existing\.role = 'owner'/);
+  assert.match(db.statements[2].sql, /existing\.status <> 'active'/);
+  assert.equal(db.statements[2].values[4], "access-member-sub");
   assert.match(db.statements[3].sql, /organization\.invitation\.accepted/);
+  assert.match(db.statements[3].sql, /organization_memberships/);
+  assert.match(db.statements[3].sql, /ELSE NULL END/);
 });
 
 test("invitation acceptance rejects missing, malformed, or nonmatching identity data", async () => {
@@ -118,14 +124,146 @@ test("invitation acceptance rejects a previously consumed or missing invitation"
   assert.equal(db.statements.length, 1);
 });
 
+
+const makeSqliteInvitationDb = (existingMembership = null) => {
+  const database = new DatabaseSync(":memory:");
+  database.exec(`
+    PRAGMA foreign_keys = ON;
+    CREATE TABLE organizations (id TEXT PRIMARY KEY, status TEXT NOT NULL);
+    CREATE TABLE organization_memberships (
+      organization_id TEXT NOT NULL REFERENCES organizations(id),
+      subject_id TEXT NOT NULL,
+      role TEXT NOT NULL,
+      status TEXT NOT NULL,
+      invited_by_subject TEXT,
+      joined_at TEXT,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (organization_id, subject_id)
+    );
+    CREATE TABLE organization_invitations (
+      id TEXT PRIMARY KEY,
+      organization_id TEXT NOT NULL REFERENCES organizations(id),
+      role TEXT NOT NULL,
+      invited_by_subject TEXT NOT NULL,
+      status TEXT NOT NULL,
+      token_sha256 TEXT NOT NULL,
+      invitee_email_sha256 TEXT NOT NULL,
+      accepted_by_subject TEXT,
+      accepted_at TEXT,
+      updated_at TEXT,
+      expires_at TEXT NOT NULL
+    );
+    CREATE TABLE organization_audit_events (
+      id TEXT PRIMARY KEY,
+      organization_id TEXT NOT NULL REFERENCES organizations(id),
+      actor_subject TEXT NOT NULL,
+      event_type TEXT NOT NULL,
+      details_json TEXT NOT NULL
+    );
+    INSERT INTO organizations (id, status) VALUES ('org-xuq-central-001', 'active');
+  `);
+  if (existingMembership) {
+    database.prepare(
+      "INSERT INTO organization_memberships (organization_id, subject_id, role, status, invited_by_subject, joined_at) VALUES (?, ?, ?, ?, ?, ?)"
+    ).run("org-xuq-central-001", "access-member-sub", existingMembership.role, existingMembership.status, "owner-sub", "2026-12-01T00:00:00Z");
+  }
+  const token = "a".repeat(64);
+  const tokenHash = createHash("sha256").update(token).digest("hex");
+  const emailHash = createHash("sha256").update("member@example.com").digest("hex");
+  database.prepare(
+    "INSERT INTO organization_invitations (id, organization_id, role, invited_by_subject, status, token_sha256, invitee_email_sha256, expires_at) VALUES (?, ?, ?, ?, 'pending', ?, ?, '2099-01-01T00:00:00Z')"
+  ).run("invite-sqlite-1", "org-xuq-central-001", "viewer", "owner-sub", tokenHash, emailHash);
+
+  const DB = {
+    prepare(sql) {
+      let values = [];
+      return {
+        sql,
+        get values() { return values; },
+        bind(...args) { values = args; return this; },
+        async first() { return database.prepare(sql).get(...values) ?? null; },
+        async run() {
+          const result = database.prepare(sql).run(...values);
+          return { meta: { changes: Number(result.changes) } };
+        }
+      };
+    },
+    async batch(statements) {
+      database.exec("BEGIN IMMEDIATE");
+      try {
+        const results = statements.map((statement) => {
+          const result = database.prepare(statement.sql).run(...statement.values);
+          return { meta: { changes: Number(result.changes) } };
+        });
+        database.exec("COMMIT");
+        return results;
+      } catch (error) {
+        database.exec("ROLLBACK");
+        throw error;
+      }
+    }
+  };
+  return { DB, database, token };
+};
+
+test("invitation acceptance upgrades an existing active Cloudflare member and commits one audit event", async () => {
+  const { acceptOrganizationInvitation } = await loadService();
+  const fixture = makeSqliteInvitationDb({ role: "operator", status: "active" });
+  try {
+    const result = await acceptOrganizationInvitation(fixture, {
+      token: fixture.token,
+      authenticatedSubject: "access-member-sub",
+      authenticatedEmail: "Member@Example.com"
+    });
+    assert.deepEqual(result, { organizationId: "org-xuq-central-001", role: "viewer" });
+    const updatedMember = fixture.database.prepare("SELECT role, status FROM organization_memberships WHERE subject_id = ?").get("access-member-sub");
+    assert.deepEqual({ ...updatedMember }, { role: "viewer", status: "active" });
+    assert.equal(fixture.database.prepare("SELECT COUNT(*) AS count FROM organization_audit_events").get().count, 1);
+    await assert.rejects(() => acceptOrganizationInvitation(fixture, {
+      token: fixture.token,
+      authenticatedSubject: "access-member-sub",
+      authenticatedEmail: "member@example.com"
+    }), /organization_invitation_invalid_or_expired/);
+    assert.equal(fixture.database.prepare("SELECT COUNT(*) AS count FROM organization_audit_events").get().count, 1);
+  } finally {
+    fixture.database.close();
+  }
+});
+
+test("invitation acceptance cannot demote an owner or reactivate a suspended member and rolls back atomically", async () => {
+  const { acceptOrganizationInvitation } = await loadService();
+  for (const existing of [
+    { role: "owner", status: "active" },
+    { role: "operator", status: "suspended" }
+  ]) {
+    const fixture = makeSqliteInvitationDb(existing);
+    try {
+      await assert.rejects(() => acceptOrganizationInvitation(fixture, {
+        token: fixture.token,
+        authenticatedSubject: "access-member-sub",
+        authenticatedEmail: "member@example.com"
+      }));
+      assert.equal(
+        fixture.database.prepare("SELECT status FROM organization_invitations WHERE id = ?").get("invite-sqlite-1").status,
+        "pending"
+      );
+      const unchangedMember = fixture.database.prepare("SELECT role, status FROM organization_memberships WHERE subject_id = ?").get("access-member-sub");
+      assert.deepEqual({ ...unchangedMember }, existing);
+      assert.equal(fixture.database.prepare("SELECT COUNT(*) AS count FROM organization_audit_events").get().count, 0);
+    } finally {
+      fixture.database.close();
+    }
+  }
+});
+
 test("invitation API uses the verified Access email claim and never accepts a browser-supplied subject", async () => {
   const [api, worker] = await Promise.all([
     readFile(new URL("../src/api.ts", import.meta.url), "utf8"),
     readFile(new URL("../src/index.ts", import.meta.url), "utf8")
   ]);
-  assert.match(api, /handleApi\(request: Request, env: Env, ownerId: string, authenticatedEmail\?: string\)/);
-  assert.match(worker, /handleApi\(request, env, identity\.sub, identity\.email\)/);
-  assert.match(api, /authenticatedSubject: ownerId/);
+  assert.match(api, /handleApi\(request: Request, env: Env, ownerId: string, authenticatedEmail\?: string, authenticatedActorSubject = ownerId, authenticatedRole: WorkspaceRole = "owner"\)/);
+  assert.match(worker, /handleApi\(request, env, identity\.workspaceId, identity\.email, identity\.actorSubject, identity\.role\)/);
+  assert.match(api, /authenticatedSubject: actorSubject/);
   assert.match(api, /authenticatedEmail/);
   assert.match(api, /token: typeof body\.token === "string" \? body\.token : ""/);
   assert.doesNotMatch(api, /token: cleanText\(body\.token/);

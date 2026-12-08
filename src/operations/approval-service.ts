@@ -25,6 +25,19 @@ export interface CreateApprovalInput {
 }
 
 const clean = (value: string, max: number): string => value.trim().slice(0, max);
+
+const isActiveWorkspaceOwner = async (env: Env, ownerId: string, subjectId: string): Promise<boolean> => {
+  if (!ownerId || !subjectId) return false;
+  try {
+    const membership = await env.DB.prepare(
+      "SELECT 1 AS allowed FROM organization_memberships WHERE organization_id = ? AND subject_id = ? AND role = 'owner' AND status = 'active' LIMIT 1"
+    ).bind(ownerId, subjectId).first<{ allowed: number }>();
+    return Number(membership?.allowed ?? 0) === 1;
+  } catch {
+    return false;
+  }
+};
+
 const approvalTtl = (value: number | undefined): number =>
   Number.isFinite(value) ? Math.min(Math.max(Math.trunc(value!), 60_000), 86_400_000) : 900_000;
 
@@ -66,7 +79,7 @@ export async function decideActionApproval(
     ttlMs?: number;
   }
 ): Promise<boolean> {
-  if (!input.ownerId || input.approverId !== input.ownerId) return false;
+  if (!(await isActiveWorkspaceOwner(env, input.ownerId, input.approverId))) return false;
   const now = input.now ?? Date.now();
   const nowIso = new Date(now).toISOString();
   const expiresAt = new Date(now + approvalTtl(input.ttlMs)).toISOString();
@@ -95,7 +108,7 @@ export async function getUsableActionApproval(
     now?: number;
   }
 ): Promise<ActionApproval | null> {
-  if (!input.ownerId || input.approverId !== input.ownerId) return null;
+  if (!(await isActiveWorkspaceOwner(env, input.ownerId, input.approverId))) return null;
   const now = input.now ?? Date.now();
   const row = await env.DB.prepare(
     "SELECT id, owner_id, requester_id, approver_id, action, target_type, target_id, risk_level, environment, decided_at, expires_at, consumed_at FROM action_approvals WHERE id = ? AND owner_id = ? AND requester_id = ? AND approver_id = ? AND action = ? AND target_type = ? AND target_id = ? AND risk_level = ? AND environment = ? AND status = 'approved' AND consumed_at IS NULL AND expires_at > ?"
@@ -141,7 +154,7 @@ export async function consumeActionApproval(
     now?: number;
   }
 ): Promise<boolean> {
-  if (!input.ownerId || input.approverId !== input.ownerId) return false;
+  if (!(await isActiveWorkspaceOwner(env, input.ownerId, input.approverId))) return false;
   const nowIso = new Date(input.now ?? Date.now()).toISOString();
   const result = await env.DB.prepare(
     "UPDATE action_approvals SET status = 'consumed', consumed_at = ?, consumed_by = ? WHERE id = ? AND owner_id = ? AND requester_id = ? AND approver_id = ? AND action = ? AND target_type = ? AND target_id = ? AND risk_level = ? AND environment = ? AND status = 'approved' AND consumed_at IS NULL AND expires_at > ?"

@@ -1,5 +1,5 @@
 import { ensureOwnerData, listProjects, ownsProject } from "./db";
-import type { Env, Project } from "./types";
+import type { Env, Project, WorkspaceRole } from "./types";
 import { getProviderDefinition, listProviderDefinitions } from "./integrations/registry";
 import { deleteProviderCredential, loadProviderCredential, storeProviderCredential } from "./integrations/credential-vault";
 import { createCloudflareAdapter, verifyCloudflareToken } from "./integrations/cloudflare-adapter";
@@ -47,6 +47,7 @@ import { enforceApiRateLimit } from "./security/rate-limit";
 import { buildBackupV2Envelope } from "./operations/backup-v2-export";
 import { createBackupV2RestorePreview } from "./operations/backup-v2-validation";
 import { restoreBackupV2 } from "./operations/backup-v2-restore";
+import { applySharedWorkspaceMigration, getSharedWorkspaceMigrationPreview } from "./operations/shared-workspace-migration-service";
 
 const json = (data: unknown, status = 200): Response =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -139,7 +140,9 @@ const providerError = (error: unknown): string => {
   } as Record<string, string>)[code] ?? "The provider request could not be completed.";
 };
 
-export async function handleApi(request: Request, env: Env, ownerId: string, authenticatedEmail?: string): Promise<Response> {
+export async function handleApi(request: Request, env: Env, ownerId: string, authenticatedEmail?: string, authenticatedActorSubject = ownerId, authenticatedRole: WorkspaceRole = "owner"): Promise<Response> {
+  const actorSubject = authenticatedActorSubject || ownerId;
+  const actorRole = authenticatedRole;
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
   if (request.method === "GET" && path === "/api/health") {
@@ -150,6 +153,8 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     try {
       const decision = await authorizeControlPlaneChange(env, {
         ownerId,
+        actorId: actorSubject,
+        actorRole,
         action,
         targetType,
         targetId,
@@ -192,12 +197,38 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     if (!body || body.confirm !== "initialize-xuq-workspace") {
       return json({ error: "Explicit workspace initialization confirmation is required." }, 400);
     }
-    const result = await bootstrapXuqOrganization(env, ownerId);
+    const result = await bootstrapXuqOrganization(env, actorSubject);
     if (result.status === "created") return json({ organization_id: result.organization_id, status: result.status }, 201);
     if (result.status === "already_initialized") return json({ status: result.status }, 409);
     if (result.status === "not_authorized") return json({ error: "This authenticated identity is not authorized to initialize the XûQ workspace." }, 403);
     return json({ error: "Workspace initialization is unavailable. No successful initialization was confirmed." }, 503);
   }
+  if (request.method === "GET" && path === "/api/organization/legacy-data-migration/preview") {
+    return json({ ...(await getSharedWorkspaceMigrationPreview(env)), canApply: actorRole === "owner" });
+  }
+  if (request.method === "POST" && path === "/api/organization/legacy-data-migration/apply") {
+    const body = await readSmallJson(request, 4096);
+    if (!body) return json({ error: "A valid migration confirmation is required." }, 400);
+    const result = await applySharedWorkspaceMigration(
+      env,
+      actorSubject,
+      cleanText(body.fingerprint, 64),
+      cleanText(body.confirmation, 80)
+    );
+    return json(result, result.applied ? 200 : 409);
+  }
+
+  // Do not seed or expose application modules until the owner-approved
+  // shared-workspace data consolidation has completed and verified.
+  const migrationState = await getSharedWorkspaceMigrationPreview(env);
+  if (migrationState.status !== "complete") {
+    return json({
+      error: "The shared workspace data consolidation must be reviewed and completed before application modules are enabled.",
+      code: "shared_workspace_migration_required",
+      migration: migrationState
+    }, 409);
+  }
+
   // Restore preview is handled before owner bootstrap so it cannot create
   // workspace records or perform restore-side application data writes.
   if (request.method === "POST" && path === "/api/import/restore") {
@@ -220,7 +251,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       const result = await restoreBackupV2(
         env,
         ownerId,
-        ownerId,
+        actorSubject,
         cleanText(body.idempotency_key, 128),
         cleanText(body.approval_id, 128),
         body.backup
@@ -292,7 +323,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
   const invitationCollection = path.match(/^\/api\/organizations\/([^/]{16,80})\/invitations$/);
   if (invitationCollection && request.method === "GET") {
     try {
-      const invitations = await listOrganizationInvitations(env, invitationCollection[1]!, ownerId);
+      const invitations = await listOrganizationInvitations(env, invitationCollection[1]!, actorSubject);
       return json({ invitations });
     } catch (error) {
       const denied = error instanceof Error && error.message === "organization_permission_denied";
@@ -305,7 +336,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     try {
       const invitation = await createOrganizationInvitation(env, {
         organizationId: invitationCollection[1]!,
-        actorSubject: ownerId,
+        actorSubject,
         inviteeEmail: typeof body.email === "string" ? body.email : "",
         role: (typeof body.role === "string" ? body.role : "") as "administrator" | "operator" | "viewer",
         ...(body.expires_in_hours === undefined ? {} : { expiresInHours: Number(body.expires_in_hours) })
@@ -321,7 +352,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
   if (invitationRevoke && request.method === "DELETE") {
     try {
       const revoked = await revokeOrganizationInvitation(env, {
-        organizationId: invitationRevoke[1]!, invitationId: invitationRevoke[2]!, actorSubject: ownerId
+        organizationId: invitationRevoke[1]!, invitationId: invitationRevoke[2]!, actorSubject
       });
       return revoked ? json({ revoked: true }) : json({ error: "The invitation is no longer pending or does not exist." }, 404);
     } catch (error) {
@@ -336,7 +367,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     try {
       const membership = await acceptOrganizationInvitation(env, {
         token: typeof body.token === "string" ? body.token : "",
-        authenticatedSubject: ownerId,
+        authenticatedSubject: actorSubject,
         authenticatedEmail
       });
       return json({ accepted: true, membership });
@@ -348,7 +379,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
   // Tenant discovery is derived only from the verified Access subject.
   if (request.method === "GET" && path === "/api/organization-memberships") {
     try {
-      return json({ memberships: await listActiveOrganizationMemberships(env, ownerId) });
+      return json({ memberships: await listActiveOrganizationMemberships(env, actorSubject) });
     } catch {
       return json({ error: "Organization memberships could not be loaded." }, 503);
     }
@@ -357,14 +388,14 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const requestedOrganizationId = cleanText(url.searchParams.get("organization_id"), 80);
     try {
       if (requestedOrganizationId) {
-        const membership = await resolveActiveOrganizationMembership(env, requestedOrganizationId, ownerId);
+        const membership = await resolveActiveOrganizationMembership(env, requestedOrganizationId, actorSubject);
         return membership
           ? json({ organization: membership, selection_required: false })
           : json({ error: "The selected organization is unavailable." }, 404);
       }
-      const membership = await resolveUniqueActiveOrganizationMembership(env, ownerId);
+      const membership = await resolveUniqueActiveOrganizationMembership(env, actorSubject);
       if (membership) return json({ organization: membership, selection_required: false });
-      const memberships = await listActiveOrganizationMemberships(env, ownerId);
+      const memberships = await listActiveOrganizationMemberships(env, actorSubject);
       return memberships.length > 1
         ? json({ error: "Choose an organization before continuing.", selection_required: true, memberships }, 409)
         : json({ error: "No active organization membership is available.", selection_required: false }, 403);
@@ -376,7 +407,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
   const organizationMembersMatch = path.match(/^\/api\/organizations\/([^/]{16,80})\/members$/);
   if (organizationMembersMatch && request.method === "GET") {
     try {
-      return json({ members: await listOrganizationMembers(env, organizationMembersMatch[1]!, ownerId) });
+      return json({ members: await listOrganizationMembers(env, organizationMembersMatch[1]!, actorSubject) });
     } catch (error) {
       const denied = error instanceof Error && error.message === "organization_permission_denied";
       return json({ error: denied ? "Organization administrator permission is required." : "Organization members could not be loaded." }, denied ? 403 : 503);
@@ -388,7 +419,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     try {
       const updated = await updateOrganizationMembership(env, {
         organizationId: organizationMembersMatch[1]!,
-        actorSubjectId: ownerId,
+        actorSubjectId: actorSubject,
         targetSubjectId: cleanText(body.subject_id, 255),
         role: cleanText(body.role, 20) as "owner" | "administrator" | "operator" | "viewer",
         status: cleanText(body.status, 20) as "active" | "suspended" | "revoked"
@@ -413,7 +444,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
   const organizationAuditMatch = path.match(/^\/api\/organizations\/([^/]{16,80})\/audit-events$/);
   if (organizationAuditMatch && request.method === "GET") {
     try {
-      return json({ events: await listOrganizationAuditEvents(env, organizationAuditMatch[1]!, ownerId) });
+      return json({ events: await listOrganizationAuditEvents(env, organizationAuditMatch[1]!, actorSubject) });
     } catch (error) {
       const denied = error instanceof Error && error.message === "organization_permission_denied";
       return json({ error: denied ? "Organization administrator permission is required." : "Organization audit events could not be loaded." }, denied ? 403 : 503);
@@ -446,7 +477,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       dueAt = new Date(timestamp).toISOString();
     }
     try {
-      const task = await createTask(env, ownerId, ownerId, {
+      const task = await createTask(env, ownerId, actorSubject, {
         title: cleanText(body.title, 121),
         description: cleanText(body.description, 4001),
         priority: priority || "normal",
@@ -502,7 +533,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const workspaceId = body.workspace_id === null || body.workspace_id === "" || body.workspace_id === undefined
       ? null : cleanText(body.workspace_id, 128);
     try {
-      const task = await createTaskFromTemplate(env, ownerId, ownerId, taskTemplateCreateMatch[1], workspaceId);
+      const task = await createTaskFromTemplate(env, ownerId, actorSubject, taskTemplateCreateMatch[1], workspaceId);
       return json({ task }, 201);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -521,7 +552,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const body = await readSmallJson(request);
     if (!body || typeof body.body !== "string") return json({ error: "A comment is required." }, 400);
     try {
-      return json({ comment: await createTaskComment(env, ownerId, ownerId, taskCommentsMatch[1], cleanText(body.body, 2001)) }, 201);
+      return json({ comment: await createTaskComment(env, ownerId, actorSubject, taskCommentsMatch[1], cleanText(body.body, 2001)) }, 201);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
       const messages: Record<string,string> = {
@@ -546,7 +577,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       return json({ error: "Agent and automation execution are disabled. Only manual run records are available." }, 403);
     }
     try {
-      const run = await createManualTaskRun(env, ownerId, ownerId, taskRunsMatch[1],
+      const run = await createManualTaskRun(env, ownerId, actorSubject, taskRunsMatch[1],
         (typeof body?.idempotency_key === "string" ? body.idempotency_key : undefined));
       return json({ run }, 201);
     } catch (error) {
@@ -574,7 +605,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const body = await readSmallJson(request);
     if (!body || typeof body.status !== "string") return json({ error: "A valid run status is required." }, 400);
     try {
-      const run = await updateTaskRunStatus(env, ownerId, ownerId, taskRunMatch[1],
+      const run = await updateTaskRunStatus(env, ownerId, actorSubject, taskRunMatch[1],
         cleanText(body.status, 20) as TaskRunStatus,
         cleanText(body.result_summary, 2001),
         body.error_code ? cleanText(body.error_code, 81) : null);
@@ -613,7 +644,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const dependsOnTaskId = cleanText(body?.depends_on_task_id, 128);
     if (!dependsOnTaskId) return json({ error: "Choose a task dependency." }, 400);
     try {
-      await addTaskDependency(env, ownerId, ownerId, taskDependenciesMatch[1], dependsOnTaskId);
+      await addTaskDependency(env, ownerId, actorSubject, taskDependenciesMatch[1], dependsOnTaskId);
       return json({ added: true }, 201);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -656,7 +687,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       } else input.dueAt = null;
     }
     try {
-      const task = await updateTask(env, ownerId, ownerId, taskMatch[1], input);
+      const task = await updateTask(env, ownerId, actorSubject, taskMatch[1], input);
       return task ? json({ task }) : json({ error: "Task not found." }, 404);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -684,7 +715,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
 
   if (request.method === "POST" && path === "/api/monitoring/evaluate") {
     try {
-      const result = await evaluateMonitoringIncidents(env, ownerId, ownerId);
+      const result = await evaluateMonitoringIncidents(env, ownerId, actorSubject);
       return json(result);
     } catch {
       return json({ error: "Monitoring evaluation could not be recorded. Confirm migration 0013 is available." }, 503);
@@ -704,7 +735,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid incident status is required." }, 400);
     try {
-      const incident = await updateMonitoringIncident(env, ownerId, ownerId,
+      const incident = await updateMonitoringIncident(env, ownerId, actorSubject,
         monitoringIncidentMatch[1], cleanText(body.status, 20) as MonitoringIncidentStatus);
       return incident ? json({ incident }) : json({ error: "Monitoring incident not found." }, 404);
     } catch (error) {
@@ -766,7 +797,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid MCP server registration is required." }, 400);
     try {
-      const server = await createMCPServer(env, ownerId, ownerId, {
+      const server = await createMCPServer(env, ownerId, actorSubject, {
         name: cleanText(body.name, 121), transport: cleanText(body.transport, 40) as MCPTransport, endpointUrl: cleanText(body.endpoint_url, 2049), scopes: Array.isArray(body.granted_scopes) ? body.granted_scopes.filter((value): value is string => typeof value === "string") : []
       });
       return json({ server }, 201);
@@ -792,7 +823,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const blocked = await authorizeCredentialChange("mcp.credential.store", "mcp_server", mcpCredentialMatch[1]);
     if (blocked) return blocked;
     try {
-      await storeMCPServerCredential(env, ownerId, ownerId, mcpCredentialMatch[1], body.credential);
+      await storeMCPServerCredential(env, ownerId, actorSubject, mcpCredentialMatch[1], body.credential);
       return json({ credential_stored: true, execution_enabled: false });
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -810,7 +841,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const blocked = await authorizeCredentialChange("mcp.credential.revoke", "mcp_server", mcpCredentialMatch[1]);
     if (blocked) return blocked;
     try {
-      await revokeMCPServerCredential(env, ownerId, ownerId, mcpCredentialMatch[1]);
+      await revokeMCPServerCredential(env, ownerId, actorSubject, mcpCredentialMatch[1]);
       return json({ credential_revoked: true, execution_enabled: false });
     } catch { return json({ error: "MCP server not found." }, 404); }
   }
@@ -831,7 +862,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const blocked = await authorizeCredentialChange("mcp.server.review", "mcp_server", mcpReviewMatch[1]);
     if (blocked) return blocked;
     try {
-      const updated = await updateMCPServerReview(env, ownerId, ownerId, mcpReviewMatch[1],
+      const updated = await updateMCPServerReview(env, ownerId, actorSubject, mcpReviewMatch[1],
         trustLevel as MCPTrustLevel,
         requestedStatus ? requestedStatus as MCPServerStatus : undefined);
       return updated ? json({ updated: true, execution_enabled: false })
@@ -851,7 +882,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     if (!target) return json({ error: "MCP server not found." }, 404);
     const blocked = await authorizeCredentialChange("mcp.server.revoke", "mcp_server", mcpRevokeMatch[1]);
     if (blocked) return blocked;
-    const revoked = await revokeMCPServer(env, ownerId, ownerId, mcpRevokeMatch[1]);
+    const revoked = await revokeMCPServer(env, ownerId, actorSubject, mcpRevokeMatch[1]);
     return revoked ? json({ revoked: true, execution_enabled: false })
       : json({ error: "MCP server not found." }, 404);
   }
@@ -863,7 +894,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     try {
       const inputSchema = body.input_schema && typeof body.input_schema === "object" && !Array.isArray(body.input_schema) ? body.input_schema as Record<string, unknown> : {};
       const outputSchema = body.output_schema && typeof body.output_schema === "object" && !Array.isArray(body.output_schema) ? body.output_schema as Record<string, unknown> : null;
-      const tool = await registerMCPToolMetadata(env, ownerId, ownerId, mcpToolsMatch[1], {
+      const tool = await registerMCPToolMetadata(env, ownerId, actorSubject, mcpToolsMatch[1], {
         name: cleanText(body.name, 121), description: cleanText(body.description, 2001), inputSchema,
         outputSchema, riskLevel: cleanText(body.risk_level, 40) as MCPToolRisk
       });
@@ -912,7 +943,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const blocked = await authorizeCredentialChange("ai_provider.connection.create", "ai_provider_catalog", provider.key);
     if (blocked) return blocked;
     try {
-      const connection = await createAIProviderConnection(env, ownerId, ownerId, {
+      const connection = await createAIProviderConnection(env, ownerId, actorSubject, {
         providerKey: provider.key as AIProviderKey,
         displayName,
         accountLabel,
@@ -941,7 +972,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const blocked = await authorizeCredentialChange("ai_provider.credential.store", "ai_provider_connection", aiProviderCredentialMatch[1]);
     if (blocked) return blocked;
     try {
-      await storeAIProviderCredential(env, ownerId, ownerId, aiProviderCredentialMatch[1], body.credential);
+      await storeAIProviderCredential(env, ownerId, actorSubject, aiProviderCredentialMatch[1], body.credential);
       return json({ credential_stored: true, execution_enabled: false });
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -960,7 +991,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const blocked = await authorizeCredentialChange("ai_provider.credential.revoke", "ai_provider_connection", aiProviderCredentialMatch[1]);
     if (blocked) return blocked;
     try {
-      await revokeAIProviderCredential(env, ownerId, ownerId, aiProviderCredentialMatch[1]);
+      await revokeAIProviderCredential(env, ownerId, actorSubject, aiProviderCredentialMatch[1]);
       return json({ credential_revoked: true, execution_enabled: false });
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -973,7 +1004,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     if (!body) return json({ error: "A valid AI model profile is required." }, 400);
     const capabilities = Array.isArray(body.capabilities) ? body.capabilities.filter((value): value is string => typeof value === "string") : [];
     try {
-      const model = await createAIModelProfile(env, ownerId, ownerId, {
+      const model = await createAIModelProfile(env, ownerId, actorSubject, {
         connectionId: cleanText(body.connection_id, 128),
         modelKey: cleanText(body.model_key, 121),
         displayName: cleanText(body.display_name, 121),
@@ -1001,7 +1032,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       ? body.fallback_profile_ids.filter((value): value is string => typeof value === "string")
       : [];
     try {
-      const profile = await createAIRoutingProfile(env, ownerId, ownerId, {
+      const profile = await createAIRoutingProfile(env, ownerId, actorSubject, {
         name: cleanText(body.name, 121),
         purpose: cleanText(body.purpose, 81),
         primaryModelProfileId: cleanText(body.primary_model_profile_id, 128),
@@ -1035,7 +1066,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const steps = Array.isArray(body.steps) ? body.steps.filter((step): step is AutomationStepInput =>
       Boolean(step) && typeof step === "object" && !Array.isArray(step)) : [];
     try {
-      const workflow = await createAutomationWorkflow(env, ownerId, ownerId, {
+      const workflow = await createAutomationWorkflow(env, ownerId, actorSubject, {
         name: cleanText(body.name, 121),
         description: cleanText(body.description, 2001),
         steps
@@ -1082,7 +1113,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid dry-run planning request is required." }, 400);
     try {
-      const run = await planAutomationRun(env, ownerId, ownerId, automationRunsMatch[1], cleanText(body.idempotency_key, 129));
+      const run = await planAutomationRun(env, ownerId, actorSubject, automationRunsMatch[1], cleanText(body.idempotency_key, 129));
       return json({ run }, 201);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -1124,7 +1155,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const steps = Array.isArray(body.steps) ? body.steps.filter((step): step is AutomationStepInput =>
       Boolean(step) && typeof step === "object" && !Array.isArray(step)) : [];
     try {
-      const version = await createAutomationVersion(env, ownerId, ownerId, automationVersionsMatch[1], steps);
+      const version = await createAutomationVersion(env, ownerId, actorSubject, automationVersionsMatch[1], steps);
       return json({ version }, 201);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -1154,7 +1185,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid workflow status is required." }, 400);
     try {
-      const workflow = await updateAutomationWorkflowStatus(env, ownerId, ownerId, automationStatusMatch[1], cleanText(body.status, 20) as AutomationWorkflowStatus);
+      const workflow = await updateAutomationWorkflowStatus(env, ownerId, actorSubject, automationStatusMatch[1], cleanText(body.status, 20) as AutomationWorkflowStatus);
       return workflow ? json({ workflow }) : json({ error: "Automation workflow not found." }, 404);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -1172,7 +1203,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid disabled trigger definition is required." }, 400);
     try {
-      const trigger = await createAutomationTrigger(env, ownerId, ownerId, automationTriggersMatch[1],
+      const trigger = await createAutomationTrigger(env, ownerId, actorSubject, automationTriggersMatch[1],
         cleanText(body.trigger_type, 20) as AutomationTriggerType,
         body.config && typeof body.config === "object" && !Array.isArray(body.config) ? body.config as Record<string, unknown> : {});
       return json({ trigger }, 201);
@@ -1198,7 +1229,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
   const automationRunCancelMatch = path.match(/^\/api\/automation-runs\/([\w-]+)\/cancel$/);
   if (automationRunCancelMatch && request.method === "POST") {
     try {
-      const run = await cancelAutomationRun(env, ownerId, ownerId, automationRunCancelMatch[1]);
+      const run = await cancelAutomationRun(env, ownerId, actorSubject, automationRunCancelMatch[1]);
       return run ? json({ run }) : json({ error: "Automation run not found." }, 404);
     } catch {
       return json({ error: "The automation run changed in another request. Refresh and try again." }, 409);
@@ -1216,7 +1247,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       ? body.agent_ids.filter((value): value is string => typeof value === "string")
       : [];
     try {
-      const conversation = await createConversation(env, ownerId, ownerId, {
+      const conversation = await createConversation(env, ownerId, actorSubject, {
         title: cleanText(body.title, 161),
         contextType: body.context_type === null || body.context_type === "" ? null : cleanText(body.context_type, 40) as ConversationContextType,
         contextId: body.context_id === null || body.context_id === "" ? null : cleanText(body.context_id, 128),
@@ -1248,7 +1279,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const body = await readSmallJson(request, 12_000);
     if (!body) return json({ error: "A valid message is required." }, 400);
     try {
-      const message = await sendConversationMessage(env, ownerId, ownerId, conversationMessagesMatch[1],
+      const message = await sendConversationMessage(env, ownerId, actorSubject, conversationMessagesMatch[1],
         cleanText(body.body, 8001), body.reply_to_id === null || body.reply_to_id === "" ? null : cleanText(body.reply_to_id, 128));
       return json({ message }, 201);
     } catch (error) {
@@ -1266,7 +1297,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
 
   const conversationReadMatch = path.match(/^\/api\/conversations\/([\w-]+)\/read$/);
   if (conversationReadMatch && request.method === "POST") {
-    const updated = await markConversationRead(env, ownerId, ownerId, conversationReadMatch[1]);
+    const updated = await markConversationRead(env, ownerId, actorSubject, conversationReadMatch[1]);
     return updated ? json({ marked_read: true }) : json({ error: "Conversation not found." }, 404);
   }
 
@@ -1283,7 +1314,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid conversation status is required." }, 400);
     try {
-      const conversation = await updateConversationStatus(env, ownerId, ownerId, conversationMatch[1], cleanText(body.status, 20) as ConversationStatus);
+      const conversation = await updateConversationStatus(env, ownerId, actorSubject, conversationMatch[1], cleanText(body.status, 20) as ConversationStatus);
       return conversation ? json({ conversation }) : json({ error: "Conversation not found." }, 404);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -1303,7 +1334,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid AI Office definition is required." }, 400);
     try {
-      const office = await createAIOffice(env, ownerId, ownerId, {
+      const office = await createAIOffice(env, ownerId, actorSubject, {
         name: cleanText(body.name, 101), slug: cleanText(body.slug, 81),
         description: cleanText(body.description, 2001),
         responsibilities: cleanText(body.responsibilities, 4001)
@@ -1330,7 +1361,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid office membership is required." }, 400);
     try {
-      const membership = await addAIOfficeMember(env, ownerId, ownerId, officeMembersMatch[1],
+      const membership = await addAIOfficeMember(env, ownerId, actorSubject, officeMembersMatch[1],
         cleanText(body.agent_id, 128), (cleanText(body.membership_role, 20) || "member") as AIOfficeRole);
       return json({ membership }, 201);
     } catch (error) {
@@ -1353,7 +1384,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid canonical resource reference is required." }, 400);
     try {
-      const resource = await linkAIOfficeResource(env, ownerId, ownerId, officeResourcesMatch[1],
+      const resource = await linkAIOfficeResource(env, ownerId, actorSubject, officeResourcesMatch[1],
         cleanText(body.resource_type, 40) as AIOfficeResourceType, cleanText(body.resource_id, 128));
       return json({ resource }, 201);
     } catch (error) {
@@ -1379,7 +1410,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid office status is required." }, 400);
     try {
-      const office = await updateAIOfficeStatus(env, ownerId, ownerId, officeStatusMatch[1], cleanText(body.status, 20) as AIOfficeStatus);
+      const office = await updateAIOfficeStatus(env, ownerId, actorSubject, officeStatusMatch[1], cleanText(body.status, 20) as AIOfficeStatus);
       return office ? json({ office }) : json({ error: "AI Office not found." }, 404);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -1399,7 +1430,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid office handoff is required." }, 400);
     try {
-      const handoff = await createAIOfficeHandoff(env, ownerId, ownerId,
+      const handoff = await createAIOfficeHandoff(env, ownerId, actorSubject,
         cleanText(body.source_office_id, 128), cleanText(body.target_office_id, 128),
         cleanText(body.task_id, 128), cleanText(body.notes, 2001));
       return json({ handoff }, 201);
@@ -1421,7 +1452,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid membership status is required." }, 400);
     try {
-      const membership = await updateAIOfficeMemberStatus(env, ownerId, ownerId, officeMembershipMatch[1], cleanText(body.status, 20) as AIOfficeMembershipStatus);
+      const membership = await updateAIOfficeMemberStatus(env, ownerId, actorSubject, officeMembershipMatch[1], cleanText(body.status, 20) as AIOfficeMembershipStatus);
       return membership ? json({ membership }) : json({ error: "Office membership not found." }, 404);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -1438,7 +1469,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid handoff status is required." }, 400);
     try {
-      const handoff = await updateAIOfficeHandoffStatus(env, ownerId, ownerId, officeHandoffMatch[1], cleanText(body.status, 20) as AIOfficeHandoffStatus);
+      const handoff = await updateAIOfficeHandoffStatus(env, ownerId, actorSubject, officeHandoffMatch[1], cleanText(body.status, 20) as AIOfficeHandoffStatus);
       return handoff ? json({ handoff }) : json({ error: "Office handoff not found." }, 404);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -1466,7 +1497,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const body = await readSmallJson(request, 12000);
     if (!body) return json({ error: "A valid task intake is required." }, 400);
     try {
-      const intake = await submitCentralAgentIntake(env, ownerId, ownerId, {
+      const intake = await submitCentralAgentIntake(env, ownerId, actorSubject, {
         title: cleanText(body.title, 121),
         requestText: cleanText(body.request_text, 4001),
         priority: (cleanText(body.priority, 20) || "normal") as "low" | "normal" | "high" | "urgent",
@@ -1497,7 +1528,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       ? body.task_ids.filter((value): value is string => typeof value === "string")
       : [];
     try {
-      const plan = await createOrchestrationPlan(env, ownerId, ownerId,
+      const plan = await createOrchestrationPlan(env, ownerId, actorSubject,
         cleanText(body.title, 121), cleanText(body.description, 2001), taskIds);
       return json({ plan }, 201);
     } catch (error) {
@@ -1531,7 +1562,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid plan status is required." }, 400);
     try {
-      const plan = await updateOrchestrationPlanStatus(env, ownerId, ownerId,
+      const plan = await updateOrchestrationPlanStatus(env, ownerId, actorSubject,
         orchestrationPlanMatch[1], cleanText(body.status, 20) as OrchestrationStatus);
       return plan ? json({ plan }) : json({ error: "Orchestration plan not found." }, 404);
     } catch (error) {
@@ -1561,7 +1592,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       ? body.capabilities.filter((value): value is string => typeof value === "string")
       : typeof body.capabilities === "string" ? body.capabilities.split(",") : [];
     try {
-      const agent = await createAgent(env, ownerId, ownerId, {
+      const agent = await createAgent(env, ownerId, actorSubject, {
         displayName: cleanText(body.display_name, 101),
         role: cleanText(body.role, 81),
         description: cleanText(body.description, 2001),
@@ -1615,7 +1646,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const body = await readSmallJson(request);
     const status = cleanText(body?.status, 20) as AgentStatus;
     try {
-      const agent = await updateAgentStatus(env, ownerId, ownerId, agentMatch[1], status);
+      const agent = await updateAgentStatus(env, ownerId, actorSubject, agentMatch[1], status);
       return agent ? json({ agent }) : json({ error: "Agent not found." }, 404);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -1635,7 +1666,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const notes = cleanText(body?.notes, 1001);
     if (!agentId) return json({ error: "Choose an available agent." }, 400);
     try {
-      const assignment = await assignAgentToTask(env, ownerId, ownerId, taskAssignmentMatch[1], agentId, notes);
+      const assignment = await assignAgentToTask(env, ownerId, actorSubject, taskAssignmentMatch[1], agentId, notes);
       return json({ assignment }, 201);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -1654,7 +1685,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const body = await readSmallJson(request);
     const status = cleanText(body?.status, 20) as AssignmentStatus;
     try {
-      const assignment = await updateAgentAssignment(env, ownerId, ownerId, assignmentMatch[1], status);
+      const assignment = await updateAgentAssignment(env, ownerId, actorSubject, assignmentMatch[1], status);
       return assignment ? json({ assignment }) : json({ error: "Assignment not found." }, 404);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -1721,7 +1752,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     if (!body) return json({ error: "A valid Knowledge document is required." }, 400);
     const tags = Array.isArray(body.tags) ? body.tags.filter((value): value is string => typeof value === "string") : [];
     try {
-      const document = await createKnowledgeDocument(env, ownerId, ownerId, {
+      const document = await createKnowledgeDocument(env, ownerId, actorSubject, {
         title: cleanText(body.title, 161),
         description: cleanText(body.description, 2001),
         content: typeof body.content === "string" ? body.content.slice(0, 50001) : "",
@@ -1777,7 +1808,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     if ("status" in body) input.status = cleanText(body.status, 20) as KnowledgeStatus;
     if ("tags" in body) input.tags = Array.isArray(body.tags) ? body.tags.filter((value): value is string => typeof value === "string") : [];
     try {
-      const document = await updateKnowledgeDocument(env, ownerId, ownerId, knowledgeMatch[1], input);
+      const document = await updateKnowledgeDocument(env, ownerId, actorSubject, knowledgeMatch[1], input);
       return document ? json({ document }) : json({ error: "Knowledge document not found." }, 404);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -1831,7 +1862,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     try {
       const id = await createActionApproval(env, {
         ownerId,
-        requesterId: ownerId,
+        requesterId: actorSubject,
         action: cleanText(body.action, 120),
         targetType: cleanText(body.target_type, 100),
         targetId: cleanText(body.target_id, 240),
@@ -1855,7 +1886,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     }
     const changed = await decideActionApproval(env, {
       ownerId,
-      approverId: ownerId,
+      approverId: actorSubject,
       approvalId: approvalDecisionMatch[1]!,
       decision: body.decision,
       reason: cleanText(body.reason, 500)
@@ -1933,7 +1964,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         ).bind(installation.accountLogin, connectionId, ownerId),
         env.DB.prepare(
           "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-        ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.connection.connect", "provider_connection", connectionId, "github", "succeeded", JSON.stringify({ account_type: "Organization", installation_id_verified: true, credential_storage: "encrypted" }))
+        ).bind(crypto.randomUUID(), ownerId, actorSubject, "provider.connection.connect", "provider_connection", connectionId, "github", "succeeded", JSON.stringify({ account_type: "Organization", installation_id_verified: true, credential_storage: "encrypted" }))
       ]);
     } catch {
       if (!existing) await env.DB.prepare("DELETE FROM provider_connections WHERE id = ? AND owner_id = ?").bind(connectionId, ownerId).run();
@@ -2128,7 +2159,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         ).bind(displayName, connectionId, ownerId),
         env.DB.prepare(
           "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-        ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.connection.connect", "provider_connection", connectionId, providerKey, "succeeded", JSON.stringify({ external_account_id: accountId, credential_storage: "encrypted", access_mode: "read_only" }))
+        ).bind(crypto.randomUUID(), ownerId, actorSubject, "provider.connection.connect", "provider_connection", connectionId, providerKey, "succeeded", JSON.stringify({ external_account_id: accountId, credential_storage: "encrypted", access_mode: "read_only" }))
       ]);
     } catch {
       if (!existing) await env.DB.prepare("DELETE FROM provider_connections WHERE id = ? AND owner_id = ?").bind(connectionId, ownerId).run();
@@ -2153,7 +2184,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       ).bind(connection.id, ownerId),
       env.DB.prepare(
         "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-      ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.connection.disconnect", "provider_connection", connection.id, connection.provider_key, "succeeded", JSON.stringify({ local_credential_removed: true, upstream_revocation_performed: false }))
+      ).bind(crypto.randomUUID(), ownerId, actorSubject, "provider.connection.disconnect", "provider_connection", connection.id, connection.provider_key, "succeeded", JSON.stringify({ local_credential_removed: true, upstream_revocation_performed: false }))
     ]);
     return json({ status: "disconnected", upstream_token_revoked: false });
   }
@@ -2209,7 +2240,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       ).bind(health.status, health.checkedAt, connection.id, ownerId),
       env.DB.prepare(
         "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-      ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.connection.health_check", "provider_connection", connection.id, connection.provider_key, health.status === "connected" ? "succeeded" : "failed", JSON.stringify({ status: health.status, message_code: health.messageCode ?? null }))
+      ).bind(crypto.randomUUID(), ownerId, actorSubject, "provider.connection.health_check", "provider_connection", connection.id, connection.provider_key, health.status === "connected" ? "succeeded" : "failed", JSON.stringify({ status: health.status, message_code: health.messageCode ?? null }))
     ]);
     return json({ status: health.status, checked_at: health.checkedAt });
   }
@@ -2289,7 +2320,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       ).bind(crypto.randomUUID(), ownerId, connection.id, requestedType, page.nextCursor, page.complete ? "succeeded" : "partial"));
       statements.push(env.DB.prepare(
         "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-      ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.resource.discover", "provider_connection", connection.id, connection.provider_key, "succeeded", JSON.stringify({ resource_type: requestedType, count: page.resources.length, complete: page.complete })));
+      ).bind(crypto.randomUUID(), ownerId, actorSubject, "provider.resource.discover", "provider_connection", connection.id, connection.provider_key, "succeeded", JSON.stringify({ resource_type: requestedType, count: page.resources.length, complete: page.complete })));
       await env.DB.batch(statements);
       await env.DB.prepare("UPDATE provider_connections SET last_checked_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?").bind(connection.id, ownerId).run();
       return json({ discovered: page.resources.length, resource_type: requestedType, next_cursor: page.nextCursor, complete: page.complete });
@@ -2319,7 +2350,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     await env.DB.batch([
       env.DB.prepare("UPDATE resource_inventory SET workspace_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?").bind(workspaceId, resourceId, ownerId),
       env.DB.prepare("INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(
-        crypto.randomUUID(), ownerId, ownerId, "resource.workspace.assigned", "resource_inventory", resourceId, "succeeded",
+        crypto.randomUUID(), ownerId, actorSubject, "resource.workspace.assigned", "resource_inventory", resourceId, "succeeded",
         JSON.stringify({ previous_workspace_id: existing.workspace_id, workspace_id: workspaceId })
       )
     ]);
@@ -2341,7 +2372,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     await env.DB.batch([
       env.DB.prepare("UPDATE resource_inventory SET lifecycle = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?").bind(lifecycle, resourceId, ownerId),
       env.DB.prepare("INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(
-        crypto.randomUUID(), ownerId, ownerId, "resource.lifecycle.updated", "resource_inventory", resourceId, "succeeded",
+        crypto.randomUUID(), ownerId, actorSubject, "resource.lifecycle.updated", "resource_inventory", resourceId, "succeeded",
         JSON.stringify({ previous_lifecycle: existing.lifecycle, lifecycle })
       )
     ]);
@@ -2483,7 +2514,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const body = await readSmallJson(request, 16_384);
     if (!body || !Array.isArray(body.dependency_ids)) return json({ error: "Provide a list of project dependency IDs." }, 400);
     try {
-      const dependencies = await replaceProjectDependencies(env, ownerId, ownerId, projectDependenciesMatch[1]!, body.dependency_ids);
+      const dependencies = await replaceProjectDependencies(env, ownerId, actorSubject, projectDependenciesMatch[1]!, body.dependency_ids);
       return json({ dependencies });
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -2725,7 +2756,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid account profile update is required." }, 400);
     try {
-      const profile = await updateAdminProfile(env, ownerId, ownerId, {
+      const profile = await updateAdminProfile(env, ownerId, actorSubject, {
         organizationDisplayName: cleanText(body.organization_display_name, 121),
         contactLabel: cleanText(body.contact_label, 121),
         timezone: cleanText(body.timezone, 81)
@@ -2742,7 +2773,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const body = await readSmallJson(request);
     if (!body) return json({ error: "Valid workspace preferences are required." }, 400);
     try {
-      const preferences = await updateAdminPreferences(env, ownerId, ownerId, {
+      const preferences = await updateAdminPreferences(env, ownerId, actorSubject, {
         theme: cleanText(body.theme, 20) as AdminTheme,
         density: cleanText(body.density, 20) as AdminDensity,
         dateFormat: cleanText(body.date_format, 20) as AdminDateFormat,
@@ -2756,7 +2787,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const body = await readSmallJson(request);
     if (!body || [body.tasks, body.approvals, body.security, body.automation].some((value) => typeof value !== "boolean")) return json({ error: "All in-app notification settings must be boolean values." }, 400);
     try {
-      const notifications = await updateAdminNotifications(env, ownerId, ownerId, {
+      const notifications = await updateAdminNotifications(env, ownerId, actorSubject, {
         tasks: body.tasks === true, approvals: body.approvals === true,
         security: body.security === true, automation: body.automation === true
       });

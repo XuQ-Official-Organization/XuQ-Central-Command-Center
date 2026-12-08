@@ -70,6 +70,12 @@ function createEnv({ receipt = null, failBatch = false, receiptAfterBatch = null
             return {
               ...statement,
               async first() {
+                if (sql.includes("FROM organization_memberships")) {
+                  return values[0] === values[1] ? { allowed: 1 } : null;
+                }
+                if (sql.includes("FROM organization_memberships")) {
+                  return values[0] === values[1] ? { allowed: 1 } : null;
+                }
                 if (sql.includes("FROM action_approvals")) {
                   return approval ? {
                     id: values[0], owner_id: values[1], requester_id: values[2], approver_id: values[3],
@@ -251,7 +257,7 @@ test("requires a valid owner-approved production approval bound to the exact fin
   const wrongActorEnv = createEnv();
   await assert.rejects(
     () => restoreBackupV2(wrongActorEnv, "destination-owner", "other-actor", "restore-request-0009", "approval-request-0009", backup),
-    /backup_restore_owner_only/
+    /backup_restore_approval_required/
   );
   assert.equal(wrongActorEnv.batchCalls, 0);
 });
@@ -268,7 +274,7 @@ test("restore HTTP route is default-off and requires exact owner approval", asyn
   assert.match(api, /path === "\/api\/import\/restore\/status"/);
   assert.match(api, /WHERE owner_id = \? AND idempotency_key = \? AND source_sha256 = \?/);
   assert.match(api, /path === "\/api\/import\/restore"/);
-  assert.match(api, /restoreBackupV2\(\s*env,\s*ownerId,\s*ownerId/);
+  assert.match(api, /restoreBackupV2\(\s*env,\s*ownerId,\s*actorSubject/);
   assert.match(api, /path === "\/api\/import\/restore" \? 6 \* 1024 \* 1024/);
   assert.match(api, /execution_available: env\.BACKUP_V2_RESTORE_ENABLED === "true"/);
   assert.match(restoreSource, /backup\.restore/);

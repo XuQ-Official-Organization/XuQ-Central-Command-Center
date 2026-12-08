@@ -1228,3 +1228,83 @@ input::placeholder,textarea::placeholder{color:#71819b}
 .organization-member-controls button{grid-column:1/-1;justify-self:start}
 .integration-row[data-organization-member]{align-items:flex-start}
 @media(max-width:640px){.integration-row[data-organization-member]{flex-direction:column;align-items:stretch}.organization-member-controls{width:100%;grid-template-columns:repeat(2,minmax(0,1fr))}.organization-member-controls button{width:100%}}
+
+
+/* Authentication controls */
+.sidebar-auth-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.sidebar-auth-actions .auth-link {
+  min-height: 34px;
+  padding: 7px 10px;
+  font-size: 11px;
+  line-height: 1.2;
+  text-decoration: none;
+}
+.sidebar-auth-actions .auth-link:disabled {
+  opacity: .55;
+  cursor: wait;
+}
+@media (max-width: 640px) {
+  .sidebar-auth-actions {
+    gap: 6px;
+  }
+  .sidebar-auth-actions .auth-link {
+    min-height: 32px;
+    padding: 6px 8px;
+  }
+}
+
+
+.workspace-migration-gate {
+  min-height: calc(100vh - 48px);
+  display: grid;
+  place-items: center;
+  padding: 32px 20px;
+}
+.workspace-migration-card {
+  width: min(820px, 100%);
+  padding: clamp(22px, 4vw, 40px);
+  border: 1px solid var(--border, rgba(255,255,255,.14));
+  border-radius: 18px;
+  background: var(--panel, rgba(15,20,30,.96));
+  box-shadow: 0 24px 80px rgba(0,0,0,.24);
+}
+.workspace-migration-card h1 {
+  margin: 10px 0 12px;
+  font-size: clamp(26px, 4vw, 38px);
+}
+.workspace-migration-card p {
+  color: var(--muted, #9aa4b2);
+  line-height: 1.65;
+}
+.workspace-migration-summary {
+  margin: 20px 0;
+  padding: 16px;
+  border: 1px solid var(--border, rgba(255,255,255,.14));
+  border-radius: 12px;
+  line-height: 1.6;
+}
+.workspace-migration-list,
+.workspace-migration-notes {
+  max-height: 260px;
+  overflow: auto;
+  padding-left: 22px;
+  color: var(--muted, #9aa4b2);
+  line-height: 1.7;
+}
+.workspace-migration-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 24px;
+}
+.workspace-migration-hint {
+  font-size: 12px;
+}
+.workspace-migration-gate[hidden] {
+  display: none;
+}

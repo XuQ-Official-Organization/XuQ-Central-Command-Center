@@ -91,12 +91,12 @@ test("Automation APIs expose workflow definition, disabled triggers, dry-run pla
   for (const route of ["/api/automations", "automationRunsMatch", "automationStatusMatch", "automationTriggersMatch", "automationRunStepsMatch", "automationRunCancelMatch", "automationEventsMatch"]) {
     assert.ok(api.includes(route), "Missing Automation API route: " + route);
   }
-  assert.ok(api.includes("createAutomationWorkflow(env, ownerId, ownerId"));
-  assert.ok(api.includes("createAutomationVersion(env, ownerId, ownerId"));
+  assert.ok(api.includes("createAutomationWorkflow(env, ownerId, actorSubject"));
+  assert.ok(api.includes("createAutomationVersion(env, ownerId, actorSubject"));
   assert.ok(api.includes("listAutomationVersions(env, ownerId"));
-  assert.ok(api.includes("planAutomationRun(env, ownerId, ownerId"));
-  assert.ok(api.includes("createAutomationTrigger(env, ownerId, ownerId"));
-  assert.ok(api.includes("cancelAutomationRun(env, ownerId, ownerId"));
+  assert.ok(api.includes("planAutomationRun(env, ownerId, actorSubject"));
+  assert.ok(api.includes("createAutomationTrigger(env, ownerId, actorSubject"));
+  assert.ok(api.includes("cancelAutomationRun(env, ownerId, actorSubject"));
   assert.ok(!api.includes("executeAutomation"));
   assert.ok(api.includes('code === "automation_status_conflict" ? 409 : 400'));
 });

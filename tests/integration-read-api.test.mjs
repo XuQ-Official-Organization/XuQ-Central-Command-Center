@@ -294,7 +294,7 @@ test("project dependency API is owner-scoped, same-origin guarded and rejects cy
   const service = await readFile(new URL("../src/operations/project-dependency-service.ts", import.meta.url), "utf8");
   assert.match(api, /projectDependenciesMatch = path\.match/);
   assert.match(api, /listProjectDependencies\(env, ownerId/);
-  assert.match(api, /replaceProjectDependencies\(env, ownerId, ownerId/);
+  assert.match(api, /replaceProjectDependencies\(env, ownerId, actorSubject/);
   assert.match(api, /isSameOriginJson\(request, url\)/);
   assert.match(api, /project_dependency_cycle/);
   assert.match(service, /projectDependencyGraphHasCycle/);

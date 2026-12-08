@@ -1,4 +1,4 @@
-import type { Env } from "../types";
+import type { Env, WorkspaceRole } from "../types";
 import { consumeActionApproval, getUsableActionApproval } from "./approval-service";
 import { authorizeActionExecution } from "./action-execution-gate";
 import { evaluateActionPolicy } from "./action-policy";
@@ -17,6 +17,8 @@ export async function authorizeControlPlaneChange(
   env: Env,
   input: {
     ownerId: string;
+    actorId: string;
+    actorRole: WorkspaceRole;
     action: string;
     targetType: string;
     targetId: string;
@@ -24,10 +26,13 @@ export async function authorizeControlPlaneChange(
     now?: number;
   }
 ): Promise<ControlPlaneAuthorization> {
+  if (input.actorRole !== "owner" || !input.actorId) {
+    return { allowed: false, reasonCode: "workspace_owner_required" };
+  }
   const capability = "control_plane:credential_management";
   const decision = await authorizeActionExecution({
     ownerId: input.ownerId,
-    actorId: input.ownerId,
+    actorId: input.actorId,
     connectionOwnerId: input.ownerId,
     connectionStatus: "connected",
     grantedCapabilities: [capability],
@@ -38,7 +43,7 @@ export async function authorizeControlPlaneChange(
     risk: "sensitive",
     environment: "other",
     ...(input.approvalId === undefined ? {} : { approvalId: input.approvalId }),
-    approverId: input.ownerId,
+    approverId: input.actorId,
     flags: {
       stagingWritesEnabled: false,
       productionWritesEnabled: false,

@@ -139,9 +139,9 @@ test("AI Workforce API exposes owner-scoped registry and task assignment without
   const browserSource = await readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8");
   assert.match(api, /path === "\/api\/agents"/);
   assert.match(api, /listAgents\(env, ownerId\)/);
-  assert.match(api, /createAgent\(env, ownerId, ownerId/);
-  assert.match(api, /assignAgentToTask\(env, ownerId, ownerId/);
-  assert.match(api, /updateAgentAssignment\(env, ownerId, ownerId/);
+  assert.match(api, /createAgent\(env, ownerId, actorSubject/);
+  assert.match(api, /assignAgentToTask\(env, ownerId, actorSubject/);
+  assert.match(api, /updateAgentAssignment\(env, ownerId, actorSubject/);
   assert.ok(api.includes('code === "agent_status_conflict" ? 409 : 400'));
   assert.ok(api.includes('code === "agent_assignment_conflict" ? 409 : 400'));
   assert.ok(api.includes('code === "task_already_assigned" ? 409 : 400'));

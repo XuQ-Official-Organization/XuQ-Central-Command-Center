@@ -96,11 +96,11 @@ test("Task Engine API and UI are owner-scoped, auditable, and do not execute tas
   const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
   assert.match(api, /path === "\/api\/tasks"/);
   assert.match(api, /listTasks\(env, ownerId/);
-  assert.match(api, /createTask\(env, ownerId, ownerId/);
-  assert.match(api, /updateTask\(env, ownerId, ownerId/);
-  assert.match(api, /addTaskDependency\(env, ownerId, ownerId/);
-  assert.match(api, /createManualTaskRun\(env, ownerId, ownerId/);
-  assert.match(api, /updateTaskRunStatus\(env, ownerId, ownerId/);
+  assert.match(api, /createTask\(env, ownerId, actorSubject/);
+  assert.match(api, /updateTask\(env, ownerId, actorSubject/);
+  assert.match(api, /addTaskDependency\(env, ownerId, actorSubject/);
+  assert.match(api, /createManualTaskRun\(env, ownerId, actorSubject/);
+  assert.match(api, /updateTaskRunStatus\(env, ownerId, actorSubject/);
   assert.match(api, /task_update_conflict: "This task changed in another request/);
   assert.match(api, /task_run_status_conflict: "This task run changed in another request/);
   assert.ok(api.includes('code === "task_run_status_conflict" ? 409 : 400'));

@@ -71,10 +71,10 @@ test("AI Provider APIs expose encrypted credential lifecycle and configuration-o
   for (const route of ["/api/ai-providers", "/api/ai-provider-connections", "aiProviderCredentialMatch", "/api/ai-model-profiles", "/api/ai-routing-profiles"]) {
     assert.ok(api.includes(route), "Missing AI Provider API contract: " + route);
   }
-  assert.ok(api.includes("storeAIProviderCredential(env, ownerId, ownerId"));
-  assert.ok(api.includes("revokeAIProviderCredential(env, ownerId, ownerId"));
-  assert.ok(api.includes("createAIModelProfile(env, ownerId, ownerId"));
-  assert.ok(api.includes("createAIRoutingProfile(env, ownerId, ownerId"));
+  assert.ok(api.includes("storeAIProviderCredential(env, ownerId, actorSubject"));
+  assert.ok(api.includes("revokeAIProviderCredential(env, ownerId, actorSubject"));
+  assert.ok(api.includes("createAIModelProfile(env, ownerId, actorSubject"));
+  assert.ok(api.includes("createAIRoutingProfile(env, ownerId, actorSubject"));
 });
 
 test("AI Providers workspace keeps secret entry password-only and clearly disables model execution", async () => {

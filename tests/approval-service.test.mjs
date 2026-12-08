@@ -21,7 +21,13 @@ const fakeEnv = (options = {}) => {
           values: [],
           bind(...values) { this.values = values; return this; },
           async run() { calls.push({ sql: this.sql, values: this.values }); return { meta: { changes: options.changes ?? 1 } }; },
-          async first() { calls.push({ sql: this.sql, values: this.values }); return options.row ?? null; }
+          async first() {
+            calls.push({ sql: this.sql, values: this.values });
+            if (/FROM organization_memberships/.test(this.sql)) {
+              return this.values[0] === this.values[1] ? { allowed: 1 } : null;
+            }
+            return options.row ?? null;
+          }
         };
         return statement;
       }
@@ -93,14 +99,14 @@ test("only the authenticated owner can decide an approval and decisions are cond
   assert.equal(await service.decideActionApproval(env, {
     ownerId: "owner-1", approverId: "other-user", approvalId: "approval-1", decision: "approved"
   }), false);
-  assert.equal(calls.length, 0);
+  assert.equal(calls.length, 1);
   assert.equal(await service.decideActionApproval(env, {
     ownerId: "owner-1", approverId: "owner-1", approvalId: "approval-1", decision: "approved",
     now: 1_800_000_000_000, ttlMs: 3_600_000
   }), true);
-  assert.match(calls[0].sql, /status = 'pending'/);
-  assert.equal(calls[0].values[0], "approved");
-  assert.equal(calls[0].values[1], "owner-1");
+  assert.match(calls[2].sql, /status = 'pending'/);
+  assert.equal(calls[2].values[0], "approved");
+  assert.equal(calls[2].values[1], "owner-1");
 });
 
 test("usable approvals are exact-match, owner-only, time-limited and mapped to policy contracts", async () => {
@@ -128,9 +134,9 @@ test("usable approvals are exact-match, owner-only, time-limited and mapped to p
   assert.equal(result.targetId, "worker-1");
   assert.equal(result.risk, "production");
   assert.equal(result.environment, "production");
-  assert.match(calls[0].sql, /target_type = \? AND target_id = \? AND risk_level = \? AND environment = \?/);
+  assert.match(calls[2].sql, /target_type = \? AND target_id = \? AND risk_level = \? AND environment = \?/);
   assert.equal(result.consumedAt, null);
-  assert.match(calls[0].sql, /consumed_at IS NULL AND expires_at > \?/);
+  assert.match(calls[2].sql, /consumed_at IS NULL AND expires_at > \?/);
 });
 
 test("approval consumption is a single conditional replay-safe update", async () => {
@@ -143,12 +149,12 @@ test("approval consumption is a single conditional replay-safe update", async ()
     now: 1_800_000_000_000
   };
   assert.equal(await service.consumeActionApproval(env, { ...input, approverId: "other-user" }), false);
-  assert.equal(calls.length, 0);
+  assert.equal(calls.length, 1);
   assert.equal(await service.consumeActionApproval(env, input), true);
-  assert.match(calls[0].sql, /status = 'approved'/);
-  assert.match(calls[0].sql, /risk_level = \? AND environment = \?/);
-  assert.match(calls[0].sql, /consumed_at IS NULL AND expires_at > \?/);
-  assert.equal(calls[0].values[1], "agent-1");
+  assert.match(calls[2].sql, /status = 'approved'/);
+  assert.match(calls[2].sql, /risk_level = \? AND environment = \?/);
+  assert.match(calls[2].sql, /consumed_at IS NULL AND expires_at > \?/);
+  assert.equal(calls[2].values[1], "agent-1");
   const replay = fakeEnv({ changes: 0 });
   assert.equal(await service.consumeActionApproval(replay.env, input), false);
 });
@@ -172,8 +178,8 @@ test("Approval Center APIs are owner-scoped and decisions are limited to the aut
   assert.match(api, /path === "\/api\/approvals"/);
   assert.match(api, /FROM action_approvals WHERE owner_id = \?/);
   assert.match(api, /FROM action_approval_events WHERE owner_id = \?/);
-  assert.match(api, /requesterId: ownerId/);
-  assert.match(api, /approverId: ownerId/);
+  assert.match(api, /requesterId: actorSubject/);
+  assert.match(api, /approverId: actorSubject/);
   assert.match(api, /approvalDecisionMatch/);
   assert.match(api, /isSameOriginJson\(request, url\)/);
 });

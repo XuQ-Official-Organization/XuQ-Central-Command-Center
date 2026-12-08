@@ -10,13 +10,13 @@ test("organization membership APIs use the authenticated Access subject and serv
   ]);
 
   assert.match(worker, /authenticate\(request, env\)/);
-  assert.match(worker, /handleApi\(request, env, identity\.sub, identity\.email\)/);
+  assert.match(worker, /handleApi\(request, env, identity\.workspaceId, identity\.email, identity\.actorSubject, identity\.role\)/);
   assert.ok(api.includes("const organizationMembersMatch = path.match(/^\\/api\\/organizations\\/([^/]{16,80})\\/members$/);"));
-  assert.match(api, /listOrganizationMembers\(env, organizationMembersMatch\[1\]!, ownerId\)/);
-  assert.match(api, /actorSubjectId: ownerId/);
+  assert.match(api, /listOrganizationMembers\(env, organizationMembersMatch\[1\]!, actorSubject\)/);
+  assert.match(api, /actorSubjectId: actorSubject/);
   assert.match(api, /targetSubjectId: cleanText\(body\.subject_id, 255\)/);
   assert.match(api, /updateOrganizationMembership\(env/);
-  assert.match(api, /listOrganizationAuditEvents\(env, organizationAuditMatch\[1\]!, ownerId\)/);
+  assert.match(api, /listOrganizationAuditEvents\(env, organizationAuditMatch\[1\]!, actorSubject\)/);
   assert.match(service, /authorizeOrganizationPermission\(\s*env, organizationId, authenticatedSubjectId, "organization:administer"/);
   assert.match(service, /input\.actorSubjectId === input\.targetSubjectId/);
   assert.match(service, /organization_membership_role_forbidden/);

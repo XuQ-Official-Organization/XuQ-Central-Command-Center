@@ -52,7 +52,7 @@ test("Monitoring incident APIs and UI support evaluation, acknowledgement, resol
   const app = await readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8");
   assert.match(api, /\/api\/monitoring\/evaluate/);
   assert.match(api, /listMonitoringIncidents\(env, ownerId\)/);
-  assert.match(api, /updateMonitoringIncident\(env, ownerId, ownerId/);
+  assert.match(api, /updateMonitoringIncident\(env, ownerId, actorSubject/);
   assert.match(html, /id="evaluate-monitoring"/);
   assert.match(html, /id="monitoring-incidents"/);
   assert.match(app, /data-incident-status/);
