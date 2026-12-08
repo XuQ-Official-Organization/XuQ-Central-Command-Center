@@ -617,7 +617,7 @@
 
       <section id="organization-section" class="operations-section" aria-labelledby="organization-title" hidden>
         <div class="operations-heading">
-          <div><span class="section-kicker">ECOSYSTEM MANAGEMENT</span><h2 id="organization-title">Organization</h2><p>Organization profile, current workspace membership and role foundations.</p></div>
+          <div><span class="section-kicker">ECOSYSTEM MANAGEMENT</span><h2 id="organization-title">Organization</h2><p>Organization profile, verified tenant selection, member administration, invitations and append-only governance history.</p></div>
           <button class="secondary-button" type="button" data-view="admin">Open Administration</button>
         </div>
         <p id="organization-notice" class="operations-checked" role="status" aria-live="polite">Loading organization profile…</p>
@@ -633,13 +633,13 @@
             <div class="integration-block-heading"><div><h3 id="organization-members-title">Workspace membership</h3><p>Legacy owner-scoped records are shown separately from canonical organization membership.</p></div></div>
             <div id="organization-members" class="integration-list"><div class="loading">Loading workspace membership…</div></div>
             <div id="organization-membership-status" class="integration-empty"></div>
-            <div class="integration-block-heading"><div><h3 id="organization-tenant-members-title">Organization members</h3><p>Manage active tenant memberships using server-enforced roles and last-owner protection.</p></div><button id="load-organization-members" class="secondary-button" type="button">Load members &amp; audit</button></div>
-            <div id="organization-tenant-members" class="integration-list"><div class="integration-empty">Enter the owner-provisioned organization ID below, then load members.</div></div>
+            <div class="integration-block-heading"><div><h3 id="organization-tenant-members-title">Organization members</h3><p>Manage tenant memberships using server-enforced roles, actor revalidation and last-owner protection.</p></div><button id="load-organization-members" class="secondary-button" type="button">Load members &amp; audit</button></div>
+            <div id="organization-tenant-members" class="integration-list"><div class="integration-empty">Select an organization associated with your signed-in identity above, then load members.</div></div>
             <div class="integration-block-heading"><div><h3 id="organization-audit-title">Organization audit trail</h3><p>Append-only membership and invitation governance events.</p></div></div>
             <div id="organization-audit-events" class="integration-list"><div class="integration-empty">Organization audit events have not been loaded.</div></div>
           </section>
           <section class="integration-block admin-card" aria-labelledby="organization-invitations-title">
-            <div class="integration-block-heading"><div><h3 id="organization-invitations-title">Member invitations</h3><p>Issue single-use, expiring invitations. The canonical organization ID and an active owner membership must already exist.</p></div><button id="load-organization-invitations" class="secondary-button" type="button">Load invitations</button></div>
+            <div class="integration-block-heading"><div><h3 id="organization-invitations-title">Member invitations</h3><p>Issue single-use, expiring invitations. The selected organization must be linked to your signed-in identity and your tenant role must permit invitations.</p></div><button id="load-organization-invitations" class="secondary-button" type="button">Load invitations</button></div>
             <form id="organization-invitation-form" class="admin-form">
               <label>Selected organization ID<input id="organization-id" name="organization_id" maxlength="80" minlength="16" required readonly autocomplete="off" placeholder="Select an active organization above"></label>
               <label>Invitee email<input name="email" type="email" maxlength="254" required autocomplete="email"></label>
