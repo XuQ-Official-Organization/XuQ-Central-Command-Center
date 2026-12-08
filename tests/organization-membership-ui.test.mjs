@@ -16,6 +16,8 @@ test("Organization UI exposes member administration and audit panels with the ca
     "organization-tenant-members",
     "organization-audit-events"
   ]) assert.match(html, new RegExp('id="' + id + '"'));
+  assert.match(html, /id="organization-id"[^>]*readonly/);
+  assert.match(html, /for="organization-context-select"/);
   assert.match(app, /const loadOrganizationMembers = async/);
   assert.match(app, /const loadOrganizationTenantContext = async/);
   assert.match(app, /const activateOrganizationContext = async/);
