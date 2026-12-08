@@ -122,6 +122,12 @@ const getOAuthConfig = (env: Env): { clientId: string; clientSecret: string } | 
   return { clientId, clientSecret };
 };
 
+const toArrayBuffer = (bytes: Uint8Array): ArrayBuffer => {
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  return buffer;
+};
+
 const deriveSessionKey = async (clientSecret: string): Promise<CryptoKey> => {
   const material = await crypto.subtle.importKey("raw", encoder.encode(clientSecret), "HKDF", false, ["deriveKey"]);
   return crypto.subtle.deriveKey({
@@ -135,7 +141,7 @@ const deriveSessionKey = async (clientSecret: string): Promise<CryptoKey> => {
 const encryptAccessToken = async (token: string, clientSecret: string): Promise<{ ciphertext: string; iv: string }> => {
   const key = await deriveSessionKey(clientSecret);
   const iv = randomBytes(12);
-  const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, encoder.encode(token));
+  const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv: toArrayBuffer(iv) }, key, toArrayBuffer(encoder.encode(token)));
   return { ciphertext: base64UrlEncode(new Uint8Array(encrypted)), iv: base64UrlEncode(iv) };
 };
 
@@ -143,8 +149,8 @@ const decryptAccessToken = async (ciphertext: string, iv: string, clientSecret: 
   const key = await deriveSessionKey(clientSecret);
   const decrypted = await crypto.subtle.decrypt({
     name: "AES-GCM",
-    iv: base64UrlDecode(iv)
-  }, key, base64UrlDecode(ciphertext));
+    iv: toArrayBuffer(base64UrlDecode(iv))
+  }, key, toArrayBuffer(base64UrlDecode(ciphertext)));
   return new TextDecoder().decode(decrypted);
 };
 
