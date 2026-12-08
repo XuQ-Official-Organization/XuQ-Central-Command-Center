@@ -871,8 +871,8 @@ const renderAgentEvents = () => {
 const loadWorkforce = async () => {
   const notice = $("#workforce-notice");
   try {
-    const [agents, assignments, events, performance, tasks] = await Promise.all([
-      api("/api/agents"), api("/api/agent-assignments"), api("/api/agent-events?limit=50&offset=0"), api("/api/agent-performance"), api("/api/tasks?limit=100")
+    const [agents, assignments, events, performance, tasks, governanceResult] = await Promise.all([
+      api("/api/agents"), api("/api/agent-assignments"), api("/api/agent-events?limit=50&offset=0"), api("/api/agent-performance"), api("/api/tasks?limit=100"), api("/api/agent-governance")
     ]);
     state.agents = agents.agents || [];
     state.agentAssignments = assignments.assignments || [];
@@ -881,6 +881,8 @@ const loadWorkforce = async () => {
     state.agentEventOffset = state.agentEvents.length;
     state.agentEventsHasMore = Boolean(events.page?.has_more);
     state.tasks = tasks.tasks || [];
+    const governance = governanceResult.governance || { versions: [], permissions: [], trustAssessments: [], recoveryCases: [] };
+    renderAgentGovernance(governance);
     const routingSelect = $("#task-routing-select");
     routingSelect.innerHTML = '<option value="">Choose a task</option>' + state.tasks.filter((task) => !["completed","cancelled"].includes(task.status)).map((task) => '<option value="'+escapeHtml(task.id)+'">'+escapeHtml(task.title)+' · '+escapeHtml(task.priority)+'</option>').join("");
     $("#task-routing-run").disabled = !state.tasks.some((task) => !["completed","cancelled"].includes(task.status));
@@ -949,9 +951,61 @@ $("#task-routing-select").addEventListener("change", () => {
   $("#task-routing-results").innerHTML = "";
   $("#task-routing-notice").textContent = "Preview uses declared capability matches and current open assignment counts only.";
 });
+const renderAgentGovernance = (governance) => {
+  const agentOptions = '<option value="">Choose agent</option>' + state.agents.map((agent) =>
+    '<option value="'+escapeHtml(agent.id)+'">'+escapeHtml(agent.display_name)+'</option>'
+  ).join("");
+  document.querySelectorAll("[data-governance-agent]").forEach((select) => {
+    const selected = select.value;
+    select.innerHTML = agentOptions;
+    if (state.agents.some((agent) => agent.id === selected)) select.value = selected;
+  });
+  const assignmentSelect = $("#agent-recovery-form select[name=assignment_id]");
+  if (assignmentSelect) assignmentSelect.innerHTML = '<option value="">No linked assignment</option>' + state.agentAssignments.map((item) =>
+    '<option value="'+escapeHtml(item.id)+'">'+escapeHtml(item.agent_name)+' · '+escapeHtml(item.task_id)+' · '+escapeHtml(item.status)+'</option>'
+  ).join("");
+  const versions = governance.versions || [];
+  $("#agent-governance-versions").innerHTML = versions.length ? versions.map((item) => {
+    let snapshot = {};
+    try { snapshot = JSON.parse(item.profile_snapshot_json || "{}"); } catch {}
+    const currentAgent = state.agents.find((agent) => agent.id === item.agent_id);
+    let snapshotCapabilities = [];
+    let currentCapabilities = [];
+    try { snapshotCapabilities = JSON.parse(snapshot.capabilities_json || "[]"); } catch {}
+    try { currentCapabilities = JSON.parse(currentAgent?.capabilities_json || "[]"); } catch {}
+    const comparisons = [
+      ["Display name", snapshot.display_name, currentAgent?.display_name],
+      ["Role", snapshot.role, currentAgent?.role],
+      ["Description", snapshot.description, currentAgent?.description],
+      ["Capabilities", Array.isArray(snapshotCapabilities) ? snapshotCapabilities.join(", ") : "", Array.isArray(currentCapabilities) ? currentCapabilities.join(", ") : ""]
+    ].filter(([, before, after]) => String(before ?? "") !== String(after ?? ""));
+    const comparison = currentAgent
+      ? '<details class="agent-version-diff"><summary>Compare with current ('+comparisons.length+' changed)</summary>'+(comparisons.length ? comparisons.map(([label,before,after])=>'<div class="agent-version-diff-row"><strong>'+escapeHtml(label)+'</strong><small>Version: '+escapeHtml(before ?? "—")+'</small><small>Current: '+escapeHtml(after ?? "—")+'</small></div>').join("") : '<small>This version matches the current editable profile fields.</small>')+'</details>'
+      : "";
+    return '<article class="integration-row"><div><strong>'+escapeHtml(item.agent_name)+' · v'+escapeHtml(item.version_number)+'</strong><small>'+escapeHtml(snapshot.role || "Profile snapshot")+' · '+escapeHtml(item.change_note || "")+'</small><small>Created '+escapeHtml(item.created_at)+' by '+escapeHtml(item.created_by)+'</small>'+comparison+'</div><div><span class="integration-state state-catalog">IMMUTABLE</span><button class="mini-button" type="button" data-restore-agent-version="'+escapeHtml(item.id)+'" data-restore-agent="'+escapeHtml(item.agent_id)+'" data-version-number="'+escapeHtml(item.version_number)+'">Restore as new version</button></div></article>';
+  }).join("") : '<div class="integration-empty">No profile versions are recorded.</div>';
+  const permissions = governance.permissions || [];
+  $("#agent-governance-permissions").innerHTML = permissions.length ? permissions.map((item) => {
+    const review = item.status === "requested"
+      ? '<button class="mini-button" type="button" data-agent-permission-review="'+escapeHtml(item.id)+'" data-next-status="approved">Approve safe scope</button><button class="mini-button" type="button" data-agent-permission-review="'+escapeHtml(item.id)+'" data-next-status="blocked">Block</button>'
+      : "";
+    const revoke = item.status === "approved" ? '<button class="mini-button" type="button" data-agent-permission-review="'+escapeHtml(item.id)+'" data-next-status="revoked">Revoke</button>' : "";
+    return '<article class="integration-row"><div><strong>'+escapeHtml(item.agent_name)+' · '+escapeHtml(item.permission_key)+'</strong><small>'+escapeHtml(item.justification)+'</small><small>Requested by '+escapeHtml(item.created_by)+' · '+escapeHtml(item.status.toUpperCase())+'</small></div><div>'+review+revoke+'<span class="integration-state state-catalog">NOT EFFECTIVE</span></div></article>';
+  }).join("") : '<div class="integration-empty">No permission requests.</div>';
+  const trust = governance.trustAssessments || [];
+  $("#agent-governance-trust").innerHTML = trust.length ? trust.map((item) =>
+    '<article class="integration-row"><div><strong>'+escapeHtml(item.agent_name)+' · '+escapeHtml(item.decision.toUpperCase())+'</strong><small>Risk: '+escapeHtml(item.risk_level)+' · Identity '+(item.identity_verified?"checked":"unchecked")+' · Profile '+(item.profile_reviewed?"checked":"unchecked")+' · Capabilities '+(item.capabilities_reviewed?"checked":"unchecked")+' · Permissions '+(item.permissions_reviewed?"checked":"unchecked")+' · History '+(item.history_reviewed?"checked":"unchecked")+'</small><small>'+escapeHtml(item.rationale)+' · Assessed by '+escapeHtml(item.assessed_by)+'</small></div></article>'
+  ).join("") : '<div class="integration-empty">No trust assessments recorded.</div>';
+  const cases = governance.recoveryCases || [];
+  $("#agent-governance-recovery").innerHTML = cases.length ? cases.map((item) => {
+    const options = (item.status === "open" ? ["open","investigating","closed"] : item.status === "investigating" ? ["investigating","retry_planned","resolved","closed"] : item.status === "retry_planned" ? ["retry_planned","investigating","resolved","closed"] : [item.status])
+      .map((value) => '<option value="'+value+'" '+(value===item.status?"selected":"")+'>'+escapeHtml(value.replaceAll("_"," ").toUpperCase())+'</option>').join("");
+    return '<article class="integration-row"><div><strong>'+escapeHtml(item.agent_name)+' · '+escapeHtml(item.failure_category)+'</strong><small>'+escapeHtml(item.summary)+'</small><small>'+escapeHtml(item.resolution_note || "No resolution note")+' · Updated '+escapeHtml(item.updated_at)+'</small></div><label class="assignment-status-label"><span>RECOVERY PLAN</span><select data-agent-recovery-status="'+escapeHtml(item.id)+'">'+options+'</select></label></article>';
+  }).join("") : '<div class="integration-empty">No failure recovery cases.</div>';
+};
 const filterWorkforce = () => {
   const query = state.query.trim().toLowerCase();
-  for (const selector of ["#agent-directory", "#agent-performance", "#agent-assignments", "#agent-events"]) {
+  for (const selector of ["#agent-directory", "#agent-performance", "#agent-assignments", "#agent-events", "#agent-governance-versions", "#agent-governance-permissions", "#agent-governance-trust", "#agent-governance-recovery"]) {
     const container = $(selector);
     for (const item of container.children) item.hidden = Boolean(query) && !item.textContent.toLowerCase().includes(query);
   }
@@ -3573,6 +3627,86 @@ $("#agent-form").addEventListener("submit", async (event) => {
     event.currentTarget.reset();
     await loadWorkforce();
   } catch (error) { $("#workforce-notice").textContent = error.message; }
+});
+const governanceForm = (id) => $("#"+id).addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const agentId = String(data.agent_id || "");
+  if (!agentId) { $("#workforce-notice").textContent = "Choose an agent."; return; }
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    if (id === "agent-version-form") {
+      await api("/api/agents/"+encodeURIComponent(agentId)+"/versions", { method: "POST", body: JSON.stringify({
+        display_name: data.display_name, role: data.role, description: data.description,
+        capabilities: String(data.capabilities || "").split(",").map((value) => value.trim()).filter(Boolean),
+        change_note: data.change_note
+      })});
+    } else if (id === "agent-permission-form") {
+      await api("/api/agents/"+encodeURIComponent(agentId)+"/permissions", { method: "POST", body: JSON.stringify({
+        permission_key: data.permission_key, justification: data.justification
+      })});
+    } else if (id === "agent-trust-form") {
+      const checkbox = (name) => form.querySelector('[name="'+name+'"]').checked;
+      await api("/api/agents/"+encodeURIComponent(agentId)+"/trust-assessments", { method: "POST", body: JSON.stringify({
+        identity_verified: checkbox("identity_verified"), profile_reviewed: checkbox("profile_reviewed"),
+        capabilities_reviewed: checkbox("capabilities_reviewed"), permissions_reviewed: checkbox("permissions_reviewed"),
+        history_reviewed: checkbox("history_reviewed"), risk_level: data.risk_level, rationale: data.rationale
+      })});
+    } else {
+      await api("/api/agents/"+encodeURIComponent(agentId)+"/recovery-cases", { method: "POST", body: JSON.stringify({
+        assignment_id: data.assignment_id || null, failure_category: data.failure_category, summary: data.summary
+      })});
+    }
+    form.reset();
+    $("#workforce-notice").textContent = "Governance record saved. Execution remains disabled.";
+    await loadWorkforce();
+  } catch (error) {
+    $("#workforce-notice").textContent = error.message + " Governance changes require an authorized workspace Owner.";
+  } finally { button.disabled = false; }
+});
+["agent-version-form","agent-permission-form","agent-trust-form","agent-recovery-form"].forEach(governanceForm);
+$("#agent-governance-versions").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-restore-agent-version]");
+  if (!button) return;
+  const versionNumber = button.dataset.versionNumber;
+  const note = window.prompt("Enter a reason for restoring version " + versionNumber + ":", "Restore from version " + versionNumber);
+  if (note === null || !note.trim()) return;
+  button.disabled = true;
+  try {
+    await api("/api/agent-versions/" + encodeURIComponent(button.dataset.restoreAgentVersion) + "/restore", {
+      method: "POST",
+      body: JSON.stringify({ agent_id: button.dataset.restoreAgent, change_note: note.trim() })
+    });
+    $("#workforce-notice").textContent = "Profile restored as a new immutable version. Previous versions were not changed.";
+    await loadWorkforce();
+  } catch (error) {
+    $("#workforce-notice").textContent = error.message;
+    button.disabled = false;
+  }
+});
+$("#agent-governance-permissions").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-agent-permission-review]");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    await api("/api/agent-permissions/"+encodeURIComponent(button.dataset.agentPermissionReview), {
+      method: "PATCH", body: JSON.stringify({ status: button.dataset.nextStatus })
+    });
+    await loadWorkforce();
+  } catch (error) { $("#workforce-notice").textContent = error.message; await loadWorkforce(); }
+});
+$("#agent-governance-recovery").addEventListener("change", async (event) => {
+  const select = event.target.closest("[data-agent-recovery-status]");
+  if (!select) return;
+  select.disabled = true;
+  try {
+    await api("/api/agent-recovery-cases/"+encodeURIComponent(select.dataset.agentRecoveryStatus), {
+      method: "PATCH", body: JSON.stringify({ status: select.value })
+    });
+    await loadWorkforce();
+  } catch (error) { $("#workforce-notice").textContent = error.message; await loadWorkforce(); }
 });
 $("#agent-directory").addEventListener("change", async (event) => {
   const select = event.target.closest("[data-agent-status]");

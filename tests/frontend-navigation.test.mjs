@@ -354,7 +354,8 @@ test("every dynamic backend resource route has a browser workflow caller", () =>
 
 test("every static frontend form has a submit workflow handler", () => {
   const formIds = [...html.matchAll(/<form[^>]*id="([^"]+)"/g)].map((match) => match[1]);
-  const missing = formIds.filter((id) => !js.includes('$("#' + id + '").addEventListener("submit"'));
+  const delegatedGovernanceForms = [...js.matchAll(/\["(agent-version-form|agent-permission-form|agent-trust-form|agent-recovery-form)"(?:,\s*"(?:agent-version-form|agent-permission-form|agent-trust-form|agent-recovery-form)")*\]\.forEach\(governanceForm\)/g)].flatMap((match) => [...match[0].matchAll(/"(agent-[a-z-]+-form)"/g)].map((item) => item[1]));
+  const missing = formIds.filter((id) => !js.includes('$("#' + id + '").addEventListener("submit"') && !delegatedGovernanceForms.includes(id));
   assert.deepEqual(missing, []);
 });
 

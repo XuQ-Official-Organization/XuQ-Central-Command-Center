@@ -17,6 +17,8 @@ import { getProjectImpactReport, listProjectDependencies, replaceProjectDependen
 import type { TaskPriority, TaskRunStatus, TaskStatus } from "./operations/task-service";
 import { createTaskComment, createTaskFromTemplate, createTaskTemplateFromTask, deleteTaskTemplate, listTaskComments, listTaskTemplates } from "./operations/task-enhancements-service";
 import { assignAgentToTask, createAgent, getAgentPerformanceOverview, getTaskRoutingPreview, listAgentAssignments, listAgentEvents, listAgents, updateAgentAssignment, updateAgentStatus } from "./operations/agent-service";
+import { createAgentRecoveryCase, createAgentTrustAssessment, createAgentVersion, getAgentGovernanceOverview, requestAgentPermission, restoreAgentVersion, reviewAgentPermission, updateAgentRecoveryCase } from "./operations/agent-governance-service";
+import type { AgentPermissionKey, AgentPermissionStatus, AgentRecoveryStatus } from "./operations/agent-governance-service";
 import type { AgentOperatingMode, AgentType, AgentStatus, AssignmentStatus } from "./operations/agent-service";
 import { serializeAuditEventsCsv } from "./operations/audit-export";
 import { backfillKnowledgeSearchIndex, createKnowledgeDocument, getKnowledgeDocument, getKnowledgeFreshnessReport, getKnowledgeSearchIndexStatus, listKnowledgeDocuments, listKnowledgeEvents, listKnowledgeVersions, updateKnowledgeDocument, verifyKnowledgeSearchIndex } from "./operations/knowledge-service";
@@ -1695,6 +1697,180 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         agent_assignment_conflict: "This assignment changed in another request. Refresh and retry your update."
       };
       return json({ error: messages[code] ?? "The assignment could not be updated." }, code === "agent_assignment_conflict" ? 409 : 400);
+    }
+  }
+
+  if (request.method === "GET" && path === "/api/agent-governance") {
+    return json({ governance: await getAgentGovernanceOverview(env, ownerId) });
+  }
+
+  const agentVersionMatch = path.match(/^\/api\/agents\/([\w-]+)\/versions$/);
+  if (agentVersionMatch && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid agent version snapshot is required." }, 400);
+    const rawCapabilities = Array.isArray(body.capabilities)
+      ? body.capabilities.filter((value): value is string => typeof value === "string")
+      : typeof body.capabilities === "string" ? body.capabilities.split(",") : undefined;
+    try {
+      const version = await createAgentVersion(env, ownerId, actorSubject, agentVersionMatch[1], {
+        ...(body.display_name === undefined ? {} : { displayName: cleanText(body.display_name, 101) }),
+        ...(body.role === undefined ? {} : { role: cleanText(body.role, 81) }),
+        ...(body.description === undefined ? {} : { description: cleanText(body.description, 2001) }),
+        ...(rawCapabilities === undefined ? {} : { capabilities: rawCapabilities.map((value) => value.trim()).filter(Boolean) }),
+        changeNote: cleanText(body.change_note, 501)
+      });
+      return json({ version }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        agent_not_found: "Agent not found.",
+        agent_archived: "Archived agent profiles cannot be versioned.",
+        agent_name_invalid: "Agent name must contain 1–100 characters.",
+        agent_role_invalid: "Agent role must contain 1–80 characters.",
+        agent_description_invalid: "Agent description must be 2,000 characters or fewer.",
+        agent_version_note_invalid: "A change note of 1–500 characters is required.",
+        agent_capability_invalid: "Each capability must be 80 characters or fewer.",
+        agent_version_conflict: "This profile changed concurrently. Refresh and create the version again."
+      };
+      return json({ error: messages[code] ?? "Agent version could not be created." }, code === "agent_version_conflict" ? 409 : 400);
+    }
+  }
+
+  const agentVersionRestoreMatch = path.match(/^\/api\/agent-versions\/([\w-]+)\/restore$/);
+  if (agentVersionRestoreMatch && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid agent version restore request is required." }, 400);
+    try {
+      const version = await restoreAgentVersion(
+        env, ownerId, actorSubject,
+        cleanText(body.agent_id, 80),
+        agentVersionRestoreMatch[1],
+        cleanText(body.change_note, 401)
+      );
+      return json({ version, restored_as_new_version: true }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        agent_not_found: "Agent not found.",
+        agent_version_not_found: "The selected version does not belong to this agent or workspace.",
+        agent_version_snapshot_invalid: "The selected version snapshot is invalid and cannot be restored.",
+        agent_version_note_invalid: "A restore note of 1–400 characters is required.",
+        agent_archived: "Archived agent profiles cannot be restored.",
+        agent_version_conflict: "This profile changed concurrently. Refresh and try again."
+      };
+      const status = code === "agent_not_found" || code === "agent_version_not_found" ? 404 :
+        code === "agent_version_conflict" ? 409 : 400;
+      return json({ error: messages[code] ?? "Agent version could not be restored." }, status);
+    }
+  }
+
+  const agentPermissionRequestMatch = path.match(/^\/api\/agents\/([\w-]+)\/permissions$/);
+  if (agentPermissionRequestMatch && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid permission request is required." }, 400);
+    try {
+      const permission = await requestAgentPermission(env, ownerId, actorSubject, agentPermissionRequestMatch[1],
+        cleanText(body.permission_key, 40) as AgentPermissionKey, cleanText(body.justification, 501));
+      return json({ permission, effective: false }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        agent_not_found: "Agent not found.",
+        agent_permission_invalid: "Choose a supported permission.",
+        agent_permission_justification_invalid: "A justification of 1–500 characters is required."
+      };
+      return json({ error: messages[code] ?? "Permission request could not be recorded." }, 400);
+    }
+  }
+
+  const agentPermissionMatch = path.match(/^\/api\/agent-permissions\/([\w-]+)$/);
+  if (agentPermissionMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    try {
+      const permission = await reviewAgentPermission(env, ownerId, actorSubject, agentPermissionMatch[1],
+        cleanText(body?.status, 20) as AgentPermissionStatus);
+      return permission ? json({ permission, effective: false }) : json({ error: "Permission request not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        agent_permission_status_invalid: "Choose approved, revoked, or blocked.",
+        agent_permission_execution_disabled: "Provider writes, MCP calls, and paid AI permissions cannot be approved while execution is disabled.",
+        agent_permission_terminal: "A revoked or blocked permission request is terminal.",
+        agent_permission_conflict: "This permission changed concurrently. Refresh and retry."
+      };
+      return json({ error: messages[code] ?? "Permission review failed." }, code === "agent_permission_conflict" ? 409 : 400);
+    }
+  }
+
+  const agentTrustMatch = path.match(/^\/api\/agents\/([\w-]+)\/trust-assessments$/);
+  if (agentTrustMatch && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body || ["identity_verified","profile_reviewed","capabilities_reviewed","permissions_reviewed","history_reviewed"].some((key) => typeof body[key] !== "boolean")) {
+      return json({ error: "Complete all five trust review checks with explicit true or false values." }, 400);
+    }
+    try {
+      const assessment = await createAgentTrustAssessment(env, ownerId, actorSubject, agentTrustMatch[1], {
+        identityVerified: body.identity_verified as boolean,
+        profileReviewed: body.profile_reviewed as boolean,
+        capabilitiesReviewed: body.capabilities_reviewed as boolean,
+        permissionsReviewed: body.permissions_reviewed as boolean,
+        historyReviewed: body.history_reviewed as boolean,
+        riskLevel: cleanText(body.risk_level, 10) as "low" | "medium" | "high",
+        rationale: cleanText(body.rationale, 1001)
+      });
+      return json({ assessment }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        agent_not_found: "Agent not found.",
+        agent_trust_risk_invalid: "Choose low, medium, or high risk.",
+        agent_trust_rationale_invalid: "A rationale of 1–1,000 characters is required."
+      };
+      return json({ error: messages[code] ?? "Trust assessment could not be recorded." }, 400);
+    }
+  }
+
+  const agentRecoveryMatch = path.match(/^\/api\/agents\/([\w-]+)\/recovery-cases$/);
+  if (agentRecoveryMatch && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid recovery case is required." }, 400);
+    try {
+      const recoveryCase = await createAgentRecoveryCase(env, ownerId, actorSubject, agentRecoveryMatch[1], {
+        assignmentId: body.assignment_id ? cleanText(body.assignment_id, 128) : null,
+        failureCategory: cleanText(body.failure_category, 30),
+        summary: cleanText(body.summary, 2001)
+      });
+      return json({ recoveryCase, automatic_retry: false }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        agent_not_found: "Agent not found.",
+        agent_recovery_category_invalid: "Choose a supported failure category.",
+        agent_recovery_summary_invalid: "A failure summary of 1–2,000 characters is required.",
+        agent_recovery_assignment_not_found: "The linked assignment was not found for this agent."
+      };
+      return json({ error: messages[code] ?? "Recovery case could not be created." }, 400);
+    }
+  }
+
+  const agentRecoveryCaseMatch = path.match(/^\/api\/agent-recovery-cases\/([\w-]+)$/);
+  if (agentRecoveryCaseMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    try {
+      const recoveryCase = await updateAgentRecoveryCase(env, ownerId, actorSubject, agentRecoveryCaseMatch[1], {
+        status: cleanText(body?.status, 20) as AgentRecoveryStatus,
+        resolutionNote: cleanText(body?.resolution_note, 1001)
+      });
+      return recoveryCase ? json({ recoveryCase, automatic_retry: false }) : json({ error: "Recovery case not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        agent_recovery_status_invalid: "Choose a supported recovery status.",
+        agent_recovery_transition_invalid: "That recovery status transition is not allowed.",
+        agent_recovery_resolution_invalid: "Resolution notes must be 1,000 characters or fewer.",
+        agent_recovery_conflict: "This recovery case changed concurrently. Refresh and retry."
+      };
+      return json({ error: messages[code] ?? "Recovery case could not be updated." }, code === "agent_recovery_conflict" ? 409 : 400);
     }
   }
 
