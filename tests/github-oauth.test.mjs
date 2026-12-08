@@ -213,6 +213,42 @@ test("OAuth callback rejects mismatched state and replay before exchanging any c
   }
 });
 
+test("GitHub OAuth fails closed when an existing provider subject is mapped to a different actor", async () => {
+  const service = await load();
+  const collision = makeDb({
+    organization: { id: "xuq-central-command-center", status: "active" },
+    identity: { status: "active", provider_subject_id: "12345", subject_id: "github:99999" }
+  });
+  const start = await service.handleGitHubOAuthStart(new Request(APP_ORIGIN + "/auth/github/start"), collision.env);
+  const state = new URL(start.headers.get("Location")).searchParams.get("state");
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url === "https://github.com/login/oauth/access_token") {
+      return new Response(JSON.stringify({ access_token: "mock-github-token", token_type: "bearer", expires_in: 3600 }), { status: 200 });
+    }
+    if (url === "https://api.github.com/user") {
+      return new Response(JSON.stringify({ id: 12345, login: "verified-owner" }), { status: 200 });
+    }
+    if (url.endsWith("/user/memberships/orgs/XuQ-Official-Organization")) {
+      return new Response(JSON.stringify({ state: "active", role: "admin" }), { status: 200 });
+    }
+    throw new Error("Unexpected GitHub request: " + url);
+  };
+  try {
+    const response = await service.handleGitHubOAuthCallback(new Request(
+      APP_ORIGIN + "/auth/github/callback?code=mock-code&state=" + encodeURIComponent(state),
+      { headers: { Cookie: STATE_COOKIE + "=" + state } }
+    ), collision.env);
+    assert.equal(response.headers.get("Location"), APP_ORIGIN + "/?auth=unavailable");
+    assert.equal(collision.store.identity.subject_id, "github:99999");
+    assert.equal(collision.store.session, null);
+    assert.equal(collision.store.auditEvents.length, 0);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
 test("Cloudflare Access identities join an existing workspace as operators and cannot bootstrap it", async () => {
   const service = await load();
   const uninitialized = makeDb();
@@ -230,6 +266,14 @@ test("Cloudflare Access identities join an existing workspace as operators and c
   assert.equal(identity.actorSubject, "cloudflare-subject-1");
   assert.equal(identity.role, "operator");
   assert.equal(fresh.store.membership.subject_id, "cloudflare-subject-1");
+
+  const conflictingIdentity = makeDb({
+    organization: { id: "xuq-central-command-center", status: "active" },
+    identity: { status: "active", provider_subject_id: "cloudflare-subject-3", subject_id: "different-actor" }
+  });
+  assert.equal(await service.resolveCloudflareAccessWorkspaceIdentity(conflictingIdentity.env, {
+    sub: "cloudflare-subject-3"
+  }), null);
 
   const suspended = makeDb({
     organization: { id: "xuq-central-command-center", status: "active" },
