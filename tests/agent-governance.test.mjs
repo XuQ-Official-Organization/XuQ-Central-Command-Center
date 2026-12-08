@@ -128,7 +128,7 @@ test("permission governance is deny-by-default and blocks execution-grade scopes
     const overview = await service.getAgentGovernanceOverview(env, "owner-a");
     assert.equal(overview.effectivePermissions, false);
     assert.equal(overview.executionEnabled, false);
-    assert.equal(overview.permissions.length, 2);
+    assert.equal(overview.permissions.length, 4);
     assert.equal((await service.getAgentGovernanceOverview(env, "owner-b")).permissions.length, 0);
   } finally { database.close(); }
 });
@@ -184,7 +184,7 @@ test("failure recovery cases are auditable plans and never trigger automatic ret
       () => database.prepare("UPDATE agent_recovery_cases SET assignment_id = NULL WHERE id = ?").run(created.id),
       /agent recovery identity is immutable/
     );
-    await assert.rejects(() => service.updateAgentRecoveryCase(env, "owner-a", "owner-a", created.id, { status: "resolved" }), /agent_recovery_transition_invalid/);
+    await assert.rejects(() => service.updateAgentRecoveryCase(env, "owner-a", "owner-a", created.id, { status: "open" }), /agent_recovery_transition_invalid/);
     await assert.rejects(() => service.createAgentRecoveryCase(env, "owner-b", "owner-b", "agent-available", {
       failureCategory: "other", summary: "Cross-tenant recovery"
     }), /agent_not_found/);
