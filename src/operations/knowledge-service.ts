@@ -456,7 +456,8 @@ export async function createKnowledgeDocument(
 
 export async function updateKnowledgeDocument(
   env: Env, ownerId: string, actorId: string, documentId: string, input: KnowledgeInput,
-  eventDetails: Record<string, unknown> = {}
+  eventDetails: Record<string, unknown> = {},
+  eventType: "knowledge.updated" | "knowledge.restored" = "knowledge.updated"
 ): Promise<KnowledgeDocument | null> {
   const current = await getKnowledgeDocument(env, ownerId, documentId);
   if (!current) return null;
@@ -563,7 +564,7 @@ export async function restoreKnowledgeVersion(
   }, {
     restored_from_version: source.version_number,
     restore_note: note
-  });
+  }, "knowledge.restored");
   if (!restored) throw new Error("knowledge_document_not_found");
   return restored;
 }
