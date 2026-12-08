@@ -90,6 +90,69 @@ const fingerprint = async (value: unknown): Promise<string> => {
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
 };
 
+const buildMigrationGuardStatement = (env: Env, before: SharedWorkspaceMigrationPreview) => {
+  const projectValues = before.projects.map(() => "(?, ?, ?, ?, ?, ?, ?)").join(", ");
+  const countConditions = OWNER_SCOPED_TABLES.map((table) => [
+    `(SELECT COUNT(*) FROM ${table} WHERE owner_id = ?) = ?`,
+    `(SELECT COUNT(*) FROM ${table} WHERE owner_id = ?) = ?`,
+    `(SELECT COUNT(*) FROM ${table} WHERE owner_id = ?) = ?`,
+    `(SELECT COUNT(*) FROM ${table} WHERE owner_id NOT IN (?, ?, ?)) = ?`
+  ]).flat().join(" AND ");
+  const values: Array<string | number | null> = [];
+
+  for (const project of before.projects) {
+    values.push(project.id, project.name, project.kind, project.parent_id, project.status, project.sort_order, project.owner_id);
+  }
+
+  // The first marker is also the transaction's assertion gate. A changed
+  // baseline attempts to insert NULL into the NOT NULL source_label column,
+  // aborting the entire D1 batch before any owner_id update can commit.
+  values.push(LEGACY_PARTITIONS[0].id, WORKSPACE_ID, WORKSPACE_ID, WORKSPACE_ID);
+  for (const item of before.tableCounts) {
+    values.push(
+      LEGACY_PARTITIONS[0].id, item.partitionARows,
+      LEGACY_PARTITIONS[1].id, item.partitionBRows,
+      WORKSPACE_ID, item.canonicalRows,
+      LEGACY_PARTITIONS[0].id, LEGACY_PARTITIONS[1].id, WORKSPACE_ID, item.unexpectedRows
+    );
+  }
+  values.push(
+    LEGACY_PARTITIONS[0].id, LEGACY_PARTITIONS[1].id,
+    LEGACY_PARTITIONS[0].id, LEGACY_PARTITIONS[1].id,
+    LEGACY_PARTITIONS[0].label,
+    JSON.stringify(Object.fromEntries(before.tableCounts.map((item) => [item.table, item.partitionARows])))
+  );
+
+  const sql = `
+    WITH expected_projects(id, name, kind, parent_id, status, sort_order, owner_id) AS (
+      VALUES ${projectValues}
+    )
+    INSERT INTO organization_legacy_owner_partitions
+      (legacy_owner_id, organization_id, source_label, row_counts_json)
+    SELECT ?, ?, CASE WHEN (
+      (SELECT COUNT(*) FROM organization_legacy_owner_partitions WHERE organization_id = ?) = 0
+      AND EXISTS (SELECT 1 FROM organizations WHERE id = ? AND status = 'active')
+      AND ${countConditions}
+      AND NOT EXISTS (
+        SELECT id, name, kind, parent_id, status, sort_order, owner_id
+        FROM projects WHERE owner_id IN (?, ?)
+        EXCEPT
+        SELECT id, name, kind, parent_id, status, sort_order, owner_id FROM expected_projects
+      )
+      AND NOT EXISTS (
+        SELECT id, name, kind, parent_id, status, sort_order, owner_id FROM expected_projects
+        EXCEPT
+        SELECT id, name, kind, parent_id, status, sort_order, owner_id
+        FROM projects WHERE owner_id IN (?, ?)
+      )
+      AND (SELECT COUNT(*) FROM shortcuts) = 0
+      AND (SELECT COUNT(*) FROM resource_inventory) = 0
+    ) THEN ? ELSE NULL END, ?
+  `;
+
+  return env.DB.prepare(sql).bind(...values);
+};
+
 export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<SharedWorkspaceMigrationPreview> {
   try {
     const countStatements = OWNER_SCOPED_TABLES.map((table) => env.DB.prepare(
@@ -272,16 +335,14 @@ export async function applySharedWorkspaceMigration(
   }
 
   const statements = [
-    ...LEGACY_PARTITIONS.map((partition) => env.DB.prepare(
-      "INSERT INTO organization_legacy_owner_partitions (legacy_owner_id, organization_id, source_label, row_counts_json) VALUES (?, ?, ?, ?) ON CONFLICT(legacy_owner_id) DO NOTHING"
+    buildMigrationGuardStatement(env, before),
+    ...LEGACY_PARTITIONS.slice(1).map((partition) => env.DB.prepare(
+      "INSERT INTO organization_legacy_owner_partitions (legacy_owner_id, organization_id, source_label, row_counts_json) VALUES (?, ?, ?, ?)"
     ).bind(
       partition.id,
       WORKSPACE_ID,
       partition.label,
-      JSON.stringify(Object.fromEntries(before.tableCounts.map((item) => [
-        item.table,
-        partition.id === LEGACY_PARTITIONS[0].id ? item.partitionARows : item.partitionBRows
-      ])))
+      JSON.stringify(Object.fromEntries(before.tableCounts.map((item) => [item.table, item.partitionBRows])))
     )),
     ...OWNER_SCOPED_TABLES.map((table) => env.DB.prepare(
       `UPDATE ${table} SET owner_id = ? WHERE owner_id IN (?, ?)`
