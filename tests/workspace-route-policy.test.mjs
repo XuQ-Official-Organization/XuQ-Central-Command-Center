@@ -27,6 +27,7 @@ const routeCases = [
   ["POST", "/api/provider-connections/connection-1/discover", "owner"],
   ["POST", "/api/ai-provider-connections", "owner"],
   ["PUT", "/api/ai-provider-connections/connection-1/credential", "owner"],
+  ["DELETE", "/api/ai-provider-connections/connection-1/credential", "owner"],
   ["POST", "/api/ai-model-profiles", "owner"],
   ["POST", "/api/ai-routing-profiles", "owner"],
   ["POST", "/api/mcp/servers", "owner"],
@@ -38,12 +39,15 @@ const routeCases = [
   ["POST", "/api/mcp/servers/server-1/revoke", "owner"],
   ["POST", "/api/mcp-servers/server-1/revoke", "owner"],
   ["POST", "/api/mcp/servers/server-1/tools", "owner"],
+  ["POST", "/api/mcp-servers/server-1/tools", "owner"],
   ["GET", "/api/github/installations/callback", "owner"],
   ["POST", "/api/github/installations/start", "owner"],
 
   // Administrator-only organization membership and administrative settings.
+  ["GET", "/api/organizations/1234567890abcdef/invitations", "administrator"],
   ["POST", "/api/organizations/1234567890abcdef/invitations", "administrator"],
   ["DELETE", "/api/organizations/1234567890abcdef/invitations/invitation-1", "administrator"],
+  ["GET", "/api/organizations/1234567890abcdef/members", "administrator"],
   ["PATCH", "/api/organizations/1234567890abcdef/members", "administrator"],
   ["GET", "/api/organizations/1234567890abcdef/audit-events", "administrator"],
   ["GET", "/api/audit-events", "administrator"],
@@ -55,6 +59,7 @@ const routeCases = [
   // Operator workflow actions remain available; sensitive execution is separately gated.
   ["POST", "/api/organization-invitations/accept", "viewer"],
   ["POST", "/api/tasks", "operator"],
+  ["PATCH", "/api/tasks/task-1", "operator"],
   ["POST", "/api/task-templates", "operator"],
   ["DELETE", "/api/task-templates/template-1", "operator"],
   ["POST", "/api/task-templates/template-1/tasks", "operator"],
