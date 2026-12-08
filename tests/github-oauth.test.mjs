@@ -242,6 +242,7 @@ test("GitHub OAuth fails closed when an existing provider subject is mapped to a
     ), collision.env);
     assert.equal(response.headers.get("Location"), APP_ORIGIN + "/?auth=unavailable");
     assert.equal(collision.store.identity.subject_id, "github:99999");
+    assert.equal(collision.store.membership, null);
     assert.equal(collision.store.session, null);
     assert.equal(collision.store.auditEvents.length, 0);
   } finally {
@@ -274,6 +275,7 @@ test("Cloudflare Access identities join an existing workspace as operators and c
   assert.equal(await service.resolveCloudflareAccessWorkspaceIdentity(conflictingIdentity.env, {
     sub: "cloudflare-subject-3"
   }), null);
+  assert.equal(conflictingIdentity.store.membership, null);
 
   const suspended = makeDb({
     organization: { id: "xuq-central-command-center", status: "active" },
