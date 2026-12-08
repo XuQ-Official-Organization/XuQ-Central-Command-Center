@@ -258,3 +258,55 @@ test("migration transaction aborts when reviewed project rows change after previ
     database.close();
   }
 });
+
+
+test("migration transaction aborts when the authenticated actor loses owner status after preview", async () => {
+  const { database, DB } = fixture();
+  try {
+    await applyBaseSchema(database);
+    seedReviewedProductionBaseline(database);
+    database.prepare(
+      "INSERT INTO organization_memberships (organization_id, subject_id, role, status, joined_at) VALUES (?, ?, 'owner', 'active', CURRENT_TIMESTAMP)"
+    ).run(workspace, "second-active-owner");
+
+    let membershipChanged = false;
+    const racingDB = {
+      prepare: (sql) => DB.prepare(sql),
+      async batch(statements) {
+        if (!membershipChanged && /^\s*WITH expected_projects/i.test(statements[0]?.sql ?? "")) {
+          membershipChanged = true;
+          database.prepare(
+            "UPDATE organization_memberships SET role = 'operator' WHERE organization_id = ? AND subject_id = ?"
+          ).run(workspace, actor);
+        }
+        return DB.batch(statements);
+      }
+    };
+
+    const service = await loadMigrationService();
+    const before = await service.getSharedWorkspaceMigrationPreview({ DB: racingDB });
+    assert.equal(before.safeToApply, true);
+
+    const result = await service.applySharedWorkspaceMigration(
+      { DB: racingDB }, actor, before.fingerprint, "CONSOLIDATE_SHARED_WORKSPACE_DATA"
+    );
+
+    assert.equal(membershipChanged, true);
+    assert.equal(result.applied, false);
+    assert.equal(result.error, "migration_transaction_failed_no_rows_were_committed");
+    assert.equal(
+      database.prepare("SELECT role FROM organization_memberships WHERE organization_id = ? AND subject_id = ?")
+        .get(workspace, actor).role,
+      "operator"
+    );
+    assert.equal(database.prepare("SELECT COUNT(*) AS n FROM projects WHERE owner_id IN (?, ?)").get(legacyA, legacyB).n, 17);
+    assert.equal(database.prepare("SELECT COUNT(*) AS n FROM projects WHERE owner_id = ?").get(workspace).n, 0);
+    assert.equal(database.prepare("SELECT COUNT(*) AS n FROM organization_legacy_owner_partitions").get().n, 0);
+    assert.equal(
+      database.prepare("SELECT COUNT(*) AS n FROM organization_audit_events WHERE event_type = 'organization.legacy_owner_partitions.consolidated'").get().n,
+      0
+    );
+  } finally {
+    database.close();
+  }
+});

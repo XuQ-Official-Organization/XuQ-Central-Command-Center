@@ -90,7 +90,7 @@ const fingerprint = async (value: unknown): Promise<string> => {
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
 };
 
-const buildMigrationGuardStatement = (env: Env, before: SharedWorkspaceMigrationPreview) => {
+const buildMigrationGuardStatement = (env: Env, before: SharedWorkspaceMigrationPreview, actorSubject: string) => {
   const countConditions = before.tableCounts.map((item) => {
     const expected = (value: number): string =>
       Number.isSafeInteger(value) && value >= 0 ? String(value) : "NULL";
@@ -122,6 +122,7 @@ const buildMigrationGuardStatement = (env: Env, before: SharedWorkspaceMigration
     SELECT ?, ?, CASE WHEN (
       (SELECT COUNT(*) FROM organization_legacy_owner_partitions WHERE organization_id = ?) = 0
       AND EXISTS (SELECT 1 FROM organizations WHERE id = ? AND status = 'active')
+      AND EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id = ? AND subject_id = ? AND role = 'owner' AND status = 'active')
       AND ${countConditions}
       AND NOT EXISTS (
         SELECT id, name, kind, parent_id, status, sort_order, owner_id
@@ -146,6 +147,8 @@ const buildMigrationGuardStatement = (env: Env, before: SharedWorkspaceMigration
     WORKSPACE_ID,
     WORKSPACE_ID,
     WORKSPACE_ID,
+    WORKSPACE_ID,
+    actorSubject,
     LEGACY_PARTITIONS[0].label,
     JSON.stringify(Object.fromEntries(before.tableCounts.map((item) => [item.table, item.partitionARows])))
   );
@@ -333,7 +336,7 @@ export async function applySharedWorkspaceMigration(
   }
 
   const statements = [
-    buildMigrationGuardStatement(env, before),
+    buildMigrationGuardStatement(env, before, actorSubject),
     ...LEGACY_PARTITIONS.slice(1).map((partition) => env.DB.prepare(
       "INSERT INTO organization_legacy_owner_partitions (legacy_owner_id, organization_id, source_label, row_counts_json) VALUES (?, ?, ?, ?)"
     ).bind(
