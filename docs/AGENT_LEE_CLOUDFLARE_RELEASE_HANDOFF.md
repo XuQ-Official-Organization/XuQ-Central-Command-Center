@@ -81,6 +81,8 @@ A read-only lookup of the Access application for `xuq-central-command-center.xuq
 - The policy's `cloudflare_account_member.account_id` is `a1f8eb2d2aa4d7d575b614b1f23b1236` (the Elianssotero11 account), **not** the intended XûQ Command Center account `f21caef01c1871c0b0212b04a58a0cc0`.
 - This conflicts with the owner's requirement that eligibility be checked against the current member roster of the intended XûQ account. The connected user is a current member of the intended account, but the Access allow policy currently references a different account boundary.
 
+A sanitized read-only roster comparison further confirms the scope mismatch: the policy-referenced account currently has 12 accepted members, with 5 reporting user-level 2FA enabled; the intended XûQ account has 2 accepted members, with 1 reporting user-level 2FA enabled. The connected profile is a member of both. No other member emails or identifiers are retained in this handoff. Since the current Access rule would admit the larger, unrelated account roster, this is a broader access boundary than the owner specified.
+
 **Release-blocking security finding:** do not treat the existing Access policy as satisfying the intended-account membership requirement. Agent Lee/owner must review the exact application policy and, after explicit authorization, replace the account-member condition with the intended account ID (or another owner-approved identity policy), then verify both allowed and denied identities. Do not change the policy as part of this read-only audit. Until corrected and tested, Access membership enforcement is not accepted for production.
 
 #### Updated Cloudflare preflight assessment
