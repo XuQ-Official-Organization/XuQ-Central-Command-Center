@@ -14,8 +14,7 @@ const ensureAdminRecords = async (env: Env, ownerId: string): Promise<void> => {
   await env.DB.batch([
     env.DB.prepare("INSERT OR IGNORE INTO admin_account_profiles (owner_id) VALUES (?)").bind(ownerId),
     env.DB.prepare("INSERT OR IGNORE INTO admin_preferences (owner_id) VALUES (?)").bind(ownerId),
-    env.DB.prepare("INSERT OR IGNORE INTO admin_notification_preferences (owner_id) VALUES (?)").bind(ownerId),
-    env.DB.prepare("INSERT OR IGNORE INTO admin_memberships (owner_id, subject_id, role, status, created_by) VALUES (?, ?, 'owner', 'active', ?)").bind(ownerId, ownerId, ownerId)
+    env.DB.prepare("INSERT OR IGNORE INTO admin_notification_preferences (owner_id) VALUES (?)").bind(ownerId)
   ]);
 };
 
@@ -25,7 +24,7 @@ export async function getAdminControlPlane(env: Env, ownerId: string): Promise<R
     env.DB.prepare("SELECT organization_display_name, contact_label, timezone, created_at, updated_at FROM admin_account_profiles WHERE owner_id = ?").bind(ownerId).first<Record<string, unknown>>(),
     env.DB.prepare("SELECT theme, density, date_format, default_landing_view, updated_at FROM admin_preferences WHERE owner_id = ?").bind(ownerId).first<Record<string, unknown>>(),
     env.DB.prepare("SELECT in_app_tasks, in_app_approvals, in_app_security, in_app_automation, updated_at FROM admin_notification_preferences WHERE owner_id = ?").bind(ownerId).first<Record<string, unknown>>(),
-    env.DB.prepare("SELECT subject_id, role, status, created_at, updated_at FROM admin_memberships WHERE owner_id = ? ORDER BY created_at").bind(ownerId).all<Record<string, unknown>>(),
+    env.DB.prepare("SELECT subject_id, role, status, created_at, updated_at FROM organization_memberships WHERE organization_id = ? ORDER BY created_at").bind(ownerId).all<Record<string, unknown>>(),
     env.DB.prepare("SELECT role, permission_key FROM admin_role_permissions ORDER BY role, permission_key").all<Record<string, unknown>>(),
     env.DB.prepare("SELECT id, actor_id, event_type, target_type, details_json, created_at FROM admin_audit_events WHERE owner_id = ? ORDER BY created_at DESC LIMIT 100").bind(ownerId).all<Record<string, unknown>>()
   ]);
