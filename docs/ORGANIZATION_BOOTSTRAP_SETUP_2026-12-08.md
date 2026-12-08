@@ -1,28 +1,29 @@
 # Organization Bootstrap and Identity Release Gate
 
-## Implemented on this integration branch
-- Explicit POST endpoint `/api/organization/bootstrap`; it is never invoked by page load or GET.
-- The endpoint uses the authenticated Cloudflare Access JWT subject supplied by the Worker authentication boundary.
-- The exact server-side `ORGANIZATION_BOOTSTRAP_OWNER_SUBJECT` must match. Email, display name, browser input, GitHub username, and GitHub App installation identity are not accepted.
-- Migration `0027_organization_tenant_identity.sql` scopes atomic initial-owner creation to the fixed canonical workspace ID; other organization records remain supported by the existing membership model.
-- An `AFTER INSERT` trigger creates the first active owner membership and append-only bootstrap audit event in the same database transaction.
-- The Organization UI exposes an explicit confirmation action only when no active organization membership is returned.
-- The bootstrap service is idempotent and fails closed if the trusted subject is missing or does not match.
+## Current authentication and bootstrap design
 
-## Required owner-controlled setup before use
-1. An authorized XûQ owner must obtain the exact `sub` claim from a verified Cloudflare Access session in the intended account. Do not infer it from email or GitHub.
-2. Confirm that the subject belongs to the intended XûQ account member and is authorized to initialize the private workspace.
-3. Only after explicit approval, configure Worker secret `ORGANIZATION_BOOTSTRAP_OWNER_SUBJECT` with that exact subject. Never put it in source control, PR comments, screenshots, or this document.
-4. Review the production database backup and migration plan before applying migration 0027.
-5. Use the Organization UI once from the authenticated app. Verify one workspace, exactly one initial active owner, and the immutable bootstrap audit event using read-only queries.
-6. Verify a second request returns conflict and creates no duplicate records.
+- Human GitHub OAuth is the primary workspace-owner authentication path.
+- The OAuth callback verifies the current GitHub user and checks active membership in `XuQ-Official-Organization` with GitHub's organization role `admin` (GitHub's API representation for organization Owner).
+- The verified numeric GitHub user ID is stored as the actor subject `github:<id>`.
+- GitHub sessions are revalidated against current organization membership at least every 60 seconds; removed or downgraded owners lose the owner session.
+- The OAuth callback already creates the canonical `xuq-central-command-center` organization and its owner membership. Migration 0027 creates the first owner membership and append-only bootstrap audit event atomically.
+- The explicit `POST /api/organization/bootstrap` endpoint is a fail-closed recovery path. It accepts only an authenticated `owner` role whose actor subject matches `github:<numeric-id>`. It does not rely on a static Cloudflare Access subject secret.
+- Cloudflare Access is a separate secondary identity path. It can create an operator membership only after the canonical organization already exists; it cannot initialize the workspace.
 
-No secret has been configured, no migration has been applied, and no production endpoint has been invoked by this branch.
+## Security invariants
 
-## GitHub Organization Owner access remains separate
-The Worker currently requires a valid Cloudflare Access JWT for every `/api/*` request. GitHub App installation callbacks do not authenticate human GitHub Organization Owners. Cloudflare Access's GitHub organization-membership selector is not an Owner-role check.
+1. A browser-supplied email, display name, username, organization ID, or role is never accepted as proof of ownership.
+2. Bootstrap requires both the server-authenticated owner role and a GitHub numeric actor subject.
+3. The endpoint is owner-only at the Worker route-policy boundary and repeats the owner/subject check in the service.
+4. The canonical workspace ID is fixed in server code; the browser cannot choose a workspace ID.
+5. The database trigger creates the first owner and audit event atomically.
+6. Bootstrap is idempotent: a second request returns `already_initialized` and does not insert duplicate records.
+7. No secret value or OAuth token is returned to the browser.
 
-Supporting GitHub Organization Owners who are not XûQ Cloudflare account members requires a separately reviewed interactive GitHub user-authentication flow with narrowly scoped callback access, OAuth state and PKCE, authoritative server-side user and organization-role verification, secure HttpOnly/SameSite session, dynamic role revocation, and negative tests for non-members, non-owners, removed owners, replay, CSRF, and upstream failures. Do not weaken the existing Access boundary as a substitute.
+## Verification and remaining release gates
 
-## Release gate
-This branch is code-only. It does not authorize PR merge, D1 migration, Worker secret changes, Cloudflare Access policy changes, or production deployment. Exact-head CI, Worker build, security review, route authorization review, and runtime acceptance must pass first.
+- Unit tests cover non-GitHub Access identities, non-owner roles, malformed subjects, first initialization, and idempotent repeat requests.
+- Migration tests verify the initial owner and audit event.
+- Exact-head CI, Worker build, and repository security checks must pass for the final integration commit.
+- Authenticated runtime acceptance must verify GitHub Owner sign-in, non-owner denial, removed-owner revocation, session expiry, and the no-organization bootstrap recovery path.
+- This code change does not configure secrets, apply migrations, modify Cloudflare Access, merge a PR, or deploy production.
