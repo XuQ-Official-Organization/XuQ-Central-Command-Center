@@ -210,6 +210,55 @@
           <div class="integration-block-heading"><div><h3 id="agent-directory-title">Agent directory</h3><p>Roles, capabilities, provider metadata, and operating boundaries.</p></div></div>
           <div id="agent-directory" class="agent-directory"><div class="loading">Loading agent profiles…</div></div>
         </section>
+        <section class="integration-block" id="agent-governance" aria-labelledby="agent-governance-title">
+          <div class="integration-block-heading"><div><h3 id="agent-governance-title">Agent governance</h3><p>Owner-reviewed version history, permission requests, trust assessments, and recovery cases. These records do not enable agent execution.</p></div></div>
+          <div class="workforce-boundary"><strong>Governance records only · Owner review required</strong><span>Approved permission records are not effective runtime grants. Provider writes, paid AI, MCP calls, automatic retries, and agent execution remain disabled.</span></div>
+          <div class="agent-governance-grid">
+            <form id="agent-version-form" class="agent-governance-form">
+              <h4>Publish profile version</h4>
+              <label>Agent<select name="agent_id" data-governance-agent required></select></label>
+              <label>Display name<input name="display_name" maxlength="100" required></label>
+              <label>Role<input name="role" maxlength="80" required></label>
+              <label>Description<textarea name="description" maxlength="2000" rows="2"></textarea></label>
+              <label>Capabilities (comma-separated)<input name="capabilities" maxlength="1000"></label>
+              <label>Change note<input name="change_note" maxlength="500" required></label>
+              <button class="secondary-button" type="submit">Save new version</button>
+            </form>
+            <form id="agent-permission-form" class="agent-governance-form">
+              <h4>Request permission</h4>
+              <label>Agent<select name="agent_id" data-governance-agent required></select></label>
+              <label>Permission<select name="permission_key"><option value="tasks.read">Read task metadata</option><option value="tasks.assign">Propose task assignments</option><option value="knowledge.read">Read Knowledge</option><option value="provider.read">Read provider metadata</option><option value="provider.write">Provider writes (blocked)</option><option value="mcp.call">External MCP calls (blocked)</option><option value="ai.invoke_paid">Paid AI inference (blocked)</option></select></label>
+              <label>Justification<textarea name="justification" maxlength="500" rows="2" required></textarea></label>
+              <button class="secondary-button" type="submit">Submit for owner review</button>
+            </form>
+            <form id="agent-trust-form" class="agent-governance-form">
+              <h4>Record trust assessment</h4>
+              <label>Agent<select name="agent_id" data-governance-agent required></select></label>
+              <label><input type="checkbox" name="identity_verified"> Identity verified</label>
+              <label><input type="checkbox" name="profile_reviewed"> Profile reviewed</label>
+              <label><input type="checkbox" name="capabilities_reviewed"> Capabilities reviewed</label>
+              <label><input type="checkbox" name="permissions_reviewed"> Permissions reviewed</label>
+              <label><input type="checkbox" name="history_reviewed"> History reviewed</label>
+              <label>Risk level<select name="risk_level"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+              <label>Assessment rationale<textarea name="rationale" maxlength="1000" rows="2" required></textarea></label>
+              <button class="secondary-button" type="submit">Save assessment</button>
+            </form>
+            <form id="agent-recovery-form" class="agent-governance-form">
+              <h4>Open failure recovery case</h4>
+              <label>Agent<select name="agent_id" data-governance-agent required></select></label>
+              <label>Related assignment (optional)<select name="assignment_id"><option value="">No linked assignment</option></select></label>
+              <label>Failure category<select name="failure_category"><option value="availability">Availability</option><option value="assignment">Assignment</option><option value="configuration">Configuration</option><option value="provider">Provider</option><option value="security">Security</option><option value="other">Other</option></select></label>
+              <label>Failure summary<textarea name="summary" maxlength="2000" rows="2" required></textarea></label>
+              <button class="secondary-button" type="submit">Create recovery case</button>
+            </form>
+          </div>
+          <div class="agent-governance-results">
+            <section><h4>Version history</h4><p class="field-help">Restore creates a new version from an immutable snapshot. It never rewrites earlier history.</p><div id="agent-governance-versions" class="integration-list"></div></section>
+            <section><h4>Permission register</h4><div id="agent-governance-permissions" class="integration-list"></div></section>
+            <section><h4>Trust assessments</h4><div id="agent-governance-trust" class="integration-list"></div></section>
+            <section><h4>Recovery cases</h4><div id="agent-governance-recovery" class="integration-list"></div></section>
+          </div>
+        </section>
         <section class="integration-block" aria-labelledby="agent-assignments-title">
           <div class="integration-block-heading"><div><h3 id="agent-assignments-title">Task assignments</h3><p>Proposed and accepted assignments linked to the Task Engine.</p></div></div>
           <div id="agent-assignments" class="integration-list"><div class="loading">Loading assignments…</div></div>
@@ -833,6 +882,7 @@
           <section class="integration-panel" aria-labelledby="security-actions-title"><div class="integration-panel-heading"><div><span class="section-kicker">OWNER REVIEW</span><h3 id="security-actions-title">Governance actions</h3></div></div><div id="security-actions" class="command-action-queue"><div class="command-loading">Checking governance actions…</div></div></section>
           <section class="integration-panel" aria-labelledby="security-activity-title"><div class="integration-panel-heading"><div><span class="section-kicker">AUDIT TRAIL</span><h3 id="security-activity-title">Recent security events</h3></div></div><div id="security-activity" class="command-recent-activity"><div class="command-loading">Loading security activity…</div></div></section>
         </div>
+                  <section class="integration-panel" aria-labelledby="security-credential-vault-title"><div class="integration-panel-heading"><div><span class="section-kicker">KEY MANAGEMENT</span><h3 id="security-credential-vault-title">Credential vault inventory</h3><p>Read-only key-version counts. No secret values are displayed and rotation execution remains disabled.</p></div></div><div id="security-credential-vault" class="security-controls"><div class="command-loading">Checking encrypted credential inventory…</div></div></section>
         <section class="integration-panel security-capability-panel" aria-labelledby="security-capability-title">
           <div class="integration-panel-heading"><div><span class="section-kicker">FEATURE READINESS</span><h3 id="security-capability-title">Current capability boundaries</h3><p>These controls show what the current backend can safely do today—and what remains planning-only, disabled, or not yet implemented.</p></div></div>
           <div id="security-capability-boundaries" class="security-controls"><div class="command-loading">Loading capability boundaries…</div></div>

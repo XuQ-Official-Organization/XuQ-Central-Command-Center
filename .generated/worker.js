@@ -767,6 +767,76 @@ async function encryptMCPServerCredential(env, ownerId, serverId, credentialPayl
   return encryptProviderCredential(env, ownerId, serverId, credentialPayload, "mcp-server-credential");
 }
 __name(encryptMCPServerCredential, "encryptMCPServerCredential");
+async function getCredentialVaultStatus(env, ownerId) {
+  if (!ownerId || ownerId.length > 255) throw new Error("Credential vault owner is invalid.");
+  let activeVersion = null;
+  try {
+    activeVersion = activeKeyVersion(env);
+  } catch {
+    activeVersion = null;
+  }
+  const inspectKey = /* @__PURE__ */ __name((version) => {
+    const encoded = version === 1 ? env.PROVIDER_CREDENTIAL_ENCRYPTION_KEY_V1?.trim() || env.PROVIDER_CREDENTIAL_ENCRYPTION_KEY?.trim() : env.PROVIDER_CREDENTIAL_ENCRYPTION_KEY_V2?.trim();
+    if (!encoded) return "missing";
+    try {
+      if (decodeBase64Url2(encoded).byteLength !== 32) return "invalid";
+      return "ready";
+    } catch {
+      return "invalid";
+    }
+  }, "inspectKey");
+  const keyV1Status = inspectKey(1);
+  const keyV2Status = inspectKey(2);
+  const activeKeyStatus = activeVersion === 1 ? keyV1Status : activeVersion === 2 ? keyV2Status : "invalid";
+  const [provider, aiProvider, mcp] = await Promise.all([
+    env.DB.prepare(
+      "SELECT key_version, COUNT(*) AS total FROM provider_credentials WHERE owner_id = ? GROUP BY key_version ORDER BY key_version"
+    ).bind(ownerId).all(),
+    env.DB.prepare(
+      "SELECT key_version, COUNT(*) AS total FROM ai_provider_credentials WHERE owner_id = ? GROUP BY key_version ORDER BY key_version"
+    ).bind(ownerId).all(),
+    env.DB.prepare(
+      "SELECT key_version, COUNT(*) AS total FROM mcp_server_credentials WHERE owner_id = ? GROUP BY key_version ORDER BY key_version"
+    ).bind(ownerId).all()
+  ]);
+  const normalize = /* @__PURE__ */ __name((rows) => rows.map((row) => ({ key_version: Number(row.key_version), count: Number(row.total) })), "normalize");
+  const records = {
+    provider: normalize(provider.results),
+    ai_provider: normalize(aiProvider.results),
+    mcp: normalize(mcp.results)
+  };
+  const all = [...records.provider, ...records.ai_provider, ...records.mcp];
+  const totalCredentials = all.reduce((sum, item) => sum + item.count, 0);
+  const rotationRequired = activeVersion === null ? totalCredentials : all.filter((item) => item.key_version !== activeVersion).reduce((sum, item) => sum + item.count, 0);
+  const keyStatusForVersion = /* @__PURE__ */ __name((version) => version === 1 ? keyV1Status : version === 2 ? keyV2Status : "invalid", "keyStatusForVersion");
+  const unavailableCredentialCount = all.filter((item) => keyStatusForVersion(item.key_version) !== "ready").reduce((sum, item) => sum + item.count, 0);
+  let configurationStatus = "ready";
+  if (activeVersion === null || activeKeyStatus === "invalid") {
+    configurationStatus = "invalid";
+  } else if (activeKeyStatus === "missing") {
+    configurationStatus = "missing_active_key";
+  } else if (unavailableCredentialCount > 0) {
+    configurationStatus = "missing_credential_key";
+  }
+  return {
+    algorithm: ALGORITHM,
+    active_key_version: activeVersion,
+    configuration_status: configurationStatus,
+    key_configuration: {
+      version_1_configured: keyV1Status === "ready",
+      version_2_configured: keyV2Status === "ready",
+      version_1_status: keyV1Status,
+      version_2_status: keyV2Status,
+      active_key_configured: activeKeyStatus === "ready"
+    },
+    credential_counts: records,
+    total_credentials: totalCredentials,
+    rotation_required_count: rotationRequired,
+    unavailable_credential_count: unavailableCredentialCount,
+    rotation_execution_enabled: false
+  };
+}
+__name(getCredentialVaultStatus, "getCredentialVaultStatus");
 
 // src/integrations/cloudflare-adapter.ts
 var API = "https://api.cloudflare.com/client/v4";
@@ -1552,6 +1622,7 @@ async function createGitHubAppJwt(env, nowMs = Date.now()) {
 __name(createGitHubAppJwt, "createGitHubAppJwt");
 async function createGitHubInstallationToken(env, installationId, fetcher = fetch, nowMs = Date.now()) {
   if (!/^\d{1,20}$/.test(installationId)) throw new Error("github_installation_id_invalid");
+  await fetchGitHubInstallation(env, installationId, fetcher);
   const jwt = await createGitHubAppJwt(env, nowMs);
   let response;
   try {
@@ -1617,7 +1688,7 @@ async function fetchGitHubInstallation(env, installationId, fetcher = fetch) {
     throw new Error("github_installation_response_invalid");
   }
   const appId = env.GITHUB_APP_ID?.trim() ?? "";
-  if (String(body.id) !== installationId || String(body.app_id) !== appId || !Number.isSafeInteger(body.account?.id) || typeof body.account?.login !== "string" || !(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(body.account.login) && body.account.login.length <= 39) || body.account.type !== "Organization") throw new Error("github_installation_response_invalid");
+  if (String(body.id) !== installationId || String(body.app_id) !== appId || !Number.isSafeInteger(body.account?.id) || typeof body.account?.login !== "string" || !(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(body.account.login) && body.account.login.length <= 39) || body.account.type !== "Organization" || body.account.login.toLowerCase() !== "xuq-official-organization") throw new Error("github_installation_response_invalid");
   return {
     id: installationId,
     appId,
@@ -2160,7 +2231,7 @@ async function listActiveOrganizationMemberships(env, authenticatedSubjectId) {
   const result = await env.DB.prepare(
     "SELECT o.id AS organization_id, o.display_name AS organization_name, o.status AS organization_status, m.subject_id, m.role, m.status AS membership_status FROM organizations o JOIN organization_memberships m ON m.organization_id = o.id WHERE m.subject_id = ? AND o.status = 'active' AND m.status = 'active' ORDER BY o.display_name, o.id LIMIT 100"
   ).bind(authenticatedSubjectId).all();
-  return result.results.filter((row) => Object.hasOwn(ROLE_PERMISSIONS, row.role)).map((row) => ({
+  return result.results.filter((row) => row.organization_status === "active" && row.membership_status === "active" && Object.hasOwn(ROLE_PERMISSIONS, row.role)).map((row) => ({
     organization_id: row.organization_id,
     organization_name: row.organization_name,
     subject_id: row.subject_id,
@@ -2405,19 +2476,30 @@ __name(acceptOrganizationInvitation, "acceptOrganizationInvitation");
 
 // src/operations/organization-bootstrap-service.ts
 var WORKSPACE_ID2 = "xuq-central-command-center";
-async function bootstrapXuqOrganization(env, authenticatedSubject) {
-  const configuredSubject = env.ORGANIZATION_BOOTSTRAP_OWNER_SUBJECT?.trim();
-  if (!configuredSubject || configuredSubject.length > 255 || !authenticatedSubject || authenticatedSubject !== configuredSubject) return { status: "not_authorized" };
+async function bootstrapXuqOrganization(env, authenticatedSubject, authenticatedRole) {
+  if (authenticatedRole !== "owner" || !/^github:\d{1,20}$/.test(authenticatedSubject)) {
+    return { status: "not_authorized" };
+  }
   try {
-    const existing = await env.DB.prepare("SELECT id FROM organizations WHERE id = ? LIMIT 1").bind(WORKSPACE_ID2).first();
+    const existing = await env.DB.prepare(
+      "SELECT id FROM organizations WHERE id = ? LIMIT 1"
+    ).bind(WORKSPACE_ID2).first();
     if (existing) return { status: "already_initialized" };
-    const result = await env.DB.prepare("INSERT INTO organizations (id, display_name, status, created_by_subject) SELECT ?, ?, 'active', ? WHERE NOT EXISTS (SELECT 1 FROM organizations WHERE id = ?)").bind(WORKSPACE_ID2, "X\xFBQ Central Command Center", authenticatedSubject, WORKSPACE_ID2).run();
-    if (Number(result.meta?.changes ?? 0) === 1) return { status: "created", organization_id: WORKSPACE_ID2 };
-    const after = await env.DB.prepare("SELECT id FROM organizations WHERE id = ? LIMIT 1").bind(WORKSPACE_ID2).first();
+    const result = await env.DB.prepare(
+      "INSERT INTO organizations (id, display_name, status, created_by_subject) SELECT ?, ?, 'active', ? WHERE NOT EXISTS (SELECT 1 FROM organizations WHERE id = ?)"
+    ).bind(WORKSPACE_ID2, "X\xFBQ Central Command Center", authenticatedSubject, WORKSPACE_ID2).run();
+    if (Number(result.meta?.changes ?? 0) === 1) {
+      return { status: "created", organization_id: WORKSPACE_ID2 };
+    }
+    const after = await env.DB.prepare(
+      "SELECT id FROM organizations WHERE id = ? LIMIT 1"
+    ).bind(WORKSPACE_ID2).first();
     return after ? { status: "already_initialized" } : { status: "unavailable" };
   } catch {
     try {
-      const after = await env.DB.prepare("SELECT id FROM organizations WHERE id = ? LIMIT 1").bind(WORKSPACE_ID2).first();
+      const after = await env.DB.prepare(
+        "SELECT id FROM organizations WHERE id = ? LIMIT 1"
+      ).bind(WORKSPACE_ID2).first();
       return after ? { status: "already_initialized" } : { status: "unavailable" };
     } catch {
       return { status: "unavailable" };
@@ -3180,6 +3262,206 @@ async function getTaskRoutingPreview(env, ownerId, taskId) {
 }
 __name(getTaskRoutingPreview, "getTaskRoutingPreview");
 
+// src/operations/agent-governance-service.ts
+var permissionKeys = /* @__PURE__ */ new Set([
+  "tasks.read",
+  "tasks.assign",
+  "knowledge.read",
+  "provider.read",
+  "provider.write",
+  "mcp.call",
+  "ai.invoke_paid"
+]);
+var safelyApprovablePermissions = /* @__PURE__ */ new Set([
+  "tasks.read",
+  "tasks.assign",
+  "knowledge.read",
+  "provider.read"
+]);
+var recoveryTransitions = {
+  open: ["investigating", "closed"],
+  investigating: ["retry_planned", "resolved", "closed"],
+  retry_planned: ["investigating", "resolved", "closed"],
+  resolved: [],
+  closed: []
+};
+async function getAgentGovernanceOverview(env, ownerId) {
+  const [versions, permissions, trustAssessments, recoveryCases] = await Promise.all([
+    env.DB.prepare("SELECT v.*, a.display_name AS agent_name FROM agent_versions v JOIN agent_profiles a ON a.id = v.agent_id AND a.owner_id = v.owner_id WHERE v.owner_id = ? ORDER BY v.created_at DESC, v.version_number DESC LIMIT 200").bind(ownerId).all(),
+    env.DB.prepare("SELECT p.*, a.display_name AS agent_name FROM agent_permission_grants p JOIN agent_profiles a ON a.id = p.agent_id AND a.owner_id = p.owner_id WHERE p.owner_id = ? ORDER BY p.updated_at DESC LIMIT 200").bind(ownerId).all(),
+    env.DB.prepare("SELECT t.*, a.display_name AS agent_name FROM agent_trust_assessments t JOIN agent_profiles a ON a.id = t.agent_id AND a.owner_id = t.owner_id WHERE t.owner_id = ? ORDER BY t.assessed_at DESC LIMIT 200").bind(ownerId).all(),
+    env.DB.prepare("SELECT r.*, a.display_name AS agent_name FROM agent_recovery_cases r JOIN agent_profiles a ON a.id = r.agent_id AND a.owner_id = r.owner_id WHERE r.owner_id = ? ORDER BY r.updated_at DESC LIMIT 200").bind(ownerId).all()
+  ]);
+  return {
+    versions: versions.results,
+    permissions: permissions.results,
+    trustAssessments: trustAssessments.results,
+    recoveryCases: recoveryCases.results,
+    executionEnabled: false,
+    effectivePermissions: false,
+    automaticRecoveryEnabled: false
+  };
+}
+__name(getAgentGovernanceOverview, "getAgentGovernanceOverview");
+async function createAgentVersion(env, ownerId, actorId, agentId, input) {
+  const current = await env.DB.prepare("SELECT * FROM agent_profiles WHERE id = ? AND owner_id = ?").bind(agentId, ownerId).first();
+  if (!current) throw new Error("agent_not_found");
+  if (current.status === "archived") throw new Error("agent_archived");
+  const displayName = (input.displayName ?? String(current.display_name)).trim();
+  const role = (input.role ?? String(current.role)).trim();
+  const description = (input.description ?? String(current.description)).trim();
+  const capabilities = input.capabilities ?? (() => {
+    try {
+      const value = JSON.parse(String(current.capabilities_json || "[]"));
+      return Array.isArray(value) ? value.filter((x) => typeof x === "string") : [];
+    } catch {
+      return [];
+    }
+  })();
+  const cleanCapabilities = [...new Set(capabilities.map((x) => x.trim()).filter(Boolean))].slice(0, 20);
+  const agentType = input.agentType ?? String(current.agent_type);
+  const providerKey = input.providerKey === void 0 ? current.provider_key : input.providerKey?.trim() || null;
+  const modelKey = input.modelKey === void 0 ? current.model_key : input.modelKey?.trim() || null;
+  const operatingMode = input.operatingMode ?? String(current.operating_mode);
+  if (!["ai", "human", "system"].includes(agentType)) throw new Error("agent_type_invalid");
+  if (!["manual_only", "approval_required"].includes(operatingMode)) throw new Error("agent_mode_invalid");
+  if (providerKey && !/^[a-z0-9][a-z0-9_-]{0,39}$/i.test(providerKey)) throw new Error("agent_provider_invalid");
+  if (modelKey && !/^[a-z0-9][a-z0-9._:/-]{0,99}$/i.test(modelKey)) throw new Error("agent_model_invalid");
+  const changeNote = input.changeNote.trim();
+  if (!displayName || displayName.length > 100) throw new Error("agent_name_invalid");
+  if (!role || role.length > 80) throw new Error("agent_role_invalid");
+  if (description.length > 2e3) throw new Error("agent_description_invalid");
+  if (changeNote.length < 1 || changeNote.length > 500) throw new Error("agent_version_note_invalid");
+  if (cleanCapabilities.some((x) => x.length > 80)) throw new Error("agent_capability_invalid");
+  const snapshot = {
+    display_name: displayName,
+    role,
+    description,
+    agent_type: agentType,
+    provider_key: providerKey,
+    model_key: modelKey,
+    capabilities_json: JSON.stringify(cleanCapabilities),
+    operating_mode: operatingMode
+  };
+  const versionId = crypto.randomUUID();
+  const results = await env.DB.batch([
+    env.DB.prepare("UPDATE agent_profiles SET display_name = ?, role = ?, description = ?, agent_type = ?, provider_key = ?, model_key = ?, capabilities_json = ?, operating_mode = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND updated_at = ? AND display_name = ? AND role = ? AND description = ? AND agent_type = ? AND provider_key IS ? AND model_key IS ? AND capabilities_json = ? AND operating_mode = ? AND status <> 'archived'").bind(displayName, role, description, agentType, providerKey, modelKey, JSON.stringify(cleanCapabilities), operatingMode, agentId, ownerId, current.updated_at, current.display_name, current.role, current.description, current.agent_type, current.provider_key, current.model_key, current.capabilities_json, current.operating_mode),
+    env.DB.prepare("INSERT INTO agent_versions (id, owner_id, agent_id, version_number, profile_snapshot_json, change_note, created_by) SELECT ?, ?, ?, COALESCE(MAX(version_number),0)+1, ?, ?, ? FROM agent_versions WHERE owner_id = ? AND agent_id = ? AND changes() = 1").bind(versionId, ownerId, agentId, JSON.stringify(snapshot), changeNote, actorId, ownerId, agentId),
+    env.DB.prepare("INSERT INTO agent_events (id, owner_id, agent_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'agent.version.created', ? WHERE changes() = 1").bind(crypto.randomUUID(), ownerId, agentId, actorId, JSON.stringify({ version_id: versionId, change_note: changeNote }))
+  ]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1 || (results[1]?.meta?.changes ?? 0) !== 1) throw new Error("agent_version_conflict");
+  return await env.DB.prepare("SELECT * FROM agent_versions WHERE id = ? AND owner_id = ?").bind(versionId, ownerId).first() ?? {};
+}
+__name(createAgentVersion, "createAgentVersion");
+async function restoreAgentVersion(env, ownerId, actorId, agentId, versionId, changeNote) {
+  const source = await env.DB.prepare(
+    "SELECT version_number, profile_snapshot_json FROM agent_versions WHERE id = ? AND owner_id = ? AND agent_id = ? LIMIT 1"
+  ).bind(versionId, ownerId, agentId).first();
+  if (!source) throw new Error("agent_version_not_found");
+  let snapshot;
+  try {
+    const parsed = JSON.parse(source.profile_snapshot_json);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid");
+    snapshot = parsed;
+  } catch {
+    throw new Error("agent_version_snapshot_invalid");
+  }
+  const displayName = typeof snapshot.display_name === "string" ? snapshot.display_name : "";
+  const role = typeof snapshot.role === "string" ? snapshot.role : "";
+  const description = typeof snapshot.description === "string" ? snapshot.description : "";
+  let capabilities;
+  try {
+    const parsed = JSON.parse(typeof snapshot.capabilities_json === "string" ? snapshot.capabilities_json : "[]");
+    if (!Array.isArray(parsed) || parsed.some((value) => typeof value !== "string")) throw new Error("invalid");
+    capabilities = parsed;
+  } catch {
+    throw new Error("agent_version_snapshot_invalid");
+  }
+  const agentType = snapshot.agent_type;
+  const operatingMode = snapshot.operating_mode;
+  const providerKey = snapshot.provider_key;
+  const modelKey = snapshot.model_key;
+  if (!["ai", "human", "system"].includes(String(agentType)) || !["manual_only", "approval_required"].includes(String(operatingMode)) || !(providerKey === null || typeof providerKey === "string") || !(modelKey === null || typeof modelKey === "string")) {
+    throw new Error("agent_version_snapshot_invalid");
+  }
+  const note = changeNote.trim();
+  if (!note || note.length > 400) throw new Error("agent_version_note_invalid");
+  const restoreNote = `Restore from version ${source.version_number}: ${note}`;
+  return createAgentVersion(env, ownerId, actorId, agentId, {
+    displayName,
+    role,
+    description,
+    capabilities,
+    agentType,
+    providerKey,
+    modelKey,
+    operatingMode,
+    changeNote: restoreNote
+  });
+}
+__name(restoreAgentVersion, "restoreAgentVersion");
+async function requestAgentPermission(env, ownerId, actorId, agentId, permission, justification) {
+  if (!permissionKeys.has(permission)) throw new Error("agent_permission_invalid");
+  if (justification.trim().length < 1 || justification.trim().length > 500) throw new Error("agent_permission_justification_invalid");
+  const agent = await env.DB.prepare("SELECT id FROM agent_profiles WHERE id = ? AND owner_id = ?").bind(agentId, ownerId).first();
+  if (!agent) throw new Error("agent_not_found");
+  const id = crypto.randomUUID();
+  await env.DB.prepare("INSERT INTO agent_permission_grants (id, owner_id, agent_id, permission_key, status, justification, created_by) VALUES (?, ?, ?, ?, 'requested', ?, ?)").bind(id, ownerId, agentId, permission, justification.trim(), actorId).run();
+  return await env.DB.prepare("SELECT * FROM agent_permission_grants WHERE id = ? AND owner_id = ?").bind(id, ownerId).first() ?? {};
+}
+__name(requestAgentPermission, "requestAgentPermission");
+async function reviewAgentPermission(env, ownerId, actorId, permissionId, status) {
+  if (!["approved", "revoked", "blocked"].includes(status)) throw new Error("agent_permission_status_invalid");
+  const current = await env.DB.prepare("SELECT * FROM agent_permission_grants WHERE id = ? AND owner_id = ?").bind(permissionId, ownerId).first();
+  if (!current) return null;
+  if (status === "approved" && !safelyApprovablePermissions.has(current.permission_key)) throw new Error("agent_permission_execution_disabled");
+  if (current.status === "blocked" || current.status === "revoked") throw new Error("agent_permission_terminal");
+  const result = await env.DB.prepare("UPDATE agent_permission_grants SET status = ?, reviewed_by = ?, reviewed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?").bind(status, actorId, permissionId, ownerId, current.status).run();
+  if ((result.meta?.changes ?? 0) !== 1) throw new Error("agent_permission_conflict");
+  return await env.DB.prepare("SELECT * FROM agent_permission_grants WHERE id = ? AND owner_id = ?").bind(permissionId, ownerId).first();
+}
+__name(reviewAgentPermission, "reviewAgentPermission");
+async function createAgentTrustAssessment(env, ownerId, actorId, agentId, input) {
+  const agent = await env.DB.prepare("SELECT id FROM agent_profiles WHERE id = ? AND owner_id = ?").bind(agentId, ownerId).first();
+  if (!agent) throw new Error("agent_not_found");
+  if (!["low", "medium", "high"].includes(input.riskLevel)) throw new Error("agent_trust_risk_invalid");
+  const rationale = input.rationale.trim();
+  if (!rationale || rationale.length > 1e3) throw new Error("agent_trust_rationale_invalid");
+  const allReviewed = input.identityVerified && input.profileReviewed && input.capabilitiesReviewed && input.permissionsReviewed && input.historyReviewed;
+  const decision = input.riskLevel === "high" ? "restricted" : allReviewed && input.riskLevel === "low" ? "trusted" : "conditional";
+  const id = crypto.randomUUID();
+  await env.DB.prepare("INSERT INTO agent_trust_assessments (id, owner_id, agent_id, identity_verified, profile_reviewed, capabilities_reviewed, permissions_reviewed, history_reviewed, risk_level, decision, rationale, assessed_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, ownerId, agentId, Number(input.identityVerified), Number(input.profileReviewed), Number(input.capabilitiesReviewed), Number(input.permissionsReviewed), Number(input.historyReviewed), input.riskLevel, decision, rationale, actorId).run();
+  return await env.DB.prepare("SELECT * FROM agent_trust_assessments WHERE id = ? AND owner_id = ?").bind(id, ownerId).first() ?? {};
+}
+__name(createAgentTrustAssessment, "createAgentTrustAssessment");
+async function createAgentRecoveryCase(env, ownerId, actorId, agentId, input) {
+  if (!["availability", "assignment", "configuration", "provider", "security", "other"].includes(input.failureCategory)) throw new Error("agent_recovery_category_invalid");
+  const summary = input.summary.trim();
+  if (!summary || summary.length > 2e3) throw new Error("agent_recovery_summary_invalid");
+  const agent = await env.DB.prepare("SELECT id FROM agent_profiles WHERE id = ? AND owner_id = ?").bind(agentId, ownerId).first();
+  if (!agent) throw new Error("agent_not_found");
+  if (input.assignmentId) {
+    const assignment = await env.DB.prepare("SELECT id FROM agent_assignments WHERE id = ? AND agent_id = ? AND owner_id = ?").bind(input.assignmentId, agentId, ownerId).first();
+    if (!assignment) throw new Error("agent_recovery_assignment_not_found");
+  }
+  const id = crypto.randomUUID();
+  await env.DB.prepare("INSERT INTO agent_recovery_cases (id, owner_id, agent_id, assignment_id, failure_category, summary, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(id, ownerId, agentId, input.assignmentId ?? null, input.failureCategory, summary, actorId, actorId).run();
+  return await env.DB.prepare("SELECT * FROM agent_recovery_cases WHERE id = ? AND owner_id = ?").bind(id, ownerId).first() ?? {};
+}
+__name(createAgentRecoveryCase, "createAgentRecoveryCase");
+async function updateAgentRecoveryCase(env, ownerId, actorId, caseId, input) {
+  if (!Object.hasOwn(recoveryTransitions, input.status)) throw new Error("agent_recovery_status_invalid");
+  const current = await env.DB.prepare("SELECT status FROM agent_recovery_cases WHERE id = ? AND owner_id = ?").bind(caseId, ownerId).first();
+  if (!current) return null;
+  if (input.status !== current.status && !recoveryTransitions[current.status].includes(input.status)) throw new Error("agent_recovery_transition_invalid");
+  const note = (input.resolutionNote ?? "").trim();
+  if (note.length > 1e3) throw new Error("agent_recovery_resolution_invalid");
+  const result = await env.DB.prepare("UPDATE agent_recovery_cases SET status = ?, resolution_note = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?").bind(input.status, note, actorId, caseId, ownerId, current.status).run();
+  if ((result.meta?.changes ?? 0) !== 1) throw new Error("agent_recovery_conflict");
+  return await env.DB.prepare("SELECT * FROM agent_recovery_cases WHERE id = ? AND owner_id = ?").bind(caseId, ownerId).first();
+}
+__name(updateAgentRecoveryCase, "updateAgentRecoveryCase");
+
 // src/operations/audit-export.ts
 var safeCsvCell = /* @__PURE__ */ __name((value) => {
   let text = value === null || value === void 0 ? "" : String(value);
@@ -3541,7 +3823,7 @@ async function createKnowledgeDocument(env, ownerId, actorId, input) {
   return document;
 }
 __name(createKnowledgeDocument, "createKnowledgeDocument");
-async function updateKnowledgeDocument(env, ownerId, actorId, documentId, input) {
+async function updateKnowledgeDocument(env, ownerId, actorId, documentId, input, eventDetails = {}, eventType = "knowledge.updated") {
   const current = await getKnowledgeDocument(env, ownerId, documentId);
   if (!current) return null;
   const title = input.title === void 0 ? current.title : input.title.trim();
@@ -3599,11 +3881,12 @@ async function updateKnowledgeDocument(env, ownerId, actorId, documentId, input)
   }
   if (versionChanged || statusChanged) {
     statements.push(env.DB.prepare(
-      "INSERT INTO knowledge_events (id, owner_id, document_id, actor_id, event_type, details_json) SELECT ?, owner_id, id, ?, 'knowledge.updated', ? FROM knowledge_documents WHERE id = ? AND owner_id = ? AND current_version = ? AND status = ? AND changes() > 0"
+      "INSERT INTO knowledge_events (id, owner_id, document_id, actor_id, event_type, details_json) SELECT ?, owner_id, id, ?, ?, ? FROM knowledge_documents WHERE id = ? AND owner_id = ? AND current_version = ? AND status = ? AND changes() > 0"
     ).bind(
       crypto.randomUUID(),
       actorId,
-      JSON.stringify({ version: nextVersion, status: { from: current.status, to: status } }),
+      eventType,
+      JSON.stringify({ version: nextVersion, status: { from: current.status, to: status }, ...eventDetails }),
       documentId,
       ownerId,
       nextVersion,
@@ -3629,6 +3912,41 @@ async function updateKnowledgeDocument(env, ownerId, actorId, documentId, input)
   return updated;
 }
 __name(updateKnowledgeDocument, "updateKnowledgeDocument");
+async function restoreKnowledgeVersion(env, ownerId, actorId, documentId, versionId, changeNote) {
+  const current = await getKnowledgeDocument(env, ownerId, documentId);
+  if (!current) throw new Error("knowledge_document_not_found");
+  const source = await env.DB.prepare(
+    "SELECT version_number, title, description, content, source_type, source_url, tags_json FROM knowledge_versions WHERE id = ? AND owner_id = ? AND document_id = ? LIMIT 1"
+  ).bind(versionId, ownerId, documentId).first();
+  if (!source) throw new Error("knowledge_version_not_found");
+  let tags;
+  try {
+    const parsed = JSON.parse(source.tags_json || "[]");
+    if (!Array.isArray(parsed) || parsed.some((tag) => typeof tag !== "string")) throw new Error("invalid");
+    tags = parsed;
+  } catch {
+    throw new Error("knowledge_version_snapshot_invalid");
+  }
+  const note = changeNote.trim();
+  if (!note || note.length > 500) throw new Error("knowledge_restore_note_invalid");
+  const unchanged = source.title === current.title && source.description === current.description && source.content === current.content && source.source_type === current.source_type && source.source_url === current.source_url && JSON.stringify(normalizeTags(tags)) === JSON.stringify(normalizeTags(parseKnowledgeTags(current.tags_json)));
+  if (unchanged) throw new Error("knowledge_version_already_current");
+  const restored = await updateKnowledgeDocument(env, ownerId, actorId, documentId, {
+    title: source.title,
+    description: source.description,
+    content: source.content,
+    sourceType: source.source_type,
+    sourceUrl: source.source_url,
+    status: current.status,
+    tags
+  }, {
+    restored_from_version: source.version_number,
+    restore_note: note
+  }, "knowledge.restored");
+  if (!restored) throw new Error("knowledge_document_not_found");
+  return restored;
+}
+__name(restoreKnowledgeVersion, "restoreKnowledgeVersion");
 async function listKnowledgeVersions(env, ownerId, documentId) {
   const result = await env.DB.prepare(
     "SELECT id, document_id, version_number, title, description, content, source_type, source_url, tags_json, created_by, created_at FROM knowledge_versions WHERE owner_id = ? AND document_id = ? ORDER BY version_number DESC LIMIT 50"
@@ -6568,7 +6886,7 @@ var fingerprint = /* @__PURE__ */ __name(async (value) => {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }, "fingerprint");
-var buildMigrationGuardStatement = /* @__PURE__ */ __name((env, before) => {
+var buildMigrationGuardStatement = /* @__PURE__ */ __name((env, before, actorSubject) => {
   const countConditions = before.tableCounts.map((item) => {
     const expected = /* @__PURE__ */ __name((value) => Number.isSafeInteger(value) && value >= 0 ? String(value) : "NULL", "expected");
     return [
@@ -6595,6 +6913,7 @@ var buildMigrationGuardStatement = /* @__PURE__ */ __name((env, before) => {
     SELECT ?, ?, CASE WHEN (
       (SELECT COUNT(*) FROM organization_legacy_owner_partitions WHERE organization_id = ?) = 0
       AND EXISTS (SELECT 1 FROM organizations WHERE id = ? AND status = 'active')
+      AND EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id = ? AND subject_id = ? AND role = 'owner' AND status = 'active')
       AND ${countConditions}
       AND NOT EXISTS (
         SELECT id, name, kind, parent_id, status, sort_order, owner_id
@@ -6618,6 +6937,8 @@ var buildMigrationGuardStatement = /* @__PURE__ */ __name((env, before) => {
     WORKSPACE_ID3,
     WORKSPACE_ID3,
     WORKSPACE_ID3,
+    WORKSPACE_ID3,
+    actorSubject,
     LEGACY_PARTITIONS[0].label,
     JSON.stringify(Object.fromEntries(before.tableCounts.map((item) => [item.table, item.partitionARows])))
   );
@@ -6767,7 +7088,7 @@ async function applySharedWorkspaceMigration(env, actorSubject, submittedFingerp
     return { applied: false, preview: before, error: "migration_preview_changed_or_not_safe" };
   }
   const statements = [
-    buildMigrationGuardStatement(env, before),
+    buildMigrationGuardStatement(env, before, actorSubject),
     ...LEGACY_PARTITIONS.slice(1).map((partition) => env.DB.prepare(
       "INSERT INTO organization_legacy_owner_partitions (legacy_owner_id, organization_id, source_label, row_counts_json) VALUES (?, ?, ?, ?)"
     ).bind(
@@ -6946,7 +7267,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
     if (!body || body.confirm !== "initialize-xuq-workspace") {
       return json({ error: "Explicit workspace initialization confirmation is required." }, 400);
     }
-    const result = await bootstrapXuqOrganization(env, actorSubject);
+    const result = await bootstrapXuqOrganization(env, actorSubject, actorRole);
     if (result.status === "created") return json({ organization_id: result.organization_id, status: result.status }, 201);
     if (result.status === "already_initialized") return json({ status: result.status }, 409);
     if (result.status === "not_authorized") return json({ error: "This authenticated identity is not authorized to initialize the X\xFBQ workspace." }, 403);
@@ -8389,6 +8710,182 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
       return json({ error: messages[code] ?? "The assignment could not be updated." }, code === "agent_assignment_conflict" ? 409 : 400);
     }
   }
+  if (request4.method === "GET" && path === "/api/agent-governance") {
+    return json({ governance: await getAgentGovernanceOverview(env, ownerId) });
+  }
+  const agentVersionMatch = path.match(/^\/api\/agents\/([\w-]+)\/versions$/);
+  if (agentVersionMatch && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid agent version snapshot is required." }, 400);
+    const rawCapabilities = Array.isArray(body.capabilities) ? body.capabilities.filter((value) => typeof value === "string") : typeof body.capabilities === "string" ? body.capabilities.split(",") : void 0;
+    try {
+      const version = await createAgentVersion(env, ownerId, actorSubject, agentVersionMatch[1], {
+        ...body.display_name === void 0 ? {} : { displayName: cleanText(body.display_name, 101) },
+        ...body.role === void 0 ? {} : { role: cleanText(body.role, 81) },
+        ...body.description === void 0 ? {} : { description: cleanText(body.description, 2001) },
+        ...rawCapabilities === void 0 ? {} : { capabilities: rawCapabilities.map((value) => value.trim()).filter(Boolean) },
+        changeNote: cleanText(body.change_note, 501)
+      });
+      return json({ version }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        agent_not_found: "Agent not found.",
+        agent_archived: "Archived agent profiles cannot be versioned.",
+        agent_name_invalid: "Agent name must contain 1\u2013100 characters.",
+        agent_role_invalid: "Agent role must contain 1\u201380 characters.",
+        agent_description_invalid: "Agent description must be 2,000 characters or fewer.",
+        agent_version_note_invalid: "A change note of 1\u2013500 characters is required.",
+        agent_capability_invalid: "Each capability must be 80 characters or fewer.",
+        agent_version_conflict: "This profile changed concurrently. Refresh and create the version again."
+      };
+      return json({ error: messages[code] ?? "Agent version could not be created." }, code === "agent_version_conflict" ? 409 : 400);
+    }
+  }
+  const agentVersionRestoreMatch = path.match(/^\/api\/agent-versions\/([\w-]+)\/restore$/);
+  if (agentVersionRestoreMatch && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid agent version restore request is required." }, 400);
+    try {
+      const version = await restoreAgentVersion(
+        env,
+        ownerId,
+        actorSubject,
+        cleanText(body.agent_id, 80),
+        agentVersionRestoreMatch[1],
+        cleanText(body.change_note, 401)
+      );
+      return json({ version, restored_as_new_version: true }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        agent_not_found: "Agent not found.",
+        agent_version_not_found: "The selected version does not belong to this agent or workspace.",
+        agent_version_snapshot_invalid: "The selected version snapshot is invalid and cannot be restored.",
+        agent_version_note_invalid: "A restore note of 1\u2013400 characters is required.",
+        agent_archived: "Archived agent profiles cannot be restored.",
+        agent_version_conflict: "This profile changed concurrently. Refresh and try again."
+      };
+      const status = code === "agent_not_found" || code === "agent_version_not_found" ? 404 : code === "agent_version_conflict" ? 409 : 400;
+      return json({ error: messages[code] ?? "Agent version could not be restored." }, status);
+    }
+  }
+  const agentPermissionRequestMatch = path.match(/^\/api\/agents\/([\w-]+)\/permissions$/);
+  if (agentPermissionRequestMatch && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid permission request is required." }, 400);
+    try {
+      const permission = await requestAgentPermission(
+        env,
+        ownerId,
+        actorSubject,
+        agentPermissionRequestMatch[1],
+        cleanText(body.permission_key, 40),
+        cleanText(body.justification, 501)
+      );
+      return json({ permission, effective: false }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        agent_not_found: "Agent not found.",
+        agent_permission_invalid: "Choose a supported permission.",
+        agent_permission_justification_invalid: "A justification of 1\u2013500 characters is required."
+      };
+      return json({ error: messages[code] ?? "Permission request could not be recorded." }, 400);
+    }
+  }
+  const agentPermissionMatch = path.match(/^\/api\/agent-permissions\/([\w-]+)$/);
+  if (agentPermissionMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    try {
+      const permission = await reviewAgentPermission(
+        env,
+        ownerId,
+        actorSubject,
+        agentPermissionMatch[1],
+        cleanText(body?.status, 20)
+      );
+      return permission ? json({ permission, effective: false }) : json({ error: "Permission request not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        agent_permission_status_invalid: "Choose approved, revoked, or blocked.",
+        agent_permission_execution_disabled: "Provider writes, MCP calls, and paid AI permissions cannot be approved while execution is disabled.",
+        agent_permission_terminal: "A revoked or blocked permission request is terminal.",
+        agent_permission_conflict: "This permission changed concurrently. Refresh and retry."
+      };
+      return json({ error: messages[code] ?? "Permission review failed." }, code === "agent_permission_conflict" ? 409 : 400);
+    }
+  }
+  const agentTrustMatch = path.match(/^\/api\/agents\/([\w-]+)\/trust-assessments$/);
+  if (agentTrustMatch && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body || ["identity_verified", "profile_reviewed", "capabilities_reviewed", "permissions_reviewed", "history_reviewed"].some((key) => typeof body[key] !== "boolean")) {
+      return json({ error: "Complete all five trust review checks with explicit true or false values." }, 400);
+    }
+    try {
+      const assessment = await createAgentTrustAssessment(env, ownerId, actorSubject, agentTrustMatch[1], {
+        identityVerified: body.identity_verified,
+        profileReviewed: body.profile_reviewed,
+        capabilitiesReviewed: body.capabilities_reviewed,
+        permissionsReviewed: body.permissions_reviewed,
+        historyReviewed: body.history_reviewed,
+        riskLevel: cleanText(body.risk_level, 10),
+        rationale: cleanText(body.rationale, 1001)
+      });
+      return json({ assessment }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        agent_not_found: "Agent not found.",
+        agent_trust_risk_invalid: "Choose low, medium, or high risk.",
+        agent_trust_rationale_invalid: "A rationale of 1\u20131,000 characters is required."
+      };
+      return json({ error: messages[code] ?? "Trust assessment could not be recorded." }, 400);
+    }
+  }
+  const agentRecoveryMatch = path.match(/^\/api\/agents\/([\w-]+)\/recovery-cases$/);
+  if (agentRecoveryMatch && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid recovery case is required." }, 400);
+    try {
+      const recoveryCase = await createAgentRecoveryCase(env, ownerId, actorSubject, agentRecoveryMatch[1], {
+        assignmentId: body.assignment_id ? cleanText(body.assignment_id, 128) : null,
+        failureCategory: cleanText(body.failure_category, 30),
+        summary: cleanText(body.summary, 2001)
+      });
+      return json({ recoveryCase, automatic_retry: false }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        agent_not_found: "Agent not found.",
+        agent_recovery_category_invalid: "Choose a supported failure category.",
+        agent_recovery_summary_invalid: "A failure summary of 1\u20132,000 characters is required.",
+        agent_recovery_assignment_not_found: "The linked assignment was not found for this agent."
+      };
+      return json({ error: messages[code] ?? "Recovery case could not be created." }, 400);
+    }
+  }
+  const agentRecoveryCaseMatch = path.match(/^\/api\/agent-recovery-cases\/([\w-]+)$/);
+  if (agentRecoveryCaseMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    try {
+      const recoveryCase = await updateAgentRecoveryCase(env, ownerId, actorSubject, agentRecoveryCaseMatch[1], {
+        status: cleanText(body?.status, 20),
+        resolutionNote: cleanText(body?.resolution_note, 1001)
+      });
+      return recoveryCase ? json({ recoveryCase, automatic_retry: false }) : json({ error: "Recovery case not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        agent_recovery_status_invalid: "Choose a supported recovery status.",
+        agent_recovery_transition_invalid: "That recovery status transition is not allowed.",
+        agent_recovery_resolution_invalid: "Resolution notes must be 1,000 characters or fewer.",
+        agent_recovery_conflict: "This recovery case changed concurrently. Refresh and retry."
+      };
+      return json({ error: messages[code] ?? "Recovery case could not be updated." }, code === "agent_recovery_conflict" ? 409 : 400);
+    }
+  }
   if (request4.method === "GET" && path === "/api/knowledge/freshness") {
     return json({ freshness: await getKnowledgeFreshnessReport(env, ownerId) });
   }
@@ -8457,6 +8954,33 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
         knowledge_source_url_invalid: "Link sources must use a valid HTTPS URL without embedded credentials."
       };
       return json({ error: messages[code] ?? "The Knowledge document could not be created." }, 400);
+    }
+  }
+  const knowledgeVersionRestoreMatch = path.match(/^\/api\/knowledge\/([\w-]+)\/versions\/([\w-]+)\/restore$/);
+  if (knowledgeVersionRestoreMatch && request4.method === "POST") {
+    const body = await readSmallJson(request4, 2048);
+    if (!body) return json({ error: "A valid Knowledge restore request is required." }, 400);
+    try {
+      const document = await restoreKnowledgeVersion(
+        env,
+        ownerId,
+        actorSubject,
+        knowledgeVersionRestoreMatch[1],
+        knowledgeVersionRestoreMatch[2],
+        cleanText(body.change_note, 501)
+      );
+      return json({ document, restored_as_new_version: true }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        knowledge_document_not_found: "Knowledge document not found.",
+        knowledge_version_not_found: "The selected version does not belong to this document or workspace.",
+        knowledge_version_snapshot_invalid: "The selected Knowledge version is invalid and cannot be restored.",
+        knowledge_restore_note_invalid: "A restore note of 1\u2013500 characters is required.",
+        knowledge_version_already_current: "The selected version already matches the current document."
+      };
+      const status = code === "knowledge_document_not_found" || code === "knowledge_version_not_found" ? 404 : 400;
+      return json({ error: messages[code] ?? "Knowledge version could not be restored." }, status);
     }
   }
   const knowledgeVersionsMatch = path.match(/^\/api\/knowledge\/([\w-]+)\/versions$/);
@@ -9182,6 +9706,13 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
     ).bind(ownerId).all();
     return json({ events: result.results });
   }
+  if (request4.method === "GET" && path === "/api/security/credential-vault-status") {
+    try {
+      return json({ credential_vault: await getCredentialVaultStatus(env, ownerId) });
+    } catch {
+      return json({ error: "Credential vault status is unavailable. Confirm that the credential tables are migrated." }, 503);
+    }
+  }
   if (request4.method === "GET" && path === "/api/operations") {
     const [database, workspaces, shortcuts, lifecycle, ownership, hierarchyCycles] = await Promise.all([
       env.DB.prepare("SELECT 1 AS ok").first(),
@@ -9527,6 +10058,10 @@ var isOwnerOnlyOperation = /* @__PURE__ */ __name((method, path) => {
   if (path === "/api/ai-routing-profiles" && !isReadMethod(verb)) return true;
   if (path.startsWith("/api/mcp") && !isReadMethod(verb)) return true;
   if (path === "/api/credential-vault" && !isReadMethod(verb)) return true;
+  if (/^\/api\/agents\/[^/]+\/(?:versions|permissions|trust-assessments|recovery-cases)$/.test(path) && !isReadMethod(verb)) return true;
+  if (/^\/api\/agent-versions\/[^/]+\/restore$/.test(path) && !isReadMethod(verb)) return true;
+  if (/^\/api\/agent-permissions\/[^/]+$/.test(path) && !isReadMethod(verb)) return true;
+  if (/^\/api\/agent-recovery-cases\/[^/]+$/.test(path) && !isReadMethod(verb)) return true;
   return false;
 }, "isOwnerOnlyOperation");
 var isViewerAllowedOperation = /* @__PURE__ */ __name((method, path) => method.toUpperCase() === "POST" && (path === "/api/import/preview" || path === "/api/organization-invitations/accept"), "isViewerAllowedOperation");
@@ -9543,6 +10078,61 @@ var isAdministratorOperation = /* @__PURE__ */ __name((method, path) => {
   if (/^\/api\/organizations\/[^/]+\/audit-events$/.test(path)) return true;
   return false;
 }, "isAdministratorOperation");
+var OPERATOR_MUTATIONS = [
+  ["POST", /^\/api\/tasks$/],
+  ["POST", /^\/api\/task-templates$/],
+  ["DELETE", /^\/api\/task-templates\/[\w-]+$/],
+  ["POST", /^\/api\/task-templates\/[\w-]+\/tasks$/],
+  ["POST", /^\/api\/tasks\/[\w-]+\/comments$/],
+  ["POST", /^\/api\/tasks\/[\w-]+\/runs$/],
+  ["PATCH", /^\/api\/task-runs\/[\w-]+$/],
+  ["POST", /^\/api\/tasks\/[\w-]+\/dependencies$/],
+  ["PATCH", /^\/api\/tasks\/[\w-]+$/],
+  ["POST", /^\/api\/monitoring\/evaluate$/],
+  ["PATCH", /^\/api\/monitoring\/incidents\/[\w-]+$/],
+  ["POST", /^\/api\/analytics\/snapshots$/],
+  ["POST", /^\/api\/automations$/],
+  ["POST", /^\/api\/automations\/[\w-]+\/runs$/],
+  ["POST", /^\/api\/automations\/[\w-]+\/versions$/],
+  ["PATCH", /^\/api\/automations\/[\w-]+$/],
+  ["POST", /^\/api\/automations\/[\w-]+\/triggers$/],
+  ["POST", /^\/api\/automation-runs\/[\w-]+\/cancel$/],
+  ["POST", /^\/api\/conversations$/],
+  ["POST", /^\/api\/conversations\/[\w-]+\/messages$/],
+  ["POST", /^\/api\/conversations\/[\w-]+\/read$/],
+  ["PATCH", /^\/api\/conversations\/[\w-]+$/],
+  ["POST", /^\/api\/ai-offices$/],
+  ["POST", /^\/api\/ai-offices\/[\w-]+\/members$/],
+  ["POST", /^\/api\/ai-offices\/[\w-]+\/resources$/],
+  ["PATCH", /^\/api\/ai-offices\/[\w-]+$/],
+  ["PATCH", /^\/api\/ai-office-memberships\/[\w-]+$/],
+  ["POST", /^\/api\/ai-office-handoffs$/],
+  ["PATCH", /^\/api\/ai-office-handoffs\/[\w-]+$/],
+  ["POST", /^\/api\/central-agent\/intakes$/],
+  ["POST", /^\/api\/orchestration-plans$/],
+  ["PATCH", /^\/api\/orchestration-plans\/[\w-]+$/],
+  ["POST", /^\/api\/agents$/],
+  ["PATCH", /^\/api\/agents\/[\w-]+$/],
+  ["POST", /^\/api\/tasks\/[\w-]+\/assignment$/],
+  ["PATCH", /^\/api\/agent-assignments\/[\w-]+$/],
+  ["POST", /^\/api\/knowledge$/],
+  ["PATCH", /^\/api\/knowledge\/[\w-]+$/],
+  ["POST", /^\/api\/knowledge\/[\w-]+\/versions\/[\w-]+\/restore$/],
+  ["POST", /^\/api\/approvals$/],
+  ["PATCH", /^\/api\/resources\/[\w-]+\/workspace$/],
+  ["PATCH", /^\/api\/resources\/[\w-]+\/lifecycle$/],
+  ["PUT", /^\/api\/projects\/[\w-]+\/dependencies$/],
+  ["POST", /^\/api\/projects$/],
+  ["PATCH", /^\/api\/projects\/[\w-]+$/],
+  ["DELETE", /^\/api\/projects\/[\w-]+$/],
+  ["POST", /^\/api\/shortcuts$/],
+  ["PATCH", /^\/api\/shortcuts\/[\w-]+$/],
+  ["DELETE", /^\/api\/shortcuts\/[\w-]+$/]
+];
+var isOperatorAllowedOperation = /* @__PURE__ */ __name((method, path) => {
+  const verb = method.toUpperCase();
+  return OPERATOR_MUTATIONS.some(([allowedVerb, pattern]) => allowedVerb === verb && pattern.test(path));
+}, "isOperatorAllowedOperation");
 function authorizeWorkspaceRoute(method, path, role) {
   if (method.toUpperCase() === "OPTIONS") return { allowed: true, reason: "allowed" };
   if (role === "owner") return { allowed: true, reason: "allowed" };
@@ -9554,14 +10144,15 @@ function authorizeWorkspaceRoute(method, path, role) {
   }
   if (isReadMethod(method) || isViewerAllowedOperation(method, path)) return { allowed: true, reason: "allowed" };
   if (role === "viewer") return { allowed: false, reason: "read_only_role" };
-  return { allowed: true, reason: "allowed" };
+  if (isOperatorAllowedOperation(method, path)) return { allowed: true, reason: "allowed" };
+  return { allowed: false, reason: "owner_required" };
 }
 __name(authorizeWorkspaceRoute, "authorizeWorkspaceRoute");
 
 // src/index.ts
-import indexHtml from "./6a3aa449374a8a4916fb87c483559762b225c34b-index.html";
-import appJs from "./dbb99e0ad02e458681325a58a807fe440464f916-app.js.txt";
-import stylesCss from "./de5186926df39038e7738bd61f61ed89f61a155a-styles.css.txt";
+import indexHtml from "./43a41881bc807cad261f8e1b251462ecd4291988-index.html";
+import appJs from "./de6b3e3de16415e3842f036a4c75eb73e093564f-app.js.txt";
+import stylesCss from "./22d7adf5b3700f7114efbdfbc6667baaec598e09-styles.css.txt";
 import serviceWorker from "./329f05688b0504943f63baa16a24a5ad6fd93a2c-sw.js.txt";
 var securityHeaders = {
   "X-Content-Type-Options": "nosniff",
