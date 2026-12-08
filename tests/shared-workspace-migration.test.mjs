@@ -228,7 +228,7 @@ test("migration transaction aborts when reviewed project rows change after previ
     const racingDB = {
       prepare: (sql) => DB.prepare(sql),
       async batch(statements) {
-        if (!migrationBatchReached && /^\\s*WITH expected_projects/i.test(statements[0]?.sql ?? "")) {
+        if (!migrationBatchReached && /^\s*WITH expected_projects/i.test(statements[0]?.sql ?? "")) {
           migrationBatchReached = true;
           database.prepare("UPDATE projects SET name = ? WHERE id = ?")
             .run("Changed after preview", "current-0");
