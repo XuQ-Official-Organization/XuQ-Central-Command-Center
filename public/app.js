@@ -975,7 +975,8 @@ const renderAgentGovernance = (governance) => {
     const review = item.status === "requested"
       ? '<button class="mini-button" type="button" data-agent-permission-review="'+escapeHtml(item.id)+'" data-next-status="approved">Approve safe scope</button><button class="mini-button" type="button" data-agent-permission-review="'+escapeHtml(item.id)+'" data-next-status="blocked">Block</button>'
       : "";
-    return '<article class="integration-row"><div><strong>'+escapeHtml(item.agent_name)+' · '+escapeHtml(item.permission_key)+'</strong><small>'+escapeHtml(item.justification)+'</small><small>Requested by '+escapeHtml(item.created_by)+' · '+escapeHtml(item.status.toUpperCase())+'</small></div><div>'+review+'<span class="integration-state state-catalog">NOT EFFECTIVE</span></div></article>';
+    const revoke = item.status === "approved" ? '<button class="mini-button" type="button" data-agent-permission-review="'+escapeHtml(item.id)+'" data-next-status="revoked">Revoke</button>' : "";
+    return '<article class="integration-row"><div><strong>'+escapeHtml(item.agent_name)+' · '+escapeHtml(item.permission_key)+'</strong><small>'+escapeHtml(item.justification)+'</small><small>Requested by '+escapeHtml(item.created_by)+' · '+escapeHtml(item.status.toUpperCase())+'</small></div><div>'+review+revoke+'<span class="integration-state state-catalog">NOT EFFECTIVE</span></div></article>';
   }).join("") : '<div class="integration-empty">No permission requests.</div>';
   const trust = governance.trustAssessments || [];
   $("#agent-governance-trust").innerHTML = trust.length ? trust.map((item) =>
