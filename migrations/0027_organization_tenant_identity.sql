@@ -129,14 +129,13 @@ BEGIN
   SELECT RAISE(ABORT, 'organization invitation identity is immutable');
 END;
 
--- This product is one private XûQ workspace, not a multi-customer tenant platform.
--- Enforce the singleton invariant in the database, including concurrent bootstrap attempts.
-CREATE UNIQUE INDEX IF NOT EXISTS idx_organizations_single_workspace ON organizations((1));
-
--- Create the first owner and immutable bootstrap audit event in the same D1
--- transaction as the organization row. No API can create an ownerless workspace.
+-- Bootstrap only the canonical XûQ workspace. Other organization records remain
+-- supported by the membership administration model and its test fixtures.
+-- The trigger is restricted to the fixed canonical workspace ID so unrelated
+-- organizations do not receive an implicit owner or bootstrap audit event.
 CREATE TRIGGER IF NOT EXISTS organization_initial_owner_after_insert
 AFTER INSERT ON organizations
+WHEN NEW.id = 'xuq-central-command-center'
 BEGIN
   INSERT INTO organization_memberships (
     organization_id, subject_id, role, status, joined_at
