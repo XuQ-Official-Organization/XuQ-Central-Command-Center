@@ -210,7 +210,7 @@ test("invitation acceptance upgrades an existing active Cloudflare member and co
   const { acceptOrganizationInvitation } = await loadService();
   const fixture = makeSqliteInvitationDb({ role: "operator", status: "active" });
   try {
-    const result = await acceptOrganizationInvitation(fixture.DB, {
+    const result = await acceptOrganizationInvitation(fixture, {
       token: fixture.token,
       authenticatedSubject: "access-member-sub",
       authenticatedEmail: "Member@Example.com"
@@ -219,7 +219,7 @@ test("invitation acceptance upgrades an existing active Cloudflare member and co
     const updatedMember = fixture.database.prepare("SELECT role, status FROM organization_memberships WHERE subject_id = ?").get("access-member-sub");
     assert.deepEqual({ ...updatedMember }, { role: "viewer", status: "active" });
     assert.equal(fixture.database.prepare("SELECT COUNT(*) AS count FROM organization_audit_events").get().count, 1);
-    await assert.rejects(() => acceptOrganizationInvitation(fixture.DB, {
+    await assert.rejects(() => acceptOrganizationInvitation(fixture, {
       token: fixture.token,
       authenticatedSubject: "access-member-sub",
       authenticatedEmail: "member@example.com"
@@ -238,7 +238,7 @@ test("invitation acceptance cannot demote an owner or reactivate a suspended mem
   ]) {
     const fixture = makeSqliteInvitationDb(existing);
     try {
-      await assert.rejects(() => acceptOrganizationInvitation(fixture.DB, {
+      await assert.rejects(() => acceptOrganizationInvitation(fixture, {
         token: fixture.token,
         authenticatedSubject: "access-member-sub",
         authenticatedEmail: "member@example.com"
