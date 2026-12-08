@@ -34,7 +34,7 @@ export async function createCloudflareAccessSession(
 ): Promise<Response> {
   const sessionId = base64UrlEncode(crypto.getRandomValues(new Uint8Array(32)));
   const sessionHash = await sha256Hex(sessionId);
-  const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1000).toISOString();
+  const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1000).toISOString().slice(0, 19).replace("T", " ");
   await env.DB.prepare(
     "INSERT INTO cloudflare_access_sessions (session_hash, organization_id, actor_subject, expires_at) VALUES (?, ?, ?, ?)"
   ).bind(sessionHash, identity.workspaceId, identity.actorSubject, expiresAt).run();
