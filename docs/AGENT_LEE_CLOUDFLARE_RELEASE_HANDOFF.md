@@ -31,6 +31,26 @@ This section supersedes older PR, commit, Worker-version and migration reference
 
 **Account verification warning:** the available Cloudflare connector in this chat resolves to a different Cloudflare account from the verified Command Center account. No Cloudflare production action was attempted. Confirm the exact owner-selected Command Center account before any query or action. The current Agent Relay roster also has no agent named “Agent Lee”; deliver this handoff through the owner's established Agent Lee channel.
 
+### Fresh authoritative Cloudflare preflight — 2026-12-08
+
+This section supersedes the older warning below that the connector identity was not confirmed in the intended account. All operations in this recheck were read-only; the D1 query statements were SELECT-only and returned `rows_written: 0` / `changed_db: false`.
+
+- **Connected Cloudflare profile:** `elianssotero11@gmail.com`.
+- **Intended account:** `Xuq.official@gmail.com's Account`.
+- **Account ID:** `f21caef01c1871c0b0212b04a58a0cc0`.
+- **Current membership:** `elianssotero11@gmail.com` appears in `GET /accounts/{account_id}/members` with status `accepted`; member user ID matches the connected Cloudflare profile. The returned role/permission list includes `Super Administrator - All Privileges`, `Workers Admin`, `Workers Editor`, `D1 Admin`, and `D1 Read`.
+- **User 2FA:** `two_factor_authentication_enabled: true` for this member.
+- **Account 2FA policy:** `enforce_twofactor: false`; account-wide enforcement is not enabled even though this member has 2FA. Treat this as a security-hardening finding; no setting was changed.
+- **Worker:** `xuq-central-command-center`; latest deployment record returned is deployment `3d6a686e-56c3-447f-a850-6c61b6265c53`, version `72366b4f-857f-404c-9e59-afb34db81b79`, 100% traffic, created `2026-12-07T14:54:30Z`. Its deployment annotation explicitly says: `Partial production release: latest merged main build; pending D1 migrations and remaining capabilities deferred`. This is evidence of a partial production release, not full product completion.
+- **Worker settings:** compatibility date `2026-12-02`; `nodejs_compat`; usage model `standard`; `logpush: false`; bindings include `DB` (D1), `ACCESS_AUD`, `ACCESS_TEAM_DOMAIN`, `APP_NAME`, and secret bindings `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_SLUG`, `PROVIDER_CREDENTIAL_ENCRYPTION_KEY`. Only binding names/types were inspected; secret values were not requested or exposed.
+- **D1:** `xuq-central-command-center-db`, UUID `8d5cead5-8016-4aa5-94de-b2d0ec0a75cd`. Direct read-only `sqlite_master` query returned the application tables and `d1_migrations`; D1 metadata listing simultaneously reported `num_tables: 0`, which conflicts with the SQL table listing and requires investigation (do not rely on the metadata count).
+- **Applied migration ledger:** exactly `0001_init.sql` through `0025_knowledge_search_tokens.sql` are present. `0026_project_dependencies.sql` and `0027_organization_tenant_identity.sql` are not applied. No migration was run.
+- **D1 size metadata:** `1,134,592` bytes. The table-list and migration-ledger SELECT queries reported `rows_written: 0` and `changed_db: false`.
+
+#### Updated Cloudflare preflight assessment
+
+The former connector/account identity mismatch is resolved for read-only preflight: the connected profile is a currently accepted member of the intended account and the returned role list includes broad Worker and D1 administration permissions. The user's current 2FA is enabled, but account-wide 2FA enforcement is disabled. The latest production deployment itself labels the release partial. D1 migrations 0026/0027 remain pending, and the D1 metadata table-count inconsistency is unresolved. These facts do **not** authorize any production write, migration, setting change, secret change, merge or deployment.
+
 ### Required Agent Lee work — read-only preflight only
 
 1. Confirm the exact Cloudflare account identity and account ID for the Command Center. Do not rely on an unrelated browser/connector session.
