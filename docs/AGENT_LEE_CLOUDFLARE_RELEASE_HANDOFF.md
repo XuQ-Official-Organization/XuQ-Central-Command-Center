@@ -1,5 +1,59 @@
 # Agent Lee — Cloudflare Production Release Handoff
 
+## Authoritative state — 2026-12-08 03:55 UTC
+
+This section supersedes historical PR, commit, Worker-version, and migration references below. It is a coordination record, not authorization to mutate production.
+
+### GitHub release candidate
+- Product: **XûQ Central Command Center** only. Keep aûXQént AI Office separate.
+- Repository: `XuQ-Official-Organization/XuQ-Central-Command-Center`.
+- Current `main` base SHA: `ea9131b05f1b79f6b5f03755d400e36b352b6ca5`.
+- Integration branch: `integration/rebased-release-candidate-2026-12-08`.
+- PR #98: https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/98
+- PR #98 is open, Draft, unmerged, and GitHub reports mergeable. The last exact-head verification before this handoff edit was commit `0ccac74be87f6646ee4e0a1e731226b272427362`.
+- Exact-head CI run `47979652157`: success; typecheck, complete test suite, browser JavaScript syntax, and whitespace/format checks passed. The test step passed; the earlier explicitly reported suite count was 482/482 at commit `ca40b6936e55e402047c0eb8d5b7612eaabf9260`.
+- Exact-head Production Build Artifact run `47979652202`: success; dependency audit, typecheck/test, Cloudflare Worker dry-run build, and static asset artifact upload passed; **no deployment**.
+- Exact-head Repository Security run `47979652233`: success; dependency audit and full-history Gitleaks secret scan passed.
+- This documentation-only refresh will create a new commit; all three exact-head workflows must be rerun before treating the refreshed head as verified.
+- PR remains Draft because GitHub Organization Owner authentication, canonical shared-tenant data authorization, route-wide authorization, and authenticated runtime acceptance are incomplete.
+
+### Bootstrap implementation and constraints
+- `POST /api/organization/bootstrap` is protected by Worker Cloudflare Access JWT authentication, same-origin JSON guard, bounded-body check, and mutation rate limiting.
+- It accepts only the authenticated Access `sub` matching server-side secret `ORGANIZATION_BOOTSTRAP_OWNER_SUBJECT`; email, GitHub username, browser-provided identity, and GitHub App installation do not qualify.
+- Migration `0027_organization_tenant_identity.sql` creates the initial active owner and append-only audit event atomically **only for the fixed canonical workspace ID** `xuq-central-command-center`. It does not impose a global singleton constraint.
+- The UI exposes an explicit confirmation action only when the authenticated identity has no active organization membership.
+- No bootstrap secret has been configured, migration 0027 has not been applied, and the production endpoint has not been invoked.
+
+### Fresh Cloudflare production facts — read-only
+- Intended account ID: `f21caef01c1871c0b0212b04a58a0cc0`.
+- Cloudflare Access application: `XûQ Central Command Center`, ID `89ed4422-549a-4327-8b5e-77e8386b20f6`, host `xuq-central-command-center.xuq-official.workers.dev`. Its Allow policy was corrected, with owner approval, to the intended account ID and read-after-write verified. Live allow/deny simulation remains unverified. Do not change the Access policy without separate approval.
+- Production Worker `xuq-central-command-center`: latest known deployment `3d6a686e-56c3-447f-a850-6c61b6265c53`, version ID `72366b4f-857f-404c-9e59-afb34db81b79`, version 13, 100% traffic, source commit `414dbb996b936dd4054bc067f19345651bc24f56`. It is a **partial production release** and has not been changed by PR #98.
+- Production D1 `xuq-central-command-center-db`, UUID `8d5cead5-8016-4aa5-94de-b2d0ec0a75cd`; 69 application tables by read-only `sqlite_master` query. Applied migrations `0001`–`0025`; `0026` and `0027` remain pending.
+- Projects: 17 rows across 2 distinct owner principals (9 and 8). Preserve both owner partitions. Do not bulk reassign or merge without trusted identity mapping and explicit sharing confirmation.
+- D1 `PRAGMA integrity_check` returned `SQLITE_AUTH` through the available D1 query route. Integrity remains **unverified**, not failed.
+- No production Worker deployment, D1 write/migration, secret/settings change, staging write, paid AI activation, or external MCP execution occurred in this work.
+
+### Remaining release blockers
+1. Complete and review GitHub Organization Owner authentication for users who are not XûQ Cloudflare account members. Cloudflare Access GitHub organization/team selectors do not independently prove the required Owner role; verify the current role server-side against GitHub's authoritative API.
+2. Design the complete login path, including reachable start/callback endpoints and secure post-login application/API authentication. The Worker currently requires a Cloudflare Access JWT for every `/api/*` request. Do not assume a callback-only bypass is sufficient. Any Access application, IdP, policy, or exception change requires separate explicit owner approval. Cloudflare documents that Bypass disables Access security controls and request logging for matching traffic: https://developers.cloudflare.com/cloudflare-one/access-controls/policies/common-policies/.
+3. Provision any OAuth App client ID/secret and session-signing/encryption secrets only through approved secret management; never put values in Git or chat.
+4. Close the tenant data-plane gap. `src/db.ts` still scopes projects and shortcuts by raw `owner_id`; `src/index.ts` passes Cloudflare Access `sub` into API handlers as that owner ID. Organization membership discovery/selection is not yet the shared authorization context for module services. A GitHub Owner with a different subject would therefore still see a separate data partition. Design and test canonical organization-to-data ownership while preserving the two existing project-owner partitions; do not simply replace `owner_id` with the first membership or merge the 9/8 partitions.
+5. Complete method-level route-to-service-to-SQL authorization review across all modules. The 56 literal path checks and 60 regex matchers in the route inventory are discovery counts, not security sign-off. The existing 25 selected tenant-isolation service tests are not exhaustive route coverage.
+6. Obtain a supported read-only D1 integrity diagnostic and verify a restorable production backup.
+7. Review migrations `0026_project_dependencies.sql` and `0027_organization_tenant_identity.sql` separately; test them against a backup/schema snapshot and confirm ordering before approval.
+8. Complete authenticated runtime acceptance for Cloudflare account members and GitHub Organization Owners, including denied identities, Android/mobile, and critical workflows.
+9. Only after all gates pass, obtain separate explicit approvals for PR merge, production D1 migration, Worker deployment, and any secret/Access-policy change. Verify deployed source SHA, Worker version/traffic, D1 migration ledger, and rollback readiness afterward.
+
+### Protected actions — not authorized by this handoff
+No PR merge, production deployment, production D1 mutation/migration, Worker settings/binding/secret changes, Access policy changes, staging writes, paid AI enablement, or external MCP execution without the owner's separate explicit approval for that action.
+
+---
+
+## Historical audit archive
+The material below is retained for historical context only. Where it conflicts with the authoritative state above, the authoritative state wins.
+
+# Agent Lee — Cloudflare Production Release Handoff
+
 ## Authoritative release state — 2026-12-08
 
 This section supersedes older PR, commit, Worker-version and migration references below. Historical runbook material is retained for audit context only. Re-read live Cloudflare state before acting; this document is not authorization to mutate production.

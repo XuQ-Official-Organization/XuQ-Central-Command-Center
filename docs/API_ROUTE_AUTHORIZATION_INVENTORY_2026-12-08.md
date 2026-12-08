@@ -8,7 +8,7 @@
 
 ## Static counts
 
-- **55** unique literal path equality checks.
+- **56** unique literal path equality checks.
 - **60** unique regular-expression path matchers.
 - Some matchers overlap or represent alternate forms of the same resource family. These are not 115 distinct user journeys.
 - The API entry point applies Worker-level Cloudflare Access authentication before dispatch; `OPTIONS` is handled as preflight. State-changing methods pass through same-origin JSON, bounded-body, and rate-limit guards in `handleApi`. These global controls do not replace per-route resource authorization.
@@ -61,6 +61,7 @@
 - `/api/operations`
 - `/api/orchestration-plans`
 - `/api/organization-invitations/accept`
+- `/api/organization/bootstrap`
 - `/api/projects`
 - `/api/provider-connections`
 - `/api/provider-connections/verify`
@@ -159,6 +160,6 @@ For every literal route and every dynamic matcher, add one row per supported HTT
 
 ## Current limitations
 
-- The application still has an owner-subject identity baseline and a partially implemented organization tenant model. Do not infer shared-tenant membership from email domain or Cloudflare account access alone.
+- The application still has an owner-subject identity baseline and a partially implemented organization tenant model. `src/db.ts` scopes projects and shortcuts by `owner_id`, and `src/index.ts` passes the Cloudflare Access `sub` into API handlers as that owner ID. Organization membership discovery/selection is not yet the shared authorization/data context for the module services. A GitHub Owner authenticating under a different subject would therefore still resolve to a different data partition until this gap is designed and tested. Do not infer shared-tenant membership from email domain or Cloudflare account access alone, and do not merge the two existing owner partitions without verified identity mapping and explicit sharing scope.
 - The 25 existing selected tenant-isolation service tests are useful regression evidence but are not exhaustive route coverage.
 - No production D1 migration, production/staging write, Worker setting/secret change, merge, deployment, paid AI activation, or external MCP execution was performed for this inventory.
