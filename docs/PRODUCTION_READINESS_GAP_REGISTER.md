@@ -1,8 +1,11 @@
 # XûQ Central Command Center — Production Readiness Gap Register
 
+> **Count reconciliation — 2026-12-09:** The canonical matrix currently has 224 capability rows: 167 Partial, 57 Unverified, 0 Verified. Older audit narratives elsewhere in this document may contain dated runtime findings; do not use their old counts or commit baselines as current without revalidation. The live main HEAD at this handoff is `dcaf08bae624789daab5c3df2deba7794ecfd7d8`.
+
+
 **Purpose:** Consolidated, evidence-based register of the remaining work required to bring the complete XûQ Central Command Center to production readiness.  
 **Repository:** `XuQ-Official-Organization/XuQ-Central-Command-Center`  
-**Baseline branch reviewed:** `main`  
+**Baseline branch reviewed:** `main` at `dcaf08bae624789daab5c3df2deba7794ecfd7d8` (handoff snapshot 2026-12-09)  
 **Source of truth:** [Master Feature Catalog](MASTER_FEATURE_CATALOG.md) and [Feature Implementation Matrix](FEATURE_IMPLEMENTATION_MATRIX.md).  
 **Status:** Open work register — this document does not certify production readiness.
 
@@ -13,8 +16,8 @@
 | Measure | Snapshot |
 |---|---:|
 | Baseline capabilities | 224 |
-| Partial | 163 |
-| Unverified | 61 |
+| Partial | 167 |
+| Unverified | 57 |
 | Verified in source matrix | 0 |
 | Domains | 20 |
 
