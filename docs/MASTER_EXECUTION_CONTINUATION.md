@@ -29,6 +29,7 @@
 - PR #105 recovers AI Workforce governance onto a clean main-based branch; latest verified head `59d7e15b8eb09b082f06bd7e00212a6517b6f9f0`; CI, Production build artifact and Repository Security all passed.
 - PR #106 recovers GitHub App organization-boundary hardening and active-membership filtering; latest verified head `75de38d0d9afd4b631c8015d5590894fbfe53c53`; CI, Production build artifact and Repository Security all passed.
 - PR #107 adds read-only credential-vault inventory; latest verified head `80a9741548f2e8a9fdd31daea69dbee377458791`; CI, Production build artifact and Repository Security all passed. Rotation remains disabled.
+- PR #109 adds immutable Knowledge version restore; latest verified head `27ef53d7ed64942b516548c1da04307ffffc27b6`; CI 48088282624, Production build artifact 48088282580, Repository Security 48088282774 all passed. A typecheck failure on the prior merge head exposed an unused audit-event parameter; the event type is now bound into the insert and the corrected head passes all three checks.
 - PR #108 aligns bootstrap with the authenticated GitHub Owner identity; latest verified head `abd0ec7a50717115e6af5ef19df8a13eca37bd94`; CI run 48084093386, build 48084093459 and security run 48084093143 all passed.
 - PR #102 and #103 are merged documentation PRs.
 - Current feature matrix snapshot: 224 baseline capabilities; 167 Partial, 57 Unverified, 0 Verified. This is a status snapshot, not a scope ceiling or runtime certification.
