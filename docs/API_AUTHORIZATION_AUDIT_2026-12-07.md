@@ -145,3 +145,32 @@ These tests strengthen the membership discovery/selection contract only. They do
 **Verification status:** the exact commit was checked through the available GitHub Actions run and combined-status readers; neither returned a workflow run or status for this commit at the time of audit. Therefore the new tests are committed but **not CI-verified**. Do not reuse the previous 476/476 result from commit `b3f7dbcaad017355ab3f1848aa41d9452604b497` as evidence for this newer commit.
 
 No PR was merged, no deployment or D1 write occurred, and no production/staging settings, secrets, paid AI or external MCP execution were changed.
+
+
+## Tenant membership discovery hardening and migration gate — 2026-12-08
+
+### Membership discovery defensive filtering
+
+The integration candidate now defensively filters membership query results in application code as well as in SQL. A row is returned only when both the organization and membership are active and the role is one of the four supported roles. This is defense in depth against malformed/mock adapter results and future query changes.
+
+- Candidate implementation commit: `97b4ae571b356ef4f3da6262eaae4fa31c39e1e8`.
+- The three associated membership discovery tests are present on the integration branch.
+- Exact-head workflow lookup and combined status lookup returned no CI runs/statuses. This code is committed but not CI-verified. Do not mark the checks passed.
+
+### Required canonical tenant migration sequence
+
+Do not change legacy owner-scoped records to organization scope by a broad SQL rewrite. The migration must be staged as a reviewed, repeatable data migration with explicit ownership evidence.
+
+1. **Inventory and freeze the mapping contract.** Enumerate every owner-scoped table, dependent/child table, unique constraint, foreign key, index, API route, service, export/import path, background task and analytics query. For every row, identify the current `owner_id`/subject source and the intended canonical `organization_id`. Unknown or ambiguous ownership must remain unmigrated and block cutover.
+2. **Provision the canonical organization explicitly.** Establish the immutable organization ID and initial owner membership from a trusted, owner-approved identity mapping. Never infer initial ownership from a display name, email string alone, a browser-supplied tenant ID, or whichever Cloudflare profile happens to be connected.
+3. **Additive schema first.** Add nullable tenant identity and supporting indexes/constraints without dropping or rewriting legacy columns. Preserve legacy IDs and relationships. Define compatibility behavior for rows not yet mapped.
+4. **Dry-run mapping report.** Produce counts by table and owner, duplicate/conflict reports, orphan checks, relationship checks, and a deterministic mapping preview. Require zero unexplained rows and zero cross-tenant relationship conflicts before any write.
+5. **Idempotent, bounded backfill.** Backfill in resumable batches using a stable mapping table and deterministic conflict handling. Record a migration ledger with source counts, target counts, checksums, timestamps and migration version. Never guess a tenant for a missing owner mapping.
+6. **Dual-read validation, then route cutover.** Update each API route and service to resolve the authenticated Access subject's active organization membership server-side. Every SQL read/write, nested lookup, task/automation dispatch, analytics aggregate, export/import and dependency edge must include the canonical tenant boundary. Browser-supplied tenant IDs are selectors only and must be re-authorized on every request.
+7. **Adversarial acceptance.** Test every route class with two organizations, including list/get/create/update/delete, nested IDs, bulk operations, exports, restores, analytics, tasks, automation, provider credentials, audit logs and concurrent membership revocation. Verify no cross-tenant read, write, count, event or timing-sensitive existence leak.
+8. **Rollback and cutover.** Keep legacy ownership fields and a tested reverse/restore plan until post-cutover acceptance passes. Back up D1 and verify restore in an isolated environment before any production migration. Production D1 writes/migrations require separate explicit approval.
+9. **Retire legacy owner-only paths only after evidence.** Remove compatibility code only when every table and route is accounted for, parity checks pass, rollback is proven and runtime telemetry confirms the new tenant path.
+
+### Release gate
+
+The current Organization membership feature is not a tenant migration. The additive `0027_organization_tenant_identity.sql` intentionally creates organization/membership tables but does not backfill existing module data. The legacy `owner_id` data model and global `ensureOwnerData(env, ownerId)` bootstrap remain in use for ordinary modules. Production release must remain blocked until the sequence above is implemented and verified; do not apply migration 0027 or any future tenant migration to production based only on CI or source inspection.
