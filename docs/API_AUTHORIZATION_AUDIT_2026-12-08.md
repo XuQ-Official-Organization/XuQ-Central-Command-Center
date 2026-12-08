@@ -36,6 +36,8 @@ The candidate includes:
 | GET/POST/DELETE | `/api/organizations/{id}/invitations[/{invitation_id}]` | Active organization owner/administrator, with owner-only privileged invitation rules. |
 | POST | `/api/organization-invitations/accept` | Verified Access subject plus matching authenticated email claim and one-time invitation token. |
 
+Invitation creation/revocation revalidates the actor's active role inside mutation SQL. Acceptance uses SQLite expiry comparison and atomically consumes the invitation, creates membership and writes the audit event.
+
 The tenant selector fails closed: it never trusts a browser-supplied subject, never silently selects the first of multiple active organizations, and returns no context for missing, suspended, revoked or invalid-role memberships.
 
 ## Legacy module authorization boundary
