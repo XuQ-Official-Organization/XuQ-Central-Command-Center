@@ -21,7 +21,8 @@ test("Administration schema defines owner-scoped profile, preferences, role perm
 
 test("Administration services seed only the authenticated owner and validate bounded preferences", async () => {
   const service = await readFile(new URL("../src/operations/admin-service.ts", import.meta.url), "utf8");
-  assert.match(service, /INSERT OR IGNORE INTO admin_memberships \(owner_id, subject_id, role, status, created_by\) VALUES \(\?, \?, 'owner', 'active', \?\)/);
+  assert.doesNotMatch(service, /INSERT OR IGNORE INTO admin_memberships/);
+  assert.match(service, /organization_memberships WHERE organization_id = \\?/);
   assert.match(service, /WHERE owner_id = \?/);
   assert.match(service, /Intl\.DateTimeFormat/);
   assert.match(service, /admin_preferences_invalid/);
@@ -39,8 +40,8 @@ test("Administration APIs expose only owner-scoped profile and preference update
   assert.match(api, /path === "\/api\/admin\/preferences"/);
   assert.match(api, /path === "\/api\/admin\/notifications"/);
   assert.match(api, /getAdminControlPlane\(env, ownerId\)/);
-  assert.match(api, /updateAdminPreferences\(env, ownerId, ownerId/);
-  assert.match(api, /updateAdminNotifications\(env, ownerId, ownerId/);
+  assert.match(api, /updateAdminPreferences\\(env, ownerId, actorSubject/);
+  assert.match(api, /updateAdminNotifications\\(env, ownerId, actorSubject/);
   assert.match(api, /typeof value !== "boolean"/);
   // Administration currently exposes owner profile/preferences only; no role, membership,
   // invitation, secret, or security-policy mutation endpoint may be inferred as available.
