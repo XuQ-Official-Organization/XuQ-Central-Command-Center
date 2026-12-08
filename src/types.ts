@@ -55,6 +55,8 @@ export interface Shortcut {
   updated_at: string;
 }
 
+export type WorkspaceRole = "owner" | "administrator" | "operator" | "viewer";
+
 export interface AccessIdentity {
   sub: string;
   email?: string;
