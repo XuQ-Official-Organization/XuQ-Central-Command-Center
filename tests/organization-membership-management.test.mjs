@@ -226,7 +226,7 @@ test("active tenant discovery is subject-scoped and explicit selection rejects f
     assert.equal(memberships.length, 2);
     assert.deepEqual(new Set(memberships.map((item) => item.organization_id)), new Set([orgA, orgB]));
     assert.ok(memberships.every((item) => item.subject_id === "multi-tenant-user"));
-    assert.equal(await listActiveOrganizationMemberships({ DB }, ""), []);
+    assert.deepEqual(await listActiveOrganizationMemberships({ DB }, ""), []);
     assert.equal((await resolveActiveOrganizationMembership({ DB }, orgA, "multi-tenant-user"))?.organization_id, orgA);
     assert.equal(await resolveActiveOrganizationMembership({ DB }, orgA, "foreign-user"), null);
     assert.equal(await resolveActiveOrganizationMembership({ DB }, "missing-organization", "multi-tenant-user"), null);
