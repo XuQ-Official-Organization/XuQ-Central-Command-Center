@@ -10,6 +10,7 @@ import { createVercelAdapter, verifyVercelToken } from "./integrations/vercel-ad
 import { createActionApproval, decideActionApproval } from "./operations/approval-service";
 import { authorizeControlPlaneChange } from "./operations/control-plane-authorization";
 import { acceptOrganizationInvitation, createOrganizationInvitation, listOrganizationInvitations, revokeOrganizationInvitation } from "./operations/organization-invitation-service";
+import { bootstrapXuqOrganization } from "./operations/organization-bootstrap-service";
 import { listActiveOrganizationMemberships, resolveActiveOrganizationMembership, resolveUniqueActiveOrganizationMembership, listOrganizationAuditEvents, listOrganizationMembers, updateOrganizationMembership } from "./operations/organization-membership-service";
 import { addTaskDependency, createManualTaskRun, createTask, listTaskDependencies, listTaskEvents, listTaskRunEvents, listTaskRuns, listTasks, updateTask, updateTaskRunStatus } from "./operations/task-service";
 import { getProjectImpactReport, listProjectDependencies, replaceProjectDependencies } from "./operations/project-dependency-service";
@@ -183,6 +184,19 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     } catch {
       return json({ error: "The mutation rate-limit service is unavailable until migration 0023 is applied." }, 503);
     }
+  }
+
+  // Explicit one-time initialization; only the authenticated Access subject can be the initial owner.
+  if (request.method === "POST" && path === "/api/organization/bootstrap") {
+    const body = await readSmallJson(request, 1024);
+    if (!body || body.confirm !== "initialize-xuq-workspace") {
+      return json({ error: "Explicit workspace initialization confirmation is required." }, 400);
+    }
+    const result = await bootstrapXuqOrganization(env, ownerId);
+    if (result.status === "created") return json({ organization_id: result.organization_id, status: result.status }, 201);
+    if (result.status === "already_initialized") return json({ status: result.status }, 409);
+    if (result.status === "not_authorized") return json({ error: "This authenticated identity is not authorized to initialize the XûQ workspace." }, 403);
+    return json({ error: "Workspace initialization is unavailable. No successful initialization was confirmed." }, 503);
   }
   // Restore preview is handled before owner bootstrap so it cannot create
   // workspace records or perform restore-side application data writes.
