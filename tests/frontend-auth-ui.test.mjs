@@ -71,8 +71,8 @@ test("frontend UI recovery does not add backend, database, or production deploym
   assert.match(html, /XûQ Central Command Center/);
   assert.match(app, /\/api\/organization\/legacy-data-migration\/preview/);
   const bootstrapStart = app.indexOf("const initializeWorkspace =");
-  const bootstrapEnd = app.indexOf("\\ninitializeWorkspace();", bootstrapStart);
+  const bootstrapEnd = app.indexOf("\ninitializeWorkspace();", bootstrapStart);
   assert.ok(bootstrapStart >= 0 && bootstrapEnd > bootstrapStart);
-  assert.doesNotMatch(app.slice(bootstrapStart, bootstrapEnd), /legacy-data-migration\\/apply/);
+  assert.equal(app.slice(bootstrapStart, bootstrapEnd).includes("legacy-data-migration/apply"), false);
   assert.doesNotMatch(worker, /DB\.batch\(/);
 });
