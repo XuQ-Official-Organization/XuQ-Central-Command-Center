@@ -8,7 +8,7 @@
 
 ## Static counts
 
-- **55** unique literal path equality checks.
+- **56** unique literal path equality checks.
 - **60** unique regular-expression path matchers.
 - Some matchers overlap or represent alternate forms of the same resource family. These are not 115 distinct user journeys.
 - The API entry point applies Worker-level Cloudflare Access authentication before dispatch; `OPTIONS` is handled as preflight. State-changing methods pass through same-origin JSON, bounded-body, and rate-limit guards in `handleApi`. These global controls do not replace per-route resource authorization.
@@ -61,6 +61,7 @@
 - `/api/operations`
 - `/api/orchestration-plans`
 - `/api/organization-invitations/accept`
+- `/api/organization/bootstrap`
 - `/api/projects`
 - `/api/provider-connections`
 - `/api/provider-connections/verify`
