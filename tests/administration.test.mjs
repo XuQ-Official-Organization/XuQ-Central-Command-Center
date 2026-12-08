@@ -38,9 +38,9 @@ test("Administration APIs expose owner-scoped profile, preferences, and in-app n
   assert.ok(api.includes('path === "/api/admin/profile"'));
   assert.ok(api.includes('path === "/api/admin/preferences"'));
   assert.ok(api.includes('path === "/api/admin/notifications"'));
-  assert.ok(api.includes("updateAdminProfile(env, ownerId, ownerId"));
-  assert.ok(api.includes("updateAdminPreferences(env, ownerId, ownerId"));
-  assert.ok(api.includes("updateAdminNotifications(env, ownerId, ownerId"));
+  assert.ok(api.includes("updateAdminProfile(env, ownerId, actorSubject"));
+  assert.ok(api.includes("updateAdminPreferences(env, ownerId, actorSubject"));
+  assert.ok(api.includes("updateAdminNotifications(env, ownerId, actorSubject"));
   assert.doesNotMatch(api, /\/api\/admin\/members|\/api\/admin\/invite|\/api\/admin\/sessions/);
 });
 
