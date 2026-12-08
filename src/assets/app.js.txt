@@ -1,3 +1,17 @@
+// Surface fatal browser startup failures instead of leaving the entire workspace
+// looking as though its API requests are still loading forever.
+(() => {
+  const report = () => {
+    const status = document.getElementById("frontend-runtime-status");
+    if (!status) return;
+    status.hidden = false;
+    status.dataset.state = "error";
+    status.textContent = "The workspace interface encountered a browser error and could not finish starting. Reload this page. If the issue continues, share this message with the workspace maintainer.";
+  };
+  window.addEventListener("error", report, true);
+  window.addEventListener("unhandledrejection", report);
+})();
+
 // Capture navigation clicks before feature initialization so a later startup error
 // cannot leave every sidebar and mobile navigation control inert.
 (() => {
@@ -143,20 +157,66 @@ if (githubSignOut) $("#github-sign-out").addEventListener("click", async () => {
   try {
     await fetch("/auth/logout", {
       method: "POST",
+      credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
       body: "{}"
     });
   } finally {
+    setWorkspaceAuthState("signed-out");
     window.location.assign("/");
   }
 });
 
+const setWorkspaceAuthState = (status, message = "") => {
+  const links = [$("#cloudflare-sign-in"), $("#github-sign-in")].filter(Boolean);
+  const signOut = $("#github-sign-out");
+  const label = $("#workspace-auth-status");
+  const authenticated = status === "authenticated" || status === "restricted";
+  links.forEach((link) => { link.hidden = authenticated; });
+  if (signOut) signOut.hidden = !authenticated;
+  const labels = {
+    checking: "Checking sign-in…",
+    authenticated: "Signed in",
+    restricted: "Signed in · Access restricted",
+    "signed-out": "Not signed in",
+    unknown: "Sign-in status unavailable"
+  };
+  if (label) label.textContent = message || labels[status] || labels.unknown;
+  const controls = $("#workspace-auth-actions");
+  if (controls) controls.dataset.state = status;
+};
+const setFrontendRuntimeStatus = (message = "", stateName = "info") => {
+  const status = $("#frontend-runtime-status");
+  if (!status) return;
+  status.textContent = message;
+  status.dataset.state = stateName;
+  status.hidden = !message;
+};
 const api = async (path, options = {}) => {
-  const response = await fetch(path, { ...options, headers: { "Content-Type": "application/json", ...(options.headers || {}) } });
-  if (response.status === 401) throw new Error("Your sign-in session is missing or expired. Sign in with GitHub or use an authorized Cloudflare account, then reload this page.");
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || "The request could not be completed.");
+  const response = await fetch(path, {
+    ...options,
+    credentials: "same-origin",
+    cache: options.cache || "no-store",
+    headers: { "Content-Type": "application/json", ...(options.headers || {}) }
+  });
+  if (response.status === 401) {
+    setWorkspaceAuthState("signed-out");
+    throw new Error("Your sign-in session is not available to this request. Sign in again, then retry.");
+  }
+  if (response.status === 403) setWorkspaceAuthState("restricted");
+  const raw = await response.text();
+  let data = {};
+  if (raw) {
+    try { data = JSON.parse(raw); }
+    catch {
+      data = { error: response.ok
+        ? "The server returned a non-JSON response where workspace data was expected."
+        : "The server returned an unexpected response (HTTP " + response.status + ")." };
+    }
+  }
+  if (!response.ok) throw new Error(data.error || "The request could not be completed (HTTP " + response.status + ").");
   if (!["GET","HEAD"].includes(String(options.method || "GET").toUpperCase())) { state.globalSearchIndex = null; state.globalSearchPromise = null; state.globalSearchFetchedAt = 0; }
+  setWorkspaceAuthState("authenticated");
   return data;
 };
 const showNotice = (message = "") => { notice.textContent = message; };
@@ -553,8 +613,18 @@ const loadCommandOverview = async () => {
   $("#command-checked").textContent = "Last checked "+new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"short"}).format(new Date(state.commandOverview.checkedAt));
 };
 const load = async () => {
-  try { const data = await api("/api/projects"); state.projects = data.projects || []; render(); if (["all","favorites","recent"].includes(state.view)) loadCommandOverview(); }
-  catch (error) { grid.innerHTML = '<div class="empty">Your private workspace could not be loaded. Confirm Cloudflare Access is active, then reload.</div>'; showNotice(error.message); }
+  try {
+    const data = await api("/api/projects");
+    state.projects = Array.isArray(data.projects) ? data.projects : [];
+    render();
+    if (["all","favorites","recent"].includes(state.view)) void loadCommandOverview();
+    return true;
+  } catch (error) {
+    grid.innerHTML = '<div class="empty workspace-load-error"><strong>Workspace data could not be loaded.</strong><p>'+escapeHtml(error.message)+'</p><button class="secondary-button" type="button" data-retry-workspace-load>Retry loading workspace</button></div>';
+    showNotice(error.message);
+    grid.querySelector("[data-retry-workspace-load]")?.addEventListener("click", () => { void load(); });
+    return false;
+  }
 };
 const renderIntegrationRows = (container, rows, emptyMessage, renderRow) => {
   container.innerHTML = rows.length ? rows.map(renderRow).join("") : '<div class="integration-empty">'+escapeHtml(emptyMessage)+'</div>';
@@ -4327,7 +4397,13 @@ $("#refresh-command-center").addEventListener("click", () => loadCommandOverview
 const showSharedWorkspaceMigrationGate = (preview, message = "") => {
   const main = document.querySelector(".main-content");
   if (!main) return;
-  main.querySelectorAll(":scope > :not(.workspace-migration-gate)").forEach((node) => { node.hidden = true; });
+  main.querySelectorAll(":scope > :not(.workspace-migration-gate):not(.topbar):not(#frontend-runtime-status)").forEach((node) => { node.hidden = true; });
+  const topbar = main.querySelector(".topbar");
+  if (topbar) {
+    topbar.dataset.workspaceGated = "true";
+    topbar.querySelector(".global-search-wrap")?.setAttribute("hidden", "");
+    topbar.querySelectorAll(".topbar-actions > button:not(#theme-toggle)").forEach((button) => { button.hidden = true; });
+  }
   let gate = main.querySelector(".workspace-migration-gate");
   if (!gate) {
     gate = document.createElement("section");
@@ -4421,30 +4497,66 @@ const showSharedWorkspaceMigrationGate = (preview, message = "") => {
 };
 
 const initializeWorkspace = async () => {
+  setWorkspaceAuthState("checking");
+  setFrontendRuntimeStatus("Checking your sign-in and workspace status…", "pending");
+  let initializationFinished = false;
+  const watchdog = window.setTimeout(() => {
+    if (!initializationFinished) {
+      setFrontendRuntimeStatus("Workspace startup is taking longer than expected. Check your connection, then reload this page. If it repeats, report that the startup check did not finish.", "warning");
+    }
+  }, 15000);
+  const finishInitialization = () => {
+    initializationFinished = true;
+    window.clearTimeout(watchdog);
+  };
   try {
     const response = await fetch("/api/organization/legacy-data-migration/preview", {
+      credentials: "same-origin",
       headers: { "Accept": "application/json" },
       cache: "no-store"
     });
     if (response.status === 401) {
-      showSharedWorkspaceMigrationGate(null, "Sign in with GitHub as a verified XûQ Organization Owner or use the Cloudflare sign-in option to enter the shared workspace.");
+      setWorkspaceAuthState("signed-out");
+      showSharedWorkspaceMigrationGate(null, "Your browser is not presenting an active workspace session. Use one of the sign-in options above, then reload the workspace.");
+      finishInitialization();
+      setFrontendRuntimeStatus("Sign-in is required before workspace modules can load.", "warning");
       return;
     }
     if (response.status === 403) {
-      showSharedWorkspaceMigrationGate(null, "A verified workspace Owner must review and complete the one-time shared-data consolidation before the modules can open.");
+      setWorkspaceAuthState("restricted");
+      showSharedWorkspaceMigrationGate(null, "Your identity reached the workspace, but this account is not authorized to complete the required Owner review. Ask an authorized XûQ Organization Owner to review access.");
+      finishInitialization();
+      setFrontendRuntimeStatus("The signed-in account does not have permission to open the workspace.", "warning");
       return;
     }
-    const preview = await response.json();
-    if (!response.ok || preview.status !== "complete") {
-      showSharedWorkspaceMigrationGate(preview, preview.status === "schema_pending"
-        ? "The required identity and migration schema has not been applied yet. No project data has been changed."
-        : "Review the production data report below. The migration is available only when the live records match the verified dry-run baseline.");
+    const preview = await response.json().catch(() => null);
+    if (response.ok) setWorkspaceAuthState("authenticated");
+    else setWorkspaceAuthState("unknown");
+    if (!response.ok || !preview || preview.status !== "complete") {
+      showSharedWorkspaceMigrationGate(preview, !preview
+        ? "The workspace returned an unreadable status response. Reload the page and retry; no data changes were made."
+        : preview.status === "schema_pending"
+          ? "The required identity and migration schema has not been applied yet. No project data has been changed."
+          : "The existing workspace data is not yet in its verified shared state. Review the report below; no data was changed by this check.");
+      finishInitialization();
+      setFrontendRuntimeStatus("Workspace access is waiting on the existing shared-workspace readiness check. No migration was started.", "warning");
       return;
     }
-    await load();
+    setFrontendRuntimeStatus("Workspace access verified. Loading portfolio and command-center data…", "pending");
+    const loaded = await load();
+    if (!loaded) {
+      finishInitialization();
+      setFrontendRuntimeStatus("Your sign-in was accepted, but the project data request failed. Read the workspace error below and retry after the service is available.", "error");
+      return;
+    }
     await loadOperations();
-  } catch {
-    showSharedWorkspaceMigrationGate(null, "Workspace sign-in or migration status could not be verified. The application modules remain locked.");
+    setFrontendRuntimeStatus("");
+    finishInitialization();
+  } catch (error) {
+    setWorkspaceAuthState("unknown");
+    showSharedWorkspaceMigrationGate(null, "Workspace startup could not be verified: " + (error?.message || "Unexpected browser or network error") + ". The application modules remain locked.");
+    setFrontendRuntimeStatus("Workspace startup failed before module data could load. Reload the page; if it repeats, share the visible error with the maintainer.", "error");
+    finishInitialization();
   }
 };
 
