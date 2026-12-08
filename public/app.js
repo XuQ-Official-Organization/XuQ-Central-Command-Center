@@ -141,7 +141,7 @@ const githubSignOut = document.querySelector("#github-sign-out");
 if (githubSignOut) githubSignOut.addEventListener("click", async () => {
   githubSignOut.disabled = true;
   try {
-    await fetch("/auth/github/logout", {
+    await fetch("/auth/logout", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: "{}"
