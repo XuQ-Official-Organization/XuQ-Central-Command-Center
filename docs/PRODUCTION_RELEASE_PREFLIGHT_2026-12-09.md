@@ -30,7 +30,7 @@
 - Read-only aggregate state: 1 organization, 2 active memberships (1 owner and 1 operator), 0 legacy owner-partition markers, 17 projects, and 0 agent profiles.
 - `PRAGMA foreign_key_check` returned no violations.
 - `PRAGMA integrity_check` was denied by Cloudflare with `SQLITE_AUTH`; full database integrity is therefore not verified.
-- Application backup/restore receipt table currently has 0 receipts. This does not establish whether Cloudflare-managed backups exist; a verified backup/export and restore plan is still required before schema changes.
+- Application backup/restore receipt table currently has 0 receipts. The D1 database reports storage version `production`, and the read-only Time Travel bookmark endpoint returned a current bookmark. Cloudflare documents Time Travel as always enabled for production D1, with retention dependent on Workers plan (7 days Free / 30 days Paid). The exact bookmark is intentionally not stored in this public repository; capture a fresh bookmark immediately before migration. A restore is destructive and must be explicitly approved. A full SQL export was not run because Cloudflare warns that an in-progress export blocks D1 queries until completion.
 
 ## Migration preflight
 
@@ -46,7 +46,7 @@
 
 ## Release gates still open
 
-1. Obtain and verify a production D1 backup/export and a practical restore plan.
+1. Immediately before migration, capture and retain the current D1 Time Travel bookmark outside the public repository; verify the plan's retention window and prepare the restore procedure. Do not run a full SQL export during active traffic unless an approved maintenance window is available.
 2. Obtain explicit approval, then apply migrations 0032 and 0033 in order and verify the resulting ledger/schema.
 3. Obtain explicit production deployment approval, then deploy the exact reviewed main artifact corresponding to `50c1994270b21727c11d0831dff972e38c891c6e` (or a newer fully checked main SHA), preserving all existing bindings/secrets.
 4. Resolve the intended GitHub-Owner versus Cloudflare-member edge-access policy without opening the app to all organization members.
