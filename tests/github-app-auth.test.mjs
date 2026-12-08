@@ -64,15 +64,24 @@ test("installation token minting sends a short-lived App JWT and returns token o
   const { pair, pkcs8Pem } = await makeKeys();
   const now = 1_800_000_000_000;
   let request;
+  const requests = [];
   const result = await createGitHubInstallationToken({
     GITHUB_APP_ID: "123456",
     GITHUB_APP_PRIVATE_KEY: pkcs8Pem
   }, "987654", async (url, init) => {
     request = { url: String(url), init };
+    requests.push(request);
+    if (init.method === "GET") return new Response(JSON.stringify({
+      id: 987654, app_id: 123456,
+      account: { id: 7654321, login: "XuQ-Official-Organization", type: "Organization" }
+    }), { status: 200, headers: { "Content-Type": "application/json" } });
     return new Response(JSON.stringify({ token: "ghs_" + "x".repeat(32), expires_at: new Date(now + 3_600_000).toISOString() }), {
       status: 201, headers: { "Content-Type": "application/json" }
     });
   }, now);
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].url, "https://api.github.com/app/installations/987654");
+  assert.equal(requests[0].init.method, "GET");
   assert.equal(request.url, "https://api.github.com/app/installations/987654/access_tokens");
   assert.equal(request.init.method, "POST");
   assert.match(request.init.headers.Authorization, /^Bearer /);
@@ -94,7 +103,9 @@ test("installation token minting rejects invalid IDs, provider failures, and mal
   const env = { GITHUB_APP_ID: "123456", GITHUB_APP_PRIVATE_KEY: pkcs8Pem };
   await assert.rejects(() => createGitHubInstallationToken(env, "../1", async () => new Response()), /github_installation_id_invalid/);
   await assert.rejects(() => createGitHubInstallationToken(env, "123", async () => new Response("{}", { status: 403 }), 1_800_000_000_000), /github_installation_authorization_failed/);
-  await assert.rejects(() => createGitHubInstallationToken(env, "123", async () => new Response(JSON.stringify({ token: "x", expires_at: "invalid" }), { status: 201 }), 1_800_000_000_000), /github_installation_response_invalid/);
+  await assert.rejects(() => createGitHubInstallationToken(env, "123", async (url, init) => init.method === "GET"
+    ? new Response(JSON.stringify({ id: 123, app_id: 123456, account: { id: 7654321, login: "XuQ-Official-Organization", type: "Organization" } }), { status: 200 })
+    : new Response(JSON.stringify({ token: "x", expires_at: "invalid" }), { status: 201 }), 1_800_000_000_000), /github_installation_response_invalid/);
 });
 
 
@@ -155,4 +166,21 @@ test("GitHub installation verification rejects an installation outside the XûQ 
       account: { id: 7654321, login: "Another-Organization", type: "Organization" }
     }), { status: 200 })
   ), /github_installation_response_invalid/);
+});
+
+
+test("installation token minting rechecks and rejects an installation outside XûQ before token issuance", async () => {
+  const { createGitHubInstallationToken } = await loadAuth();
+  const { pkcs8Pem } = await makeKeys();
+  const env = { GITHUB_APP_ID: "123456", GITHUB_APP_PRIVATE_KEY: pkcs8Pem };
+  let tokenEndpointCalled = false;
+  await assert.rejects(() => createGitHubInstallationToken(env, "987654", async (url, init) => {
+    if (init.method === "GET") return new Response(JSON.stringify({
+      id: 987654, app_id: 123456,
+      account: { id: 7654321, login: "Another-Organization", type: "Organization" }
+    }), { status: 200 });
+    tokenEndpointCalled = true;
+    return new Response("{}", { status: 201 });
+  }, 1_800_000_000_000), /github_installation_response_invalid/);
+  assert.equal(tokenEndpointCalled, false);
 });
