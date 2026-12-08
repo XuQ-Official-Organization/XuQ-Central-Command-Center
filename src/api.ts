@@ -204,7 +204,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     return json({ error: "Workspace initialization is unavailable. No successful initialization was confirmed." }, 503);
   }
   if (request.method === "GET" && path === "/api/organization/legacy-data-migration/preview") {
-    return json(await getSharedWorkspaceMigrationPreview(env));
+    return json({ ...(await getSharedWorkspaceMigrationPreview(env)), canApply: actorRole === "owner" });
   }
   if (request.method === "POST" && path === "/api/organization/legacy-data-migration/apply") {
     const body = await readSmallJson(request, 4096);
