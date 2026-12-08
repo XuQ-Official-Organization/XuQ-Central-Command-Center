@@ -108,7 +108,7 @@ test("agent version history updates the profile atomically and retains immutable
     assert.equal(restored.created_by, "actor-a");
     assert.match(restored.change_note, /^Restore from version 1:/);
     const restoredProfile = database.prepare("SELECT display_name, role, description, capabilities_json FROM agent_profiles WHERE id = 'agent-a'").get();
-    assert.deepEqual(restoredProfile, {
+    assert.deepEqual({ ...restoredProfile }, {
       display_name: "Research Agent", role: "Research", description: "Research only", capabilities_json: "[]"
     });
     assert.deepEqual(database.prepare("SELECT version_number FROM agent_versions WHERE owner_id = 'owner-a' AND agent_id = 'agent-a' ORDER BY version_number").all().map((row) => row.version_number), [1, 2, 3]);
