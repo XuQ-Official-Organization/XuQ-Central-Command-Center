@@ -30,14 +30,16 @@ const isOwnerOnlyOperation = (method: string, path: string): boolean => {
   return false;
 };
 
-const isReadOnlyOperation = (method: string, path: string): boolean =>
-  method.toUpperCase() === "POST" && path === "/api/import/preview";
+const isViewerAllowedOperation = (method: string, path: string): boolean =>
+  method.toUpperCase() === "POST" &&
+  (path === "/api/import/preview" || path === "/api/organization-invitations/accept");
 
 const isAdministratorOperation = (method: string, path: string): boolean => {
   const verb = method.toUpperCase();
   if (path.startsWith("/api/admin/") && !isReadMethod(verb)) return true;
   if (path === "/api/organization-invitations" && !isReadMethod(verb)) return true;
-  if (/^\/api\/organization-invitations\/[^/]+$/.test(path) && !isReadMethod(verb)) return true;
+  if (/^\/api\/organization-invitations\/[^/]+$/.test(path) &&
+      path !== "/api/organization-invitations/accept" && !isReadMethod(verb)) return true;
   if (/^\/api\/organizations\/[^/]+\/(?:members|invitations)$/.test(path) && !isReadMethod(verb)) return true;
   if (/^\/api\/organizations\/[^/]+\/invitations\/[^/]+$/.test(path) && !isReadMethod(verb)) return true;
   if (/^\/api\/organizations\/[^/]+\/members\/[^/]+$/.test(path) && !isReadMethod(verb)) return true;
@@ -65,7 +67,7 @@ export function authorizeWorkspaceRoute(
       : { allowed: false, reason: "administrator_required" };
   }
 
-  if (isReadMethod(method) || isReadOnlyOperation(method, path)) return { allowed: true, reason: "allowed" };
+  if (isReadMethod(method) || isViewerAllowedOperation(method, path)) return { allowed: true, reason: "allowed" };
   if (role === "viewer") return { allowed: false, reason: "read_only_role" };
   return { allowed: true, reason: "allowed" };
 }
