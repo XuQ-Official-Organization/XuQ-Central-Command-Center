@@ -4,7 +4,7 @@
 - Explicit POST endpoint `/api/organization/bootstrap`; it is never invoked by page load or GET.
 - The endpoint uses the authenticated Cloudflare Access JWT subject supplied by the Worker authentication boundary.
 - The exact server-side `ORGANIZATION_BOOTSTRAP_OWNER_SUBJECT` must match. Email, display name, browser input, GitHub username, and GitHub App installation identity are not accepted.
-- Migration `0027_organization_tenant_identity.sql` enforces one internal workspace with a unique expression index.
+- Migration `0027_organization_tenant_identity.sql` scopes atomic initial-owner creation to the fixed canonical workspace ID; other organization records remain supported by the existing membership model.
 - An `AFTER INSERT` trigger creates the first active owner membership and append-only bootstrap audit event in the same database transaction.
 - The Organization UI exposes an explicit confirmation action only when no active organization membership is returned.
 - The bootstrap service is idempotent and fails closed if the trusted subject is missing or does not match.
