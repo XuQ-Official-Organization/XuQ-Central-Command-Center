@@ -48,7 +48,7 @@ export async function getAgentGovernanceOverview(env: Env, ownerId: string): Pro
 
 export async function createAgentVersion(
   env: Env, ownerId: string, actorId: string, agentId: string,
-  input: { displayName?: string; role?: string; description?: string; capabilities?: string[]; changeNote: string }
+  input: { displayName?: string; role?: string; description?: string; capabilities?: string[]; agentType?: "ai" | "human" | "system"; providerKey?: string | null; modelKey?: string | null; operatingMode?: "manual_only" | "approval_required"; changeNote: string }
 ): Promise<Record<string, unknown>> {
   const current = await env.DB.prepare("SELECT * FROM agent_profiles WHERE id = ? AND owner_id = ?")
     .bind(agentId, ownerId).first<Record<string, unknown>>();
@@ -62,6 +62,14 @@ export async function createAgentVersion(
     catch { return []; }
   })();
   const cleanCapabilities = [...new Set(capabilities.map((x) => x.trim()).filter(Boolean))].slice(0, 20);
+  const agentType = input.agentType ?? String(current.agent_type) as "ai" | "human" | "system";
+  const providerKey = input.providerKey === undefined ? current.provider_key as string | null : input.providerKey?.trim() || null;
+  const modelKey = input.modelKey === undefined ? current.model_key as string | null : input.modelKey?.trim() || null;
+  const operatingMode = input.operatingMode ?? String(current.operating_mode) as "manual_only" | "approval_required";
+  if (!["ai", "human", "system"].includes(agentType)) throw new Error("agent_type_invalid");
+  if (!["manual_only", "approval_required"].includes(operatingMode)) throw new Error("agent_mode_invalid");
+  if (providerKey && !/^[a-z0-9][a-z0-9_-]{0,39}$/i.test(providerKey)) throw new Error("agent_provider_invalid");
+  if (modelKey && !/^[a-z0-9][a-z0-9._:/-]{0,99}$/i.test(modelKey)) throw new Error("agent_model_invalid");
   const changeNote = input.changeNote.trim();
   if (!displayName || displayName.length > 100) throw new Error("agent_name_invalid");
   if (!role || role.length > 80) throw new Error("agent_role_invalid");
@@ -69,14 +77,14 @@ export async function createAgentVersion(
   if (changeNote.length < 1 || changeNote.length > 500) throw new Error("agent_version_note_invalid");
   if (cleanCapabilities.some((x) => x.length > 80)) throw new Error("agent_capability_invalid");
   const snapshot = {
-    display_name: displayName, role, description, agent_type: current.agent_type,
-    provider_key: current.provider_key, model_key: current.model_key,
-    capabilities_json: JSON.stringify(cleanCapabilities), operating_mode: current.operating_mode
+    display_name: displayName, role, description, agent_type: agentType,
+    provider_key: providerKey, model_key: modelKey,
+    capabilities_json: JSON.stringify(cleanCapabilities), operating_mode: operatingMode
   };
   const versionId = crypto.randomUUID();
   const results = await env.DB.batch([
-    env.DB.prepare("UPDATE agent_profiles SET display_name = ?, role = ?, description = ?, capabilities_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND updated_at = ? AND display_name = ? AND role = ? AND description = ? AND capabilities_json = ? AND status <> 'archived'")
-      .bind(displayName, role, description, JSON.stringify(cleanCapabilities), agentId, ownerId, current.updated_at, current.display_name, current.role, current.description, current.capabilities_json),
+    env.DB.prepare("UPDATE agent_profiles SET display_name = ?, role = ?, description = ?, agent_type = ?, provider_key = ?, model_key = ?, capabilities_json = ?, operating_mode = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND updated_at = ? AND display_name = ? AND role = ? AND description = ? AND agent_type = ? AND provider_key IS ? AND model_key IS ? AND capabilities_json = ? AND operating_mode = ? AND status <> 'archived'")
+      .bind(displayName, role, description, agentType, providerKey, modelKey, JSON.stringify(cleanCapabilities), operatingMode, agentId, ownerId, current.updated_at, current.display_name, current.role, current.description, current.agent_type, current.provider_key, current.model_key, current.capabilities_json, current.operating_mode),
     env.DB.prepare("INSERT INTO agent_versions (id, owner_id, agent_id, version_number, profile_snapshot_json, change_note, created_by) SELECT ?, ?, ?, COALESCE(MAX(version_number),0)+1, ?, ?, ? FROM agent_versions WHERE owner_id = ? AND agent_id = ? AND changes() = 1")
       .bind(versionId, ownerId, agentId, JSON.stringify(snapshot), changeNote, actorId, ownerId, agentId),
     env.DB.prepare("INSERT INTO agent_events (id, owner_id, agent_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'agent.version.created', ? WHERE changes() = 1")
@@ -121,14 +129,25 @@ export async function restoreAgentVersion(
     throw new Error("agent_version_snapshot_invalid");
   }
 
+  const agentType = snapshot.agent_type;
+  const operatingMode = snapshot.operating_mode;
+  const providerKey = snapshot.provider_key;
+  const modelKey = snapshot.model_key;
+  if (!["ai", "human", "system"].includes(String(agentType)) ||
+      !["manual_only", "approval_required"].includes(String(operatingMode)) ||
+      !(providerKey === null || typeof providerKey === "string") ||
+      !(modelKey === null || typeof modelKey === "string")) {
+    throw new Error("agent_version_snapshot_invalid");
+  }
   const note = changeNote.trim();
   if (!note || note.length > 400) throw new Error("agent_version_note_invalid");
   const restoreNote = `Restore from version ${source.version_number}: ${note}`;
   return createAgentVersion(env, ownerId, actorId, agentId, {
-    displayName,
-    role,
-    description,
-    capabilities,
+    displayName, role, description, capabilities,
+    agentType: agentType as "ai" | "human" | "system",
+    providerKey: providerKey as string | null,
+    modelKey: modelKey as string | null,
+    operatingMode: operatingMode as "manual_only" | "approval_required",
     changeNote: restoreNote
   });
 }
