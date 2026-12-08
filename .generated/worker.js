@@ -1947,6 +1947,29 @@ async function acceptOrganizationInvitation(env, input) {
 }
 __name(acceptOrganizationInvitation, "acceptOrganizationInvitation");
 
+// src/operations/organization-bootstrap-service.ts
+var WORKSPACE_ID = "xuq-central-command-center";
+async function bootstrapXuqOrganization(env, authenticatedSubject) {
+  const configuredSubject = env.ORGANIZATION_BOOTSTRAP_OWNER_SUBJECT?.trim();
+  if (!configuredSubject || configuredSubject.length > 255 || !authenticatedSubject || authenticatedSubject !== configuredSubject) return { status: "not_authorized" };
+  try {
+    const existing = await env.DB.prepare("SELECT id FROM organizations WHERE id = ? LIMIT 1").bind(WORKSPACE_ID).first();
+    if (existing) return { status: "already_initialized" };
+    const result = await env.DB.prepare("INSERT INTO organizations (id, display_name, status, created_by_subject) SELECT ?, ?, 'active', ? WHERE NOT EXISTS (SELECT 1 FROM organizations WHERE id = ?)").bind(WORKSPACE_ID, "X\xFBQ Central Command Center", authenticatedSubject, WORKSPACE_ID).run();
+    if (Number(result.meta?.changes ?? 0) === 1) return { status: "created", organization_id: WORKSPACE_ID };
+    const after = await env.DB.prepare("SELECT id FROM organizations WHERE id = ? LIMIT 1").bind(WORKSPACE_ID).first();
+    return after ? { status: "already_initialized" } : { status: "unavailable" };
+  } catch {
+    try {
+      const after = await env.DB.prepare("SELECT id FROM organizations WHERE id = ? LIMIT 1").bind(WORKSPACE_ID).first();
+      return after ? { status: "already_initialized" } : { status: "unavailable" };
+    } catch {
+      return { status: "unavailable" };
+    }
+  }
+}
+__name(bootstrapXuqOrganization, "bootstrapXuqOrganization");
+
 // src/operations/task-service.ts
 var TASK_STATUSES = /* @__PURE__ */ new Set(["inbox", "ready", "in_progress", "blocked", "completed", "cancelled"]);
 var TASK_PRIORITIES = /* @__PURE__ */ new Set(["low", "normal", "high", "urgent"]);
@@ -6122,6 +6145,17 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
       return json({ error: "The mutation rate-limit service is unavailable until migration 0023 is applied." }, 503);
     }
   }
+  if (request4.method === "POST" && path === "/api/organization/bootstrap") {
+    const body = await readSmallJson(request4, 1024);
+    if (!body || body.confirm !== "initialize-xuq-workspace") {
+      return json({ error: "Explicit workspace initialization confirmation is required." }, 400);
+    }
+    const result = await bootstrapXuqOrganization(env, ownerId);
+    if (result.status === "created") return json({ organization_id: result.organization_id, status: result.status }, 201);
+    if (result.status === "already_initialized") return json({ status: result.status }, 409);
+    if (result.status === "not_authorized") return json({ error: "This authenticated identity is not authorized to initialize the X\xFBQ workspace." }, 403);
+    return json({ error: "Workspace initialization is unavailable. No successful initialization was confirmed." }, 503);
+  }
   if (request4.method === "POST" && path === "/api/import/restore") {
     if (env.BACKUP_V2_RESTORE_ENABLED !== "true") {
       return json({ error: "Backup v2 restore execution is disabled by the workspace owner.", code: "backup_restore_disabled" }, 404);
@@ -8655,8 +8689,8 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
 __name(handleApi, "handleApi");
 
 // src/index.ts
-import indexHtml from "./17f6fcc8d5868b0d0a033c20b3dc4174c4a17b85-index.html";
-import appJs from "./8870d0891e421c58efd698d199d88dac2684939a-app.js.txt";
+import indexHtml from "./2eabc0a19e5d3c6f96e3a830729c191456bc8420-index.html";
+import appJs from "./dfc33e5ac6def782dae6d406ac61f20ad34202dd-app.js.txt";
 import stylesCss from "./4555a1b54eedb8dbd20c64b13d72e419748c642a-styles.css.txt";
 import serviceWorker from "./329f05688b0504943f63baa16a24a5ad6fd93a2c-sw.js.txt";
 var securityHeaders = {

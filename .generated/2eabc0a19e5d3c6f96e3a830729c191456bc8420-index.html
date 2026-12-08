@@ -627,6 +627,11 @@
           <label for="organization-context-select">Organization<select id="organization-context-select"><option value="">Load available organizations</option></select></label>
           <p id="organization-context-notice" class="integration-empty" role="status" aria-live="polite">Organization membership is resolved from your authenticated identity.</p>
         </section>
+        <section id="organization-bootstrap-panel" class="integration-block admin-card" aria-labelledby="organization-bootstrap-title" hidden>
+          <div class="integration-block-heading"><div><h3 id="organization-bootstrap-title">Initialize the private XûQ workspace</h3><p>One-time setup for the single XûQ Central Command Center organization. Only the server-configured Cloudflare Access subject can complete this action.</p></div></div>
+          <p id="organization-bootstrap-notice" class="integration-empty" role="status" aria-live="polite">No active organization membership was found. Initialization is available only after the workspace owner configures the trusted Access subject and applies the reviewed database migration.</p>
+          <button id="organization-bootstrap-button" class="primary-button" type="button">Initialize XûQ workspace</button>
+        </section>
         <div class="admin-grid">
           <section class="integration-block admin-card" aria-labelledby="organization-profile-title"><div class="integration-block-heading"><div><h3 id="organization-profile-title">Organization profile</h3><p>Current owner-scoped workspace identity.</p></div></div><div id="organization-profile" class="integration-list"><div class="loading">Loading profile…</div></div></section>
           <section class="integration-block admin-card" aria-labelledby="organization-members-title">
