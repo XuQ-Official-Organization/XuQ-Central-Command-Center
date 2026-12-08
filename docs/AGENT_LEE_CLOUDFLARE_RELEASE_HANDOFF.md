@@ -48,6 +48,18 @@ This section supersedes the older warning below that the connector identity was 
 - **Applied migration ledger:** exactly `0001_init.sql` through `0025_knowledge_search_tokens.sql` are present. `0026_project_dependencies.sql` and `0027_organization_tenant_identity.sql` are not applied. No migration was run.
 - **D1 size metadata:** `1,134,592` bytes. The table-list and migration-ledger SELECT queries reported `rows_written: 0` and `changed_db: false`.
 
+#### Critical Access policy account-boundary mismatch
+
+A read-only lookup of the Access application for `xuq-central-command-center.xuq-official.workers.dev` returned:
+
+- Application: `XûQ Central Command Center`.
+- Application ID: `89ed4422-549a-4327-8b5e-77e8386b20f6`.
+- Allow policy: `Allow current members of Elianssotero11 Cloudflare account`.
+- The policy's `cloudflare_account_member.account_id` is `a1f8eb2d2aa4d7d575b614b1f23b1236` (the Elianssotero11 account), **not** the intended XûQ Command Center account `f21caef01c1871c0b0212b04a58a0cc0`.
+- This conflicts with the owner's requirement that eligibility be checked against the current member roster of the intended XûQ account. The connected user is a current member of the intended account, but the Access allow policy currently references a different account boundary.
+
+**Release-blocking security finding:** do not treat the existing Access policy as satisfying the intended-account membership requirement. Agent Lee/owner must review the exact application policy and, after explicit authorization, replace the account-member condition with the intended account ID (or another owner-approved identity policy), then verify both allowed and denied identities. Do not change the policy as part of this read-only audit. Until corrected and tested, Access membership enforcement is not accepted for production.
+
 #### Updated Cloudflare preflight assessment
 
 The former connector/account identity mismatch is resolved for read-only preflight: the connected profile is a currently accepted member of the intended account and the returned role list includes broad Worker and D1 administration permissions. The user's current 2FA is enabled, but account-wide 2FA enforcement is disabled. The latest production deployment itself labels the release partial. D1 migrations 0026/0027 remain pending. The D1 table-count inconsistency is characterized: the metadata endpoint says zero while direct `sqlite_master` count returns 69 application tables. These facts do **not** authorize any production write, migration, setting change, secret change, merge or deployment.
