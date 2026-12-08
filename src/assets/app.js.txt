@@ -2136,8 +2136,9 @@ const loadSecurity = async () => {
   const vault = vaultResult.status === "fulfilled" ? vaultResult.value.credential_vault : null;
   const vaultTotal = Number(vault?.total_credentials || 0);
   const vaultRotation = Number(vault?.rotation_required_count || 0);
+  const vaultUnavailable = Number(vault?.unavailable_credential_count || 0);
   $("#security-credential-vault").textContent = vault
-    ? `${vault.algorithm || "Encryption"} · active key v${vault.active_key_version ?? "not configured"} · ${vault.configuration_status || "unknown"} · ${vaultTotal} encrypted credential(s) · ${vaultRotation} require rotation · rotation execution disabled.`
+    ? `${vault.algorithm || "Encryption"} · active key v${vault.active_key_version ?? "not configured"} · ${vault.configuration_status || "unknown"} · ${vaultTotal} encrypted credential(s) · ${vaultRotation} require rotation · ${vaultUnavailable} unavailable with configured keys · rotation execution disabled.`
     : "Credential vault inventory unavailable. No secret values are displayed.";
   const operations=operationsResult.status==="fulfilled"?operationsResult.value:null;
   const admin=adminResult.status==="fulfilled"?adminResult.value:null;
