@@ -18,6 +18,7 @@
 **Active implementation branch:** `fix/credential-vault-test-newlines-2026-12-08`  
 **Latest verified application commit:** `e6545a63e3a9f1f458f62c9eadd447a947be15f9`  
 **Overall state:** In progress. Not production-ready.
+> - Documentation handoff PR: #113 (draft, open, unmerged), branch `docs/claude-execution-handoff-2026-12-09`, targeting `main`; latest reviewed PR head at creation was `cc2bfd08dc1796125dd676a517b7d85405b4c760`. The PR contains the permanent master prompt and refreshed continuation/ledger/gap-register records. Recheck the live PR head and checks before any review-state change. Do not merge without explicit owner approval.
 
 ## Status vocabulary
 
