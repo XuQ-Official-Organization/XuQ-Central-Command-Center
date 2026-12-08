@@ -17,7 +17,7 @@ const isOwnerOnlyOperation = (method: string, path: string): boolean => {
   if (path.startsWith("/api/import/restore")) return true;
   if (/^\/api\/approvals\/[^/]+\/decision$/.test(path)) return true;
   if (path === "/api/provider-connections" && verb !== "GET") return true;
-  if (/^\/api\/provider-connections\/[^/]+(?:\/credential|\/check|\/discover|\/disconnect)$/.test(path)) return true;
+  if (/^\/api\/provider-connections\/[^/]+\/(?:check|discover)$/.test(path)) return true;
   if (/^\/api\/provider-connections\/[^/]+$/.test(path) && !isReadMethod(verb)) return true;
   if (path === "/api/provider-connections/verify" && !isReadMethod(verb)) return true;
   if (path === "/api/ai-provider-connections" && !isReadMethod(verb)) return true;
