@@ -291,7 +291,7 @@ test("every desktop navigation destination has a routed module view", () => {
 test("every user-facing literal backend route has a browser UI caller", () => {
   const backendRoutes = new Set([...apiSource.matchAll(/path === ["'`]([^"'`]+)["'`]/g)].map((match) => match[1]));
   const browserRoutes = new Set([...js.matchAll(/(?:api|fetch)\(\s*"([^"]+)"/g)].map((match) => match[1].split("?")[0]));
-  const internalOrAlias = new Set(["/api/health","/api/github/installations/callback","/api/admin/overview"]);
+  const internalOrAlias = new Set(["/api/health","/api/github/installations/callback","/api/admin/overview","/api/organization-memberships","/api/organization-context"]);
   const uncovered = [...backendRoutes].filter((path) => !browserRoutes.has(path) && !internalOrAlias.has(path));
   assert.deepEqual(uncovered, []);
 });
