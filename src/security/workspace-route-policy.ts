@@ -40,9 +40,9 @@ const isAdministratorOperation = (method: string, path: string): boolean => {
   if (path === "/api/organization-invitations" && !isReadMethod(verb)) return true;
   if (/^\/api\/organization-invitations\/[^/]+$/.test(path) &&
       path !== "/api/organization-invitations/accept" && !isReadMethod(verb)) return true;
-  if (/^\/api\/organizations\/[^/]+\/(?:members|invitations)$/.test(path) && !isReadMethod(verb)) return true;
-  if (/^\/api\/organizations\/[^/]+\/invitations\/[^/]+$/.test(path) && !isReadMethod(verb)) return true;
-  if (/^\/api\/organizations\/[^/]+\/members\/[^/]+$/.test(path) && !isReadMethod(verb)) return true;
+  if (/^\/api\/organizations\/[^/]+\/(?:members|invitations)$/.test(path)) return true;
+  if (/^\/api\/organizations\/[^/]+\/invitations\/[^/]+$/.test(path)) return true;
+  if (/^\/api\/organizations\/[^/]+\/members\/[^/]+$/.test(path)) return true;
   if (path === "/api/knowledge/index/backfill" || path === "/api/knowledge/index/verify") return true;
   if (path === "/api/audit-events/export" || path === "/api/audit-events") return true;
   if (/^\/api\/organizations\/[^/]+\/audit-events$/.test(path)) return true;
