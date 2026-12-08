@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
+import ts from "typescript";
 
 const read = (path) => readFile(new URL("../" + path, import.meta.url), "utf8");
 const tables = [
@@ -23,10 +24,54 @@ const tables = [
 const legacyA = "7752c0c5-b541-5312-8390-12f1fbeec116";
 const legacyB = "cefa0d78-f9f8-55a4-a036-a011064e4502";
 const workspace = "xuq-central-command-center";
+const actor = "github:12345";
+let moduleSequence = 0;
+
+class D1Statement {
+  constructor(database, sql) { this.database = database; this.sql = sql; this.values = []; }
+  bind(...values) { this.values = values; return this; }
+  async first() { return this.database.prepare(this.sql).get(...this.values) ?? null; }
+  async run() {
+    const result = this.database.prepare(this.sql).run(...this.values);
+    return { meta: { changes: Number(result.changes) } };
+  }
+}
+
+function d1(database) {
+  return {
+    prepare(sql) { return new D1Statement(database, sql); },
+    async batch(statements) {
+      database.exec("BEGIN");
+      try {
+        const results = statements.map((statement) => {
+          if (/^\\s*SELECT\\b/i.test(statement.sql)) {
+            return { results: database.prepare(statement.sql).all(...statement.values) };
+          }
+          const result = database.prepare(statement.sql).run(...statement.values);
+          return { meta: { changes: Number(result.changes) } };
+        });
+        database.exec("COMMIT");
+        return results;
+      } catch (error) {
+        database.exec("ROLLBACK");
+        throw error;
+      }
+    }
+  };
+}
+
+async function loadMigrationService() {
+  const source = await read("src/operations/shared-workspace-migration-service.ts");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  return import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64") + "#" + (++moduleSequence));
+}
 
 function fixture() {
-  const db = new DatabaseSync(":memory:");
-  db.exec(`
+  const database = new DatabaseSync(":memory:");
+  database.exec(`
+    CREATE TABLE shortcuts (id TEXT PRIMARY KEY);
     CREATE TABLE organizations (
       id TEXT PRIMARY KEY CHECK(length(id) BETWEEN 16 AND 80),
       display_name TEXT NOT NULL,
@@ -35,98 +80,129 @@ function fixture() {
       created_at TEXT DEFAULT CURRENT_TIMESTAMP,
       updated_at TEXT DEFAULT CURRENT_TIMESTAMP
     );
-  `);
-  db.exec(`
-    CREATE TABLE organization_memberships (
-      organization_id TEXT NOT NULL,
-      subject_id TEXT NOT NULL,
-      role TEXT NOT NULL,
-      status TEXT NOT NULL,
-      invited_by_subject TEXT,
-      joined_at TEXT,
-      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-      updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
-      PRIMARY KEY(organization_id, subject_id)
+    CREATE TABLE admin_audit_events (
+      id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, actor_id TEXT NOT NULL,
+      event_type TEXT NOT NULL, target_type TEXT NOT NULL, target_id TEXT NOT NULL,
+      details_json TEXT NOT NULL DEFAULT '{}', created_at TEXT DEFAULT CURRENT_TIMESTAMP
     );
-    CREATE TABLE organization_invitations (id TEXT PRIMARY KEY, organization_id TEXT NOT NULL, invitee_email_sha256 TEXT NOT NULL, token_sha256 TEXT NOT NULL UNIQUE, role TEXT NOT NULL, status TEXT NOT NULL, invited_by_subject TEXT NOT NULL, expires_at TEXT NOT NULL, accepted_by_subject TEXT, accepted_at TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP);
-    CREATE TABLE organization_audit_events (id TEXT PRIMARY KEY, organization_id TEXT NOT NULL, actor_subject TEXT NOT NULL, event_type TEXT NOT NULL, target_subject TEXT, details_json TEXT NOT NULL DEFAULT '{}', created_at TEXT DEFAULT CURRENT_TIMESTAMP);
   `);
   for (const name of tables) {
     if (name === "projects") {
-      db.exec("CREATE TABLE projects (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, parent_id TEXT, status TEXT NOT NULL, sort_order INTEGER NOT NULL)");
+      database.exec("CREATE TABLE projects (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, parent_id TEXT, status TEXT NOT NULL, sort_order INTEGER NOT NULL)");
     } else if (name === "admin_account_profiles") {
-      db.exec("CREATE TABLE admin_account_profiles (owner_id TEXT PRIMARY KEY, organization_display_name TEXT NOT NULL DEFAULT 'XûQ')");
+      database.exec("CREATE TABLE admin_account_profiles (owner_id TEXT PRIMARY KEY)");
     } else if (name === "admin_memberships") {
-      db.exec("CREATE TABLE admin_memberships (owner_id TEXT NOT NULL, subject_id TEXT NOT NULL, role TEXT NOT NULL, status TEXT NOT NULL, PRIMARY KEY(owner_id, subject_id))");
-    } else if (name === "admin_audit_events") {
-      db.exec("CREATE TABLE admin_audit_events (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, actor_id TEXT NOT NULL, event_type TEXT NOT NULL, target_type TEXT NOT NULL, target_id TEXT NOT NULL, details_json TEXT NOT NULL DEFAULT '{}', created_at TEXT DEFAULT CURRENT_TIMESTAMP)");
+      database.exec("CREATE TABLE admin_memberships (owner_id TEXT NOT NULL, subject_id TEXT NOT NULL, role TEXT NOT NULL, status TEXT NOT NULL, PRIMARY KEY(owner_id, subject_id))");
     } else {
-      db.exec(`CREATE TABLE ${name} (owner_id TEXT NOT NULL)`);
+      database.exec(`CREATE TABLE ${name} (owner_id TEXT NOT NULL)`);
     }
   }
-  return db;
+  return { database, DB: d1(database) };
 }
 
-test("shared-workspace migration preserves all 17 project rows and consolidates both owner partitions", async () => {
-  const db = fixture();
+async function applyBaseSchema(database, withWorkspace = true) {
+  database.exec(await read("migrations/0027_organization_tenant_identity.sql"));
+  database.exec(await read("migrations/0028_external_identity_and_sessions.sql"));
+  database.exec(await read("migrations/0029_shared_workspace_owner_partition.sql"));
+  database.exec(await read("migrations/0030_shared_workspace_admin_audit_actor.sql"));
+  if (withWorkspace) {
+    database.prepare("INSERT INTO organizations (id, display_name, status, created_by_subject) VALUES (?, ?, 'active', ?)")
+      .run(workspace, "XûQ Central Command Center", actor);
+  }
+}
+
+function seedReviewedProductionBaseline(database) {
+  const insert = database.prepare("INSERT INTO projects (id, owner_id, name, kind, parent_id, status, sort_order) VALUES (?, ?, ?, ?, ?, 'active', ?)");
+  const legacyNames = ["XûQ","aûXQént","CheckmaîtréX App","CheckmaîtréX Chess Academy","CheckmaîtréX Chess Club","CheckmaîtréX Media","CheckmaîtréX Official Store","StickX"];
+  legacyNames.forEach((name, index) => insert.run("legacy-" + index, legacyA, name, "project", null, index));
+  const current = [
+    ["current-0","XûQ","business",null],["current-1","aûXQént","system","current-0"],
+    ["current-2","CheckmaîtréX","business","current-0"],["current-3","CheckmaîtréX App","project","current-2"],
+    ["current-4","CheckmaîtréX Chess Academy","project","current-2"],["current-5","CheckmaîtréX Chess Club","project","current-2"],
+    ["current-6","CheckmaîtréX Media","project","current-2"],["current-7","CheckmaîtréX Official Store","project","current-2"],
+    ["current-8","StickX","business","current-0"]
+  ];
+  current.forEach(([id,name,kind,parent], index) => insert.run(id, legacyB, name, kind, parent, index));
+
+  database.prepare("INSERT INTO admin_account_profiles (owner_id) VALUES (?)").run(legacyB);
+  database.prepare("INSERT INTO admin_memberships (owner_id, subject_id, role, status) VALUES (?, ?, 'owner', 'active')").run(legacyB, legacyB);
+  for (const table of [
+    "admin_notification_preferences","admin_preferences","ai_provider_policy",
+    "central_agent_profiles","mcp_policy"
+  ]) {
+    database.prepare(`INSERT INTO ${table} (owner_id) VALUES (?)`).run(legacyB);
+  }
+}
+
+test("dry run matches the audited 17-project, 7-control-plane baseline and apply preserves all records", async () => {
+  const { database, DB } = fixture();
   try {
-    db.exec(await read("migrations/0027_organization_tenant_identity.sql"));
-    db.exec(await read("migrations/0028_external_identity_and_sessions.sql"));
-    db.prepare("INSERT INTO organizations (id, display_name, status, created_by_subject) VALUES (?, ?, 'active', ?)").run(workspace, "XûQ Central Command Center", "github:12345");
+    await applyBaseSchema(database);
+    seedReviewedProductionBaseline(database);
+    database.prepare("INSERT INTO admin_audit_events (id, owner_id, actor_id, event_type, target_type, target_id) VALUES ('audit-ok', ?, ?, 'profile.updated', 'profile', ?)")
+      .run(workspace, actor, workspace);
+    assert.throws(() => database.prepare("INSERT INTO admin_audit_events (id, owner_id, actor_id, event_type, target_type, target_id) VALUES ('audit-denied', ?, 'unverified-actor', 'profile.updated', 'profile', ?)")
+      .run(workspace, workspace), /administrative audit actor must be an active workspace member/);
 
-    const insert = db.prepare("INSERT INTO projects (id, owner_id, name, kind, parent_id, status, sort_order) VALUES (?, ?, ?, ?, ?, 'active', ?)");
-    const legacyNames = ["XûQ","aûXQént","CheckmaîtréX App","CheckmaîtréX Chess Academy","CheckmaîtréX Chess Club","CheckmaîtréX Media","CheckmaîtréX Official Store","StickX"];
-    legacyNames.forEach((name, index) => insert.run("legacy-" + index, legacyA, name, "project", null, index));
-    const current = [
-      ["current-0","XûQ","business",null],["current-1","aûXQént","system","current-0"],
-      ["current-2","CheckmaîtréX","business","current-0"],["current-3","CheckmaîtréX App","project","current-2"],
-      ["current-4","CheckmaîtréX Chess Academy","project","current-2"],["current-5","CheckmaîtréX Chess Club","project","current-2"],
-      ["current-6","CheckmaîtréX Media","project","current-2"],["current-7","CheckmaîtréX Official Store","project","current-2"],
-      ["current-8","StickX","business","current-0"]
-    ];
-    current.forEach(([id,name,kind,parent], index) => insert.run(id, legacyB, name, kind, parent, index));
-    db.prepare("INSERT INTO admin_account_profiles (owner_id) VALUES (?)").run(legacyB);
-    db.prepare("INSERT INTO admin_memberships (owner_id, subject_id, role, status) VALUES (?, ?, 'owner', 'active')").run(legacyB, legacyB);
+    const service = await loadMigrationService();
+    const before = await service.getSharedWorkspaceMigrationPreview({ DB });
+    assert.equal(before.status, "ready");
+    assert.equal(before.safeToApply, true);
+    assert.equal(before.projectCount, 17);
+    assert.equal(before.controlPlaneRows, 7);
+    assert.equal(before.duplicateNameGroups.length, 8);
+    assert.equal(before.legacyRows, 24);
+    assert.equal(before.canonicalRows, 0);
+    assert.equal(before.unexpectedRows, 0);
+    assert.equal(before.shortcutCount, 0);
+    assert.equal(before.resourceInventoryRows, 0);
+    assert.equal(before.tableCounts.length, 66);
 
-    db.exec(await read("migrations/0029_shared_workspace_owner_partition.sql"));
-    db.exec(await read("migrations/0030_shared_workspace_admin_audit_actor.sql"));
-    db.prepare("INSERT INTO admin_audit_events (id, owner_id, actor_id, event_type, target_type, target_id) VALUES ('audit-ok', ?, 'github:12345', 'profile.updated', 'profile', ?)").run(workspace, workspace);
-    assert.throws(() => db.prepare("INSERT INTO admin_audit_events (id, owner_id, actor_id, event_type, target_type, target_id) VALUES ('audit-denied', ?, 'unverified-actor', 'profile.updated', 'profile', ?)").run(workspace, workspace), /administrative audit actor must be an active workspace member/);
+    const result = await service.applySharedWorkspaceMigration(
+      { DB }, actor, before.fingerprint, "CONSOLIDATE_SHARED_WORKSPACE_DATA"
+    );
+    assert.equal(result.applied, true);
+    assert.equal(result.preview.status, "complete");
+    assert.equal(result.preview.legacyRows, 0);
+    assert.equal(result.preview.canonicalRows, 24);
 
-    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM projects WHERE owner_id = ?").get(workspace).n, 17);
-    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM projects WHERE owner_id IN (?, ?)").get(legacyA, legacyB).n, 0);
-    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM projects WHERE owner_id = ? AND status = 'active'").get(workspace).n, 17);
-    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM projects WHERE owner_id = ? AND name = 'CheckmaîtréX App'").get(workspace).n, 2);
-    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM organization_legacy_owner_partitions WHERE organization_id = ?").get(workspace).n, 2);
-    assert.equal(db.prepare("SELECT owner_id, subject_id FROM admin_memberships").get().owner_id, workspace);
-    assert.equal(db.prepare("SELECT subject_id FROM admin_memberships").get().subject_id, legacyB);
-    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM organization_audit_events WHERE organization_id = ?").get(workspace).n, 1);
-  } finally { db.close(); }
+    assert.equal(database.prepare("SELECT COUNT(*) AS n FROM projects WHERE owner_id = ?").get(workspace).n, 17);
+    assert.equal(database.prepare("SELECT COUNT(*) AS n FROM projects WHERE owner_id IN (?, ?)").get(legacyA, legacyB).n, 0);
+    assert.equal(database.prepare("SELECT COUNT(*) AS n FROM projects WHERE owner_id = ? AND status = 'active'").get(workspace).n, 17);
+    assert.equal(database.prepare("SELECT COUNT(*) AS n FROM projects WHERE owner_id = ? AND name = 'CheckmaîtréX App'").get(workspace).n, 2);
+    assert.equal(database.prepare("SELECT COUNT(*) AS n FROM organization_legacy_owner_partitions WHERE organization_id = ?").get(workspace).n, 2);
+    assert.equal(database.prepare("SELECT owner_id, subject_id FROM admin_memberships").get().owner_id, workspace);
+    assert.equal(database.prepare("SELECT subject_id FROM admin_memberships").get().subject_id, legacyB);
+    assert.equal(database.prepare("SELECT COUNT(*) AS n FROM organization_audit_events WHERE organization_id = ? AND event_type = 'organization.legacy_owner_partitions.consolidated'").get(workspace).n, 1);
+
+    const replay = await service.applySharedWorkspaceMigration(
+      { DB }, actor, before.fingerprint, "CONSOLIDATE_SHARED_WORKSPACE_DATA"
+    );
+    assert.equal(replay.applied, false);
+    assert.equal(replay.preview.status, "complete");
+    assert.equal(database.prepare("SELECT COUNT(*) AS n FROM projects WHERE owner_id = ?").get(workspace).n, 17);
+  } finally {
+    database.close();
+  }
 });
 
-test("shared-workspace migration fails closed when the canonical workspace is not bootstrapped", async () => {
-  const db = fixture();
+test("migration schema can be installed without a workspace, but dry-run and data writes remain blocked", async () => {
+  const { database, DB } = fixture();
   try {
-    db.exec(await read("migrations/0027_organization_tenant_identity.sql"));
-    db.exec(await read("migrations/0028_external_identity_and_sessions.sql"));
-    const sql = await read("migrations/0029_shared_workspace_owner_partition.sql");
-    assert.throws(() => db.exec(sql), /CHECK constraint failed/);
-    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM projects").get().n, 0);
-  } finally { db.close(); }
-});
-
-test("shared-workspace migration is safe to replay and does not deduplicate project rows", async () => {
-  const db = fixture();
-  try {
-    db.exec(await read("migrations/0027_organization_tenant_identity.sql"));
-    db.exec(await read("migrations/0028_external_identity_and_sessions.sql"));
-    db.prepare("INSERT INTO organizations (id, display_name, status, created_by_subject) VALUES (?, ?, 'active', ?)").run(workspace, "XûQ Central Command Center", "github:12345");
-    db.prepare("INSERT INTO projects (id, owner_id, name, kind, status, sort_order) VALUES ('p1', ?, 'XûQ', 'business', 'active', 1)").run(legacyA);
-    db.prepare("INSERT INTO projects (id, owner_id, name, kind, status, sort_order) VALUES ('p2', ?, 'XûQ', 'business', 'active', 2)").run(legacyB);
-    const sql = await read("migrations/0029_shared_workspace_owner_partition.sql");
-    db.exec(sql);
-    db.exec(sql);
-    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM projects WHERE owner_id = ?").get(workspace).n, 2);
-    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM projects").get().n, 2);
-  } finally { db.close(); }
+    await applyBaseSchema(database, false);
+    seedReviewedProductionBaseline(database);
+    const service = await loadMigrationService();
+    const preview = await service.getSharedWorkspaceMigrationPreview({ DB });
+    assert.equal(preview.status, "blocked");
+    assert.equal(preview.safeToApply, false);
+    assert.equal(preview.projectCount, 17);
+    const result = await service.applySharedWorkspaceMigration(
+      { DB }, actor, preview.fingerprint ?? "", "CONSOLIDATE_SHARED_WORKSPACE_DATA"
+    );
+    assert.equal(result.applied, false);
+    assert.equal(database.prepare("SELECT COUNT(*) AS n FROM projects WHERE owner_id IN (?, ?)").get(legacyA, legacyB).n, 17);
+    assert.equal(database.prepare("SELECT COUNT(*) AS n FROM organization_legacy_owner_partitions").get().n, 0);
+  } finally {
+    database.close();
+  }
 });
