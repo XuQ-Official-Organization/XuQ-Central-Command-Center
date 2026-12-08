@@ -55,3 +55,21 @@ Before GitHub OAuth can authorize workspace APIs, implement and test an explicit
 ## Release gates
 
 No production D1 migration, Cloudflare Access policy change, Worker secret change, deployment, or PR merge is authorized by this document. Each requires separate explicit approval after code review and tests.
+
+## Confirmed workspace access model (user decision, 2026-12-08)
+
+The user confirmed that every currently verified GitHub Organization Owner should access the same shared XûQ workspace and the same existing project data.
+
+Implementation requirements:
+
+- Use one canonical XûQ workspace/tenant identity for the shared workspace.
+- Authorize a GitHub account only after live GitHub verification confirms active organization membership with owner-level role.
+- Authorize a Cloudflare identity only after independently validating its Cloudflare Access JWT against the configured Access issuer and audience.
+- Map each verified external identity (provider + immutable provider subject/account ID) to the same canonical workspace ID. Do not use email or mutable usernames as the identity key.
+- All workspace APIs must derive the canonical workspace ID from the authenticated server-side identity mapping. Never accept a client-supplied owner/workspace ID as authority.
+- Preserve actor identity in audit events so actions remain attributable to the individual GitHub owner or Cloudflare member.
+- Keep role and capability checks for sensitive actions; shared workspace access does not mean every actor can bypass approvals or security controls.
+- Existing two D1 owner partitions must be inventoried and reconciled before any consolidation. Determine row counts, foreign-key relationships, duplicate/conflicting records, audit history, and ownership references. Produce a dry-run migration report first. Do not perform production writes or migration until the user explicitly approves the reviewed migration plan.
+- Existing records must remain accessible in the shared workspace after the approved migration; no silent data loss, overwrites, or privilege escalation.
+- Cloudflare Access and GitHub Owner are independent authentication paths into the same canonical workspace. Do not require both providers for the same user unless a separate policy explicitly requires it.
+
