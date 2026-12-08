@@ -2150,23 +2150,26 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     if (consumed.meta.changes !== 1) return failure();
 
     const existing = await env.DB.prepare(
-      "SELECT id FROM provider_connections WHERE owner_id = ? AND provider_key = 'github' AND external_account_id = ?"
-    ).bind(ownerId, installation.accountLogin).first<{ id: string }>();
+      "SELECT id, external_account_numeric_id, status FROM provider_connections WHERE owner_id = ? AND provider_key = 'github' AND external_account_id = ?"
+    ).bind(ownerId, installation.accountLogin).first<{ id: string; external_account_numeric_id: string | null; status: string }>();
+    if (existing?.external_account_numeric_id &&
+        existing.external_account_numeric_id !== installation.accountId &&
+        existing.status === "connected") return failure();
     const connectionId = existing?.id ?? crypto.randomUUID();
     if (!existing) {
       await env.DB.prepare(
-        "INSERT INTO provider_connections (id, owner_id, provider_key, display_name, external_account_id, status, scopes_json) VALUES (?, ?, 'github', ?, ?, 'pending', '[]')"
-      ).bind(connectionId, ownerId, installation.accountLogin, installation.accountLogin).run();
+        "INSERT INTO provider_connections (id, owner_id, provider_key, display_name, external_account_id, external_account_numeric_id, status, scopes_json) VALUES (?, ?, 'github', ?, ?, ?, 'pending', '[]')"
+      ).bind(connectionId, ownerId, installation.accountLogin, installation.accountLogin, installation.accountId).run();
     }
     try {
-      await storeProviderCredential(env, ownerId, connectionId, JSON.stringify({ installationId: installation.id }));
+      await storeProviderCredential(env, ownerId, connectionId, JSON.stringify({ installationId: installation.id, accountId: installation.accountId }));
       await env.DB.batch([
         env.DB.prepare(
-          "UPDATE provider_connections SET display_name = ?, status = 'connected', last_checked_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
-        ).bind(installation.accountLogin, connectionId, ownerId),
+          "UPDATE provider_connections SET display_name = ?, external_account_numeric_id = ?, status = 'connected', last_checked_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
+        ).bind(installation.accountLogin, installation.accountId, connectionId, ownerId),
         env.DB.prepare(
           "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-        ).bind(crypto.randomUUID(), ownerId, actorSubject, "provider.connection.connect", "provider_connection", connectionId, "github", "succeeded", JSON.stringify({ account_type: "Organization", installation_id_verified: true, credential_storage: "encrypted" }))
+        ).bind(crypto.randomUUID(), ownerId, actorSubject, "provider.connection.connect", "provider_connection", connectionId, "github", "succeeded", JSON.stringify({ account_type: "Organization", installation_id_verified: true, organization_numeric_id_pinned: true, credential_storage: "encrypted" }))
       ]);
     } catch {
       if (!existing) await env.DB.prepare("DELETE FROM provider_connections WHERE id = ? AND owner_id = ?").bind(connectionId, ownerId).run();
@@ -2187,8 +2190,8 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       return json({ error: "Provide a connected GitHub account, owner/repository, supported insight type, and page." }, 400);
     }
     const connection = await env.DB.prepare(
-      "SELECT id, external_account_id FROM provider_connections WHERE id = ? AND owner_id = ? AND provider_key = 'github' AND status = 'connected'"
-    ).bind(connectionId, ownerId).first<{ id: string; external_account_id: string }>();
+      "SELECT id, external_account_id, external_account_numeric_id FROM provider_connections WHERE id = ? AND owner_id = ? AND provider_key = 'github' AND status = 'connected'"
+    ).bind(connectionId, ownerId).first<{ id: string; external_account_id: string; external_account_numeric_id: string | null }>();
     if (!connection) return json({ error: "Connected GitHub organization not found." }, 404);
     if (repositoryOwner.toLowerCase() !== connection.external_account_id.toLowerCase()) {
       return json({ error: "The repository must belong to the connected GitHub organization." }, 403);
@@ -2198,7 +2201,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       if (!payload) return json({ error: "GitHub installation credentials are unavailable. Reconnect the organization." }, 503);
       const installationId = String((JSON.parse(payload) as { installationId?: unknown }).installationId ?? "");
       if (!/^\d{1,20}$/.test(installationId)) return json({ error: "GitHub installation credentials are invalid. Reconnect the organization." }, 503);
-      const installation = await createGitHubInstallationToken(env, installationId);
+      const installation = await createGitHubInstallationToken(env, installationId, connection.external_account_numeric_id ?? "");
       if (kind === "branches") {
         const result = await listGitHubBranches(installation.token, repositoryOwner, repositoryName, pageValue);
         return json({ repository, kind, items: result.branches, next_page: result.nextPage });
@@ -2395,12 +2398,12 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
   if (checkConnectionMatch && request.method === "POST") {
     if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
     const connection = await env.DB.prepare(
-      "SELECT id, provider_key, external_account_id, credential_ref FROM provider_connections WHERE id = ? AND owner_id = ?"
-    ).bind(checkConnectionMatch[1], ownerId).first<{ id: string; provider_key: string; external_account_id: string; credential_ref: string | null }>();
+      "SELECT id, provider_key, external_account_id, external_account_numeric_id, credential_ref FROM provider_connections WHERE id = ? AND owner_id = ?"
+    ).bind(checkConnectionMatch[1], ownerId).first<{ id: string; provider_key: string; external_account_id: string; external_account_numeric_id: string | null; credential_ref: string | null }>();
     if (!connection) return json({ error: "Provider connection not found." }, 404);
     const context = {
       ownerId, connectionId: connection.id, providerKey: connection.provider_key,
-      externalAccountId: connection.external_account_id, grantedScopes: [] as string[],
+      externalAccountId: connection.external_account_id, externalAccountNumericId: connection.external_account_numeric_id, grantedScopes: [] as string[],
       credentialRef: connection.credential_ref
     };
     let health;
@@ -2417,7 +2420,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         if (!payload) return null;
         try {
           const installationId = String((JSON.parse(payload) as { installationId?: unknown }).installationId ?? "");
-          return (await createGitHubInstallationToken(env, installationId)).token;
+          return (await createGitHubInstallationToken(env, installationId, ctx.externalAccountNumericId ?? "")).token;
         } catch { return null; }
       }, getProviderDefinition("github")!);
       health = await adapter.checkHealth(context);
@@ -2455,8 +2458,8 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const cursor = body?.cursor === null || body?.cursor === undefined ? null : cleanText(body.cursor, 20);
     if (!requestedType) return json({ error: "Choose a supported resource type." }, 400);
     const connection = await env.DB.prepare(
-      "SELECT id, provider_key, external_account_id, credential_ref FROM provider_connections WHERE id = ? AND owner_id = ? AND status = 'connected'"
-    ).bind(discoverMatch[1], ownerId).first<{ id: string; provider_key: string; external_account_id: string; credential_ref: string | null }>();
+      "SELECT id, provider_key, external_account_id, external_account_numeric_id, credential_ref FROM provider_connections WHERE id = ? AND owner_id = ? AND status = 'connected'"
+    ).bind(discoverMatch[1], ownerId).first<{ id: string; provider_key: string; external_account_id: string; external_account_numeric_id: string | null; credential_ref: string | null }>();
     if (!connection) return json({ error: "Connected provider account not found." }, 404);
     const context = {
       ownerId, connectionId: connection.id, providerKey: connection.provider_key,
@@ -2486,7 +2489,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         if (!payload) return null;
         try {
           const installationId = String((JSON.parse(payload) as { installationId?: unknown }).installationId ?? "");
-          return (await createGitHubInstallationToken(env, installationId)).token;
+          return (await createGitHubInstallationToken(env, installationId, ctx.externalAccountNumericId ?? "")).token;
         } catch { return null; }
       }, getProviderDefinition("github")!);
       page = await adapter.discoverResources(context, requestedType, effectiveCursor);
