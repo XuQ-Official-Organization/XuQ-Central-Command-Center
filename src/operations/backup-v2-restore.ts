@@ -223,8 +223,6 @@ export async function restoreBackupV2(
   if (!/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) throw new Error("backup_idempotency_key_invalid");
   if (!approvalId || approvalId.length > 128) throw new Error("backup_restore_approval_required");
   if (!ownerId || ownerId.length > 255 || !actorId || actorId.length > 255) throw new Error("backup_restore_identity_invalid");
-  if (actorId !== ownerId) throw new Error("backup_restore_owner_only");
-
   const validation = await validateBackupV2Envelope(backup);
   if (!validation.valid) throw new Error("backup_validation_failed:" + validation.errors.join(","));
   if (validation.recordCount > BACKUP_V2_MAX_RESTORE_RECORDS) throw new Error("backup_restore_record_limit_exceeded");
@@ -245,7 +243,7 @@ export async function restoreBackupV2(
   const approvalInput = {
     ownerId,
     actorId,
-    approverId: ownerId,
+    approverId: actorId,
     approvalId,
     action: "backup.restore",
     targetType: "backup",
