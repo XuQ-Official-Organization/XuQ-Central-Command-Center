@@ -28,5 +28,9 @@ test("GitHub installation callback is authenticated, owner-bound, single-use, an
   assert.match(api, /UPDATE github_installation_states SET consumed_at = CURRENT_TIMESTAMP/);
   assert.match(api, /storeProviderCredential\(env, ownerId, connectionId, JSON\.stringify\(\{ installationId: installation\.id, accountId: installation\.accountId \}\)\)/);
   assert.match(api, /createGitHubInstallationToken\(env, installationId, connection\.external_account_numeric_id \?\? ""\)/);
+  assert.match(api, /existing\.external_account_numeric_id !== installation\.accountId/);
+  assert.match(api, /existing\.status === "connected"/);
+  assert.match(api, /external_account_numeric_id = \?/);
+  assert.match(api, /externalAccountNumericId: connection\.external_account_numeric_id/);
   assert.doesNotMatch(api, /return json\(\{[^\n]*installationId/);
 });
