@@ -15,7 +15,8 @@ const makeEnv = (rows, keyVersion = "2", key = Buffer.alloc(32).toString("base64
     queries,
     env: {
       PROVIDER_CREDENTIAL_ENCRYPTION_KEY_VERSION: keyVersion,
-      PROVIDER_CREDENTIAL_ENCRYPTION_KEY_V1: keyV1,\n      PROVIDER_CREDENTIAL_ENCRYPTION_KEY_V2: key,
+      PROVIDER_CREDENTIAL_ENCRYPTION_KEY_V1: keyV1,
+      PROVIDER_CREDENTIAL_ENCRYPTION_KEY_V2: key,
       DB: {
         prepare(sql) {
           let values = [];
@@ -44,7 +45,10 @@ test("credential vault inventory returns owner-scoped key-version counts without
   const result = await vault.getCredentialVaultStatus(env, "workspace-owner");
   assert.equal(result.algorithm, "AES-256-GCM");
   assert.equal(result.active_key_version, 2);
-  assert.equal(result.configuration_status, "ready");\n  assert.equal(result.key_configuration.version_1_status, "ready");\n  assert.equal(result.key_configuration.version_2_status, "ready");\n  assert.equal(result.unavailable_credential_count, 0);
+  assert.equal(result.configuration_status, "ready");
+  assert.equal(result.key_configuration.version_1_status, "ready");
+  assert.equal(result.key_configuration.version_2_status, "ready");
+  assert.equal(result.unavailable_credential_count, 0);
   assert.equal(result.total_credentials, 6);
   assert.equal(result.rotation_required_count, 3);
   assert.equal(result.rotation_execution_enabled, false);
