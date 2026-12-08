@@ -58,7 +58,7 @@ export async function authenticateCloudflareAccessSession(
   try {
     const sessionHash = await sha256Hex(sessionId);
     const row = await env.DB.prepare(
-      "SELECT s.organization_id, s.actor_subject, m.role, m.status AS membership_status, e.status AS identity_status, o.status AS organization_status FROM cloudflare_access_sessions s JOIN organization_memberships m ON m.organization_id = s.organization_id AND m.subject_id = s.actor_subject JOIN organization_external_identities e ON e.organization_id = s.organization_id AND e.provider = 'cloudflare_access' AND e.provider_subject_id = s.actor_subject JOIN organizations o ON o.id = s.organization_id WHERE s.session_hash = ? AND s.revoked_at IS NULL AND s.expires_at > CURRENT_TIMESTAMP LIMIT 1"
+      "SELECT s.organization_id, s.actor_subject, m.role, m.status AS membership_status, e.status AS identity_status, o.status AS organization_status FROM cloudflare_access_sessions s JOIN organization_memberships m ON m.organization_id = s.organization_id AND m.subject_id = s.actor_subject JOIN organization_external_identities e ON e.organization_id = s.organization_id AND e.provider = 'cloudflare_access' AND e.provider_subject_id = s.actor_subject AND e.subject_id = s.actor_subject JOIN organizations o ON o.id = s.organization_id WHERE s.session_hash = ? AND s.revoked_at IS NULL AND s.expires_at > CURRENT_TIMESTAMP LIMIT 1"
     ).bind(sessionHash).first<{
       organization_id: string;
       actor_subject: string;
