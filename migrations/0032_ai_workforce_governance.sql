@@ -29,7 +29,7 @@ SELECT lower(hex(randomblob(16))), owner_id, id, 1,
   json_object('display_name', display_name, 'role', role, 'description', description,
     'agent_type', agent_type, 'provider_key', provider_key, 'model_key', model_key,
     'capabilities_json', capabilities_json, 'operating_mode', operating_mode),
-  'Initial snapshot created by migration 0032', owner_id
+  'Initial snapshot created by migration 0032', 'system:migration-0032'
 FROM agent_profiles
 WHERE NOT EXISTS (SELECT 1 FROM agent_versions v WHERE v.owner_id = agent_profiles.owner_id AND v.agent_id = agent_profiles.id);
 
