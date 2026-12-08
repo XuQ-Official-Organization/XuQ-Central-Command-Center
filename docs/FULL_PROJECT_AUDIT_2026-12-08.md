@@ -288,3 +288,7 @@ Documentation and reviewable branch work must remain separate from production op
 ---
 
 **Audit conclusion:** A substantial repository audit has been recorded, but the full system and production audit is not complete. No production release approval is implied by this document.
+
+## Audit update — live production verification supplement
+
+A follow-up read-only audit was completed against the explicitly identified Command Center Cloudflare account. The connector profile email differed from the account owner label, but the target account was listed and successfully queried by its exact account ID. The live Worker, active version 16, D1 migration ledger 31/31, selected production row counts, Access policies, MFA settings, 107 GitHub branches, five open PRs, and exact-main workflow evidence are recorded in [`FULL_PROJECT_AUDIT_RUNTIME_SUPPLEMENT_2026-12-08.md`](FULL_PROJECT_AUDIT_RUNTIME_SUPPLEMENT_2026-12-08.md). This supplement supersedes the earlier statement in Section 9 that the intended Cloudflare account could not be queried. It does not convert untested authenticated browser, route-level security, or end-to-end integration acceptance into verified results.
