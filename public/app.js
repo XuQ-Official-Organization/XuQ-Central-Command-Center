@@ -1913,8 +1913,72 @@ const loadOrganization = async () => {
     $("#organization-members").textContent = "Membership data unavailable.";
     $("#organization-roles").textContent = "Role catalog unavailable.";
   }
-  await loadOrganizationInvitations();
-  await loadOrganizationMembers();
+  await loadOrganizationTenantContext();
+};
+const activateOrganizationContext = async (organizationId) => {
+  const notice = $("#organization-context-notice");
+  const selectedId = String(organizationId || "").trim();
+  $("#organization-id").value = selectedId;
+  if (!selectedId) {
+    notice.textContent = "Select an active organization associated with your signed-in identity.";
+    await loadOrganizationInvitations();
+    await loadOrganizationMembers();
+    return;
+  }
+  try {
+    const result = await api("/api/organization-context?organization_id=" + encodeURIComponent(selectedId));
+    const organization = result.organization || {};
+    notice.textContent = "Active organization: " + (organization.organization_name || selectedId) +
+      " · Your role: " + String(organization.role || "member").toUpperCase();
+    await loadOrganizationInvitations();
+    await loadOrganizationMembers();
+  } catch (error) {
+    $("#organization-id").value = "";
+    notice.textContent = error.message + " This organization is not available to the signed-in identity.";
+    await loadOrganizationInvitations();
+    await loadOrganizationMembers();
+  }
+};
+const loadOrganizationTenantContext = async () => {
+  const select = $("#organization-context-select");
+  const notice = $("#organization-context-notice");
+  const previous = $("#organization-id").value.trim();
+  select.disabled = true;
+  notice.textContent = "Loading organizations for the signed-in identity…";
+  try {
+    const result = await api("/api/organization-memberships");
+    const memberships = Array.isArray(result.memberships) ? result.memberships : [];
+    select.innerHTML = '<option value="">Select an active organization</option>' + memberships.map((membership) =>
+      '<option value="' + escapeHtml(membership.organization_id) + '">' +
+      escapeHtml(membership.organization_name) + ' · ' + escapeHtml(String(membership.role).toUpperCase()) +
+      '</option>'
+    ).join("");
+    const retained = memberships.find((membership) => membership.organization_id === previous);
+    if (retained) select.value = retained.organization_id;
+    else if (memberships.length === 1) select.value = memberships[0].organization_id;
+    else select.value = "";
+    if (!memberships.length) {
+      $("#organization-id").value = "";
+      notice.textContent = "No active organization memberships are linked to this signed-in identity yet.";
+      await loadOrganizationInvitations();
+      await loadOrganizationMembers();
+    } else if (!select.value) {
+      $("#organization-id").value = "";
+      notice.textContent = "Choose one of your " + memberships.length + " active organizations to continue.";
+      await loadOrganizationInvitations();
+      await loadOrganizationMembers();
+    } else {
+      await activateOrganizationContext(select.value);
+    }
+  } catch (error) {
+    $("#organization-id").value = "";
+    select.innerHTML = '<option value="">Organization memberships unavailable</option>';
+    notice.textContent = error.message + " Organization selection could not be loaded.";
+    await loadOrganizationInvitations();
+    await loadOrganizationMembers();
+  } finally {
+    select.disabled = false;
+  }
 };
 const loadOrganizationInvitations = async () => {
   const organizationId = $("#organization-id").value.trim();
@@ -2318,6 +2382,8 @@ for (const selector of ["#ai-model-search", "#ai-model-provider-filter", "#ai-mo
   $(selector).addEventListener("change", filterAIProviders);
 }
 $("#refresh-mcp").addEventListener("click", loadMCPRegistry);
+$("#load-organization-context").addEventListener("click", loadOrganizationTenantContext);
+$("#organization-context-select").addEventListener("change", (event) => activateOrganizationContext(event.target.value));
 $("#load-organization-invitations").addEventListener("click", loadOrganizationInvitations);
 $("#load-organization-members").addEventListener("click", loadOrganizationMembers);
 $("#organization-tenant-members").addEventListener("click", async (event) => {
