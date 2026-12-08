@@ -20,6 +20,7 @@ test("workspace authentication controls are visible in the top bar on desktop an
   assert.doesNotMatch(html, /class="sidebar-auth-actions"/);
   assert.match(styles, /\.workspace-auth-actions\{display:flex/);
   assert.match(styles, /@media\s*\(max-width:900px\),\s*\(pointer:coarse\)/);
+  assert.match(styles, /\.topbar-actions\{gap:6px;flex-wrap:wrap;width:100%/);
 });
 
 test("authentication UI reflects session results and API requests explicitly send same-origin cookies", () => {
