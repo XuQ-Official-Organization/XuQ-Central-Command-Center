@@ -1,7 +1,7 @@
 # Master Execution Completion Ledger — XûQ Central Command Center
 
 **Last updated:** 2026-12-08  
-**Baseline:** `main` at `a09891fceee74789278b746d724c8864cba5fcc8`  
+**Latest verified main:** `e5f91901fb24a89d44f586633f564918cfff39fe`  
 **Active repair branch:** `fix/credential-vault-test-newlines-2026-12-08`  
 **Overall state:** In progress. Not production-ready.
 
@@ -17,15 +17,15 @@
 
 | Work item | Status | Evidence / current state | Next action |
 |---|---|---|---|
-| Main CI/build/security baseline | Main currently failing; repair branch passes | Main `e5f91901fb24a89d44f586633f564918cfff39fe`: CI and production build failed; dependency audit and secret scanning passed. Repair PR #111 head `670c901d63232d1266a44c25d7fad10cd84c8177`: CI, production build, dependency audit and secret scanning all passed. | Merge only with explicit approval; rerun main checks after integration |
-| AI Workforce governance recovery | Implemented on isolated branch; exact-head checks passing | Merged PR #105; governance implementation is now on main. Runtime authorization and migration acceptance remain incomplete | Review migration/service/API/UI authorization and data-integrity semantics; do not merge or apply migration without explicit approval |
+| Main CI/build/security baseline | Main currently failing; repair branch passes | Main `e5f91901fb24a89d44f586633f564918cfff39fe`: CI and production build failed; dependency audit and secret scanning passed. Repair commit `670c901d63232d1266a44c25d7fad10cd84c8177`: CI, production build, dependency audit and secret scanning all passed. PR #111's newer documentation-inclusive head `9ca1495ac62e9b762cd950721ae79a77c1e2264b` has a fresh check cycle in progress. | Merge only with explicit approval; rerun main checks after integration |
+| AI Workforce governance recovery | Merged into main; runtime acceptance pending | Merged PR #105; governance implementation is now on main. Runtime authorization and migration acceptance remain incomplete | Review migration/service/API/UI authorization and data-integrity semantics; do not merge or apply migration without explicit approval |
 | AI Workforce migration 0032 | Merged into main as migration `0032_ai_workforce_governance.sql`; not applied to any database | Governance tables, immutable profile versions, permission request lifecycle, trust assessments, recovery records; tests run in PR #105 | Complete schema/upgrade review; production/staging application requires separate explicit approval |
 | AI Workforce feature matrix | Updated in PR #105 | 224 rows: 167 Partial, 57 Unverified, 0 Verified; integrity test expects matching counts | Review every changed capability row against source and acceptance evidence |
-| Organization GitHub App boundary | Implemented on isolated branch; exact-head checks passing | Merged PR #106; verifies installation App ID and exact organization login before minting token; stable numeric organization ID pinning and runtime acceptance remain unresolved | Review integration with configured production App identity and authenticated runtime; no production setting changes |
-| Organization bootstrap identity | Implemented on isolated branch; exact-head checks passing | Draft PR #108, head `abd0ec7a50717115e6af5ef19df8a13eca37bd94`; CI 48084093386, build 48084093459, security 48084093143 all success | Review owner-only boundary and complete authenticated bootstrap E2E; no production settings/secrets changes |
-| Credential vault inventory | Implemented on isolated branch; exact-head checks passing | Merged PR #107; read-only inventory does not expose secret values; key rotation remains disabled | Review key-version accounting and UI/API tenant isolation |
-| Knowledge version restore | Implemented on isolated branch; exact-head checks passing | Merged PR #109; restore appends immutable version, preserves publication state, updates lexical index and records `knowledge.restored` audit event; authenticated runtime acceptance remains outstanding | Review concurrency and event/index atomicity; complete authenticated runtime acceptance |
-| Organization PR #97 recovery | Partially recovered | PR #106 isolates selected security changes; main already contains newer membership/invitation work; wholesale PR #97 remains unsafe due divergence | Selectively inspect remaining changes and avoid replacing newer main implementations |
+| Organization GitHub App boundary | Merged into main; further identity hardening pending | Merged PR #106; verifies installation App ID and exact organization login before minting token; stable numeric organization ID pinning and runtime acceptance remain unresolved | Review integration with configured production App identity and authenticated runtime; no production setting changes |
+| Organization bootstrap identity | Merged into main; production identity/runtime acceptance pending | Draft PR #108, head `abd0ec7a50717115e6af5ef19df8a13eca37bd94`; CI 48084093386, build 48084093459, security 48084093143 all success | Review owner-only boundary and complete authenticated bootstrap E2E; no production settings/secrets changes |
+| Credential vault inventory | Merged into main; read-only feature implemented, runtime acceptance pending | Merged PR #107; read-only inventory does not expose secret values; key rotation remains disabled | Review key-version accounting and UI/API tenant isolation |
+| Knowledge version restore | Merged into main; authenticated runtime acceptance pending | Merged PR #109; restore appends immutable version, preserves publication state, updates lexical index and records `knowledge.restored` audit event; authenticated runtime acceptance remains outstanding | Review concurrency and event/index atomicity; complete authenticated runtime acceptance |
+| Organization PR #97 recovery | Partially recovered | PR #106 and other newer PRs are merged; PR #97 still contains 38 changed files and is not mergeable; selectively compare unique work only | Selectively inspect remaining changes and avoid replacing newer main implementations |
 | Documentation continuation and ledger | Implemented on PR #104 branch | This ledger and `docs/MASTER_EXECUTION_CONTINUATION.md`; PR #104 is merged into main | Keep synchronized at each execution checkpoint |
 | Full project capability baseline | Partial / unverified; counts require reconciliation | The 224-capability matrix is a historical snapshot, not a current completion count. PRs #104–#110 are merged; reclassify every capability against current main and runtime evidence. | Reconcile feature matrix and gap register without assuming prior counts remain current |
 | Authenticated production E2E | Blocked / unverified | No complete end-to-end evidence across all domains | Resolve identity/bootstrap and execute authorized tests |
@@ -42,6 +42,10 @@
 - PR #111 remains open and unmerged. Therefore the `main` failure is not yet repaired on the default branch.
 - Migration `0032_ai_workforce_governance.sql` is present in `main` but has not been applied to production or staging.
 - No production deployment, production/staging database write, configuration/secret change, paid AI activation or external MCP execution was performed.
+
+## Checkpoint qualification
+
+The passing repair checks cited above apply to commit `670c901d63232d1266a44c25d7fad10cd84c8177`. PR #111 now also includes ledger/continuation documentation updates at head `9ca1495ac62e9b762cd950721ae79a77c1e2264b`; its fresh CI/build/security checks are pending and must be checked against that exact head before validation is current.
 
 ## Domain completion tracker
 
