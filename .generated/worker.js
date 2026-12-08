@@ -90,6 +90,448 @@ async function authenticate(request4, env) {
 }
 __name(authenticate, "authenticate");
 
+// src/github-oauth.ts
+var WORKSPACE_ID = "xuq-central-command-center";
+var APP_ORIGIN = "https://xuq-central-command-center.xuq-official.workers.dev";
+var CALLBACK_URI = APP_ORIGIN + "/auth/github/callback";
+var OAUTH_STATE_TTL_SECONDS = 600;
+var SESSION_TTL_SECONDS = 8 * 60 * 60;
+var MEMBERSHIP_RECHECK_MS = 60 * 1e3;
+var SESSION_COOKIE = "xuq_session";
+var STATE_COOKIE = "xuq_github_oauth_state";
+var encoder = new TextEncoder();
+var jsonError = /* @__PURE__ */ __name((message, status) => Response.json({ error: message }, { status, headers: { "Cache-Control": "no-store" } }), "jsonError");
+var randomBytes = /* @__PURE__ */ __name((length) => crypto.getRandomValues(new Uint8Array(length)), "randomBytes");
+var base64UrlEncode = /* @__PURE__ */ __name((value) => {
+  let binary = "";
+  for (const byte of value) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}, "base64UrlEncode");
+var base64UrlDecode = /* @__PURE__ */ __name((value) => {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const binary = atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "="));
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+}, "base64UrlDecode");
+var sha256 = /* @__PURE__ */ __name(async (value) => new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value))), "sha256");
+var sha256Hex = /* @__PURE__ */ __name(async (value) => Array.from(await sha256(value), (byte) => byte.toString(16).padStart(2, "0")).join(""), "sha256Hex");
+var constantTimeEqual = /* @__PURE__ */ __name((left, right) => {
+  if (left.length !== right.length) return false;
+  let difference = 0;
+  for (let index = 0; index < left.length; index += 1) {
+    difference |= left.charCodeAt(index) ^ right.charCodeAt(index);
+  }
+  return difference === 0;
+}, "constantTimeEqual");
+var cookieValue = /* @__PURE__ */ __name((request4, name) => {
+  const header = request4.headers.get("Cookie") ?? "";
+  for (const part of header.split(";")) {
+    const separator = part.indexOf("=");
+    if (separator < 0 || part.slice(0, separator).trim() !== name) continue;
+    return part.slice(separator + 1).trim();
+  }
+  return null;
+}, "cookieValue");
+var clearStateCookie = /* @__PURE__ */ __name(() => `${STATE_COOKIE}=; Path=/auth/github/callback; Max-Age=0; HttpOnly; Secure; SameSite=Lax`, "clearStateCookie");
+var setStateCookie = /* @__PURE__ */ __name((state) => `${STATE_COOKIE}=${state}; Path=/auth/github/callback; Max-Age=${OAUTH_STATE_TTL_SECONDS}; HttpOnly; Secure; SameSite=Lax`, "setStateCookie");
+var setSessionCookie = /* @__PURE__ */ __name((sessionId, maxAge) => `${SESSION_COOKIE}=${sessionId}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`, "setSessionCookie");
+var redirect = /* @__PURE__ */ __name((path, cookies = []) => {
+  const headers = new Headers({
+    Location: APP_ORIGIN + path,
+    "Cache-Control": "no-store",
+    Pragma: "no-cache"
+  });
+  for (const cookie of cookies) headers.append("Set-Cookie", cookie);
+  return new Response(null, { status: 303, headers });
+}, "redirect");
+var getOAuthConfig = /* @__PURE__ */ __name((env) => {
+  const clientId = env.GITHUB_OAUTH_CLIENT_ID?.trim();
+  const clientSecret = env.GITHUB_OAUTH_CLIENT_SECRET?.trim();
+  if (!clientId || !clientSecret || clientId.length > 128 || clientSecret.length > 512) return null;
+  return { clientId, clientSecret };
+}, "getOAuthConfig");
+var toArrayBuffer = /* @__PURE__ */ __name((bytes) => {
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  return buffer;
+}, "toArrayBuffer");
+var deriveSessionKey = /* @__PURE__ */ __name(async (clientSecret) => {
+  const material = await crypto.subtle.importKey("raw", encoder.encode(clientSecret), "HKDF", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({
+    name: "HKDF",
+    hash: "SHA-256",
+    salt: encoder.encode("xuq-central-command-center-github-oauth-v1"),
+    info: encoder.encode("organization-session-token-encryption")
+  }, material, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}, "deriveSessionKey");
+var encryptAccessToken = /* @__PURE__ */ __name(async (token, clientSecret) => {
+  const key = await deriveSessionKey(clientSecret);
+  const iv = randomBytes(12);
+  const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv: toArrayBuffer(iv) }, key, toArrayBuffer(encoder.encode(token)));
+  return { ciphertext: base64UrlEncode(new Uint8Array(encrypted)), iv: base64UrlEncode(iv) };
+}, "encryptAccessToken");
+var decryptAccessToken = /* @__PURE__ */ __name(async (ciphertext, iv, clientSecret) => {
+  const key = await deriveSessionKey(clientSecret);
+  const decrypted = await crypto.subtle.decrypt({
+    name: "AES-GCM",
+    iv: toArrayBuffer(base64UrlDecode(iv))
+  }, key, toArrayBuffer(base64UrlDecode(ciphertext)));
+  return new TextDecoder().decode(decrypted);
+}, "decryptAccessToken");
+var requestGitHubJson = /* @__PURE__ */ __name(async (url, token) => {
+  const headers = new Headers({
+    Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+    "User-Agent": "Xuq-Central-Command-Center"
+  });
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  const response = await fetch(url, { headers });
+  if (response.status === 404 || response.status === 403) {
+    throw new Error("github_identity_not_authorized");
+  }
+  if (response.status === 429 || response.status >= 500) {
+    throw new Error("github_identity_upstream_unavailable");
+  }
+  if (!response.ok) throw new Error("github_identity_response_invalid");
+  return await response.json();
+}, "requestGitHubJson");
+var verifyGitHubOrganizationOwner = /* @__PURE__ */ __name(async (token) => {
+  const user = await requestGitHubJson("https://api.github.com/user", token);
+  if (!Number.isSafeInteger(user.id) || user.id <= 0 || typeof user.login !== "string" || !/^[A-Za-z0-9-]{1,39}$/.test(user.login)) {
+    throw new Error("github_identity_response_invalid");
+  }
+  const membership = await requestGitHubJson(
+    "https://api.github.com/user/memberships/orgs/XuQ-Official-Organization",
+    token
+  );
+  if (membership.state !== "active" || membership.role !== "admin") {
+    throw new Error("github_identity_not_owner");
+  }
+  return user;
+}, "verifyGitHubOrganizationOwner");
+var createOrRefreshWorkspaceOwner = /* @__PURE__ */ __name(async (env, user) => {
+  const actorSubject = `github:${user.id}`;
+  const existing = await env.DB.prepare(
+    "SELECT id, status FROM organizations WHERE id = ? LIMIT 1"
+  ).bind(WORKSPACE_ID).first();
+  if (!existing) {
+    try {
+      await env.DB.prepare(
+        "INSERT INTO organizations (id, display_name, status, created_by_subject) VALUES (?, ?, 'active', ?)"
+      ).bind(WORKSPACE_ID, "X\xFBQ Central Command Center", actorSubject).run();
+    } catch {
+      const raced = await env.DB.prepare(
+        "SELECT id, status FROM organizations WHERE id = ? LIMIT 1"
+      ).bind(WORKSPACE_ID).first();
+      if (!raced) throw new Error("workspace_bootstrap_unavailable");
+    }
+  }
+  const organization = await env.DB.prepare(
+    "SELECT id, status FROM organizations WHERE id = ? LIMIT 1"
+  ).bind(WORKSPACE_ID).first();
+  if (!organization || organization.status !== "active") throw new Error("workspace_unavailable");
+  const existingIdentity = await env.DB.prepare(
+    "SELECT subject_id FROM organization_external_identities WHERE organization_id = ? AND provider = 'github' AND provider_subject_id = ? LIMIT 1"
+  ).bind(WORKSPACE_ID, String(user.id)).first();
+  if (existingIdentity && existingIdentity.subject_id !== actorSubject) {
+    throw new Error("github_identity_mapping_conflict");
+  }
+  await env.DB.prepare(
+    "INSERT INTO organization_memberships (organization_id, subject_id, role, status, joined_at) VALUES (?, ?, 'owner', 'active', CURRENT_TIMESTAMP) ON CONFLICT(organization_id, subject_id) DO UPDATE SET role = 'owner', status = 'active', joined_at = COALESCE(organization_memberships.joined_at, CURRENT_TIMESTAMP), updated_at = CURRENT_TIMESTAMP"
+  ).bind(WORKSPACE_ID, actorSubject).run();
+  await env.DB.prepare(
+    "INSERT INTO organization_external_identities (organization_id, provider, provider_subject_id, subject_id, status, verified_at) VALUES (?, 'github', ?, ?, 'active', CURRENT_TIMESTAMP) ON CONFLICT(provider, provider_subject_id) DO UPDATE SET status = 'active', verified_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP"
+  ).bind(WORKSPACE_ID, String(user.id), actorSubject).run();
+  const mappedIdentity = await env.DB.prepare(
+    "SELECT subject_id FROM organization_external_identities WHERE organization_id = ? AND provider = 'github' AND provider_subject_id = ? LIMIT 1"
+  ).bind(WORKSPACE_ID, String(user.id)).first();
+  if (mappedIdentity?.subject_id !== actorSubject) {
+    throw new Error("github_identity_mapping_conflict");
+  }
+  await env.DB.prepare(
+    "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, details_json) VALUES (?, ?, ?, 'organization.identity.github_owner_verified', ?)"
+  ).bind(crypto.randomUUID(), WORKSPACE_ID, actorSubject, JSON.stringify({ provider: "github", organization: "XuQ-Official-Organization" })).run();
+  return actorSubject;
+}, "createOrRefreshWorkspaceOwner");
+async function handleGitHubOAuthStart(request4, env) {
+  if (request4.method !== "GET") return jsonError("Method not allowed.", 405);
+  const config = getOAuthConfig(env);
+  if (!config) return jsonError("GitHub sign-in is not configured.", 503);
+  try {
+    const state = base64UrlEncode(randomBytes(32));
+    const verifier = base64UrlEncode(randomBytes(32));
+    const challenge = base64UrlEncode(await sha256(verifier));
+    const stateHash = await sha256Hex(state);
+    await env.DB.prepare(
+      "INSERT INTO github_oauth_states (state_hash, code_verifier, expires_at) VALUES (?, ?, datetime('now', '+10 minutes'))"
+    ).bind(stateHash, verifier).run();
+    const authorization = new URL("https://github.com/login/oauth/authorize");
+    authorization.searchParams.set("client_id", config.clientId);
+    authorization.searchParams.set("redirect_uri", CALLBACK_URI);
+    authorization.searchParams.set("scope", "read:org");
+    authorization.searchParams.set("state", state);
+    authorization.searchParams.set("code_challenge", challenge);
+    authorization.searchParams.set("code_challenge_method", "S256");
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: authorization.toString(),
+        "Cache-Control": "no-store",
+        Pragma: "no-cache",
+        "Set-Cookie": setStateCookie(state)
+      }
+    });
+  } catch {
+    return jsonError("GitHub sign-in is temporarily unavailable. Required identity migrations may not be applied.", 503);
+  }
+}
+__name(handleGitHubOAuthStart, "handleGitHubOAuthStart");
+async function handleGitHubOAuthCallback(request4, env) {
+  if (request4.method !== "GET") return jsonError("Method not allowed.", 405);
+  const config = getOAuthConfig(env);
+  if (!config) return redirect("/?auth=unavailable", [clearStateCookie()]);
+  const url = new URL(request4.url);
+  const state = url.searchParams.get("state") ?? "";
+  const code = url.searchParams.get("code") ?? "";
+  const cookieState = cookieValue(request4, STATE_COOKIE) ?? "";
+  if (url.searchParams.has("error")) return redirect("/?auth=cancelled", [clearStateCookie()]);
+  if (!code || code.length > 512 || !state || state.length > 128 || !cookieState || !constantTimeEqual(state, cookieState)) {
+    return redirect("/?auth=invalid_state", [clearStateCookie()]);
+  }
+  try {
+    const stateHash = await sha256Hex(state);
+    const consumed = await env.DB.prepare(
+      "UPDATE github_oauth_states SET consumed_at = CURRENT_TIMESTAMP WHERE state_hash = ? AND consumed_at IS NULL AND expires_at > CURRENT_TIMESTAMP RETURNING code_verifier"
+    ).bind(stateHash).first();
+    if (!consumed?.code_verifier) return redirect("/?auth=expired", [clearStateCookie()]);
+    const tokenResponse = await fetch("https://github.com/login/oauth/access_token", {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        client_id: config.clientId,
+        client_secret: config.clientSecret,
+        code,
+        redirect_uri: CALLBACK_URI,
+        code_verifier: consumed.code_verifier
+      })
+    });
+    if (!tokenResponse.ok) return redirect("/?auth=upstream_error", [clearStateCookie()]);
+    const tokenPayload = await tokenResponse.json();
+    if (tokenPayload.error || !tokenPayload.access_token || !["bearer", "Bearer"].includes(tokenPayload.token_type ?? "")) {
+      return redirect("/?auth=denied", [clearStateCookie()]);
+    }
+    const user = await verifyGitHubOrganizationOwner(tokenPayload.access_token);
+    const actorSubject = await createOrRefreshWorkspaceOwner(env, user);
+    const encrypted = await encryptAccessToken(tokenPayload.access_token, config.clientSecret);
+    const sessionId = base64UrlEncode(randomBytes(32));
+    const sessionHash = await sha256Hex(sessionId);
+    const tokenTtl = Number.isFinite(tokenPayload.expires_in) && Number(tokenPayload.expires_in) > 0 ? Math.min(SESSION_TTL_SECONDS, Math.trunc(Number(tokenPayload.expires_in))) : SESSION_TTL_SECONDS;
+    const expiresAt = new Date(Date.now() + tokenTtl * 1e3).toISOString().slice(0, 19).replace("T", " ");
+    await env.DB.prepare(
+      "INSERT INTO organization_sessions (session_hash, organization_id, provider, provider_subject_id, actor_subject, access_token_ciphertext, access_token_iv, expires_at, last_verified_at) VALUES (?, ?, 'github', ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)"
+    ).bind(sessionHash, WORKSPACE_ID, String(user.id), actorSubject, encrypted.ciphertext, encrypted.iv, expiresAt).run();
+    return redirect("/", [
+      clearStateCookie(),
+      setSessionCookie(sessionId, tokenTtl)
+    ]);
+  } catch (error) {
+    const codeValue = error instanceof Error ? error.message : "";
+    const destination = codeValue === "github_identity_not_owner" || codeValue === "github_identity_not_authorized" ? "/?auth=denied" : codeValue === "github_identity_upstream_unavailable" ? "/?auth=upstream_error" : "/?auth=unavailable";
+    return redirect(destination, [clearStateCookie()]);
+  }
+}
+__name(handleGitHubOAuthCallback, "handleGitHubOAuthCallback");
+async function authenticateGitHubSession(request4, env) {
+  const sessionId = cookieValue(request4, SESSION_COOKIE);
+  if (!sessionId || !/^[A-Za-z0-9_-]{40,64}$/.test(sessionId)) return null;
+  const config = getOAuthConfig(env);
+  if (!config) return null;
+  try {
+    const sessionHash = await sha256Hex(sessionId);
+    const session = await env.DB.prepare(
+      "SELECT s.organization_id, s.provider_subject_id, s.actor_subject, s.access_token_ciphertext, s.access_token_iv, s.expires_at, s.last_verified_at, e.status AS identity_status, m.status AS membership_status, o.status AS organization_status FROM organization_sessions s JOIN organization_external_identities e ON e.provider = s.provider AND e.provider_subject_id = s.provider_subject_id AND e.organization_id = s.organization_id AND e.subject_id = s.actor_subject JOIN organization_memberships m ON m.organization_id = s.organization_id AND m.subject_id = s.actor_subject JOIN organizations o ON o.id = s.organization_id WHERE s.session_hash = ? AND s.provider = 'github' AND s.revoked_at IS NULL AND s.expires_at > CURRENT_TIMESTAMP LIMIT 1"
+    ).bind(sessionHash).first();
+    if (!session || session.identity_status !== "active" || session.membership_status !== "active" || session.organization_status !== "active" || session.organization_id !== WORKSPACE_ID) return null;
+    const lastVerifiedAt = session.last_verified_at ? Date.parse(session.last_verified_at.replace(" ", "T") + (session.last_verified_at.includes("Z") ? "" : "Z")) : 0;
+    if (!Number.isFinite(lastVerifiedAt) || Date.now() - lastVerifiedAt > MEMBERSHIP_RECHECK_MS) {
+      const token = await decryptAccessToken(session.access_token_ciphertext, session.access_token_iv, config.clientSecret);
+      try {
+        const verifiedUser = await verifyGitHubOrganizationOwner(token);
+        if (String(verifiedUser.id) !== session.provider_subject_id) {
+          throw new Error("github_identity_not_authorized");
+        }
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : "";
+        if (reason === "github_identity_not_owner" || reason === "github_identity_not_authorized") {
+          await env.DB.prepare(
+            "UPDATE organization_external_identities SET status = 'revoked', updated_at = CURRENT_TIMESTAMP WHERE provider = 'github' AND provider_subject_id = ?"
+          ).bind(session.provider_subject_id).run();
+          await env.DB.prepare(
+            "UPDATE organization_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE session_hash = ? AND revoked_at IS NULL"
+          ).bind(sessionHash).run();
+        }
+        return null;
+      }
+      await env.DB.prepare(
+        "UPDATE organization_sessions SET last_verified_at = CURRENT_TIMESTAMP WHERE session_hash = ? AND revoked_at IS NULL"
+      ).bind(sessionHash).run();
+      await env.DB.prepare(
+        "UPDATE organization_external_identities SET verified_at = CURRENT_TIMESTAMP WHERE provider = 'github' AND provider_subject_id = ? AND status = 'active'"
+      ).bind(session.provider_subject_id).run();
+    }
+    return {
+      workspaceId: WORKSPACE_ID,
+      actorSubject: session.actor_subject,
+      provider: "github",
+      role: "owner"
+    };
+  } catch {
+    return null;
+  }
+}
+__name(authenticateGitHubSession, "authenticateGitHubSession");
+async function resolveCloudflareAccessWorkspaceIdentity(env, identity) {
+  const subject = identity.sub.trim();
+  if (!subject || subject.length > 255) return null;
+  try {
+    let organization = await env.DB.prepare(
+      "SELECT id, status FROM organizations WHERE id = ? LIMIT 1"
+    ).bind(WORKSPACE_ID).first();
+    if (!organization || organization.status !== "active") return null;
+    const existingIdentity = await env.DB.prepare(
+      "SELECT subject_id FROM organization_external_identities WHERE organization_id = ? AND provider = 'cloudflare_access' AND provider_subject_id = ? LIMIT 1"
+    ).bind(WORKSPACE_ID, subject).first();
+    if (existingIdentity && existingIdentity.subject_id !== subject) return null;
+    const existing = await env.DB.prepare(
+      "SELECT role, status FROM organization_memberships WHERE organization_id = ? AND subject_id = ? LIMIT 1"
+    ).bind(WORKSPACE_ID, subject).first();
+    if (existing && existing.status !== "active") return null;
+    if (!existing) {
+      await env.DB.prepare(
+        "INSERT INTO organization_memberships (organization_id, subject_id, role, status, joined_at) VALUES (?, ?, 'operator', 'active', CURRENT_TIMESTAMP) ON CONFLICT(organization_id, subject_id) DO NOTHING"
+      ).bind(WORKSPACE_ID, subject).run();
+    }
+    await env.DB.prepare(
+      "INSERT INTO organization_external_identities (organization_id, provider, provider_subject_id, subject_id, status, verified_at) VALUES (?, 'cloudflare_access', ?, ?, 'active', CURRENT_TIMESTAMP) ON CONFLICT(provider, provider_subject_id) DO NOTHING"
+    ).bind(WORKSPACE_ID, subject, subject).run();
+    const linked = await env.DB.prepare(
+      "SELECT e.subject_id AS identity_subject, e.status AS identity_status, m.role, m.status AS membership_status FROM organization_external_identities e JOIN organization_memberships m ON m.organization_id = e.organization_id AND m.subject_id = e.subject_id WHERE e.organization_id = ? AND e.provider = 'cloudflare_access' AND e.provider_subject_id = ? AND e.subject_id = ? LIMIT 1"
+    ).bind(WORKSPACE_ID, subject, subject).first();
+    if (!linked || linked.identity_status !== "active" || linked.membership_status !== "active" || !["owner", "administrator", "operator", "viewer"].includes(linked.role)) return null;
+    return {
+      workspaceId: WORKSPACE_ID,
+      actorSubject: subject,
+      provider: "cloudflare_access",
+      role: linked.role,
+      ...identity.email ? { email: identity.email } : {},
+      ...identity.name ? { name: identity.name } : {}
+    };
+  } catch {
+    return null;
+  }
+}
+__name(resolveCloudflareAccessWorkspaceIdentity, "resolveCloudflareAccessWorkspaceIdentity");
+
+// src/cloudflare-access-session.ts
+var APP_ORIGIN2 = "https://xuq-central-command-center.xuq-official.workers.dev";
+var COOKIE_NAME = "xuq_cloudflare_session";
+var SESSION_TTL_SECONDS2 = 30 * 60;
+var encoder2 = new TextEncoder();
+var validEmail = /* @__PURE__ */ __name((value) => value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value), "validEmail");
+var base64UrlEncode2 = /* @__PURE__ */ __name((value) => {
+  let binary = "";
+  for (const byte of value) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}, "base64UrlEncode");
+var sha256Hex2 = /* @__PURE__ */ __name(async (value) => {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder2.encode(value)));
+  return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}, "sha256Hex");
+var cookieValue2 = /* @__PURE__ */ __name((request4, name = COOKIE_NAME) => {
+  const header = request4.headers.get("Cookie") ?? "";
+  for (const part of header.split(";")) {
+    const separator = part.indexOf("=");
+    if (separator >= 0 && part.slice(0, separator).trim() === name) {
+      return part.slice(separator + 1).trim();
+    }
+  }
+  return null;
+}, "cookieValue");
+async function createCloudflareAccessSession(env, identity) {
+  const sessionId = base64UrlEncode2(crypto.getRandomValues(new Uint8Array(32)));
+  const sessionHash = await sha256Hex2(sessionId);
+  const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS2 * 1e3).toISOString().slice(0, 19).replace("T", " ");
+  const candidateEmail = typeof identity.email === "string" ? identity.email.trim().toLowerCase() : "";
+  const authenticatedEmail = validEmail(candidateEmail) ? candidateEmail : null;
+  await env.DB.prepare(
+    "INSERT INTO cloudflare_access_sessions (session_hash, organization_id, actor_subject, expires_at, authenticated_email) VALUES (?, ?, ?, ?, ?)"
+  ).bind(sessionHash, identity.workspaceId, identity.actorSubject, expiresAt, authenticatedEmail).run();
+  const headers = new Headers({
+    Location: APP_ORIGIN2 + "/",
+    "Cache-Control": "no-store",
+    Pragma: "no-cache",
+    "Set-Cookie": `${COOKIE_NAME}=${sessionId}; Path=/; Max-Age=${SESSION_TTL_SECONDS2}; HttpOnly; Secure; SameSite=Lax`
+  });
+  return new Response(null, { status: 303, headers });
+}
+__name(createCloudflareAccessSession, "createCloudflareAccessSession");
+async function authenticateCloudflareAccessSession(request4, env) {
+  const sessionId = cookieValue2(request4);
+  if (!sessionId || !/^[A-Za-z0-9_-]{40,64}$/.test(sessionId)) return null;
+  try {
+    const sessionHash = await sha256Hex2(sessionId);
+    const row = await env.DB.prepare(
+      "SELECT s.organization_id, s.actor_subject, s.authenticated_email, m.role, m.status AS membership_status, e.status AS identity_status, o.status AS organization_status FROM cloudflare_access_sessions s JOIN organization_memberships m ON m.organization_id = s.organization_id AND m.subject_id = s.actor_subject JOIN organization_external_identities e ON e.organization_id = s.organization_id AND e.provider = 'cloudflare_access' AND e.provider_subject_id = s.actor_subject AND e.subject_id = s.actor_subject JOIN organizations o ON o.id = s.organization_id WHERE s.session_hash = ? AND s.revoked_at IS NULL AND s.expires_at > CURRENT_TIMESTAMP LIMIT 1"
+    ).bind(sessionHash).first();
+    if (!row || row.organization_id !== "xuq-central-command-center" || row.organization_status !== "active" || row.identity_status !== "active" || row.membership_status !== "active" || !["owner", "administrator", "operator", "viewer"].includes(row.role)) return null;
+    return {
+      workspaceId: row.organization_id,
+      actorSubject: row.actor_subject,
+      provider: "cloudflare_access",
+      role: row.role,
+      ...row.authenticated_email && validEmail(row.authenticated_email) ? { email: row.authenticated_email } : {}
+    };
+  } catch {
+    return null;
+  }
+}
+__name(authenticateCloudflareAccessSession, "authenticateCloudflareAccessSession");
+async function handleWorkspaceLogout(request4, env) {
+  if (request4.method !== "POST") {
+    return Response.json({ error: "Method not allowed." }, { status: 405, headers: { "Cache-Control": "no-store" } });
+  }
+  const url = new URL(request4.url);
+  if (request4.headers.get("Origin") !== url.origin) {
+    return Response.json({ error: "Same-origin logout is required." }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
+  const sessionId = cookieValue2(request4);
+  const githubSessionId = cookieValue2(request4, "xuq_session");
+  try {
+    if (sessionId) {
+      const sessionHash = await sha256Hex2(sessionId);
+      await env.DB.prepare(
+        "UPDATE cloudflare_access_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE session_hash = ? AND revoked_at IS NULL"
+      ).bind(sessionHash).run();
+    }
+    if (githubSessionId && /^[A-Za-z0-9_-]{40,64}$/.test(githubSessionId)) {
+      const githubHash = await sha256Hex2(githubSessionId);
+      await env.DB.prepare(
+        "UPDATE organization_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE session_hash = ? AND revoked_at IS NULL"
+      ).bind(githubHash).run();
+    }
+  } catch {
+    return Response.json({ error: "The sign-out service is temporarily unavailable." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+  }
+  const headers = new Headers({
+    Location: APP_ORIGIN2 + "/",
+    "Cache-Control": "no-store",
+    Pragma: "no-cache"
+  });
+  headers.append("Set-Cookie", `${COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`);
+  headers.append("Set-Cookie", "xuq_session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax");
+  return new Response(null, { status: 303, headers });
+}
+__name(handleWorkspaceLogout, "handleWorkspaceLogout");
+
 // src/db.ts
 var DEFAULT_PROJECTS = [
   ["xuq", "X\xFBQ", "Parent ecosystem and organization", "\u25C8", "#8b7cf6", "business", null],
@@ -108,8 +550,8 @@ var ownerScopedSeedId = /* @__PURE__ */ __name(async (ownerId, key) => {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }, "ownerScopedSeedId");
 async function ensureOwnerData(env, ownerId) {
-  const count = await env.DB.prepare("SELECT COUNT(*) AS total FROM projects WHERE owner_id = ?").bind(ownerId).first();
-  if ((count?.total ?? 0) > 0) return;
+  const count2 = await env.DB.prepare("SELECT COUNT(*) AS total FROM projects WHERE owner_id = ?").bind(ownerId).first();
+  if ((count2?.total ?? 0) > 0) return;
   const ids = /* @__PURE__ */ new Map();
   for (const [key] of DEFAULT_PROJECTS) ids.set(key, await ownerScopedSeedId(ownerId, key));
   const statements = DEFAULT_PROJECTS.map(
@@ -185,7 +627,7 @@ var LEGACY_KEY_VERSION = 1;
 var SUPPORTED_KEY_VERSIONS = [1, 2];
 var ALGORITHM = "AES-256-GCM";
 var MAX_CREDENTIAL_BYTES = 16384;
-var toArrayBuffer = /* @__PURE__ */ __name((bytes) => {
+var toArrayBuffer2 = /* @__PURE__ */ __name((bytes) => {
   const buffer = new ArrayBuffer(bytes.byteLength);
   new Uint8Array(buffer).set(bytes);
   return buffer;
@@ -216,9 +658,9 @@ var loadVaultKey = /* @__PURE__ */ __name(async (env, version, usage) => {
   if (!encoded) throw new Error(`Provider credential vault key version ${version} is not configured.`);
   const raw = decodeBase64Url2(encoded);
   if (raw.byteLength !== 32) throw new Error("Credential vault key is invalid.");
-  return crypto.subtle.importKey("raw", toArrayBuffer(raw), { name: "AES-GCM" }, false, usage);
+  return crypto.subtle.importKey("raw", toArrayBuffer2(raw), { name: "AES-GCM" }, false, usage);
 }, "loadVaultKey");
-var associatedData = /* @__PURE__ */ __name((ownerId, connectionId, keyVersion, scope = "provider-credential") => toArrayBuffer(new TextEncoder().encode(JSON.stringify([
+var associatedData = /* @__PURE__ */ __name((ownerId, connectionId, keyVersion, scope = "provider-credential") => toArrayBuffer2(new TextEncoder().encode(JSON.stringify([
   "xuq-central-command-center",
   scope,
   keyVersion,
@@ -230,10 +672,10 @@ var encryptForVersion = /* @__PURE__ */ __name(async (env, ownerId, connectionId
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ciphertext = await crypto.subtle.encrypt({
     name: "AES-GCM",
-    iv: toArrayBuffer(iv),
+    iv: toArrayBuffer2(iv),
     additionalData: associatedData(ownerId, connectionId, keyVersion, scope),
     tagLength: 128
-  }, key, toArrayBuffer(new TextEncoder().encode(credentialPayload)));
+  }, key, toArrayBuffer2(new TextEncoder().encode(credentialPayload)));
   return {
     ciphertext_b64: encodeBase64Url(new Uint8Array(ciphertext)),
     iv_b64: encodeBase64Url(iv),
@@ -264,10 +706,10 @@ async function decryptProviderCredential(env, record, scope = "provider-credenti
   try {
     const plaintext = await crypto.subtle.decrypt({
       name: "AES-GCM",
-      iv: toArrayBuffer(iv),
+      iv: toArrayBuffer2(iv),
       additionalData: associatedData(record.owner_id, record.connection_id, keyVersion, scope),
       tagLength: 128
-    }, key, toArrayBuffer(ciphertext));
+    }, key, toArrayBuffer2(ciphertext));
     return new TextDecoder().decode(plaintext);
   } catch {
     throw new Error("Provider credential could not be decrypted.");
@@ -1486,6 +1928,17 @@ __name(createVercelAdapter, "createVercelAdapter");
 
 // src/operations/approval-service.ts
 var clean = /* @__PURE__ */ __name((value, max) => value.trim().slice(0, max), "clean");
+var isActiveWorkspaceOwner = /* @__PURE__ */ __name(async (env, ownerId, subjectId) => {
+  if (!ownerId || !subjectId) return false;
+  try {
+    const membership = await env.DB.prepare(
+      "SELECT 1 AS allowed FROM organization_memberships WHERE organization_id = ? AND subject_id = ? AND role = 'owner' AND status = 'active' LIMIT 1"
+    ).bind(ownerId, subjectId).first();
+    return Number(membership?.allowed ?? 0) === 1;
+  } catch {
+    return false;
+  }
+}, "isActiveWorkspaceOwner");
 var approvalTtl = /* @__PURE__ */ __name((value) => Number.isFinite(value) ? Math.min(Math.max(Math.trunc(value), 6e4), 864e5) : 9e5, "approvalTtl");
 async function createActionApproval(env, input) {
   const ownerId = clean(input.ownerId, 200);
@@ -1520,7 +1973,7 @@ async function createActionApproval(env, input) {
 }
 __name(createActionApproval, "createActionApproval");
 async function decideActionApproval(env, input) {
-  if (!input.ownerId || input.approverId !== input.ownerId) return false;
+  if (!await isActiveWorkspaceOwner(env, input.ownerId, input.approverId)) return false;
   const now = input.now ?? Date.now();
   const nowIso = new Date(now).toISOString();
   const expiresAt = new Date(now + approvalTtl(input.ttlMs)).toISOString();
@@ -1540,7 +1993,7 @@ async function decideActionApproval(env, input) {
 }
 __name(decideActionApproval, "decideActionApproval");
 async function getUsableActionApproval(env, input) {
-  if (!input.ownerId || input.approverId !== input.ownerId) return null;
+  if (!await isActiveWorkspaceOwner(env, input.ownerId, input.approverId)) return null;
   const now = input.now ?? Date.now();
   const row = await env.DB.prepare(
     "SELECT id, owner_id, requester_id, approver_id, action, target_type, target_id, risk_level, environment, decided_at, expires_at, consumed_at FROM action_approvals WHERE id = ? AND owner_id = ? AND requester_id = ? AND approver_id = ? AND action = ? AND target_type = ? AND target_id = ? AND risk_level = ? AND environment = ? AND status = 'approved' AND consumed_at IS NULL AND expires_at > ?"
@@ -1573,7 +2026,7 @@ async function getUsableActionApproval(env, input) {
 }
 __name(getUsableActionApproval, "getUsableActionApproval");
 async function consumeActionApproval(env, input) {
-  if (!input.ownerId || input.approverId !== input.ownerId) return false;
+  if (!await isActiveWorkspaceOwner(env, input.ownerId, input.approverId)) return false;
   const nowIso = new Date(input.now ?? Date.now()).toISOString();
   const result = await env.DB.prepare(
     "UPDATE action_approvals SET status = 'consumed', consumed_at = ?, consumed_by = ? WHERE id = ? AND owner_id = ? AND requester_id = ? AND approver_id = ? AND action = ? AND target_type = ? AND target_id = ? AND risk_level = ? AND environment = ? AND status = 'approved' AND consumed_at IS NULL AND expires_at > ?"
@@ -1667,10 +2120,13 @@ __name(evaluateActionPolicy, "evaluateActionPolicy");
 
 // src/operations/control-plane-authorization.ts
 async function authorizeControlPlaneChange(env, input) {
+  if (input.actorRole !== "owner" || !input.actorId) {
+    return { allowed: false, reasonCode: "workspace_owner_required" };
+  }
   const capability = "control_plane:credential_management";
   const decision = await authorizeActionExecution({
     ownerId: input.ownerId,
-    actorId: input.ownerId,
+    actorId: input.actorId,
     connectionOwnerId: input.ownerId,
     connectionStatus: "connected",
     grantedCapabilities: [capability],
@@ -1681,7 +2137,7 @@ async function authorizeControlPlaneChange(env, input) {
     risk: "sensitive",
     environment: "other",
     ...input.approvalId === void 0 ? {} : { approvalId: input.approvalId },
-    approverId: input.ownerId,
+    approverId: input.actorId,
     flags: {
       stagingWritesEnabled: false,
       productionWritesEnabled: false,
@@ -1855,7 +2311,7 @@ __name(listOrganizationAuditEvents, "listOrganizationAuditEvents");
 
 // src/operations/organization-invitation-service.ts
 var normalizeEmail = /* @__PURE__ */ __name((value) => value.trim().toLowerCase(), "normalizeEmail");
-var sha256Hex = /* @__PURE__ */ __name(async (value) => {
+var sha256Hex3 = /* @__PURE__ */ __name(async (value) => {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }, "sha256Hex");
@@ -1863,18 +2319,18 @@ var randomToken = /* @__PURE__ */ __name(() => {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }, "randomToken");
-var validEmail = /* @__PURE__ */ __name((value) => value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value), "validEmail");
+var validEmail2 = /* @__PURE__ */ __name((value) => value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value), "validEmail");
 async function createOrganizationInvitation(env, input) {
   const actor = await authorizeOrganizationPermission(env, input.organizationId, input.actorSubject, "organization:administer");
   if (!actor) throw new Error("organization_permission_denied");
   const email = normalizeEmail(input.inviteeEmail);
-  if (!validEmail(email)) throw new Error("organization_invitation_email_invalid");
+  if (!validEmail2(email)) throw new Error("organization_invitation_email_invalid");
   if (!["administrator", "operator", "viewer"].includes(input.role)) throw new Error("organization_invitation_role_invalid");
   if (actor.role !== "owner" && input.role === "administrator") throw new Error("organization_invitation_role_forbidden");
   const hours = input.expiresInHours ?? 72;
   if (!Number.isInteger(hours) || hours < 1 || hours > 168) throw new Error("organization_invitation_expiry_invalid");
   const token = randomToken();
-  const [emailHash, tokenHash] = await Promise.all([sha256Hex(email), sha256Hex(token)]);
+  const [emailHash, tokenHash] = await Promise.all([sha256Hex3(email), sha256Hex3(token)]);
   const id = crypto.randomUUID();
   const expiresAt = new Date(Date.now() + hours * 60 * 60 * 1e3).toISOString();
   const results = await env.DB.batch([
@@ -1922,8 +2378,8 @@ async function acceptOrganizationInvitation(env, input) {
     throw new Error("organization_invitation_invalid");
   }
   const email = normalizeEmail(input.authenticatedEmail);
-  if (!validEmail(email)) throw new Error("organization_invitation_email_mismatch");
-  const [tokenHash, emailHash] = await Promise.all([sha256Hex(input.token), sha256Hex(email)]);
+  if (!validEmail2(email)) throw new Error("organization_invitation_email_mismatch");
+  const [tokenHash, emailHash] = await Promise.all([sha256Hex3(input.token), sha256Hex3(email)]);
   const invitation = await env.DB.prepare(
     "SELECT i.id, i.organization_id, i.role FROM organization_invitations i JOIN organizations o ON o.id = i.organization_id AND o.status = 'active' WHERE i.token_sha256 = ? AND i.invitee_email_sha256 = ? AND i.status = 'pending' AND julianday(i.expires_at) > julianday('now') LIMIT 1"
   ).bind(tokenHash, emailHash).first();
@@ -1934,11 +2390,11 @@ async function acceptOrganizationInvitation(env, input) {
       "UPDATE organization_invitations SET status = 'accepted', accepted_by_subject = ?, accepted_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND token_sha256 = ? AND invitee_email_sha256 = ? AND status = 'pending' AND julianday(expires_at) > julianday('now') AND EXISTS (SELECT 1 FROM organizations WHERE id = organization_invitations.organization_id AND status = 'active')"
     ).bind(input.authenticatedSubject, acceptedAt, invitation.id, tokenHash, emailHash),
     env.DB.prepare(
-      "INSERT INTO organization_memberships (organization_id, subject_id, role, status, invited_by_subject, joined_at) SELECT CASE WHEN i.status = 'accepted' AND i.accepted_by_subject = ? AND i.accepted_at = ? AND o.status = 'active' THEN i.organization_id ELSE NULL END, ?, CASE WHEN i.status = 'accepted' AND i.accepted_by_subject = ? AND i.accepted_at = ? AND o.status = 'active' THEN i.role ELSE NULL END, 'active', i.invited_by_subject, ? FROM organization_invitations i JOIN organizations o ON o.id = i.organization_id WHERE i.id = ?"
-    ).bind(input.authenticatedSubject, acceptedAt, input.authenticatedSubject, input.authenticatedSubject, acceptedAt, acceptedAt, invitation.id),
+      "WITH accepted_invitation AS (SELECT i.organization_id, i.role, i.invited_by_subject FROM organization_invitations i JOIN organizations o ON o.id = i.organization_id AND o.status = 'active' WHERE i.id = ? AND i.status = 'accepted' AND i.accepted_by_subject = ? AND i.accepted_at = ?) INSERT INTO organization_memberships (organization_id, subject_id, role, status, invited_by_subject, joined_at) SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM organization_memberships existing WHERE existing.organization_id = accepted_invitation.organization_id AND existing.subject_id = ? AND (existing.status <> 'active' OR existing.role = 'owner')) THEN accepted_invitation.organization_id ELSE NULL END, ?, accepted_invitation.role, 'active', accepted_invitation.invited_by_subject, ? FROM accepted_invitation WHERE 1 = 1 ON CONFLICT(organization_id, subject_id) DO UPDATE SET role = excluded.role, invited_by_subject = excluded.invited_by_subject, updated_at = CURRENT_TIMESTAMP WHERE organization_memberships.status = 'active' AND organization_memberships.role <> 'owner'"
+    ).bind(invitation.id, input.authenticatedSubject, acceptedAt, input.authenticatedSubject, input.authenticatedSubject, acceptedAt),
     env.DB.prepare(
-      "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, details_json) VALUES (?, ?, ?, 'organization.invitation.accepted', ?)"
-    ).bind(crypto.randomUUID(), invitation.organization_id, input.authenticatedSubject, JSON.stringify({ invitation_id: invitation.id, role: invitation.role }))
+      "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, details_json) SELECT ?, CASE WHEN EXISTS (SELECT 1 FROM organization_memberships m WHERE m.organization_id = ? AND m.subject_id = ? AND m.status = 'active' AND m.role = ?) THEN ? ELSE NULL END, ?, 'organization.invitation.accepted', ? WHERE EXISTS (SELECT 1 FROM organization_invitations i WHERE i.id = ? AND i.status = 'accepted' AND i.accepted_by_subject = ? AND i.accepted_at = ?)"
+    ).bind(crypto.randomUUID(), invitation.organization_id, input.authenticatedSubject, invitation.role, invitation.organization_id, input.authenticatedSubject, JSON.stringify({ invitation_id: invitation.id, role: invitation.role }), invitation.id, input.authenticatedSubject, acceptedAt)
   ]);
   if (Number(results[0]?.meta?.changes ?? 0) !== 1 || Number(results[1]?.meta?.changes ?? 0) !== 1 || Number(results[2]?.meta?.changes ?? 0) !== 1) {
     throw new Error("organization_invitation_invalid_or_already_used");
@@ -1948,20 +2404,20 @@ async function acceptOrganizationInvitation(env, input) {
 __name(acceptOrganizationInvitation, "acceptOrganizationInvitation");
 
 // src/operations/organization-bootstrap-service.ts
-var WORKSPACE_ID = "xuq-central-command-center";
+var WORKSPACE_ID2 = "xuq-central-command-center";
 async function bootstrapXuqOrganization(env, authenticatedSubject) {
   const configuredSubject = env.ORGANIZATION_BOOTSTRAP_OWNER_SUBJECT?.trim();
   if (!configuredSubject || configuredSubject.length > 255 || !authenticatedSubject || authenticatedSubject !== configuredSubject) return { status: "not_authorized" };
   try {
-    const existing = await env.DB.prepare("SELECT id FROM organizations WHERE id = ? LIMIT 1").bind(WORKSPACE_ID).first();
+    const existing = await env.DB.prepare("SELECT id FROM organizations WHERE id = ? LIMIT 1").bind(WORKSPACE_ID2).first();
     if (existing) return { status: "already_initialized" };
-    const result = await env.DB.prepare("INSERT INTO organizations (id, display_name, status, created_by_subject) SELECT ?, ?, 'active', ? WHERE NOT EXISTS (SELECT 1 FROM organizations WHERE id = ?)").bind(WORKSPACE_ID, "X\xFBQ Central Command Center", authenticatedSubject, WORKSPACE_ID).run();
-    if (Number(result.meta?.changes ?? 0) === 1) return { status: "created", organization_id: WORKSPACE_ID };
-    const after = await env.DB.prepare("SELECT id FROM organizations WHERE id = ? LIMIT 1").bind(WORKSPACE_ID).first();
+    const result = await env.DB.prepare("INSERT INTO organizations (id, display_name, status, created_by_subject) SELECT ?, ?, 'active', ? WHERE NOT EXISTS (SELECT 1 FROM organizations WHERE id = ?)").bind(WORKSPACE_ID2, "X\xFBQ Central Command Center", authenticatedSubject, WORKSPACE_ID2).run();
+    if (Number(result.meta?.changes ?? 0) === 1) return { status: "created", organization_id: WORKSPACE_ID2 };
+    const after = await env.DB.prepare("SELECT id FROM organizations WHERE id = ? LIMIT 1").bind(WORKSPACE_ID2).first();
     return after ? { status: "already_initialized" } : { status: "unavailable" };
   } catch {
     try {
-      const after = await env.DB.prepare("SELECT id FROM organizations WHERE id = ? LIMIT 1").bind(WORKSPACE_ID).first();
+      const after = await env.DB.prepare("SELECT id FROM organizations WHERE id = ? LIMIT 1").bind(WORKSPACE_ID2).first();
       return after ? { status: "already_initialized" } : { status: "unavailable" };
     } catch {
       return { status: "unavailable" };
@@ -5114,8 +5570,7 @@ var ensureAdminRecords = /* @__PURE__ */ __name(async (env, ownerId) => {
   await env.DB.batch([
     env.DB.prepare("INSERT OR IGNORE INTO admin_account_profiles (owner_id) VALUES (?)").bind(ownerId),
     env.DB.prepare("INSERT OR IGNORE INTO admin_preferences (owner_id) VALUES (?)").bind(ownerId),
-    env.DB.prepare("INSERT OR IGNORE INTO admin_notification_preferences (owner_id) VALUES (?)").bind(ownerId),
-    env.DB.prepare("INSERT OR IGNORE INTO admin_memberships (owner_id, subject_id, role, status, created_by) VALUES (?, ?, 'owner', 'active', ?)").bind(ownerId, ownerId, ownerId)
+    env.DB.prepare("INSERT OR IGNORE INTO admin_notification_preferences (owner_id) VALUES (?)").bind(ownerId)
   ]);
 }, "ensureAdminRecords");
 async function getAdminControlPlane(env, ownerId) {
@@ -5124,7 +5579,7 @@ async function getAdminControlPlane(env, ownerId) {
     env.DB.prepare("SELECT organization_display_name, contact_label, timezone, created_at, updated_at FROM admin_account_profiles WHERE owner_id = ?").bind(ownerId).first(),
     env.DB.prepare("SELECT theme, density, date_format, default_landing_view, updated_at FROM admin_preferences WHERE owner_id = ?").bind(ownerId).first(),
     env.DB.prepare("SELECT in_app_tasks, in_app_approvals, in_app_security, in_app_automation, updated_at FROM admin_notification_preferences WHERE owner_id = ?").bind(ownerId).first(),
-    env.DB.prepare("SELECT subject_id, role, status, created_at, updated_at FROM admin_memberships WHERE owner_id = ? ORDER BY created_at").bind(ownerId).all(),
+    env.DB.prepare("SELECT subject_id, role, status, created_at, updated_at FROM organization_memberships WHERE organization_id = ? ORDER BY created_at").bind(ownerId).all(),
     env.DB.prepare("SELECT role, permission_key FROM admin_role_permissions ORDER BY role, permission_key").all(),
     env.DB.prepare("SELECT id, actor_id, event_type, target_type, details_json, created_at FROM admin_audit_events WHERE owner_id = ? ORDER BY created_at DESC LIMIT 100").bind(ownerId).all()
   ]);
@@ -5223,11 +5678,11 @@ async function enforceApiRateLimit(env, ownerId, path, now = Date.now()) {
   const row = await env.DB.prepare(
     "INSERT INTO api_rate_limit_buckets (owner_id, route_key, window_start, request_count) VALUES (?, ?, ?, 1) ON CONFLICT(owner_id, route_key, window_start) DO UPDATE SET request_count = request_count + 1, updated_at = CURRENT_TIMESTAMP RETURNING request_count"
   ).bind(ownerId, policy.routeKey, windowStart).first();
-  const count = Number(row?.request_count ?? policy.limit + 1);
+  const count2 = Number(row?.request_count ?? policy.limit + 1);
   return {
-    allowed: count <= policy.limit,
+    allowed: count2 <= policy.limit,
     limit: policy.limit,
-    remaining: Math.max(0, policy.limit - count),
+    remaining: Math.max(0, policy.limit - count2),
     retryAfterSeconds: Math.max(1, 60 - Math.floor(now / 1e3 % 60)),
     routeKey: policy.routeKey
   };
@@ -5461,13 +5916,13 @@ function canonicalize(value, depth = 0) {
   }).join(",") + "}";
 }
 __name(canonicalize, "canonicalize");
-async function sha256Hex2(value) {
+async function sha256Hex4(value) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
-__name(sha256Hex2, "sha256Hex");
+__name(sha256Hex4, "sha256Hex");
 async function fingerprintBackupV2Envelope(value) {
-  return await sha256Hex2(canonicalize(value));
+  return await sha256Hex4(canonicalize(value));
 }
 __name(fingerprintBackupV2Envelope, "fingerprintBackupV2Envelope");
 async function createBackupV2ManifestEntry(rows) {
@@ -5475,7 +5930,7 @@ async function createBackupV2ManifestEntry(rows) {
   return {
     record_count: rows.length,
     byte_count: new TextEncoder().encode(canonical).byteLength,
-    sha256: await sha256Hex2(canonical)
+    sha256: await sha256Hex4(canonical)
   };
 }
 __name(createBackupV2ManifestEntry, "createBackupV2ManifestEntry");
@@ -5547,7 +6002,7 @@ async function validateBackupV2Envelope(value) {
       const byteCount = new TextEncoder().encode(canonical).byteLength;
       canonicalByteCount += byteCount;
       if (manifest.byte_count !== byteCount) errors.push("backup_byte_count_mismatch:" + name);
-      if (await sha256Hex2(canonical) !== manifest.sha256) errors.push("backup_checksum_mismatch:" + name);
+      if (await sha256Hex4(canonical) !== manifest.sha256) errors.push("backup_checksum_mismatch:" + name);
     } catch (error) {
       const code = error instanceof Error ? error.message : "backup_dataset_invalid";
       errors.push(code + ":" + name);
@@ -5606,7 +6061,7 @@ async function createBackupV2RestorePreview(value, targetSchemaVersion = 23) {
   const datasets = value.datasets;
   const datasetCounts = {};
   for (const [name, rows] of Object.entries(datasets)) datasetCounts[name] = rows.length;
-  const estimatedBatchStatements = 2 + Object.values(datasetCounts).reduce((total, count) => total + Math.ceil(count / BACKUP_V2_RESTORE_INSERT_CHUNK_SIZE), 0);
+  const estimatedBatchStatements = 2 + Object.values(datasetCounts).reduce((total, count2) => total + Math.ceil(count2 / BACKUP_V2_RESTORE_INSERT_CHUNK_SIZE), 0);
   const idDatasets = ["projects", "shortcuts", "tasks", "agent_profiles", "knowledge_documents", "task_templates"];
   const newIdsRequired = {};
   for (const name of idDatasets) newIdsRequired[name] = (datasets[name] ?? []).length;
@@ -5653,9 +6108,9 @@ var readRows = /* @__PURE__ */ __name(async (env, sql, ownerId) => {
   const result = await env.DB.prepare(sql).bind(ownerId).all();
   return result.results;
 }, "readRows");
-var excludedEntry = /* @__PURE__ */ __name((category, count, reason) => ({
+var excludedEntry = /* @__PURE__ */ __name((category, count2, reason) => ({
   category,
-  reason: count > 0 ? `Excluded ${count} record(s): ${reason}` : reason
+  reason: count2 > 0 ? `Excluded ${count2} record(s): ${reason}` : reason
 }), "excludedEntry");
 async function buildBackupV2Envelope(env, ownerId) {
   const [
@@ -5958,7 +6413,6 @@ async function restoreBackupV2(env, ownerId, actorId, idempotencyKey, approvalId
   if (!/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) throw new Error("backup_idempotency_key_invalid");
   if (!approvalId || approvalId.length > 128) throw new Error("backup_restore_approval_required");
   if (!ownerId || ownerId.length > 255 || !actorId || actorId.length > 255) throw new Error("backup_restore_identity_invalid");
-  if (actorId !== ownerId) throw new Error("backup_restore_owner_only");
   const validation = await validateBackupV2Envelope(backup);
   if (!validation.valid) throw new Error("backup_validation_failed:" + validation.errors.join(","));
   if (validation.recordCount > BACKUP_V2_MAX_RESTORE_RECORDS) throw new Error("backup_restore_record_limit_exceeded");
@@ -5970,7 +6424,7 @@ async function restoreBackupV2(env, ownerId, actorId, idempotencyKey, approvalId
   const approvalInput = {
     ownerId,
     actorId,
-    approverId: ownerId,
+    approverId: actorId,
     approvalId,
     action: "backup.restore",
     targetType: "backup",
@@ -6012,6 +6466,344 @@ async function restoreBackupV2(env, ownerId, actorId, idempotencyKey, approvalId
   }
 }
 __name(restoreBackupV2, "restoreBackupV2");
+
+// src/operations/shared-workspace-migration-service.ts
+var WORKSPACE_ID3 = "xuq-central-command-center";
+var LEGACY_PARTITIONS = [
+  { id: "7752c0c5-b541-5312-8390-12f1fbeec116", label: "legacy-project-partition-2026-12-02" },
+  { id: "cefa0d78-f9f8-55a4-a036-a011064e4502", label: "primary-workspace-partition-2026-12-06" }
+];
+var EXPECTED_PARTITION_A = { projects: 8 };
+var EXPECTED_PARTITION_B = {
+  projects: 9,
+  admin_account_profiles: 1,
+  admin_memberships: 1,
+  admin_notification_preferences: 1,
+  admin_preferences: 1,
+  ai_provider_policy: 1,
+  central_agent_profiles: 1,
+  mcp_policy: 1
+};
+var EXPECTED_CANONICAL_BASELINE = {
+  projects: 17,
+  admin_account_profiles: 1,
+  admin_memberships: 1,
+  admin_notification_preferences: 1,
+  admin_preferences: 1,
+  ai_provider_policy: 1,
+  central_agent_profiles: 1,
+  mcp_policy: 1
+};
+var OWNER_SCOPED_TABLES = [
+  "action_approval_events",
+  "action_approvals",
+  "admin_account_profiles",
+  "admin_audit_events",
+  "admin_memberships",
+  "admin_notification_preferences",
+  "admin_preferences",
+  "agent_assignments",
+  "agent_events",
+  "agent_profiles",
+  "ai_model_profiles",
+  "ai_office_events",
+  "ai_office_handoffs",
+  "ai_office_memberships",
+  "ai_office_resources",
+  "ai_offices",
+  "ai_provider_connections",
+  "ai_provider_credentials",
+  "ai_provider_events",
+  "ai_provider_policy",
+  "ai_routing_profiles",
+  "analytics_snapshots",
+  "api_rate_limit_buckets",
+  "audit_events",
+  "automation_events",
+  "automation_run_steps",
+  "automation_runs",
+  "automation_triggers",
+  "automation_versions",
+  "automation_workflows",
+  "backup_restore_receipts",
+  "central_agent_events",
+  "central_agent_intakes",
+  "central_agent_profiles",
+  "conversation_events",
+  "conversation_participants",
+  "conversations",
+  "github_installation_states",
+  "knowledge_documents",
+  "knowledge_events",
+  "knowledge_search_index_documents",
+  "knowledge_search_tokens",
+  "knowledge_versions",
+  "mcp_events",
+  "mcp_policy",
+  "mcp_server_credentials",
+  "mcp_servers",
+  "mcp_tools",
+  "messages",
+  "monitoring_incident_events",
+  "monitoring_incidents",
+  "orchestration_events",
+  "orchestration_plan_steps",
+  "orchestration_plans",
+  "projects",
+  "provider_connections",
+  "provider_credentials",
+  "provider_sync_state",
+  "resource_inventory",
+  "task_comments",
+  "task_dependencies",
+  "task_events",
+  "task_run_events",
+  "task_runs",
+  "task_templates",
+  "tasks"
+];
+var count = /* @__PURE__ */ __name((value) => Number(value ?? 0), "count");
+var fingerprint = /* @__PURE__ */ __name(async (value) => {
+  const bytes = new TextEncoder().encode(JSON.stringify(value));
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}, "fingerprint");
+var buildMigrationGuardStatement = /* @__PURE__ */ __name((env, before) => {
+  const countConditions = before.tableCounts.map((item) => {
+    const expected = /* @__PURE__ */ __name((value) => Number.isSafeInteger(value) && value >= 0 ? String(value) : "NULL", "expected");
+    return [
+      `(SELECT COUNT(*) FROM ${item.table} WHERE owner_id = '${LEGACY_PARTITIONS[0].id}') = ${expected(item.partitionARows)}`,
+      `(SELECT COUNT(*) FROM ${item.table} WHERE owner_id = '${LEGACY_PARTITIONS[1].id}') = ${expected(item.partitionBRows)}`,
+      `(SELECT COUNT(*) FROM ${item.table} WHERE owner_id = '${WORKSPACE_ID3}') = ${expected(item.canonicalRows)}`,
+      `(SELECT COUNT(*) FROM ${item.table} WHERE owner_id NOT IN ('${LEGACY_PARTITIONS[0].id}', '${LEGACY_PARTITIONS[1].id}', '${WORKSPACE_ID3}')) = ${expected(item.unexpectedRows)}`
+    ].join(" AND ");
+  }).join(" AND ");
+  const sql = `
+    WITH expected_projects AS (
+      SELECT
+        json_extract(value, '$.id') AS id,
+        json_extract(value, '$.name') AS name,
+        json_extract(value, '$.kind') AS kind,
+        json_extract(value, '$.parent_id') AS parent_id,
+        json_extract(value, '$.status') AS status,
+        CAST(json_extract(value, '$.sort_order') AS INTEGER) AS sort_order,
+        json_extract(value, '$.owner_id') AS owner_id
+      FROM json_each(?)
+    )
+    INSERT INTO organization_legacy_owner_partitions
+      (legacy_owner_id, organization_id, source_label, row_counts_json)
+    SELECT ?, ?, CASE WHEN (
+      (SELECT COUNT(*) FROM organization_legacy_owner_partitions WHERE organization_id = ?) = 0
+      AND EXISTS (SELECT 1 FROM organizations WHERE id = ? AND status = 'active')
+      AND ${countConditions}
+      AND NOT EXISTS (
+        SELECT id, name, kind, parent_id, status, sort_order, owner_id
+        FROM projects WHERE owner_id IN ('${LEGACY_PARTITIONS[0].id}', '${LEGACY_PARTITIONS[1].id}')
+        EXCEPT
+        SELECT id, name, kind, parent_id, status, sort_order, owner_id FROM expected_projects
+      )
+      AND NOT EXISTS (
+        SELECT id, name, kind, parent_id, status, sort_order, owner_id FROM expected_projects
+        EXCEPT
+        SELECT id, name, kind, parent_id, status, sort_order, owner_id
+        FROM projects WHERE owner_id IN ('${LEGACY_PARTITIONS[0].id}', '${LEGACY_PARTITIONS[1].id}')
+      )
+      AND (SELECT COUNT(*) FROM shortcuts) = 0
+      AND (SELECT COUNT(*) FROM resource_inventory) = 0
+    ) THEN ? ELSE NULL END, ?
+  `;
+  return env.DB.prepare(sql).bind(
+    JSON.stringify(before.projects),
+    LEGACY_PARTITIONS[0].id,
+    WORKSPACE_ID3,
+    WORKSPACE_ID3,
+    WORKSPACE_ID3,
+    LEGACY_PARTITIONS[0].label,
+    JSON.stringify(Object.fromEntries(before.tableCounts.map((item) => [item.table, item.partitionARows])))
+  );
+}, "buildMigrationGuardStatement");
+async function getSharedWorkspaceMigrationPreview(env) {
+  try {
+    const countStatements = OWNER_SCOPED_TABLES.map((table) => env.DB.prepare(
+      `SELECT
+        SUM(CASE WHEN owner_id IN (?, ?) THEN 1 ELSE 0 END) AS legacy_rows,
+        SUM(CASE WHEN owner_id = ? THEN 1 ELSE 0 END) AS partition_a_rows,
+        SUM(CASE WHEN owner_id = ? THEN 1 ELSE 0 END) AS partition_b_rows,
+        SUM(CASE WHEN owner_id = ? THEN 1 ELSE 0 END) AS canonical_rows,
+        SUM(CASE WHEN owner_id NOT IN (?, ?, ?) THEN 1 ELSE 0 END) AS unexpected_rows
+       FROM ${table}`
+    ).bind(
+      LEGACY_PARTITIONS[0].id,
+      LEGACY_PARTITIONS[1].id,
+      LEGACY_PARTITIONS[0].id,
+      LEGACY_PARTITIONS[1].id,
+      WORKSPACE_ID3,
+      LEGACY_PARTITIONS[0].id,
+      LEGACY_PARTITIONS[1].id,
+      WORKSPACE_ID3
+    ));
+    const statements = [
+      ...countStatements,
+      env.DB.prepare(
+        "SELECT id, name, kind, parent_id, status, sort_order, owner_id FROM projects WHERE owner_id IN (?, ?) ORDER BY owner_id, sort_order, name"
+      ).bind(LEGACY_PARTITIONS[0].id, LEGACY_PARTITIONS[1].id),
+      env.DB.prepare(
+        "SELECT name, COUNT(*) AS count FROM projects WHERE owner_id IN (?, ?) GROUP BY name HAVING COUNT(*) > 1 ORDER BY name"
+      ).bind(LEGACY_PARTITIONS[0].id, LEGACY_PARTITIONS[1].id),
+      env.DB.prepare("SELECT COUNT(*) AS count FROM shortcuts"),
+      env.DB.prepare(
+        "SELECT COUNT(*) AS count FROM organization_legacy_owner_partitions WHERE organization_id = ?"
+      ).bind(WORKSPACE_ID3),
+      env.DB.prepare("SELECT id, status FROM organizations WHERE id = ? LIMIT 1").bind(WORKSPACE_ID3)
+    ];
+    const results = await env.DB.batch(statements);
+    const tableCounts = OWNER_SCOPED_TABLES.map((table, index) => {
+      const row = results[index]?.results?.[0];
+      return {
+        table,
+        legacyRows: count(row?.legacy_rows),
+        partitionARows: count(row?.partition_a_rows),
+        partitionBRows: count(row?.partition_b_rows),
+        canonicalRows: count(row?.canonical_rows),
+        unexpectedRows: count(row?.unexpected_rows)
+      };
+    });
+    const projects = results[OWNER_SCOPED_TABLES.length]?.results ?? [];
+    const duplicateNameGroups = results[OWNER_SCOPED_TABLES.length + 1]?.results ?? [];
+    const shortcutRow = results[OWNER_SCOPED_TABLES.length + 2]?.results?.[0];
+    const markerRow = results[OWNER_SCOPED_TABLES.length + 3]?.results?.[0];
+    const shortcutCount = count(shortcutRow?.count);
+    const completedPartitions = count(markerRow?.count);
+    const organization = results[OWNER_SCOPED_TABLES.length + 4]?.results?.[0];
+    const legacyRows = tableCounts.reduce((sum, item) => sum + item.legacyRows, 0);
+    const canonicalRows = tableCounts.reduce((sum, item) => sum + item.canonicalRows, 0);
+    const unexpectedRows = tableCounts.reduce((sum, item) => sum + item.unexpectedRows, 0);
+    const projectCount = tableCounts.find((item) => item.table === "projects")?.legacyRows ?? 0;
+    const controlPlaneRows = legacyRows - projectCount;
+    const resourceInventoryRows = tableCounts.find((item) => item.table === "resource_inventory")?.legacyRows ?? 0;
+    const notes = [];
+    if (!organization || organization.status !== "active") notes.push("The canonical organization workspace is not active.");
+    if (completedPartitions === 2) notes.push("Both legacy owner partitions have already been consolidated.");
+    if (completedPartitions !== 0 && completedPartitions !== 2) notes.push("A partial migration marker exists; automatic migration is blocked.");
+    if (canonicalRows > 0 && completedPartitions === 0) notes.push("The canonical workspace already contains owner-scoped records; review is required before consolidation.");
+    if (unexpectedRows > 0) notes.push("Additional owner partitions exist beyond the two audited sources.");
+    if (completedPartitions !== 2 && (projectCount !== 17 || duplicateNameGroups.length !== 8 || controlPlaneRows !== 7 || projects.some((project) => project.status !== "active"))) {
+      notes.push("Production data no longer matches the reviewed audit baseline (17 active projects, 8 duplicate-name groups, 7 control-plane records).");
+    }
+    if (shortcutCount !== 0 || resourceInventoryRows !== 0) {
+      notes.push("Shortcut or resource inventory rows are present and require a refreshed migration review.");
+    }
+    const canonicalBaselinePreserved = tableCounts.every(
+      (item) => item.canonicalRows >= (EXPECTED_CANONICAL_BASELINE[item.table] ?? 0)
+    );
+    const migrationComplete = Boolean(
+      completedPartitions === 2 && legacyRows === 0 && canonicalRows >= 24 && unexpectedRows === 0 && canonicalBaselinePreserved
+    );
+    if (completedPartitions === 2 && !migrationComplete) {
+      notes.push("The consolidation markers exist, but baseline records or owner-partition checks no longer verify. Application access remains locked.");
+    }
+    const safeToApply = Boolean(
+      organization?.id === WORKSPACE_ID3 && organization.status === "active" && completedPartitions === 0 && legacyRows === 24 && canonicalRows === 0 && unexpectedRows === 0 && projectCount === 17 && tableCounts.every(
+        (item) => item.partitionARows === (EXPECTED_PARTITION_A[item.table] ?? 0) && item.partitionBRows === (EXPECTED_PARTITION_B[item.table] ?? 0)
+      ) && projects.every((project) => project.status === "active") && duplicateNameGroups.length === 8 && controlPlaneRows === 7 && shortcutCount === 0 && resourceInventoryRows === 0
+    );
+    const status = migrationComplete ? "complete" : safeToApply ? "ready" : "blocked";
+    const fingerprintValue = {
+      workspaceId: WORKSPACE_ID3,
+      tableCounts,
+      projects,
+      duplicateNameGroups,
+      shortcutCount,
+      completedPartitions
+    };
+    return {
+      status,
+      workspaceId: WORKSPACE_ID3,
+      fingerprint: await fingerprint(fingerprintValue),
+      safeToApply,
+      projectCount,
+      duplicateNameGroups,
+      controlPlaneRows,
+      legacyRows,
+      canonicalRows,
+      unexpectedRows,
+      shortcutCount,
+      resourceInventoryRows,
+      tableCounts,
+      projects,
+      notes
+    };
+  } catch {
+    return {
+      status: "schema_pending",
+      workspaceId: WORKSPACE_ID3,
+      fingerprint: null,
+      safeToApply: false,
+      projectCount: 0,
+      duplicateNameGroups: [],
+      controlPlaneRows: 0,
+      legacyRows: 0,
+      canonicalRows: 0,
+      unexpectedRows: 0,
+      shortcutCount: 0,
+      resourceInventoryRows: 0,
+      tableCounts: [],
+      projects: [],
+      notes: ["Required organization or migration tables are not available."]
+    };
+  }
+}
+__name(getSharedWorkspaceMigrationPreview, "getSharedWorkspaceMigrationPreview");
+async function applySharedWorkspaceMigration(env, actorSubject, submittedFingerprint, confirmation) {
+  if (!actorSubject || confirmation !== "CONSOLIDATE_SHARED_WORKSPACE_DATA") {
+    return {
+      applied: false,
+      preview: await getSharedWorkspaceMigrationPreview(env),
+      error: "explicit_confirmation_required"
+    };
+  }
+  const before = await getSharedWorkspaceMigrationPreview(env);
+  if (!before.safeToApply || !before.fingerprint || before.fingerprint !== submittedFingerprint) {
+    return { applied: false, preview: before, error: "migration_preview_changed_or_not_safe" };
+  }
+  const statements = [
+    buildMigrationGuardStatement(env, before),
+    ...LEGACY_PARTITIONS.slice(1).map((partition) => env.DB.prepare(
+      "INSERT INTO organization_legacy_owner_partitions (legacy_owner_id, organization_id, source_label, row_counts_json) VALUES (?, ?, ?, ?)"
+    ).bind(
+      partition.id,
+      WORKSPACE_ID3,
+      partition.label,
+      JSON.stringify(Object.fromEntries(before.tableCounts.map((item) => [item.table, item.partitionBRows])))
+    )),
+    ...OWNER_SCOPED_TABLES.map((table) => env.DB.prepare(
+      `UPDATE ${table} SET owner_id = ? WHERE owner_id IN (?, ?)`
+    ).bind(WORKSPACE_ID3, LEGACY_PARTITIONS[0].id, LEGACY_PARTITIONS[1].id)),
+    env.DB.prepare(
+      "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, details_json) VALUES (?, ?, ?, 'organization.legacy_owner_partitions.consolidated', ?)"
+    ).bind(
+      crypto.randomUUID(),
+      WORKSPACE_ID3,
+      actorSubject,
+      JSON.stringify({ projectCount: before.projectCount, controlPlaneRows: before.controlPlaneRows, duplicateNameGroups: before.duplicateNameGroups.length })
+    )
+  ];
+  try {
+    await env.DB.batch(statements);
+  } catch {
+    return {
+      applied: false,
+      preview: await getSharedWorkspaceMigrationPreview(env),
+      error: "migration_transaction_failed_no_rows_were_committed"
+    };
+  }
+  const after = await getSharedWorkspaceMigrationPreview(env);
+  if (after.status !== "complete" || after.legacyRows !== 0 || after.canonicalRows !== 24) {
+    return { applied: true, preview: after, error: "post_migration_verification_failed_review_required" };
+  }
+  return { applied: true, preview: after };
+}
+__name(applySharedWorkspaceMigration, "applySharedWorkspaceMigration");
 
 // src/api.ts
 var json = /* @__PURE__ */ __name((data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } }), "json");
@@ -6102,7 +6894,9 @@ var providerError = /* @__PURE__ */ __name((error) => {
     vercel_credential_unavailable: "The encrypted Vercel credential is unavailable."
   }[code] ?? "The provider request could not be completed.";
 }, "providerError");
-async function handleApi(request4, env, ownerId, authenticatedEmail) {
+async function handleApi(request4, env, ownerId, authenticatedEmail, authenticatedActorSubject = ownerId, authenticatedRole = "owner") {
+  const actorSubject = authenticatedActorSubject || ownerId;
+  const actorRole = authenticatedRole;
   const url = new URL(request4.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
   if (request4.method === "GET" && path === "/api/health") {
@@ -6112,6 +6906,8 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     try {
       const decision = await authorizeControlPlaneChange(env, {
         ownerId,
+        actorId: actorSubject,
+        actorRole,
         action,
         targetType,
         targetId,
@@ -6150,11 +6946,33 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     if (!body || body.confirm !== "initialize-xuq-workspace") {
       return json({ error: "Explicit workspace initialization confirmation is required." }, 400);
     }
-    const result = await bootstrapXuqOrganization(env, ownerId);
+    const result = await bootstrapXuqOrganization(env, actorSubject);
     if (result.status === "created") return json({ organization_id: result.organization_id, status: result.status }, 201);
     if (result.status === "already_initialized") return json({ status: result.status }, 409);
     if (result.status === "not_authorized") return json({ error: "This authenticated identity is not authorized to initialize the X\xFBQ workspace." }, 403);
     return json({ error: "Workspace initialization is unavailable. No successful initialization was confirmed." }, 503);
+  }
+  if (request4.method === "GET" && path === "/api/organization/legacy-data-migration/preview") {
+    return json({ ...await getSharedWorkspaceMigrationPreview(env), canApply: actorRole === "owner" });
+  }
+  if (request4.method === "POST" && path === "/api/organization/legacy-data-migration/apply") {
+    const body = await readSmallJson(request4, 4096);
+    if (!body) return json({ error: "A valid migration confirmation is required." }, 400);
+    const result = await applySharedWorkspaceMigration(
+      env,
+      actorSubject,
+      cleanText(body.fingerprint, 64),
+      cleanText(body.confirmation, 80)
+    );
+    return json(result, result.applied ? 200 : 409);
+  }
+  const migrationState = await getSharedWorkspaceMigrationPreview(env);
+  if (migrationState.status !== "complete") {
+    return json({
+      error: "The shared workspace data consolidation must be reviewed and completed before application modules are enabled.",
+      code: "shared_workspace_migration_required",
+      migration: migrationState
+    }, 409);
   }
   if (request4.method === "POST" && path === "/api/import/restore") {
     if (env.BACKUP_V2_RESTORE_ENABLED !== "true") {
@@ -6176,7 +6994,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
       const result = await restoreBackupV2(
         env,
         ownerId,
-        ownerId,
+        actorSubject,
         cleanText(body.idempotency_key, 128),
         cleanText(body.approval_id, 128),
         body.backup
@@ -6198,18 +7016,18 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     }
   }
   if (request4.method === "GET" && path === "/api/import/restore/status") {
-    const fingerprint = url.searchParams.get("source_sha256") ?? "";
-    if (!/^[a-f0-9]{64}$/.test(fingerprint)) {
+    const fingerprint2 = url.searchParams.get("source_sha256") ?? "";
+    if (!/^[a-f0-9]{64}$/.test(fingerprint2)) {
       return json({ error: "A valid backup fingerprint is required.", code: "backup_fingerprint_invalid" }, 400);
     }
     if (!await backupRestoreSchemaReady(env)) {
       return json({ available: false, restored: false });
     }
     try {
-      const idempotencyKey = "backup-v2-" + fingerprint;
+      const idempotencyKey = "backup-v2-" + fingerprint2;
       const receipt = await env.DB.prepare(
         "SELECT result_json, created_at FROM backup_restore_receipts WHERE owner_id = ? AND idempotency_key = ? AND source_sha256 = ?"
-      ).bind(ownerId, idempotencyKey, fingerprint).first();
+      ).bind(ownerId, idempotencyKey, fingerprint2).first();
       if (!receipt) return json({ available: true, restored: false });
       const result = JSON.parse(receipt.result_json);
       return json({
@@ -6243,7 +7061,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
   const invitationCollection = path.match(/^\/api\/organizations\/([^/]{16,80})\/invitations$/);
   if (invitationCollection && request4.method === "GET") {
     try {
-      const invitations = await listOrganizationInvitations(env, invitationCollection[1], ownerId);
+      const invitations = await listOrganizationInvitations(env, invitationCollection[1], actorSubject);
       return json({ invitations });
     } catch (error) {
       const denied = error instanceof Error && error.message === "organization_permission_denied";
@@ -6256,7 +7074,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     try {
       const invitation = await createOrganizationInvitation(env, {
         organizationId: invitationCollection[1],
-        actorSubject: ownerId,
+        actorSubject,
         inviteeEmail: typeof body.email === "string" ? body.email : "",
         role: typeof body.role === "string" ? body.role : "",
         ...body.expires_in_hours === void 0 ? {} : { expiresInHours: Number(body.expires_in_hours) }
@@ -6274,7 +7092,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
       const revoked = await revokeOrganizationInvitation(env, {
         organizationId: invitationRevoke[1],
         invitationId: invitationRevoke[2],
-        actorSubject: ownerId
+        actorSubject
       });
       return revoked ? json({ revoked: true }) : json({ error: "The invitation is no longer pending or does not exist." }, 404);
     } catch (error) {
@@ -6289,7 +7107,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     try {
       const membership = await acceptOrganizationInvitation(env, {
         token: typeof body.token === "string" ? body.token : "",
-        authenticatedSubject: ownerId,
+        authenticatedSubject: actorSubject,
         authenticatedEmail
       });
       return json({ accepted: true, membership });
@@ -6299,7 +7117,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
   }
   if (request4.method === "GET" && path === "/api/organization-memberships") {
     try {
-      return json({ memberships: await listActiveOrganizationMemberships(env, ownerId) });
+      return json({ memberships: await listActiveOrganizationMemberships(env, actorSubject) });
     } catch {
       return json({ error: "Organization memberships could not be loaded." }, 503);
     }
@@ -6308,12 +7126,12 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     const requestedOrganizationId = cleanText(url.searchParams.get("organization_id"), 80);
     try {
       if (requestedOrganizationId) {
-        const membership2 = await resolveActiveOrganizationMembership(env, requestedOrganizationId, ownerId);
+        const membership2 = await resolveActiveOrganizationMembership(env, requestedOrganizationId, actorSubject);
         return membership2 ? json({ organization: membership2, selection_required: false }) : json({ error: "The selected organization is unavailable." }, 404);
       }
-      const membership = await resolveUniqueActiveOrganizationMembership(env, ownerId);
+      const membership = await resolveUniqueActiveOrganizationMembership(env, actorSubject);
       if (membership) return json({ organization: membership, selection_required: false });
-      const memberships = await listActiveOrganizationMemberships(env, ownerId);
+      const memberships = await listActiveOrganizationMemberships(env, actorSubject);
       return memberships.length > 1 ? json({ error: "Choose an organization before continuing.", selection_required: true, memberships }, 409) : json({ error: "No active organization membership is available.", selection_required: false }, 403);
     } catch {
       return json({ error: "Organization context could not be resolved." }, 503);
@@ -6322,7 +7140,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
   const organizationMembersMatch = path.match(/^\/api\/organizations\/([^/]{16,80})\/members$/);
   if (organizationMembersMatch && request4.method === "GET") {
     try {
-      return json({ members: await listOrganizationMembers(env, organizationMembersMatch[1], ownerId) });
+      return json({ members: await listOrganizationMembers(env, organizationMembersMatch[1], actorSubject) });
     } catch (error) {
       const denied = error instanceof Error && error.message === "organization_permission_denied";
       return json({ error: denied ? "Organization administrator permission is required." : "Organization members could not be loaded." }, denied ? 403 : 503);
@@ -6334,7 +7152,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     try {
       const updated = await updateOrganizationMembership(env, {
         organizationId: organizationMembersMatch[1],
-        actorSubjectId: ownerId,
+        actorSubjectId: actorSubject,
         targetSubjectId: cleanText(body.subject_id, 255),
         role: cleanText(body.role, 20),
         status: cleanText(body.status, 20)
@@ -6356,7 +7174,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
   const organizationAuditMatch = path.match(/^\/api\/organizations\/([^/]{16,80})\/audit-events$/);
   if (organizationAuditMatch && request4.method === "GET") {
     try {
-      return json({ events: await listOrganizationAuditEvents(env, organizationAuditMatch[1], ownerId) });
+      return json({ events: await listOrganizationAuditEvents(env, organizationAuditMatch[1], actorSubject) });
     } catch (error) {
       const denied = error instanceof Error && error.message === "organization_permission_denied";
       return json({ error: denied ? "Organization administrator permission is required." : "Organization audit events could not be loaded." }, denied ? 403 : 503);
@@ -6385,7 +7203,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
       dueAt = new Date(timestamp).toISOString();
     }
     try {
-      const task = await createTask(env, ownerId, ownerId, {
+      const task = await createTask(env, ownerId, actorSubject, {
         title: cleanText(body.title, 121),
         description: cleanText(body.description, 4001),
         priority: priority || "normal",
@@ -6438,7 +7256,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     if (!body) return json({ error: "A valid workspace selection is required." }, 400);
     const workspaceId = body.workspace_id === null || body.workspace_id === "" || body.workspace_id === void 0 ? null : cleanText(body.workspace_id, 128);
     try {
-      const task = await createTaskFromTemplate(env, ownerId, ownerId, taskTemplateCreateMatch[1], workspaceId);
+      const task = await createTaskFromTemplate(env, ownerId, actorSubject, taskTemplateCreateMatch[1], workspaceId);
       return json({ task }, 201);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -6455,7 +7273,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     const body = await readSmallJson(request4);
     if (!body || typeof body.body !== "string") return json({ error: "A comment is required." }, 400);
     try {
-      return json({ comment: await createTaskComment(env, ownerId, ownerId, taskCommentsMatch[1], cleanText(body.body, 2001)) }, 201);
+      return json({ comment: await createTaskComment(env, ownerId, actorSubject, taskCommentsMatch[1], cleanText(body.body, 2001)) }, 201);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
       const messages = {
@@ -6481,7 +7299,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
       const run = await createManualTaskRun(
         env,
         ownerId,
-        ownerId,
+        actorSubject,
         taskRunsMatch[1],
         typeof body?.idempotency_key === "string" ? body.idempotency_key : void 0
       );
@@ -6511,7 +7329,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
       const run = await updateTaskRunStatus(
         env,
         ownerId,
-        ownerId,
+        actorSubject,
         taskRunMatch[1],
         cleanText(body.status, 20),
         cleanText(body.result_summary, 2001),
@@ -6548,7 +7366,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     const dependsOnTaskId = cleanText(body?.depends_on_task_id, 128);
     if (!dependsOnTaskId) return json({ error: "Choose a task dependency." }, 400);
     try {
-      await addTaskDependency(env, ownerId, ownerId, taskDependenciesMatch[1], dependsOnTaskId);
+      await addTaskDependency(env, ownerId, actorSubject, taskDependenciesMatch[1], dependsOnTaskId);
       return json({ added: true }, 201);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -6586,7 +7404,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
       } else input.dueAt = null;
     }
     try {
-      const task = await updateTask(env, ownerId, ownerId, taskMatch[1], input);
+      const task = await updateTask(env, ownerId, actorSubject, taskMatch[1], input);
       return task ? json({ task }) : json({ error: "Task not found." }, 404);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -6612,7 +7430,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
   }
   if (request4.method === "POST" && path === "/api/monitoring/evaluate") {
     try {
-      const result = await evaluateMonitoringIncidents(env, ownerId, ownerId);
+      const result = await evaluateMonitoringIncidents(env, ownerId, actorSubject);
       return json(result);
     } catch {
       return json({ error: "Monitoring evaluation could not be recorded. Confirm migration 0013 is available." }, 503);
@@ -6632,7 +7450,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
       const incident = await updateMonitoringIncident(
         env,
         ownerId,
-        ownerId,
+        actorSubject,
         monitoringIncidentMatch[1],
         cleanText(body.status, 20)
       );
@@ -6690,7 +7508,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     const body = await readSmallJson(request4);
     if (!body) return json({ error: "A valid MCP server registration is required." }, 400);
     try {
-      const server = await createMCPServer(env, ownerId, ownerId, {
+      const server = await createMCPServer(env, ownerId, actorSubject, {
         name: cleanText(body.name, 121),
         transport: cleanText(body.transport, 40),
         endpointUrl: cleanText(body.endpoint_url, 2049),
@@ -6717,7 +7535,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     const blocked = await authorizeCredentialChange("mcp.credential.store", "mcp_server", mcpCredentialMatch[1]);
     if (blocked) return blocked;
     try {
-      await storeMCPServerCredential(env, ownerId, ownerId, mcpCredentialMatch[1], body.credential);
+      await storeMCPServerCredential(env, ownerId, actorSubject, mcpCredentialMatch[1], body.credential);
       return json({ credential_stored: true, execution_enabled: false });
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -6734,7 +7552,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     const blocked = await authorizeCredentialChange("mcp.credential.revoke", "mcp_server", mcpCredentialMatch[1]);
     if (blocked) return blocked;
     try {
-      await revokeMCPServerCredential(env, ownerId, ownerId, mcpCredentialMatch[1]);
+      await revokeMCPServerCredential(env, ownerId, actorSubject, mcpCredentialMatch[1]);
       return json({ credential_revoked: true, execution_enabled: false });
     } catch {
       return json({ error: "MCP server not found." }, 404);
@@ -6757,7 +7575,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
       const updated = await updateMCPServerReview(
         env,
         ownerId,
-        ownerId,
+        actorSubject,
         mcpReviewMatch[1],
         trustLevel,
         requestedStatus ? requestedStatus : void 0
@@ -6774,7 +7592,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     if (!target) return json({ error: "MCP server not found." }, 404);
     const blocked = await authorizeCredentialChange("mcp.server.revoke", "mcp_server", mcpRevokeMatch[1]);
     if (blocked) return blocked;
-    const revoked = await revokeMCPServer(env, ownerId, ownerId, mcpRevokeMatch[1]);
+    const revoked = await revokeMCPServer(env, ownerId, actorSubject, mcpRevokeMatch[1]);
     return revoked ? json({ revoked: true, execution_enabled: false }) : json({ error: "MCP server not found." }, 404);
   }
   const mcpToolsMatch = path.match(/^\/api\/mcp-servers\/([\w-]+)\/tools$/) || path.match(/^\/api\/mcp\/servers\/([\w-]+)\/tools$/);
@@ -6784,7 +7602,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     try {
       const inputSchema = body.input_schema && typeof body.input_schema === "object" && !Array.isArray(body.input_schema) ? body.input_schema : {};
       const outputSchema = body.output_schema && typeof body.output_schema === "object" && !Array.isArray(body.output_schema) ? body.output_schema : null;
-      const tool = await registerMCPToolMetadata(env, ownerId, ownerId, mcpToolsMatch[1], {
+      const tool = await registerMCPToolMetadata(env, ownerId, actorSubject, mcpToolsMatch[1], {
         name: cleanText(body.name, 121),
         description: cleanText(body.description, 2001),
         inputSchema,
@@ -6840,7 +7658,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     const blocked = await authorizeCredentialChange("ai_provider.connection.create", "ai_provider_catalog", provider.key);
     if (blocked) return blocked;
     try {
-      const connection = await createAIProviderConnection(env, ownerId, ownerId, {
+      const connection = await createAIProviderConnection(env, ownerId, actorSubject, {
         providerKey: provider.key,
         displayName,
         accountLabel,
@@ -6867,7 +7685,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     const blocked = await authorizeCredentialChange("ai_provider.credential.store", "ai_provider_connection", aiProviderCredentialMatch[1]);
     if (blocked) return blocked;
     try {
-      await storeAIProviderCredential(env, ownerId, ownerId, aiProviderCredentialMatch[1], body.credential);
+      await storeAIProviderCredential(env, ownerId, actorSubject, aiProviderCredentialMatch[1], body.credential);
       return json({ credential_stored: true, execution_enabled: false });
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -6885,7 +7703,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     const blocked = await authorizeCredentialChange("ai_provider.credential.revoke", "ai_provider_connection", aiProviderCredentialMatch[1]);
     if (blocked) return blocked;
     try {
-      await revokeAIProviderCredential(env, ownerId, ownerId, aiProviderCredentialMatch[1]);
+      await revokeAIProviderCredential(env, ownerId, actorSubject, aiProviderCredentialMatch[1]);
       return json({ credential_revoked: true, execution_enabled: false });
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -6897,7 +7715,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     if (!body) return json({ error: "A valid AI model profile is required." }, 400);
     const capabilities = Array.isArray(body.capabilities) ? body.capabilities.filter((value) => typeof value === "string") : [];
     try {
-      const model = await createAIModelProfile(env, ownerId, ownerId, {
+      const model = await createAIModelProfile(env, ownerId, actorSubject, {
         connectionId: cleanText(body.connection_id, 128),
         modelKey: cleanText(body.model_key, 121),
         displayName: cleanText(body.display_name, 121),
@@ -6922,7 +7740,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     if (!body) return json({ error: "A valid AI routing profile is required." }, 400);
     const fallbackIds = Array.isArray(body.fallback_profile_ids) ? body.fallback_profile_ids.filter((value) => typeof value === "string") : [];
     try {
-      const profile = await createAIRoutingProfile(env, ownerId, ownerId, {
+      const profile = await createAIRoutingProfile(env, ownerId, actorSubject, {
         name: cleanText(body.name, 121),
         purpose: cleanText(body.purpose, 81),
         primaryModelProfileId: cleanText(body.primary_model_profile_id, 128),
@@ -6952,7 +7770,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     if (!body) return json({ error: "A valid automation workflow is required." }, 400);
     const steps = Array.isArray(body.steps) ? body.steps.filter((step) => Boolean(step) && typeof step === "object" && !Array.isArray(step)) : [];
     try {
-      const workflow = await createAutomationWorkflow(env, ownerId, ownerId, {
+      const workflow = await createAutomationWorkflow(env, ownerId, actorSubject, {
         name: cleanText(body.name, 121),
         description: cleanText(body.description, 2001),
         steps
@@ -6995,7 +7813,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     const body = await readSmallJson(request4);
     if (!body) return json({ error: "A valid dry-run planning request is required." }, 400);
     try {
-      const run = await planAutomationRun(env, ownerId, ownerId, automationRunsMatch[1], cleanText(body.idempotency_key, 129));
+      const run = await planAutomationRun(env, ownerId, actorSubject, automationRunsMatch[1], cleanText(body.idempotency_key, 129));
       return json({ run }, 201);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -7033,7 +7851,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     if (!body) return json({ error: "A valid workflow version is required." }, 400);
     const steps = Array.isArray(body.steps) ? body.steps.filter((step) => Boolean(step) && typeof step === "object" && !Array.isArray(step)) : [];
     try {
-      const version = await createAutomationVersion(env, ownerId, ownerId, automationVersionsMatch[1], steps);
+      const version = await createAutomationVersion(env, ownerId, actorSubject, automationVersionsMatch[1], steps);
       return json({ version }, 201);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -7062,7 +7880,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     const body = await readSmallJson(request4);
     if (!body) return json({ error: "A valid workflow status is required." }, 400);
     try {
-      const workflow = await updateAutomationWorkflowStatus(env, ownerId, ownerId, automationStatusMatch[1], cleanText(body.status, 20));
+      const workflow = await updateAutomationWorkflowStatus(env, ownerId, actorSubject, automationStatusMatch[1], cleanText(body.status, 20));
       return workflow ? json({ workflow }) : json({ error: "Automation workflow not found." }, 404);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -7082,7 +7900,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
       const trigger = await createAutomationTrigger(
         env,
         ownerId,
-        ownerId,
+        actorSubject,
         automationTriggersMatch[1],
         cleanText(body.trigger_type, 20),
         body.config && typeof body.config === "object" && !Array.isArray(body.config) ? body.config : {}
@@ -7107,7 +7925,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
   const automationRunCancelMatch = path.match(/^\/api\/automation-runs\/([\w-]+)\/cancel$/);
   if (automationRunCancelMatch && request4.method === "POST") {
     try {
-      const run = await cancelAutomationRun(env, ownerId, ownerId, automationRunCancelMatch[1]);
+      const run = await cancelAutomationRun(env, ownerId, actorSubject, automationRunCancelMatch[1]);
       return run ? json({ run }) : json({ error: "Automation run not found." }, 404);
     } catch {
       return json({ error: "The automation run changed in another request. Refresh and try again." }, 409);
@@ -7121,7 +7939,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     if (!body) return json({ error: "A valid conversation is required." }, 400);
     const agentIds = Array.isArray(body.agent_ids) ? body.agent_ids.filter((value) => typeof value === "string") : [];
     try {
-      const conversation = await createConversation(env, ownerId, ownerId, {
+      const conversation = await createConversation(env, ownerId, actorSubject, {
         title: cleanText(body.title, 161),
         contextType: body.context_type === null || body.context_type === "" ? null : cleanText(body.context_type, 40),
         contextId: body.context_id === null || body.context_id === "" ? null : cleanText(body.context_id, 128),
@@ -7154,7 +7972,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
       const message = await sendConversationMessage(
         env,
         ownerId,
-        ownerId,
+        actorSubject,
         conversationMessagesMatch[1],
         cleanText(body.body, 8001),
         body.reply_to_id === null || body.reply_to_id === "" ? null : cleanText(body.reply_to_id, 128)
@@ -7174,7 +7992,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
   }
   const conversationReadMatch = path.match(/^\/api\/conversations\/([\w-]+)\/read$/);
   if (conversationReadMatch && request4.method === "POST") {
-    const updated = await markConversationRead(env, ownerId, ownerId, conversationReadMatch[1]);
+    const updated = await markConversationRead(env, ownerId, actorSubject, conversationReadMatch[1]);
     return updated ? json({ marked_read: true }) : json({ error: "Conversation not found." }, 404);
   }
   const conversationEventsMatch = path.match(/^\/api\/conversations\/([\w-]+)\/events$/);
@@ -7188,7 +8006,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     const body = await readSmallJson(request4);
     if (!body) return json({ error: "A valid conversation status is required." }, 400);
     try {
-      const conversation = await updateConversationStatus(env, ownerId, ownerId, conversationMatch[1], cleanText(body.status, 20));
+      const conversation = await updateConversationStatus(env, ownerId, actorSubject, conversationMatch[1], cleanText(body.status, 20));
       return conversation ? json({ conversation }) : json({ error: "Conversation not found." }, 404);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -7206,7 +8024,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     const body = await readSmallJson(request4);
     if (!body) return json({ error: "A valid AI Office definition is required." }, 400);
     try {
-      const office = await createAIOffice(env, ownerId, ownerId, {
+      const office = await createAIOffice(env, ownerId, actorSubject, {
         name: cleanText(body.name, 101),
         slug: cleanText(body.slug, 81),
         description: cleanText(body.description, 2001),
@@ -7236,7 +8054,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
       const membership = await addAIOfficeMember(
         env,
         ownerId,
-        ownerId,
+        actorSubject,
         officeMembersMatch[1],
         cleanText(body.agent_id, 128),
         cleanText(body.membership_role, 20) || "member"
@@ -7264,7 +8082,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
       const resource = await linkAIOfficeResource(
         env,
         ownerId,
-        ownerId,
+        actorSubject,
         officeResourcesMatch[1],
         cleanText(body.resource_type, 40),
         cleanText(body.resource_id, 128)
@@ -7291,7 +8109,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     const body = await readSmallJson(request4);
     if (!body) return json({ error: "A valid office status is required." }, 400);
     try {
-      const office = await updateAIOfficeStatus(env, ownerId, ownerId, officeStatusMatch[1], cleanText(body.status, 20));
+      const office = await updateAIOfficeStatus(env, ownerId, actorSubject, officeStatusMatch[1], cleanText(body.status, 20));
       return office ? json({ office }) : json({ error: "AI Office not found." }, 404);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -7313,7 +8131,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
       const handoff = await createAIOfficeHandoff(
         env,
         ownerId,
-        ownerId,
+        actorSubject,
         cleanText(body.source_office_id, 128),
         cleanText(body.target_office_id, 128),
         cleanText(body.task_id, 128),
@@ -7337,7 +8155,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     const body = await readSmallJson(request4);
     if (!body) return json({ error: "A valid membership status is required." }, 400);
     try {
-      const membership = await updateAIOfficeMemberStatus(env, ownerId, ownerId, officeMembershipMatch[1], cleanText(body.status, 20));
+      const membership = await updateAIOfficeMemberStatus(env, ownerId, actorSubject, officeMembershipMatch[1], cleanText(body.status, 20));
       return membership ? json({ membership }) : json({ error: "Office membership not found." }, 404);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -7353,7 +8171,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     const body = await readSmallJson(request4);
     if (!body) return json({ error: "A valid handoff status is required." }, 400);
     try {
-      const handoff = await updateAIOfficeHandoffStatus(env, ownerId, ownerId, officeHandoffMatch[1], cleanText(body.status, 20));
+      const handoff = await updateAIOfficeHandoffStatus(env, ownerId, actorSubject, officeHandoffMatch[1], cleanText(body.status, 20));
       return handoff ? json({ handoff }) : json({ error: "Office handoff not found." }, 404);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -7379,7 +8197,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     const body = await readSmallJson(request4, 12e3);
     if (!body) return json({ error: "A valid task intake is required." }, 400);
     try {
-      const intake = await submitCentralAgentIntake(env, ownerId, ownerId, {
+      const intake = await submitCentralAgentIntake(env, ownerId, actorSubject, {
         title: cleanText(body.title, 121),
         requestText: cleanText(body.request_text, 4001),
         priority: cleanText(body.priority, 20) || "normal",
@@ -7409,7 +8227,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
       const plan = await createOrchestrationPlan(
         env,
         ownerId,
-        ownerId,
+        actorSubject,
         cleanText(body.title, 121),
         cleanText(body.description, 2001),
         taskIds
@@ -7445,7 +8263,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
       const plan = await updateOrchestrationPlanStatus(
         env,
         ownerId,
-        ownerId,
+        actorSubject,
         orchestrationPlanMatch[1],
         cleanText(body.status, 20)
       );
@@ -7473,7 +8291,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     if (!body) return json({ error: "A valid agent profile is required." }, 400);
     const rawCapabilities = Array.isArray(body.capabilities) ? body.capabilities.filter((value) => typeof value === "string") : typeof body.capabilities === "string" ? body.capabilities.split(",") : [];
     try {
-      const agent = await createAgent(env, ownerId, ownerId, {
+      const agent = await createAgent(env, ownerId, actorSubject, {
         displayName: cleanText(body.display_name, 101),
         role: cleanText(body.role, 81),
         description: cleanText(body.description, 2001),
@@ -7522,7 +8340,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     const body = await readSmallJson(request4);
     const status = cleanText(body?.status, 20);
     try {
-      const agent = await updateAgentStatus(env, ownerId, ownerId, agentMatch[1], status);
+      const agent = await updateAgentStatus(env, ownerId, actorSubject, agentMatch[1], status);
       return agent ? json({ agent }) : json({ error: "Agent not found." }, 404);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -7541,7 +8359,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     const notes = cleanText(body?.notes, 1001);
     if (!agentId) return json({ error: "Choose an available agent." }, 400);
     try {
-      const assignment = await assignAgentToTask(env, ownerId, ownerId, taskAssignmentMatch[1], agentId, notes);
+      const assignment = await assignAgentToTask(env, ownerId, actorSubject, taskAssignmentMatch[1], agentId, notes);
       return json({ assignment }, 201);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -7559,7 +8377,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     const body = await readSmallJson(request4);
     const status = cleanText(body?.status, 20);
     try {
-      const assignment = await updateAgentAssignment(env, ownerId, ownerId, assignmentMatch[1], status);
+      const assignment = await updateAgentAssignment(env, ownerId, actorSubject, assignmentMatch[1], status);
       return assignment ? json({ assignment }) : json({ error: "Assignment not found." }, 404);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -7620,7 +8438,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     if (!body) return json({ error: "A valid Knowledge document is required." }, 400);
     const tags = Array.isArray(body.tags) ? body.tags.filter((value) => typeof value === "string") : [];
     try {
-      const document = await createKnowledgeDocument(env, ownerId, ownerId, {
+      const document = await createKnowledgeDocument(env, ownerId, actorSubject, {
         title: cleanText(body.title, 161),
         description: cleanText(body.description, 2001),
         content: typeof body.content === "string" ? body.content.slice(0, 50001) : "",
@@ -7670,7 +8488,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     if ("status" in body) input.status = cleanText(body.status, 20);
     if ("tags" in body) input.tags = Array.isArray(body.tags) ? body.tags.filter((value) => typeof value === "string") : [];
     try {
-      const document = await updateKnowledgeDocument(env, ownerId, ownerId, knowledgeMatch[1], input);
+      const document = await updateKnowledgeDocument(env, ownerId, actorSubject, knowledgeMatch[1], input);
       return document ? json({ document }) : json({ error: "Knowledge document not found." }, 404);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -7727,7 +8545,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     try {
       const id = await createActionApproval(env, {
         ownerId,
-        requesterId: ownerId,
+        requesterId: actorSubject,
         action: cleanText(body.action, 120),
         targetType: cleanText(body.target_type, 100),
         targetId: cleanText(body.target_id, 240),
@@ -7750,7 +8568,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     }
     const changed = await decideActionApproval(env, {
       ownerId,
-      approverId: ownerId,
+      approverId: actorSubject,
       approvalId: approvalDecisionMatch[1],
       decision: body.decision,
       reason: cleanText(body.reason, 500)
@@ -7825,7 +8643,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
         ).bind(installation.accountLogin, connectionId, ownerId),
         env.DB.prepare(
           "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-        ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.connection.connect", "provider_connection", connectionId, "github", "succeeded", JSON.stringify({ account_type: "Organization", installation_id_verified: true, credential_storage: "encrypted" }))
+        ).bind(crypto.randomUUID(), ownerId, actorSubject, "provider.connection.connect", "provider_connection", connectionId, "github", "succeeded", JSON.stringify({ account_type: "Organization", installation_id_verified: true, credential_storage: "encrypted" }))
       ]);
     } catch {
       if (!existing) await env.DB.prepare("DELETE FROM provider_connections WHERE id = ? AND owner_id = ?").bind(connectionId, ownerId).run();
@@ -8018,7 +8836,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
         ).bind(displayName, connectionId, ownerId),
         env.DB.prepare(
           "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-        ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.connection.connect", "provider_connection", connectionId, providerKey, "succeeded", JSON.stringify({ external_account_id: accountId, credential_storage: "encrypted", access_mode: "read_only" }))
+        ).bind(crypto.randomUUID(), ownerId, actorSubject, "provider.connection.connect", "provider_connection", connectionId, providerKey, "succeeded", JSON.stringify({ external_account_id: accountId, credential_storage: "encrypted", access_mode: "read_only" }))
       ]);
     } catch {
       if (!existing) await env.DB.prepare("DELETE FROM provider_connections WHERE id = ? AND owner_id = ?").bind(connectionId, ownerId).run();
@@ -8042,7 +8860,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
       ).bind(connection.id, ownerId),
       env.DB.prepare(
         "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-      ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.connection.disconnect", "provider_connection", connection.id, connection.provider_key, "succeeded", JSON.stringify({ local_credential_removed: true, upstream_revocation_performed: false }))
+      ).bind(crypto.randomUUID(), ownerId, actorSubject, "provider.connection.disconnect", "provider_connection", connection.id, connection.provider_key, "succeeded", JSON.stringify({ local_credential_removed: true, upstream_revocation_performed: false }))
     ]);
     return json({ status: "disconnected", upstream_token_revoked: false });
   }
@@ -8114,7 +8932,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
       ).bind(health.status, health.checkedAt, connection.id, ownerId),
       env.DB.prepare(
         "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-      ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.connection.health_check", "provider_connection", connection.id, connection.provider_key, health.status === "connected" ? "succeeded" : "failed", JSON.stringify({ status: health.status, message_code: health.messageCode ?? null }))
+      ).bind(crypto.randomUUID(), ownerId, actorSubject, "provider.connection.health_check", "provider_connection", connection.id, connection.provider_key, health.status === "connected" ? "succeeded" : "failed", JSON.stringify({ status: health.status, message_code: health.messageCode ?? null }))
     ]);
     return json({ status: health.status, checked_at: health.checkedAt });
   }
@@ -8209,7 +9027,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
       ).bind(crypto.randomUUID(), ownerId, connection.id, requestedType, page.nextCursor, page.complete ? "succeeded" : "partial"));
       statements.push(env.DB.prepare(
         "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-      ).bind(crypto.randomUUID(), ownerId, ownerId, "provider.resource.discover", "provider_connection", connection.id, connection.provider_key, "succeeded", JSON.stringify({ resource_type: requestedType, count: page.resources.length, complete: page.complete })));
+      ).bind(crypto.randomUUID(), ownerId, actorSubject, "provider.resource.discover", "provider_connection", connection.id, connection.provider_key, "succeeded", JSON.stringify({ resource_type: requestedType, count: page.resources.length, complete: page.complete })));
       await env.DB.batch(statements);
       await env.DB.prepare("UPDATE provider_connections SET last_checked_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?").bind(connection.id, ownerId).run();
       return json({ discovered: page.resources.length, resource_type: requestedType, next_cursor: page.nextCursor, complete: page.complete });
@@ -8238,7 +9056,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
       env.DB.prepare("INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(
         crypto.randomUUID(),
         ownerId,
-        ownerId,
+        actorSubject,
         "resource.workspace.assigned",
         "resource_inventory",
         resourceId,
@@ -8264,7 +9082,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
       env.DB.prepare("INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(
         crypto.randomUUID(),
         ownerId,
-        ownerId,
+        actorSubject,
         "resource.lifecycle.updated",
         "resource_inventory",
         resourceId,
@@ -8301,7 +9119,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
       }
     }
     const where = filters.join(" AND ");
-    const [items, count] = await Promise.all([
+    const [items, count2] = await Promise.all([
       env.DB.prepare(
         "SELECT r.id, r.workspace_id, p.name AS workspace_name, r.connection_id, r.provider_key, r.resource_type, r.external_resource_id, r.display_name, r.description, r.canonical_url, r.environment, r.lifecycle, r.status, r.capabilities_json, r.metadata_json, r.last_synced_at, r.updated_at FROM resource_inventory r LEFT JOIN projects p ON p.id = r.workspace_id AND p.owner_id = r.owner_id WHERE " + where + " ORDER BY r.updated_at DESC, r.id LIMIT ? OFFSET ?"
       ).bind(...values, limit, offset).all(),
@@ -8335,7 +9153,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
         }
       })()
     }));
-    return json({ resources, total: count?.total ?? 0, limit, offset, next_offset: offset + resources.length < (count?.total ?? 0) ? offset + resources.length : null });
+    return json({ resources, total: count2?.total ?? 0, limit, offset, next_offset: offset + resources.length < (count2?.total ?? 0) ? offset + resources.length : null });
   }
   if (request4.method === "GET" && path === "/api/provider-sync-state") {
     const result = await env.DB.prepare(
@@ -8411,7 +9229,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     const body = await readSmallJson(request4, 16384);
     if (!body || !Array.isArray(body.dependency_ids)) return json({ error: "Provide a list of project dependency IDs." }, 400);
     try {
-      const dependencies = await replaceProjectDependencies(env, ownerId, ownerId, projectDependenciesMatch[1], body.dependency_ids);
+      const dependencies = await replaceProjectDependencies(env, ownerId, actorSubject, projectDependenciesMatch[1], body.dependency_ids);
       return json({ dependencies });
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -8643,7 +9461,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     const body = await readSmallJson(request4);
     if (!body) return json({ error: "A valid account profile update is required." }, 400);
     try {
-      const profile = await updateAdminProfile(env, ownerId, ownerId, {
+      const profile = await updateAdminProfile(env, ownerId, actorSubject, {
         organizationDisplayName: cleanText(body.organization_display_name, 121),
         contactLabel: cleanText(body.contact_label, 121),
         timezone: cleanText(body.timezone, 81)
@@ -8658,7 +9476,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     const body = await readSmallJson(request4);
     if (!body) return json({ error: "Valid workspace preferences are required." }, 400);
     try {
-      const preferences = await updateAdminPreferences(env, ownerId, ownerId, {
+      const preferences = await updateAdminPreferences(env, ownerId, actorSubject, {
         theme: cleanText(body.theme, 20),
         density: cleanText(body.density, 20),
         dateFormat: cleanText(body.date_format, 20),
@@ -8673,7 +9491,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
     const body = await readSmallJson(request4);
     if (!body || [body.tasks, body.approvals, body.security, body.automation].some((value) => typeof value !== "boolean")) return json({ error: "All in-app notification settings must be boolean values." }, 400);
     try {
-      const notifications = await updateAdminNotifications(env, ownerId, ownerId, {
+      const notifications = await updateAdminNotifications(env, ownerId, actorSubject, {
         tasks: body.tasks === true,
         approvals: body.approvals === true,
         security: body.security === true,
@@ -8688,10 +9506,62 @@ async function handleApi(request4, env, ownerId, authenticatedEmail) {
 }
 __name(handleApi, "handleApi");
 
+// src/security/workspace-route-policy.ts
+var isReadMethod = /* @__PURE__ */ __name((method) => ["GET", "HEAD", "OPTIONS"].includes(method.toUpperCase()), "isReadMethod");
+var isOwnerOnlyOperation = /* @__PURE__ */ __name((method, path) => {
+  const verb = method.toUpperCase();
+  if (path === "/api/github/installations/start" || path === "/api/github/installations/callback") return true;
+  if (path === "/api/organization/bootstrap") return true;
+  if (path === "/api/organization/legacy-data-migration/apply") return true;
+  if (path === "/api/import" && verb !== "GET") return true;
+  if (path.startsWith("/api/import/restore")) return true;
+  if (/^\/api\/approvals\/[^/]+\/decision$/.test(path)) return true;
+  if (path === "/api/provider-connections" && verb !== "GET") return true;
+  if (/^\/api\/provider-connections\/[^/]+\/(?:check|discover)$/.test(path)) return true;
+  if (/^\/api\/provider-connections\/[^/]+$/.test(path) && !isReadMethod(verb)) return true;
+  if (path === "/api/provider-connections/verify" && !isReadMethod(verb)) return true;
+  if (path === "/api/ai-provider-connections" && !isReadMethod(verb)) return true;
+  if (path === "/api/ai-providers" && !isReadMethod(verb)) return true;
+  if (/^\/api\/ai-provider-connections\/[^/]+\/credential$/.test(path)) return true;
+  if (path === "/api/ai-model-profiles" && !isReadMethod(verb)) return true;
+  if (path === "/api/ai-routing-profiles" && !isReadMethod(verb)) return true;
+  if (path.startsWith("/api/mcp") && !isReadMethod(verb)) return true;
+  if (path === "/api/credential-vault" && !isReadMethod(verb)) return true;
+  return false;
+}, "isOwnerOnlyOperation");
+var isViewerAllowedOperation = /* @__PURE__ */ __name((method, path) => method.toUpperCase() === "POST" && (path === "/api/import/preview" || path === "/api/organization-invitations/accept"), "isViewerAllowedOperation");
+var isAdministratorOperation = /* @__PURE__ */ __name((method, path) => {
+  const verb = method.toUpperCase();
+  if (path.startsWith("/api/admin/") && !isReadMethod(verb)) return true;
+  if (path === "/api/organization-invitations" && !isReadMethod(verb)) return true;
+  if (/^\/api\/organization-invitations\/[^/]+$/.test(path) && path !== "/api/organization-invitations/accept" && !isReadMethod(verb)) return true;
+  if (/^\/api\/organizations\/[^/]+\/(?:members|invitations)$/.test(path)) return true;
+  if (/^\/api\/organizations\/[^/]+\/invitations\/[^/]+$/.test(path)) return true;
+  if (/^\/api\/organizations\/[^/]+\/members\/[^/]+$/.test(path)) return true;
+  if (path === "/api/knowledge/index/backfill" || path === "/api/knowledge/index/verify") return true;
+  if (path === "/api/audit-events/export" || path === "/api/audit-events") return true;
+  if (/^\/api\/organizations\/[^/]+\/audit-events$/.test(path)) return true;
+  return false;
+}, "isAdministratorOperation");
+function authorizeWorkspaceRoute(method, path, role) {
+  if (method.toUpperCase() === "OPTIONS") return { allowed: true, reason: "allowed" };
+  if (role === "owner") return { allowed: true, reason: "allowed" };
+  if (isOwnerOnlyOperation(method, path)) {
+    return { allowed: false, reason: "owner_required" };
+  }
+  if (isAdministratorOperation(method, path)) {
+    return role === "administrator" ? { allowed: true, reason: "allowed" } : { allowed: false, reason: "administrator_required" };
+  }
+  if (isReadMethod(method) || isViewerAllowedOperation(method, path)) return { allowed: true, reason: "allowed" };
+  if (role === "viewer") return { allowed: false, reason: "read_only_role" };
+  return { allowed: true, reason: "allowed" };
+}
+__name(authorizeWorkspaceRoute, "authorizeWorkspaceRoute");
+
 // src/index.ts
-import indexHtml from "./2eabc0a19e5d3c6f96e3a830729c191456bc8420-index.html";
-import appJs from "./dfc33e5ac6def782dae6d406ac61f20ad34202dd-app.js.txt";
-import stylesCss from "./4555a1b54eedb8dbd20c64b13d72e419748c642a-styles.css.txt";
+import indexHtml from "./6a3aa449374a8a4916fb87c483559762b225c34b-index.html";
+import appJs from "./dbb99e0ad02e458681325a58a807fe440464f916-app.js.txt";
+import stylesCss from "./de5186926df39038e7738bd61f61ed89f61a155a-styles.css.txt";
 import serviceWorker from "./329f05688b0504943f63baa16a24a5ad6fd93a2c-sw.js.txt";
 var securityHeaders = {
   "X-Content-Type-Options": "nosniff",
@@ -8744,6 +9614,22 @@ var staticAsset = /* @__PURE__ */ __name((pathname) => {
 var index_default = {
   async fetch(request4, env) {
     const url = new URL(request4.url);
+    if (url.pathname === "/auth/github/start") {
+      return secure(await handleGitHubOAuthStart(request4, env));
+    }
+    if (url.pathname === "/auth/github/callback") {
+      return secure(await handleGitHubOAuthCallback(request4, env));
+    }
+    if (url.pathname === "/cloudflare-auth/session") {
+      const accessIdentity = await authenticate(request4, env);
+      if (!accessIdentity) return secure(Response.json({ error: "Cloudflare Access authentication required." }, { status: 401, headers: { "Cache-Control": "no-store" } }));
+      const workspaceIdentity = await resolveCloudflareAccessWorkspaceIdentity(env, accessIdentity);
+      if (!workspaceIdentity) return secure(Response.json({ error: "This Cloudflare account identity is not authorized for the workspace." }, { status: 403, headers: { "Cache-Control": "no-store" } }));
+      return secure(await createCloudflareAccessSession(env, workspaceIdentity));
+    }
+    if (url.pathname === "/auth/logout") {
+      return secure(await handleWorkspaceLogout(request4, env));
+    }
     if (url.pathname.startsWith("/api/")) {
       if (request4.method === "OPTIONS") return secure(new Response(null, { status: 204, headers: {
         "Allow": "GET, POST, PATCH, DELETE, OPTIONS",
@@ -8751,9 +9637,18 @@ var index_default = {
         "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type"
       } }));
-      const identity = await authenticate(request4, env);
+      const githubIdentity = await authenticateGitHubSession(request4, env);
+      const cloudflareSessionIdentity = githubIdentity ? null : await authenticateCloudflareAccessSession(request4, env);
+      const identity = githubIdentity ?? cloudflareSessionIdentity;
       if (!identity) return secure(Response.json({ error: "Authentication required." }, { status: 401, headers: { "Cache-Control": "no-store" } }));
-      return secure(await handleApi(request4, env, identity.sub, identity.email));
+      const authorization = authorizeWorkspaceRoute(request4.method, url.pathname.replace(/\/+$/, "") || "/", identity.role);
+      if (!authorization.allowed) {
+        return secure(Response.json({
+          error: "This workspace role does not have permission for the requested operation.",
+          code: authorization.reason
+        }, { status: 403, headers: { "Cache-Control": "no-store" } }));
+      }
+      return secure(await handleApi(request4, env, identity.workspaceId, identity.email, identity.actorSubject, identity.role));
     }
     return secure(staticAsset(url.pathname));
   }
