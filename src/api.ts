@@ -1,7 +1,7 @@
 import { ensureOwnerData, listProjects, ownsProject } from "./db";
 import type { Env, Project } from "./types";
 import { getProviderDefinition, listProviderDefinitions } from "./integrations/registry";
-import { deleteProviderCredential, loadProviderCredential, storeProviderCredential } from "./integrations/credential-vault";
+import { deleteProviderCredential, getCredentialVaultStatus, loadProviderCredential, storeProviderCredential } from "./integrations/credential-vault";
 import { createCloudflareAdapter, verifyCloudflareToken } from "./integrations/cloudflare-adapter";
 import { createGitHubAdapter, listGitHubActionsArtifacts, listGitHubBranches, listGitHubCodeScanningAlerts, listGitHubCommits, listGitHubDependabotAlerts, getGitHubDefaultBranchProtection, getGitHubCodeOwners, listGitHubPullRequests, listGitHubWorkflowRuns, listGitHubWorkflows } from "./integrations/github-adapter";
 import { createGitHubInstallationToken, fetchGitHubInstallation } from "./integrations/github-app-auth";
@@ -403,6 +403,14 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     } catch (error) {
       const denied = error instanceof Error && error.message === "organization_permission_denied";
       return json({ error: denied ? "Organization administrator permission is required." : "Organization audit events could not be loaded." }, denied ? 403 : 503);
+    }
+  }
+
+  if (request.method === "GET" && path === "/api/security/credential-vault-status") {
+    try {
+      return json({ credential_vault: await getCredentialVaultStatus(env, ownerId) });
+    } catch {
+      return json({ error: "Credential vault status is unavailable. Confirm that the credential tables are migrated." }, 503);
     }
   }
 
