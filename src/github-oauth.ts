@@ -1,5 +1,4 @@
 import type { Env, AccessIdentity, WorkspaceRole } from "./types";
-import { bootstrapXuqOrganization } from "./operations/organization-bootstrap-service";
 
 const WORKSPACE_ID = "xuq-central-command-center";
 const APP_ORIGIN = "https://xuq-central-command-center.xuq-official.workers.dev";
@@ -418,13 +417,8 @@ export async function resolveCloudflareAccessWorkspaceIdentity(
       "SELECT id, status FROM organizations WHERE id = ? LIMIT 1"
     ).bind(WORKSPACE_ID).first<{ id: string; status: string }>();
 
-    if (!organization) {
-      const bootstrap = await bootstrapXuqOrganization(env, subject);
-      if (bootstrap.status !== "created" && bootstrap.status !== "already_initialized") return null;
-      organization = await env.DB.prepare(
-        "SELECT id, status FROM organizations WHERE id = ? LIMIT 1"
-      ).bind(WORKSPACE_ID).first<{ id: string; status: string }>();
-    }
+    // Only a verified GitHub Organization Owner may create the canonical
+    // workspace. Cloudflare Access members can join only after it exists.
     if (!organization || organization.status !== "active") return null;
 
     const existing = await env.DB.prepare(
