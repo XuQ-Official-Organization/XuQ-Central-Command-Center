@@ -1,5 +1,5 @@
 import { ensureOwnerData, listProjects, ownsProject } from "./db";
-import type { Env, Project } from "./types";
+import type { Env, Project, WorkspaceRole } from "./types";
 import { getProviderDefinition, listProviderDefinitions } from "./integrations/registry";
 import { deleteProviderCredential, loadProviderCredential, storeProviderCredential } from "./integrations/credential-vault";
 import { createCloudflareAdapter, verifyCloudflareToken } from "./integrations/cloudflare-adapter";
@@ -139,8 +139,9 @@ const providerError = (error: unknown): string => {
   } as Record<string, string>)[code] ?? "The provider request could not be completed.";
 };
 
-export async function handleApi(request: Request, env: Env, ownerId: string, authenticatedEmail?: string, authenticatedActorSubject = ownerId): Promise<Response> {
+export async function handleApi(request: Request, env: Env, ownerId: string, authenticatedEmail?: string, authenticatedActorSubject = ownerId, authenticatedRole: WorkspaceRole = "owner"): Promise<Response> {
   const actorSubject = authenticatedActorSubject || ownerId;
+  const actorRole = authenticatedRole;
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
   if (request.method === "GET" && path === "/api/health") {
@@ -151,6 +152,8 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     try {
       const decision = await authorizeControlPlaneChange(env, {
         ownerId,
+        actorId: actorSubject,
+        actorRole,
         action,
         targetType,
         targetId,
