@@ -44,7 +44,7 @@ function d1(database) {
       database.exec("BEGIN");
       try {
         const results = statements.map((statement) => {
-          if (/^\\s*SELECT\\b/i.test(statement.sql)) {
+          if (/^\s*SELECT\b/i.test(statement.sql)) {
             return { results: database.prepare(statement.sql).all(...statement.values) };
           }
           const result = database.prepare(statement.sql).run(...statement.values);
