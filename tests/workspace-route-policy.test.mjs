@@ -34,6 +34,8 @@ const routeCases = [
   ["POST", "/api/mcp-servers", "owner"],
   ["PUT", "/api/mcp/servers/server-1/credential", "owner"],
   ["DELETE", "/api/mcp-servers/server-1/credential", "owner"],
+  ["PUT", "/api/mcp-servers/server-1/credential", "owner"],
+  ["PUT", "/api/mcp/servers/server-1/credential", "owner"],
   ["DELETE", "/api/mcp/servers/server-1/credential", "owner"],
   ["PATCH", "/api/mcp/servers/server-1/trust", "owner"],
   ["POST", "/api/mcp/servers/server-1/revoke", "owner"],
