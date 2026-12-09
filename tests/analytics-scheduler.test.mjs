@@ -55,7 +55,7 @@ test("scheduled analytics snapshots are workspace-scoped and idempotent by UTC d
           async first() {
             if (this.sql.includes("SELECT captured_at FROM analytics_snapshots")) {
               const [id, ownerId] = this.values;
-              const row = rows.get(id);
+              const row = [...rows.values()].find((item) => item.id === id);
               return row && row.owner_id === ownerId ? { captured_at: row.captured_at } : null;
             }
             if (this.sql.includes("SELECT id, captured_at, metrics_json FROM analytics_snapshots")) {
@@ -71,7 +71,6 @@ test("scheduled analytics snapshots are workspace-scoped and idempotent by UTC d
             const key = ownerId + ":" + capturedAt.slice(0, 10);
             if (captureSource === "scheduled" && rows.has(key)) return { meta: { changes: 0 } };
             const row = { id, owner_id: ownerId, captured_at: capturedAt, metrics_json: metricsJson, capture_source: captureSource };
-            rows.set(id, row);
             rows.set(key, row);
             inserts += 1;
             return { meta: { changes: 1 } };
