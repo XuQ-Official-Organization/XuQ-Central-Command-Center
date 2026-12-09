@@ -6835,7 +6835,6 @@ var OWNER_SCOPED_TABLES = [
   "ai_provider_policy",
   "ai_routing_profiles",
   "analytics_snapshots",
-  "api_rate_limit_buckets",
   "audit_events",
   "automation_events",
   "automation_run_steps",
@@ -6929,6 +6928,8 @@ var buildMigrationGuardStatement = /* @__PURE__ */ __name((env, before, actorSub
       )
       AND (SELECT COUNT(*) FROM shortcuts) = 0
       AND (SELECT COUNT(*) FROM resource_inventory) = 0
+      AND NOT EXISTS (SELECT 1 FROM api_rate_limit_buckets WHERE owner_id IN ('${LEGACY_PARTITIONS[0].id}', '${LEGACY_PARTITIONS[1].id}'))
+      AND NOT EXISTS (SELECT 1 FROM api_rate_limit_buckets WHERE owner_id <> '${WORKSPACE_ID3}')
     ) THEN ? ELSE NULL END, ?
   `;
   return env.DB.prepare(sql).bind(
@@ -6996,6 +6997,11 @@ async function getSharedWorkspaceMigrationPreview(env) {
     const shortcutCount = count(shortcutRow?.count);
     const completedPartitions = count(markerRow?.count);
     const organization = results[OWNER_SCOPED_TABLES.length + 4]?.results?.[0];
+    const rateLimitOwnership = await env.DB.prepare(
+      "SELECT SUM(CASE WHEN owner_id IN (?, ?) THEN 1 ELSE 0 END) AS legacy_rows, SUM(CASE WHEN owner_id <> ? THEN 1 ELSE 0 END) AS unexpected_rows FROM api_rate_limit_buckets"
+    ).bind(LEGACY_PARTITIONS[0].id, LEGACY_PARTITIONS[1].id, WORKSPACE_ID3).first();
+    const rateLimitLegacyRows = count(rateLimitOwnership?.legacy_rows);
+    const rateLimitUnexpectedRows = count(rateLimitOwnership?.unexpected_rows);
     const legacyRows = tableCounts.reduce((sum, item) => sum + item.legacyRows, 0);
     const canonicalRows = tableCounts.reduce((sum, item) => sum + item.canonicalRows, 0);
     const unexpectedRows = tableCounts.reduce((sum, item) => sum + item.unexpectedRows, 0);
@@ -7010,6 +7016,9 @@ async function getSharedWorkspaceMigrationPreview(env) {
     if (unexpectedRows > 0) notes.push("Additional owner partitions exist beyond the two audited sources.");
     if (completedPartitions !== 2 && (projectCount !== 17 || duplicateNameGroups.length !== 8 || controlPlaneRows !== 7 || projects.some((project) => project.status !== "active"))) {
       notes.push("Production data no longer matches the reviewed audit baseline (17 active projects, 8 duplicate-name groups, 7 control-plane records).");
+    }
+    if (rateLimitLegacyRows > 0 || rateLimitUnexpectedRows > 0) {
+      notes.push("API rate-limit buckets contain non-canonical owner rows and require a refreshed review.");
     }
     if (shortcutCount !== 0 || resourceInventoryRows !== 0) {
       notes.push("Shortcut or resource inventory rows are present and require a refreshed migration review.");
@@ -7026,7 +7035,7 @@ async function getSharedWorkspaceMigrationPreview(env) {
     const safeToApply = Boolean(
       organization?.id === WORKSPACE_ID3 && organization.status === "active" && completedPartitions === 0 && legacyRows === 24 && canonicalRows === 0 && unexpectedRows === 0 && projectCount === 17 && tableCounts.every(
         (item) => item.partitionARows === (EXPECTED_PARTITION_A[item.table] ?? 0) && item.partitionBRows === (EXPECTED_PARTITION_B[item.table] ?? 0)
-      ) && projects.every((project) => project.status === "active") && duplicateNameGroups.length === 8 && controlPlaneRows === 7 && shortcutCount === 0 && resourceInventoryRows === 0
+      ) && projects.every((project) => project.status === "active") && duplicateNameGroups.length === 8 && controlPlaneRows === 7 && shortcutCount === 0 && resourceInventoryRows === 0 && rateLimitLegacyRows === 0 && rateLimitUnexpectedRows === 0
     );
     const status = migrationComplete ? "complete" : safeToApply ? "ready" : "blocked";
     const fingerprintValue = {
@@ -7035,7 +7044,9 @@ async function getSharedWorkspaceMigrationPreview(env) {
       projects,
       duplicateNameGroups,
       shortcutCount,
-      completedPartitions
+      completedPartitions,
+      rateLimitLegacyRows,
+      rateLimitUnexpectedRows
     };
     return {
       status,
