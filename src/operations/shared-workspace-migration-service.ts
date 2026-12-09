@@ -132,6 +132,7 @@ const buildMigrationGuardStatements = (env: Env, before: SharedWorkspaceMigratio
     WORKSPACE_ID,
     WORKSPACE_ID,
     WORKSPACE_ID,
+    WORKSPACE_ID,
     actorSubject,
     LEGACY_PARTITIONS[0].label,
     JSON.stringify(Object.fromEntries(before.tableCounts.map((item) => [item.table, item.partitionARows])))
