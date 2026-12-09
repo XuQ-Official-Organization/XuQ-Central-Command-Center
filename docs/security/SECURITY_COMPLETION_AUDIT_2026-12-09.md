@@ -189,3 +189,15 @@ A fresh read-only `GET /accounts/f21caef01c1871c0b0212b04a58a0cc0/members` after
 - Both memberships are scoped to the production Worker account `f21caef01c1871c0b0212b04a58a0cc0`.
 
 This closes the pending-invitation and second-owner-2FA checklist items for Cloudflare account membership. It does **not** close the separate Worker authentication/Access coverage issues: the path-scoped Access application, full-host policy coverage, local session external-membership revalidation, and immutable cross-provider identity mapping still require verification and/or implementation. No Worker, Access policy, D1, secret or production traffic changes were made during this read-only verification.
+
+
+## Cloudflare Access application configuration — exact read-only recheck
+
+A fresh read-only `GET /accounts/f21caef01c1871c0b0212b04a58a0cc0/access/apps` confirms two self-hosted applications:
+
+1. `xuq-central-command-center - Cloudflare Workers`, audience `360b093bad85382034e122433406364666860655f3d0a7fc274f3747e96b6ae4`, has a Worker destination with `path_pattern: /*` and `behavior: public`. Its allow policy includes current members of account `f21caef01c1871c0b0212b04a58a0cc0`.
+2. `XûQ Central Command Center`, audience `bb29de751c239e03862611c4f87a1415134f281c07370d39ad57314d0c4c3d82`, is explicitly scoped to `xuq-central-command-center.xuq-official.workers.dev/cloudflare-auth/session`, with an allow policy requiring current membership of the same Cloudflare account.
+
+The Worker setting previously read shows `ACCESS_AUD` matches the second, path-scoped application. The evidence therefore supports that the Worker validates a Cloudflare Access JWT on the session-exchange path, while the general Worker destination has an explicit public path override for `/*`. Do not describe the entire application as uniformly Access-protected. The API relies on the Worker-issued local session cookie after the protected session exchange.
+
+**Required security decision and tests:** verify Cloudflare's effective routing/precedence for the overlapping Worker-wide `/* public` destination and path-specific session application; test unauthenticated direct requests to every `/api/*` route, session exchange without/with a valid Access JWT, and the exact behavior after Cloudflare account membership removal. Confirm whether the 24-hour Access application session and 30-minute local Worker session produce an acceptable revocation window. Do not alter either Access application, its audience, destination behavior, policy, or Worker settings without separate explicit approval.
