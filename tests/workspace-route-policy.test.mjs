@@ -218,3 +218,14 @@ test("known operator routes remain explicitly allowed while nearby unknown paths
   assert.equal(authorizeWorkspaceRoute("POST", "/api/knowledge/document-1/versions/version-1/restore", "operator").allowed, true);
   assert.equal(authorizeWorkspaceRoute("POST", "/api/knowledge/document-1/versions/version-1/publish", "operator").reason, "owner_required");
 });
+
+
+test("admin control-plane overview is restricted to administrators and owners", async () => {
+  const { authorizeWorkspaceRoute } = await load();
+  for (const path of ["/api/admin", "/api/admin/overview"]) {
+    assert.equal(authorizeWorkspaceRoute("GET", path, "owner").allowed, true);
+    assert.equal(authorizeWorkspaceRoute("GET", path, "administrator").allowed, true);
+    assert.equal(authorizeWorkspaceRoute("GET", path, "operator").reason, "administrator_required");
+    assert.equal(authorizeWorkspaceRoute("GET", path, "viewer").reason, "administrator_required");
+  }
+});
