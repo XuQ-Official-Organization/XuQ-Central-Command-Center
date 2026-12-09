@@ -1,0 +1,122 @@
+# XûQ Central Command Center — Security Completion Audit (2026-12-09)
+
+## Scope and evidence
+
+This is a source-level audit of the current `main` implementation inspected on 2026-12-09, with the four approval-gate repairs proposed in PR #134 noted separately. It is not a production penetration test or a security sign-off. No production/staging database queries or writes, Cloudflare settings changes, secret changes, merge, or deployment were performed.
+
+Primary inspected files:
+- `src/index.ts` — Worker request boundary and session selection.
+- `src/auth.ts` — Cloudflare Access JWT verification.
+- `src/github-oauth.ts` — GitHub OAuth, organization Owner verification and session revalidation.
+- `src/cloudflare-access-session.ts` — Cloudflare Access session issuance and validation.
+- `src/security/workspace-route-policy.ts` — four-role route gate.
+- `src/security/request-guards.ts` — same-origin JSON and body-size checks.
+- `src/api.ts` — API handlers, direct D1 access and control-plane approval call sites.
+- `src/operations/action-policy.ts`, `action-execution-gate.ts`, `approval-service.ts`, and `control-plane-authorization.ts` — action approval controls.
+- `docs/security/WORKSPACE_ROUTE_AUTHORIZATION.md`, `docs/security/SHARED_WORKSPACE_AUTH_IMPLEMENTATION_2026-12-08.md`, `docs/API_AUTHORIZATION_AUDIT_2026-12-08.md`, and `docs/ACCESS_POLICY_REQUIREMENTS_2026-12-08.md`.
+
+## Verified source controls
+
+| Control | Source finding | Runtime status |
+|---|---|---|
+| API authentication | Worker authenticates session before protected `/api/*` dispatch. | Production acceptance outstanding |
+| Cloudflare Access JWT | RS256, issuer, audience, expiry, not-before and JWKS key ID/signature are checked. | Production acceptance outstanding |
+| GitHub Owner identity | OAuth PKCE/state flow; GitHub membership must be active with organization role `admin`; immutable numeric GitHub ID is used. | Production acceptance outstanding |
+| GitHub session revalidation | Membership is rechecked at a 60-second interval; lost Owner status revokes identity/session; upstream failure denies the request. | Production acceptance outstanding |
+| Cloudflare workspace session | Random HttpOnly/Secure/SameSite cookie; hashed session ID; expiry and active workspace membership/identity checked on API requests. | Edge account eligibility is not dynamically revalidated by this session query |
+| RBAC | Owner, administrator, operator and viewer route policy; explicit operator mutation allowlist; unknown non-owner mutations fail closed. | Route policy tests exist; complete route-to-service authorization not proven |
+| CSRF/body limits | State-changing APIs require same-origin JSON and bounded request bodies. | Production acceptance outstanding |
+| Rate limiting | Mutation rate limiter is applied before API handler dispatch. | Production acceptance outstanding |
+| Resource scoping | Many direct queries and module services scope records by `owner_id`; API passes the resolved workspace ID as that owner scope. | Full route-to-SQL and cross-workspace adversarial verification incomplete |
+| Approval engine | Approval records bind owner, requester, approver, action, target type/ID, risk, environment, expiry and one-time consumption. | Coverage is incomplete across configuration routes |
+| Credentials | Provider credential vault and GitHub OAuth token encryption foundations exist; tokens are not returned to browser code in inspected auth flow. | Key rotation, operational access and full secret-handling review outstanding |
+| Execution gates | Provider/paid-AI/external execution flags default off in the inspected control-plane gate; MCP tool preview is metadata-only. | No external execution acceptance performed |
+
+## Confirmed implementation gap addressed by PR #134
+
+Four owner-only configuration mutation handlers in `src/api.ts` lacked the centralized explicit-approval gate:
+1. `POST /api/ai-model-profiles`
+2. `POST /api/ai-routing-profiles`
+3. `POST /api/mcp-servers` and `POST /api/mcp/servers`
+4. `POST /api/mcp-servers/{id}/tools` and `POST /api/mcp/servers/{id}/tools`
+
+PR #134 adds actor/action/target/risk/environment-bound, expiring, one-use control-plane approval checks before these writes and adds regression tests. This does not enable AI inference, paid AI, provider writes, MCP execution, or production/staging writes.
+
+## Release-blocking findings still open
+
+### A. Cloudflare identity eligibility is not proven dynamically
+
+The Cloudflare session validator checks the session, canonical organization, external-identity status and workspace membership. It does not itself call Cloudflare to prove that the actor remains a current, accepted member of the intended XûQ Cloudflare account on each revalidation.
+
+The Access JWT validator verifies cryptographic claims (issuer/audience/signature/time), but the inspected claims model does not bind the subject to the intended Cloudflare account ID. The documented production Access policy audit also reported a policy/account-ID mismatch. The Cloudflare Access application scope and account allow policy must be checked against the intended account before release. Do not treat the Cloudflare session cookie alone as proof of current Cloudflare account membership.
+
+**Required:** verify the production Access application, its exact hostname/path, audience, and allow policy against the intended XûQ account; then test current member, removed member, unrelated-account member, and session revocation. Any Cloudflare configuration change requires separate explicit owner approval.
+
+### B. Shared workspace / tenant isolation needs a complete route-to-SQL proof
+
+The API passes a canonical workspace ID to legacy owner-scoped services, and the shared-workspace migration gate blocks modules unless the migration reports complete. This is a useful boundary, but the previous API audit documented that Organization membership and legacy owner-scoped data had not yet been proven as one universal tenant authorization model.
+
+A source scan of `src/api.ts` on the inspected main revision found 77 literal path equality checks, 70 regex path matchers, 89 direct `env.DB.prepare(...)` call sites, and 70 textual `owner_id = ?` predicates. These are search counts, not unique endpoint counts or proof of safety. Every handler, service query, join, nested resource reference, import/export and pagination path still needs a formal mapping to the authenticated workspace and active actor membership.
+
+**Required:** produce a generated route → handler → service → SQL inventory; verify every tenant-owned read/write/export/import scopes by canonical workspace; add two-workspace ID-substitution tests, nested foreign-ID tests, pagination/export tests and concurrent membership-revocation tests.
+
+### C. Role changes need transaction-boundary verification
+
+The route role is resolved before the API handler. The route-policy documentation correctly states that this coarse check does not replace transaction-time membership revalidation. Organization membership services contain guarded membership mutations, but the full set of operational services has not been proven to revalidate the actor's current membership/role in the same atomic write boundary.
+
+**Required:** identify every sensitive write and ensure active membership/role is revalidated atomically with the mutation, especially membership changes, approvals, credentials, restore, agent governance and imports.
+
+### D. Approval coverage remains incomplete outside the PR #134 repair
+
+The centralized approval engine is sound in its core binding/replay model, but its presence does not prove every sensitive action calls it. A route-by-route classification is still required for provider connection changes, AI model/routing configuration, MCP server/tool/trust/credential changes, agent permission/trust/recovery/restore operations, backup restore, organization bootstrap/migration, and any future execution endpoint.
+
+**Required:** maintain a reviewed action registry mapping each mutation to risk, environment, capability, required role, approval policy, audit event and feature gate. Add negative tests proving missing, mismatched, expired and replayed approvals block the side effect.
+
+### E. Full authenticated acceptance and security sign-off are outstanding
+
+No source-only test proves the production Cloudflare Access policy, browser session behavior, D1 tenant isolation, Android navigation, cross-workspace denial, membership revocation, or external execution controls.
+
+**Required:** run the security acceptance suite against a controlled test environment first, then owner-approved production read-only verification. No paid AI or MCP/provider execution should be enabled as part of security testing.
+
+## Module coverage checklist
+
+| Module | Route RBAC source | Tenant/data scope | Sensitive action approval | Runtime acceptance |
+|---|---|---|---|---|
+| Organization | Implemented | Membership service exists; transaction-wide proof incomplete | Bootstrap/migration and membership actions require dedicated review | Pending |
+| Projects | Implemented | Owner-scoped legacy services; shared-tenant proof incomplete | Normal operator CRUD; destructive policy needs full classification | Pending |
+| GitHub | Owner-only installation routes | Provider/resource ownership review incomplete | Installation and provider controls reviewed separately | Pending |
+| AI Workforce | Owner governance routes and operator registry workflows | Service/query audit incomplete | Agent permission/trust/recovery/restore coverage incomplete | Pending |
+| Central Agent | Operator intake route | Service/query audit incomplete | Any future execution must remain separately gated | Pending |
+| Orchestrator | Operator plan routes | Service/query audit incomplete | Execution remains disabled; approval matrix pending | Pending |
+| Task Engine | Operator allowlist | Service/query audit incomplete | Manual task runs only in inspected handler; verify all transitions | Pending |
+| AI Offices | Operator routes | Membership/resource ownership review incomplete | Handoff is record workflow; external side effects remain disabled | Pending |
+| Messenger | Operator routes | Conversation participant checks exist; tenant proof incomplete | No external delivery acceptance | Pending |
+| Knowledge | Operator routes; index maintenance admin-only | Service/query audit incomplete | Restore/index actions need classification | Pending |
+| Automation | Operator routes | Service/query audit incomplete | Inspected run path plans a dry run; scheduler/execution acceptance pending | Pending |
+| AI Providers | Owner-only config routes | Owner-scoped query checks exist; full audit pending | Four missing gates repaired in PR #134; verify all other writes | Pending |
+| MCP | Owner-only mutation routes | Owner-scoped lookups exist; full audit pending | Four missing gates repaired in PR #134; execution must remain disabled | Pending |
+| Analytics | Read and operator snapshot routes | Service/query audit incomplete | Snapshot creation is an internal write; review classification | Pending |
+| Monitoring | Read/operator incident routes | Service/query audit incomplete | Evaluation and incident mutations need full classification | Pending |
+| Administration | Admin-only mutation routes | Admin service and membership checks need full audit | Owner/admin separation needs adversarial tests | Pending |
+| Security | Owner/admin route boundaries | Central policy and audit coverage incomplete | Approval and feature-gate inventory incomplete | Pending |
+
+## Completion gate — do not mark complete until evidence exists
+
+- [ ] PR #134 CI, Production build artifact and Repository Security checks pass on the exact head.
+- [ ] PR #134 reviewed; merge only after explicit owner approval.
+- [ ] Cloudflare Access production policy/account binding independently verified and corrected only with approval.
+- [ ] Canonical workspace migration state verified from production read-only evidence; no unapproved D1 writes.
+- [ ] Complete route → handler → service → SQL matrix reviewed.
+- [ ] Every API route has positive and negative tests for all four roles.
+- [ ] Every resource query is tenant-scoped, including nested IDs, joins, exports and pagination.
+- [ ] Transaction-time membership/role revalidation proven for sensitive writes.
+- [ ] Approval registry covers every sensitive/destructive/production/external/paid-AI operation.
+- [ ] Approval expiry, target mismatch, actor mismatch, environment mismatch and replay tests pass.
+- [ ] Credential encryption, rotation, redaction and frontend non-disclosure reviewed.
+- [ ] Session expiry, revocation and provider outage behavior tested.
+- [ ] IDOR, privilege escalation, CSRF, request-size, rate-limit and audit-integrity tests pass.
+- [ ] Authenticated Android and desktop acceptance passes.
+- [ ] Production read-only security verification passes.
+- [ ] Separate explicit approval for any production settings, D1 changes, merge and deployment.
+
+**Decision:** Security is NOT 100% complete and must not receive production security sign-off yet. PR #134 closes a confirmed approval-coverage gap, but Cloudflare account eligibility, universal tenant isolation, transaction-time role revalidation, complete approval coverage, and authenticated runtime acceptance remain release blockers.
