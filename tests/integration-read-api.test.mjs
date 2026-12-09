@@ -48,6 +48,11 @@ test("integrations view is reachable from desktop and mobile navigation", async 
   assert.match(app, /api\("\/api\/resources\?limit=50&offset=/);
   assert.match(app, /api\("\/api\/provider-sync-state"\)/);
   assert.match(app, /api\("\/api\/audit-events"\)/);
+  assert.match(app, /Promise\.allSettled\(\[/);
+  assert.match(app, /const requiredResults = \[providersResult, connectionsResult, resourcesResult, syncResult\]/);
+  assert.match(app, /auditRestricted/);
+  assert.match(app, /Audit history is restricted to workspace administrators/);
+  assert.doesNotMatch(app, /provider inventory migration has not been approved and applied/);
   assert.match(app, /view === "integrations"/);
 });
 
