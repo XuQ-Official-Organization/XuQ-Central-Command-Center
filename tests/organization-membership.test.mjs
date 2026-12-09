@@ -81,3 +81,52 @@ test("organization membership resolver does not accept client-controlled identit
   assert.match(source, /membership_status !== "active"/);
   assert.match(source, /Object\.hasOwn\(ROLE_PERMISSIONS, row\.role\)/);
 });
+
+
+test("tenant discovery returns every active membership for the authenticated subject without trusting client identity", async () => {
+  const { listActiveOrganizationMemberships } = await loadService();
+  const calls = [];
+  const rows = [
+    { organization_id: "org-a", organization_name: "Alpha", organization_status: "active", subject_id: "verified-sub", role: "owner", membership_status: "active" },
+    { organization_id: "org-b", organization_name: "Beta", organization_status: "active", subject_id: "verified-sub", role: "viewer", membership_status: "active" },
+    { organization_id: "org-c", organization_name: "Suspended", organization_status: "suspended", subject_id: "verified-sub", role: "operator", membership_status: "active" },
+    { organization_id: "org-d", organization_name: "Revoked", organization_status: "active", subject_id: "verified-sub", role: "operator", membership_status: "revoked" },
+    { organization_id: "org-e", organization_name: "Unknown role", organization_status: "active", subject_id: "verified-sub", role: "superuser", membership_status: "active" }
+  ];
+  const env = { DB: { prepare(sql) {
+    const call = { sql, values: [] }; calls.push(call);
+    return { bind(...values) { call.values = values; return this; }, async all() { return { results: rows }; } };
+  } } };
+  const memberships = await listActiveOrganizationMemberships(env, "verified-sub");
+  assert.deepEqual(memberships.map((item) => item.organization_id), ["org-a", "org-b"]);
+  assert.deepEqual(calls[0].values, ["verified-sub"]);
+  assert.match(calls[0].sql, /m\.subject_id = \?/);
+  assert.match(calls[0].sql, /o\.status = 'active'/);
+  assert.match(calls[0].sql, /m\.status = 'active'/);
+});
+
+test("unique tenant resolver never silently selects one of multiple active memberships", async () => {
+  const { resolveUniqueActiveOrganizationMembership } = await loadService();
+  const rows = [
+    { organization_id: "org-a", organization_name: "Alpha", organization_status: "active", subject_id: "verified-sub", role: "owner", membership_status: "active" },
+    { organization_id: "org-b", organization_name: "Beta", organization_status: "active", subject_id: "verified-sub", role: "viewer", membership_status: "active" }
+  ];
+  const calls = [];
+  const env = { DB: { prepare(sql) {
+    const call = { sql, values: [] }; calls.push(call);
+    return { bind(...values) { call.values = values; return this; }, async all() { return { results: rows }; } };
+  } } };
+  assert.equal(await resolveUniqueActiveOrganizationMembership(env, "verified-sub"), null);
+  assert.deepEqual(calls[0].values, ["verified-sub"]);
+  assert.match(calls[0].sql, /LIMIT 2/);
+});
+
+test("unique tenant resolver returns the sole active membership and rejects invalid subjects without querying", async () => {
+  const { resolveUniqueActiveOrganizationMembership } = await loadService();
+  const row = { organization_id: "org-a", organization_name: "Alpha", organization_status: "active", subject_id: "verified-sub", role: "owner", membership_status: "active" };
+  let calls = 0;
+  const env = { DB: { prepare() { calls++; return { bind() { return this; }, async all() { return { results: [row] }; } }; } } };
+  assert.equal((await resolveUniqueActiveOrganizationMembership(env, "verified-sub"))?.organization_id, "org-a");
+  assert.equal(await resolveUniqueActiveOrganizationMembership(env, ""), null);
+  assert.equal(calls, 1);
+});
