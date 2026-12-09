@@ -34,3 +34,26 @@
 ## Change-control record
 
 This branch makes no production writes and does not enable paid AI, agent execution, automation dispatch, or external MCP execution.
+
+
+## Latest read-only consolidation preview
+
+A fresh read-only inspection of all 66 owner-scoped tables was reconstructed using the same table order, project ordering, duplicate-name grouping, and SHA-256 fingerprint input as the production migration service.
+
+- Preview status: `ready`
+- Safe-to-apply guard: `true`
+- Active canonical organization: confirmed
+- Verified active GitHub Owner membership: confirmed
+- Legacy rows: 24 total (17 projects + 7 control-plane records)
+- Canonical rows: 0
+- Unexpected owner rows: 0
+- Legacy partition markers: 0
+- Active projects: 17 of 17
+- Duplicate-name groups: 8; both records in every group are preserved
+- Shortcuts: 0
+- Resource inventory rows: 0
+- All 66 table counts match the reviewed source-partition baseline.
+
+Read-only snapshot fingerprint: `00e5857980376d7205c1200fb82bf99cc3e7d28cc40c4751d688ba3f5f8bf6d9`.
+
+This fingerprint is a point-in-time value. Recompute the production preview immediately before any apply operation; if any data changes, the current fingerprint must not be reused. The preview does not authorize or perform the migration.
