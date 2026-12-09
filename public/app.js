@@ -905,7 +905,8 @@ const approvalHeadersFor = async (action, targetType, targetId, options = {}) =>
     const legacy = legacyProviderConnectionApproval &&
       item.action === "provider.connect" && item.target_type === "provider" &&
       item.target_id === targetId && item.provider_key === targetId;
-    return (canonical || legacy) && item.risk_level === requiredRisk && item.environment === requiredEnvironment;
+    const riskMatches = requiredRisk === "sensitive" ? item.risk_level === "sensitive" : item.risk_level === requiredRisk;
+    return (canonical || legacy) && riskMatches && item.environment === requiredEnvironment;
   });
   const match = candidates
     .filter((item) => item.status === "approved" && !item.consumed_at &&
@@ -922,18 +923,21 @@ const approvalHeadersFor = async (action, targetType, targetId, options = {}) =>
   if (options.createIfMissing === true) {
     const providerKey = action === "provider.connection.create" && targetType === "provider_catalog"
       ? String(options.providerKey || targetId) : null;
+    const approvalRequest = {
+      action,
+      target_type: targetType,
+      target_id: targetId,
+      provider_key: providerKey,
+      risk_level: "sensitive",
+      environment: requiredEnvironment,
+      justification: options.justification ||
+        "Owner-initiated provider connection. The credential is encrypted by the workspace and provider resource discovery remains read-only."
+    };
+    // Preserve the existing provider approval contract while supporting other risk classes.
+    if (requiredRisk !== "sensitive") approvalRequest.risk_level = requiredRisk;
     await api("/api/approvals", {
       method: "POST",
-      body: JSON.stringify({
-        action,
-        target_type: targetType,
-        target_id: targetId,
-        provider_key: providerKey,
-        risk_level: requiredRisk,
-        environment: requiredEnvironment,
-        justification: options.justification ||
-          "Owner-initiated provider connection. The credential is encrypted by the workspace and provider resource discovery remains read-only."
-      })
+      body: JSON.stringify(approvalRequest)
     });
     await loadApprovals();
     return null;
