@@ -6827,7 +6827,11 @@ var OWNER_SCOPED_TABLES = [
   "admin_preferences",
   "agent_assignments",
   "agent_events",
+  "agent_permission_grants",
   "agent_profiles",
+  "agent_recovery_cases",
+  "agent_trust_assessments",
+  "agent_versions",
   "ai_model_profiles",
   "ai_office_events",
   "ai_office_handoffs",
@@ -6871,6 +6875,7 @@ var OWNER_SCOPED_TABLES = [
   "orchestration_events",
   "orchestration_plan_steps",
   "orchestration_plans",
+  "project_dependencies",
   "projects",
   "provider_connections",
   "provider_credentials",
@@ -6982,11 +6987,11 @@ async function getSharedWorkspaceMigrationPreview(env) {
     const statements = [
       ...countStatements,
       env.DB.prepare(
-        "SELECT id, name, kind, parent_id, status, sort_order, owner_id FROM projects WHERE owner_id IN (?, ?) ORDER BY owner_id, sort_order, name"
-      ).bind(LEGACY_PARTITIONS[0].id, LEGACY_PARTITIONS[1].id),
+        "SELECT id, name, kind, parent_id, status, sort_order, owner_id FROM projects WHERE owner_id IN (?, ?, ?) ORDER BY owner_id, sort_order, name"
+      ).bind(LEGACY_PARTITIONS[0].id, LEGACY_PARTITIONS[1].id, WORKSPACE_ID3),
       env.DB.prepare(
-        "SELECT name, COUNT(*) AS count FROM projects WHERE owner_id IN (?, ?) GROUP BY name HAVING COUNT(*) > 1 ORDER BY name"
-      ).bind(LEGACY_PARTITIONS[0].id, LEGACY_PARTITIONS[1].id),
+        "SELECT name, COUNT(*) AS count FROM projects WHERE owner_id IN (?, ?, ?) GROUP BY name HAVING COUNT(*) > 1 ORDER BY name"
+      ).bind(LEGACY_PARTITIONS[0].id, LEGACY_PARTITIONS[1].id, WORKSPACE_ID3),
       env.DB.prepare("SELECT COUNT(*) AS count FROM shortcuts"),
       env.DB.prepare(
         "SELECT COUNT(*) AS count FROM organization_legacy_owner_partitions WHERE organization_id = ?"
@@ -7020,8 +7025,12 @@ async function getSharedWorkspaceMigrationPreview(env) {
     const legacyRows = tableCounts.reduce((sum, item) => sum + item.legacyRows, 0);
     const canonicalRows = tableCounts.reduce((sum, item) => sum + item.canonicalRows, 0);
     const unexpectedRows = tableCounts.reduce((sum, item) => sum + item.unexpectedRows, 0);
-    const projectCount = tableCounts.find((item) => item.table === "projects")?.legacyRows ?? 0;
-    const controlPlaneRows = legacyRows - projectCount;
+    const projectTable = tableCounts.find((item) => item.table === "projects");
+    const projectCount = (projectTable?.legacyRows ?? 0) + (projectTable?.canonicalRows ?? 0);
+    const controlPlaneRows = Object.keys(EXPECTED_CANONICAL_BASELINE).filter((table) => table !== "projects").reduce((sum, table) => {
+      const item = tableCounts.find((candidate) => candidate.table === table);
+      return sum + (item?.legacyRows ?? 0) + (item?.canonicalRows ?? 0);
+    }, 0);
     const resourceInventoryRows = tableCounts.find((item) => item.table === "resource_inventory")?.legacyRows ?? 0;
     const notes = [];
     if (!organization || organization.status !== "active") notes.push("The canonical organization workspace is not active.");
@@ -7042,10 +7051,26 @@ async function getSharedWorkspaceMigrationPreview(env) {
       (item) => item.canonicalRows >= (EXPECTED_CANONICAL_BASELINE[item.table] ?? 0)
     );
     const migrationComplete = Boolean(
-      completedPartitions === 2 && legacyRows === 0 && canonicalRows >= 24 && unexpectedRows === 0 && canonicalBaselinePreserved
+      completedPartitions === 2 && legacyRows === 0 && canonicalRows >= 24 && unexpectedRows === 0 && canonicalBaselinePreserved && projectCount === 17 && duplicateNameGroups.length === 8 && controlPlaneRows === 7 && projects.length === 17 && projects.every((project) => project.status === "active")
     );
     if (completedPartitions === 2 && !migrationComplete) {
-      notes.push("The consolidation markers exist, but baseline records or owner-partition checks no longer verify. Application access remains locked.");
+      if (projectCount !== 17) {
+        notes.push(`The consolidated workspace must contain 17 preserved project records; ${projectCount} are currently present.`);
+      }
+      if (duplicateNameGroups.length !== 8) {
+        notes.push(`The consolidated workspace must preserve 8 duplicate-name groups; ${duplicateNameGroups.length} are currently present.`);
+      }
+      if (controlPlaneRows !== 7) {
+        notes.push(`The consolidated workspace must preserve 7 control-plane records; ${controlPlaneRows} are currently present.`);
+      }
+      if (legacyRows !== 0) notes.push(`${legacyRows} owner-scoped records remain in legacy partitions.`);
+      if (unexpectedRows !== 0) notes.push(`${unexpectedRows} owner-scoped records belong to unexpected owner partitions.`);
+      const mismatchedTables = tableCounts.filter((item) => item.canonicalRows < (EXPECTED_CANONICAL_BASELINE[item.table] ?? 0)).map((item) => `${item.table}: expected at least ${EXPECTED_CANONICAL_BASELINE[item.table]}, found ${item.canonicalRows}`);
+      if (mismatchedTables.length) notes.push(`Canonical baseline table counts do not verify: ${mismatchedTables.join("; ")}.`);
+      if (projects.some((project) => project.status !== "active")) {
+        notes.push("One or more preserved project records are not active.");
+      }
+      notes.push("Application access remains locked until every preserved record and owner-partition check verifies.");
     }
     const safeToApply = Boolean(
       organization?.id === WORKSPACE_ID3 && organization.status === "active" && completedPartitions === 0 && legacyRows === 24 && canonicalRows === 0 && unexpectedRows === 0 && projectCount === 17 && tableCounts.every(
@@ -10212,8 +10237,8 @@ __name(authorizeWorkspaceRoute, "authorizeWorkspaceRoute");
 
 // src/index.ts
 import indexHtml from "./335b263a2e6431d13427b39677bbffb0b92c3480-index.html";
-import appJs from "./ebd42fc38bead998f5ac8ce9104c1b9625094b5e-app.js.txt";
-import stylesCss from "./ed0bf89b2eb6ebdbd8ae64d427e736323aad1fa9-styles.css.txt";
+import appJs from "./b15357c1da92b526c51fa0e28454903f64c1e8a2-app.js.txt";
+import stylesCss from "./bfe3cf8ef581227059517bec1d13f30da7aac614-styles.css.txt";
 import serviceWorker from "./329f05688b0504943f63baa16a24a5ad6fd93a2c-sw.js.txt";
 var securityHeaders = {
   "X-Content-Type-Options": "nosniff",
