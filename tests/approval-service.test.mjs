@@ -162,9 +162,9 @@ test("usable approvals require the requester identity and a distinct active Owne
   assert.equal(result.risk, "production");
   assert.equal(result.environment, "production");
   assert.match(activeEnv.calls[0].sql, /approver_id <> requester_id/);
-  assert.match(activeEnv.calls[0].sql, /target_type = \\? AND target_id = \\? AND risk_level = \\? AND environment = \\?/);
+  assert.match(activeEnv.calls[0].sql, /target_type = \? AND target_id = \? AND risk_level = \? AND environment = \?/);
   assert.equal(result.consumedAt, null);
-  assert.match(activeEnv.calls[0].sql, /consumed_at IS NULL AND expires_at > \\?/);
+  assert.match(activeEnv.calls[0].sql, /consumed_at IS NULL AND expires_at > \?/);
 });
 
 test("approval consumption is a single conditional replay-safe update", async () => {
