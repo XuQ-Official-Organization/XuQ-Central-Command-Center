@@ -879,6 +879,7 @@ const approvalHeadersFor = async (action, targetType, targetId, options = {}) =>
   const latest = await api("/api/approvals");
   const approvals = Array.isArray(latest.approvals) ? latest.approvals : [];
   state.approvalData = { approvals, events: state.approvalData?.events || [] };
+  const actorId = String(latest.actor_id || "");
   const now = Date.now();
   const exact = approvals.filter((item) =>
     item.action === action &&
@@ -889,7 +890,7 @@ const approvalHeadersFor = async (action, targetType, targetId, options = {}) =>
   );
   const match = exact
     .filter((item) => item.status === "approved" && !item.consumed_at &&
-      Boolean(item.requester_id) && item.requester_id === item.approver_id &&
+      Boolean(actorId) && item.requester_id === actorId && item.approver_id === actorId &&
       Number.isFinite(Date.parse(item.expires_at)) && Date.parse(item.expires_at) > now)
     .sort((a, b) => Date.parse(b.decided_at || b.requested_at) - Date.parse(a.decided_at || a.requested_at))[0];
   if (match) return { "X-Action-Approval-Id": match.id };
@@ -918,7 +919,7 @@ const approvalHeadersFor = async (action, targetType, targetId, options = {}) =>
   const expired = exact.some((item) => item.status === "approved" &&
     (!Number.isFinite(Date.parse(item.expires_at)) || Date.parse(item.expires_at) <= now));
   const actorMismatch = exact.some((item) => item.status === "approved" &&
-    item.requester_id && item.approver_id && item.requester_id !== item.approver_id);
+    (!actorId || item.requester_id !== actorId || item.approver_id !== actorId));
   const reason = consumed
     ? "The matching approval has already been consumed."
     : expired
