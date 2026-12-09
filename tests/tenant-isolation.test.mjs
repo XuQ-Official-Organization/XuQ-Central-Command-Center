@@ -339,7 +339,7 @@ test("Project dependency listing rejects a foreign-owner project before reading 
     /project_not_found/
   );
   assert.equal(DB.queries.length, 1);
-  assert.match(DB.queries[0].sql, /SELECT id FROM projects WHERE id = \\? AND owner_id = \\?/);
+  assert.match(DB.queries[0].sql, /SELECT id FROM projects WHERE id = \? AND owner_id = \?/);
   assert.deepEqual(DB.queries[0].values, ["project-owned-by-a", "owner-b"]);
 });
 
@@ -351,7 +351,7 @@ test("Project dependency replacement rejects a foreign-owner parent before any d
     /project_not_found/
   );
   assert.equal(DB.queries.length, 1);
-  assert.match(DB.queries[0].sql, /SELECT id FROM projects WHERE id = \\? AND owner_id = \\?/);
+  assert.match(DB.queries[0].sql, /SELECT id FROM projects WHERE id = \? AND owner_id = \?/);
   assert.deepEqual(DB.queries[0].values, ["project-owned-by-a", "owner-b"]);
 });
 
@@ -363,7 +363,7 @@ test("Project impact report cannot include a foreign-owner project identifier", 
     /project_not_found/
   );
   assert.equal(DB.queries.length, 2);
-  assert.match(DB.queries[0].sql, /FROM projects WHERE owner_id = \\?/);
-  assert.match(DB.queries[1].sql, /FROM project_dependencies WHERE owner_id = \\?/);
+  assert.match(DB.queries[0].sql, /FROM projects WHERE owner_id = \?/);
+  assert.match(DB.queries[1].sql, /FROM project_dependencies WHERE owner_id = \?/);
   assert.deepEqual(DB.queries.map((query) => query.values), [["owner-b"], ["owner-b"]]);
 });
