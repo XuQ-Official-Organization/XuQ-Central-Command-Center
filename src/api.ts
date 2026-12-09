@@ -2852,7 +2852,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         project_delete_approval_invalid: "No valid, unexpired, unused destructive approval matches this exact project and requester.",
         project_delete_relationship_conflict: "This project still has child projects, assigned tasks, linked resources, or project dependencies. Reassign or remove those relationships before deletion.",
         project_delete_conflict: "The project changed before deletion could complete. Refresh and review its relationships.",
-        project_delete_audit_failed: "The project deletion audit record could not be confirmed. The operation was rolled back."
+        project_delete_audit_failed: "The project deletion audit record could not be confirmed. Verify the project and audit history before retrying."
       };
       const status = code === "project_not_found" ? 404 :
         code === "project_delete_relationship_conflict" || code === "project_delete_conflict" ? 409 :
