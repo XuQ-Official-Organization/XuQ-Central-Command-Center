@@ -143,6 +143,15 @@ test("workspace deletion is blocked while child workspaces exist", async () => {
   assert.match(app, /direct child workspace/);
 });
 
+test("project deletion is guarded by SQLite against concurrent linked-record creation", async () => {
+  const migration = await readFile(new URL("../migrations/0034_project_delete_relationship_guards.sql", import.meta.url), "utf8");
+  assert.match(migration, /BEFORE DELETE ON projects/);
+  for (const table of ["projects child", "shortcuts shortcut", "project_dependencies dependency", "resource_inventory resource", "tasks task"]) {
+    assert.ok(migration.includes(table), "delete guard is missing " + table);
+  }
+  assert.match(migration, /RAISE\(ABORT, 'project_delete_relationships_present'\)/);
+});
+
 test("workspace parent picker excludes descendants to prevent invalid hierarchy edits", async () => {
   const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
   assert.match(app, /const blocked = new Set\(exclude \? \[exclude\] : \[\]\)/);
