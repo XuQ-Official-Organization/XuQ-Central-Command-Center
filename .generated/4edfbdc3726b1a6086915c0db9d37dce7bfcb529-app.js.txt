@@ -2802,7 +2802,7 @@ $("#cloudflare-connect-form").addEventListener("submit", async (event) => {
     $("#cloudflare-connect-status").textContent=error.message;
   } finally { submit.disabled=false; }
 });
-providerDialog.addEventListener("close", () => {
+$("#provider-connect-dialog").addEventListener("close", () => {
   state.pendingProviderToken="";
   $("#cloudflare-api-token").value="";
   $("#cloudflare-account").innerHTML="";
