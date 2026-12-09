@@ -24,7 +24,8 @@ const fakeEnv = (options = {}) => {
           async first() {
             calls.push({ sql: this.sql, values: this.values });
             if (/FROM organization_memberships/.test(this.sql)) {
-              return this.values[0] === this.values[1] ? { allowed: 1 } : null;
+              const activeOwnerId = options.activeOwnerId ?? this.values[0];
+              return this.values[1] === activeOwnerId ? { allowed: 1 } : null;
             }
             return options.row ?? null;
           }
@@ -131,34 +132,39 @@ test("high-risk and production approvals require a different active workspace Ow
   assert.match(developmentReversible.calls.at(-1).sql, /environment IN \('development', 'other'\)/);
 });
 
-test("usable approvals are exact-match, owner-only, time-limited and mapped to policy contracts", async () => {
+test("usable approvals require the requester identity and a distinct active Owner approver", async () => {
   const service = await loadService();
-  const { env, calls } = fakeEnv({ row: {
-    id: "approval-1", owner_id: "owner-1", requester_id: "agent-1", approver_id: "owner-1",
+  const row = {
+    id: "approval-1", owner_id: "owner-1", requester_id: "agent-1", approver_id: "owner-2",
     action: "worker.deploy", target_type: "worker", target_id: "worker-1", risk_level: "production", environment: "production",
     decided_at: "2026-12-04T10:00:00.000Z", expires_at: "2026-12-04T11:00:00.000Z", consumed_at: null
-  }});
-  assert.equal(await service.getUsableActionApproval(env, {
-    ownerId: "owner-1", actorId: "agent-1", approverId: "other-user",
+  };
+  const inactiveApprover = fakeEnv({ row, activeOwnerId: "different-owner" });
+  assert.equal(await service.getUsableActionApproval(inactiveApprover.env, {
+    ownerId: "owner-1", actorId: "agent-1",
     approvalId: "approval-1", action: "worker.deploy", targetType: "worker", targetId: "worker-1",
     riskLevel: "production", environment: "production"
   }), null);
-  const result = await service.getUsableActionApproval(env, {
-    ownerId: "owner-1", actorId: "agent-1", approverId: "owner-1",
+
+  const activeEnv = fakeEnv({ row, activeOwnerId: "owner-2" });
+  const result = await service.getUsableActionApproval(activeEnv.env, {
+    ownerId: "owner-1", actorId: "agent-1",
     approvalId: "approval-1", action: "worker.deploy", targetType: "worker", targetId: "worker-1",
     riskLevel: "production", environment: "production",
     now: Date.parse("2026-12-04T10:30:00.000Z")
   });
   assert.equal(result.ownerId, "owner-1");
   assert.equal(result.actorId, "agent-1");
+  assert.equal(result.approverId, "owner-2");
   assert.equal(result.action, "worker.deploy");
   assert.equal(result.targetType, "worker");
   assert.equal(result.targetId, "worker-1");
   assert.equal(result.risk, "production");
   assert.equal(result.environment, "production");
-  assert.match(calls[2].sql, /target_type = \? AND target_id = \? AND risk_level = \? AND environment = \?/);
+  assert.match(activeEnv.calls[0].sql, /approver_id <> requester_id/);
+  assert.match(activeEnv.calls[0].sql, /target_type = \\? AND target_id = \\? AND risk_level = \\? AND environment = \\?/);
   assert.equal(result.consumedAt, null);
-  assert.match(calls[2].sql, /consumed_at IS NULL AND expires_at > \?/);
+  assert.match(activeEnv.calls[0].sql, /consumed_at IS NULL AND expires_at > \\?/);
 });
 
 test("approval consumption is a single conditional replay-safe update", async () => {
