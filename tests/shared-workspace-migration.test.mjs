@@ -250,7 +250,7 @@ test("canonical workspace rate-limit buckets do not block legacy consolidation, 
     assert.equal(before.status, "ready", JSON.stringify({ notes: before.notes, canonicalRows: before.canonicalRows }));
     assert.equal(before.safeToApply, true);
     assert.equal(before.canonicalRows, 0);
-    assert.equal(before.tableCounts.length, 65);
+    assert.equal(before.tableCounts.length, 70);
 
     const result = await service.applySharedWorkspaceMigration(
       { DB }, actor, before.fingerprint, "CONSOLIDATE_SHARED_WORKSPACE_DATA"
