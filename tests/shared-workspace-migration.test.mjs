@@ -10,7 +10,7 @@ const tables = [
   "admin_notification_preferences","admin_preferences","agent_assignments","agent_events","agent_profiles",
   "ai_model_profiles","ai_office_events","ai_office_handoffs","ai_office_memberships","ai_office_resources",
   "ai_offices","ai_provider_connections","ai_provider_credentials","ai_provider_events","ai_provider_policy",
-  "ai_routing_profiles","analytics_snapshots","api_rate_limit_buckets","audit_events","automation_events",
+  "ai_routing_profiles","analytics_snapshots","audit_events","automation_events",
   "automation_run_steps","automation_runs","automation_triggers","automation_versions","automation_workflows",
   "backup_restore_receipts","central_agent_events","central_agent_intakes","central_agent_profiles",
   "conversation_events","conversation_participants","conversations","github_installation_states",
@@ -99,6 +99,7 @@ function fixture() {
       database.exec(`CREATE TABLE ${name} (owner_id TEXT NOT NULL)`);
     }
   }
+  database.exec("CREATE TABLE api_rate_limit_buckets (owner_id TEXT NOT NULL, route_key TEXT NOT NULL, window_start INTEGER NOT NULL, request_count INTEGER NOT NULL DEFAULT 1, updated_at TEXT DEFAULT CURRENT_TIMESTAMP)");
   return { database, DB: d1(database) };
 }
 
@@ -162,7 +163,7 @@ test("dry run matches the audited 17-project, 7-control-plane baseline and apply
     assert.equal(before.unexpectedRows, 0);
     assert.equal(before.shortcutCount, 0);
     assert.equal(before.resourceInventoryRows, 0);
-    assert.equal(before.tableCounts.length, 66);
+    assert.equal(before.tableCounts.length, 65);
 
     const result = await service.applySharedWorkspaceMigration(
       { DB }, actor, before.fingerprint, "CONSOLIDATE_SHARED_WORKSPACE_DATA"
@@ -192,6 +193,46 @@ test("dry run matches the audited 17-project, 7-control-plane baseline and apply
     assert.equal(replay.applied, false);
     assert.equal(replay.preview.status, "complete");
     assert.equal(database.prepare("SELECT COUNT(*) AS n FROM projects WHERE owner_id = ?").get(workspace).n, 17);
+  } finally {
+    database.close();
+  }
+});
+
+
+test("canonical workspace rate-limit buckets do not block legacy consolidation, but legacy buckets do", async () => {
+  const { database, DB } = fixture();
+  try {
+    await applyBaseSchema(database);
+    seedReviewedProductionBaseline(database);
+    database.prepare("INSERT INTO api_rate_limit_buckets (owner_id, route_key, window_start) VALUES (?, 'mutation', 1796800000)")
+      .run(workspace);
+    const service = await loadMigrationService();
+    const before = await service.getSharedWorkspaceMigrationPreview({ DB });
+    assert.equal(before.status, "ready", JSON.stringify({ notes: before.notes, canonicalRows: before.canonicalRows }));
+    assert.equal(before.safeToApply, true);
+    assert.equal(before.canonicalRows, 0);
+    assert.equal(before.tableCounts.length, 65);
+
+    const result = await service.applySharedWorkspaceMigration(
+      { DB }, actor, before.fingerprint, "CONSOLIDATE_SHARED_WORKSPACE_DATA"
+    );
+    assert.equal(result.applied, true);
+    assert.equal(result.preview.status, "complete");
+    assert.equal(database.prepare("SELECT COUNT(*) AS n FROM api_rate_limit_buckets WHERE owner_id = ?").get(workspace).n, 1);
+
+    const blocked = fixture();
+    try {
+      await applyBaseSchema(blocked.database);
+      seedReviewedProductionBaseline(blocked.database);
+      blocked.database.prepare("INSERT INTO api_rate_limit_buckets (owner_id, route_key, window_start) VALUES (?, 'mutation', 1796800000)")
+        .run(legacyA);
+      const blockedPreview = await service.getSharedWorkspaceMigrationPreview({ DB: blocked.DB });
+      assert.equal(blockedPreview.status, "blocked");
+      assert.equal(blockedPreview.safeToApply, false);
+      assert.ok(blockedPreview.notes.some((note) => note.includes("API rate-limit buckets")));
+    } finally {
+      blocked.database.close();
+    }
   } finally {
     database.close();
   }
