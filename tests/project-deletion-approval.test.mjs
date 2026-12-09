@@ -26,7 +26,7 @@ test("project deletion UI requests destructive approval before sending the DELET
   const frontend = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
   const approvalHelper = frontend.slice(frontend.indexOf("const approvalHeadersFor"), frontend.indexOf("const filterApprovals"));
   assert.match(approvalHelper, /options\.riskLevel \|\| "sensitive"/);
-  assert.match(approvalHelper, /risk_level: requiredRisk/);
+  assert.match(approvalHelper, /approvalRequest\.risk_level = requiredRisk/);
   assert.match(approvalHelper, /if \(options\.createIfMissing === true\)/);
   assert.match(frontend, /approvalHeadersFor\("project\.delete", "project", project\.id/);
   assert.match(frontend, /riskLevel: "destructive"/);
