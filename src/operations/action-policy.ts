@@ -13,6 +13,7 @@ export interface ActionApproval {
   id: string;
   ownerId: string;
   actorId: string;
+  approverId: string;
   action: string;
   targetType: string;
   targetId: string;
@@ -101,6 +102,8 @@ export function evaluateActionPolicy(input: ActionPolicyInput): ActionPolicyDeci
     !approval.id ||
     approval.ownerId !== input.ownerId ||
     approval.actorId !== input.actorId ||
+    !approval.approverId ||
+    (approval.approverId === approval.actorId && !(input.risk === "reversible" && (input.environment === "development" || input.environment === "other"))) ||
     approval.action !== input.action ||
     approval.targetType !== input.targetType ||
     approval.targetId !== input.targetId ||
