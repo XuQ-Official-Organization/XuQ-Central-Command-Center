@@ -3,7 +3,6 @@ import type { ActionApproval, ActionPolicyDecision, ActionPolicyInput } from "./
 export interface ActionApprovalLookup {
   ownerId: string;
   actorId: string;
-  approverId: string;
   approvalId: string;
   action: string;
   targetType: string;
@@ -11,7 +10,9 @@ export interface ActionApprovalLookup {
   riskLevel: Exclude<ActionPolicyInput["risk"], "read">;
   environment: ActionPolicyInput["environment"];
 }
-export interface ActionApprovalConsumption extends ActionApprovalLookup {}
+export interface ActionApprovalConsumption extends ActionApprovalLookup {
+  approverId: string;
+}
 
 export interface ActionExecutionGateDependencies {
   evaluate(input: ActionPolicyInput): ActionPolicyDecision;
@@ -27,11 +28,11 @@ export interface ActionExecutionGateDependencies {
 export async function authorizeActionExecution(
   input: Omit<ActionPolicyInput, "approval"> & {
     approvalId?: string | null;
-    approverId: string;
+    approverId?: string;
   },
   dependencies: ActionExecutionGateDependencies
 ): Promise<ActionPolicyDecision> {
-  const { approvalId, approverId, ...policyInput } = input;
+  const { approvalId, ...policyInput } = input;
   if (policyInput.risk === "read") {
     return dependencies.evaluate({ ...policyInput, approval: null });
   }
@@ -43,7 +44,6 @@ export async function authorizeActionExecution(
   const approvalInput: ActionApprovalLookup = {
     ownerId: policyInput.ownerId,
     actorId: policyInput.actorId,
-    approverId,
     approvalId,
     action: policyInput.action,
     targetType: policyInput.targetType,
@@ -55,7 +55,7 @@ export async function authorizeActionExecution(
   const decision = dependencies.evaluate({ ...policyInput, approval });
   if (!decision.allowed) return decision;
 
-  const consumed = await dependencies.consumeApproval(approvalInput);
+  const consumed = await dependencies.consumeApproval({ ...approvalInput, approverId: approval.approverId });
   if (!consumed) {
     return dependencies.evaluate({
       ...policyInput,
