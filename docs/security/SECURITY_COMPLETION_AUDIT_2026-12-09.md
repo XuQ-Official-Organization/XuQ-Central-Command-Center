@@ -221,3 +221,52 @@ PR #137 was merged to `main` as `603cd88ccf6bb65c6646d13b1d7d6b0d8bc27c58`. The 
 CI, Repository Security, and Production build artifact checks passed on the exact PR #137 head before merge. The merged production build artifact workflow is being rechecked; no Worker deployment or production D1 change has been performed.
 
 The remaining approval audit must still prove that every sensitive handler calls the shared approval gate immediately before its side effect and that consumption is atomic with the action's actual execution boundary.
+
+
+## Superseding production security release and Cloudflare Access coverage — 2026-12-09
+
+### Source release deployed
+
+- PR #136 (Cloudflare workspace Owner identity mapping) and PR #137 (independent Owner approval for high-risk/production actions) are merged to `main`.
+- The production build artifact was generated from merge commit `603cd88ccf6bb65c6646d13b1d7d6b0d8bc27c58`.
+- Cloudflare Worker version **30** was uploaded from that exact build artifact with metadata `workers/commit_sha=603cd88ccf6bb65c6646d13b1d7d6b0d8bc27c58`.
+- Version ID: `29452b2f-f036-45c2-b382-8b1b31fe2fc9`.
+- Production deployment ID: `a987ea7c-f0d4-4cb0-bd11-1b10936a5343`.
+- Cloudflare reports version 30 at **100% traffic**. The upload preserved existing `plain_text`, `secret_text`, and `d1` binding types. Read-after-deploy confirmed the DB binding still targets D1 database `8d5cead5-8016-4aa5-94de-b2d0ec0a75cd`, and the existing Access and GitHub secret binding names remain present.
+- Compatibility date remains `2026-12-02`, flag `nodejs_compat`, usage model `standard`. No D1 migration or data write was performed.
+- PR #138 (this audit's consolidation) was merged as `c5e1ca79c13377aa07c3f7279326d4321448ce75`. Its CI, Repository Security, and Production build artifact workflows all passed. It is documentation-only and is not part of Worker version 30.
+
+### Production Cloudflare Access configuration changed and verified
+
+- The Worker-wide Access application `xuq-central-command-center - Cloudflare Workers` now targets the exact Worker hostname `xuq-central-command-center.xuq-official.workers.dev` and includes a public-host destination plus the Worker destination with **no public path overrides**.
+- The earlier `/* public` Worker override was removed. The reusable allow policy remains restricted to current members of production Cloudflare account `f21caef01c1871c0b0212b04a58a0cc0`.
+- The Worker-wide Access app session duration is now `30m`; binding-cookie protection and HttpOnly cookie protection are enabled.
+- The separate `/cloudflare-auth/session` Access application remains path-scoped, with the same account-member policy, `30m` session duration, binding-cookie protection, HttpOnly cookie protection, and `path_cookie_attribute=true`.
+- The Worker `ACCESS_AUD` remains the audience of the path-scoped session-exchange application, matching the JWT validation in the deployed Worker code.
+- Read-after-write GET checks confirmed both application configurations and their policies.
+
+### Post-deployment unauthenticated smoke test
+
+A fresh browser smoke test used four separate credential-less contexts with no cookies, no sign-in, no redirects followed, and GET-only requests:
+
+| Endpoint | Initial status | Response | Application JSON |
+|---|---:|---|---|
+| `/` | 200 | Cloudflare Access sign-in HTML | Not exposed |
+| `/api/health` | 200 | Cloudflare Access sign-in HTML | Not exposed |
+| `/api/projects` | 200 | Cloudflare Access sign-in HTML | Not exposed |
+| `/cloudflare-auth/session` | 200 | Cloudflare Access sign-in HTML | Not exposed |
+
+These HTTP 200 responses are the Cloudflare Access login page, not successful application API responses. This confirms unauthenticated browser requests are intercepted at the Access layer. It does not prove authenticated application runtime acceptance.
+
+### Remaining acceptance gates
+
+- Complete a real authenticated browser session using one of the two accepted Cloudflare Super Administrator identities; verify both map to workspace `owner` and can access all authorized modules.
+- Verify ordinary Cloudflare account members map to the intended lower workspace role and cannot access Owner-only operations.
+- Test membership removal and session revocation, including Access-session expiration and local session-cookie expiry.
+- Complete full route → handler → service → SQL tenant-isolation proof, adversarial two-workspace tests, and route-policy inventory reconciliation.
+- Complete approval coverage for every sensitive side effect, including concurrent execution/replay and separation-of-duties behavior.
+- Complete module-by-module authenticated functional acceptance and provider integration tests.
+- Review repository governance/branch protection and confirm final CI/release policy.
+- Complete final security sign-off and post-deployment runtime acceptance.
+
+**Decision:** The PR #136/#137 security code is now deployed to the production Worker and the production hostname is protected by Cloudflare Access. The overall XûQ Central Command Center is **not yet certified 100% complete** because authenticated runtime, full module functionality, exhaustive tenant isolation, and complete security acceptance remain unverified. No claim of total production completion is made until those gates pass.
