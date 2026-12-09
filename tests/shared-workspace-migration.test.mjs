@@ -7,7 +7,7 @@ import ts from "typescript";
 const read = (path) => readFile(new URL("../" + path, import.meta.url), "utf8");
 const tables = [
   "action_approval_events","action_approvals","admin_account_profiles","admin_audit_events","admin_memberships",
-  "admin_notification_preferences","admin_preferences","agent_assignments","agent_events","agent_profiles",
+  "admin_notification_preferences","admin_preferences","agent_assignments","agent_events","agent_permission_grants","agent_profiles","agent_recovery_cases","agent_trust_assessments","agent_versions",
   "ai_model_profiles","ai_office_events","ai_office_handoffs","ai_office_memberships","ai_office_resources",
   "ai_offices","ai_provider_connections","ai_provider_credentials","ai_provider_events","ai_provider_policy",
   "ai_routing_profiles","analytics_snapshots","audit_events","automation_events",
@@ -17,7 +17,7 @@ const tables = [
   "knowledge_documents","knowledge_events","knowledge_search_index_documents","knowledge_search_tokens",
   "knowledge_versions","mcp_events","mcp_policy","mcp_server_credentials","mcp_servers","mcp_tools","messages",
   "monitoring_incident_events","monitoring_incidents","orchestration_events","orchestration_plan_steps",
-  "orchestration_plans","projects","provider_connections","provider_credentials","provider_sync_state",
+  "orchestration_plans","project_dependencies","projects","provider_connections","provider_credentials","provider_sync_state",
   "resource_inventory","task_comments","task_dependencies","task_events","task_run_events","task_runs",
   "task_templates","tasks"
 ];
@@ -171,7 +171,7 @@ test("dry run matches the audited 17-project, 7-control-plane baseline and apply
     assert.equal(before.unexpectedRows, 0);
     assert.equal(before.shortcutCount, 0);
     assert.equal(before.resourceInventoryRows, 0);
-    assert.equal(before.tableCounts.length, 65);
+    assert.equal(before.tableCounts.length, 70);
 
     const result = await service.applySharedWorkspaceMigration(
       { DB }, actor, before.fingerprint, "CONSOLIDATE_SHARED_WORKSPACE_DATA"
@@ -212,6 +212,32 @@ test("dry run matches the audited 17-project, 7-control-plane baseline and apply
 });
 
 
+test("completed consolidation remains blocked and explains a missing preserved project", async () => {
+  const { database, DB } = fixture();
+  try {
+    await applyBaseSchema(database);
+    seedReviewedProductionBaseline(database);
+    const service = await loadMigrationService();
+    const before = await service.getSharedWorkspaceMigrationPreview({ DB });
+    const applied = await service.applySharedWorkspaceMigration(
+      { DB }, actor, before.fingerprint, "CONSOLIDATE_SHARED_WORKSPACE_DATA"
+    );
+    assert.equal(applied.applied, true);
+    assert.equal(applied.preview.status, "complete");
+
+    database.prepare("DELETE FROM projects WHERE id = (SELECT id FROM projects WHERE owner_id = ? AND name = 'XûQ' LIMIT 1)").run(workspace);
+    const after = await service.getSharedWorkspaceMigrationPreview({ DB });
+    assert.equal(after.status, "blocked");
+    assert.equal(after.projectCount, 16);
+    assert.equal(after.duplicateNameGroups.length, 7);
+    assert.ok(after.notes.some((note) => note.includes("17 preserved project records; 16 are currently present")));
+    assert.ok(after.notes.some((note) => note.includes("8 duplicate-name groups; 7 are currently present")));
+    assert.equal(database.prepare("SELECT COUNT(*) AS n FROM organization_legacy_owner_partitions WHERE organization_id = ?").get(workspace).n, 2);
+  } finally {
+    database.close();
+  }
+});
+
 test("canonical workspace rate-limit buckets do not block legacy consolidation, but legacy buckets do", async () => {
   const { database, DB } = fixture();
   try {
@@ -224,7 +250,7 @@ test("canonical workspace rate-limit buckets do not block legacy consolidation, 
     assert.equal(before.status, "ready", JSON.stringify({ notes: before.notes, canonicalRows: before.canonicalRows }));
     assert.equal(before.safeToApply, true);
     assert.equal(before.canonicalRows, 0);
-    assert.equal(before.tableCounts.length, 65);
+    assert.equal(before.tableCounts.length, 70);
 
     const result = await service.applySharedWorkspaceMigration(
       { DB }, actor, before.fingerprint, "CONSOLIDATE_SHARED_WORKSPACE_DATA"
