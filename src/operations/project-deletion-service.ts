@@ -77,10 +77,10 @@ export async function deleteProjectWithApproval(
       "AND target_type = 'project' AND target_id = ? AND risk_level = 'destructive' " +
       "AND environment = 'other' AND status = 'approved' AND consumed_at IS NULL AND expires_at > ? " +
       "AND approver_id IS NOT NULL AND approver_id <> requester_id " +
-      "AND EXISTS (SELECT 1 FROM organization_memberships approver WHERE approver.organization_id = ? " +
-      "AND approver.subject_id = action_approvals.approver_id AND approver.role = 'owner' AND approver.status = 'active') " +
-      "AND EXISTS (SELECT 1 FROM organization_memberships actor WHERE actor.organization_id = ? " +
-      "AND actor.subject_id = ? AND actor.status = 'active') " +
+      "AND EXISTS (SELECT 1 FROM organization_memberships approver JOIN organizations approver_org ON approver_org.id = approver.organization_id WHERE approver.organization_id = ? " +
+      "AND approver.subject_id = action_approvals.approver_id AND approver.role = 'owner' AND approver.status = 'active' AND approver_org.status = 'active') " +
+      "AND EXISTS (SELECT 1 FROM organization_memberships actor JOIN organizations actor_org ON actor_org.id = actor.organization_id WHERE actor.organization_id = ? " +
+      "AND actor.subject_id = ? AND actor.status = 'active' AND actor_org.status = 'active') " +
       "AND EXISTS (SELECT 1 FROM projects WHERE id = ? AND owner_id = ?) " +
       "AND NOT EXISTS (SELECT 1 FROM projects WHERE parent_id = ? AND owner_id = ?) " +
       "AND NOT EXISTS (SELECT 1 FROM tasks WHERE workspace_id = ? AND owner_id = ?) " +
