@@ -84,11 +84,11 @@ export async function decideActionApproval(
   const nowIso = new Date(now).toISOString();
   const expiresAt = new Date(now + approvalTtl(input.ttlMs)).toISOString();
   const result = await env.DB.prepare(
-    "UPDATE action_approvals SET status = ?, approver_id = ?, decided_at = ?, expires_at = ?, decision_reason = ? WHERE id = ? AND owner_id = ? AND status = 'pending' AND expires_at > ?"
+    "UPDATE action_approvals SET status = ?, approver_id = ?, decided_at = ?, expires_at = ?, decision_reason = ? WHERE id = ? AND owner_id = ? AND status = 'pending' AND expires_at > ? AND (requester_id <> ? OR (risk_level = 'reversible' AND environment IN ('development', 'other')))"
   ).bind(
     input.decision, input.approverId, nowIso, expiresAt,
     clean(input.reason ?? "", 500) || null,
-    input.approvalId, input.ownerId, nowIso
+    input.approvalId, input.ownerId, nowIso, input.approverId
   ).run();
   return result.meta.changes === 1;
 }
