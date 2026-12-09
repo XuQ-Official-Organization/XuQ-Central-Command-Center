@@ -2847,7 +2847,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         project_not_found: "Project not found.",
         project_delete_approval_required: "A separate active workspace Owner must approve this exact project deletion before it can proceed.",
         project_delete_approval_invalid: "No valid, unexpired, unused destructive approval matches this exact project and requester.",
-        project_delete_relationship_conflict: "This project still has child projects, assigned tasks, linked resources, or project dependencies. Reassign or remove those relationships before deletion.",
+        project_delete_relationship_conflict: "Move or delete child workspaces before deleting this workspace. Also reassign assigned tasks and linked resources, or remove project dependencies before deletion.",
         project_delete_conflict: "The project changed before deletion could complete. Refresh and review its relationships.",
         project_delete_audit_failed: "The project deletion audit record could not be confirmed. Verify the project and audit history before retrying."
       };
