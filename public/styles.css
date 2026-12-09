@@ -1,7 +1,7 @@
 [hidden] { display: none !important; }
 :root{color-scheme:dark;--bg:#0b0e12;--bg-soft:#10151a;--panel:#12191e;--panel-raised:#172027;--panel-hover:#1c282e;--line:#263238;--line-soft:#1c282d;--text:#f0f4ee;--muted:#94a19b;--subtle:#84918a;--accent:#c9f06a;--accent-strong:#a9d94c;--accent-ink:#11170a;--warm:#e2d9bd;--danger:#ff8585;--shadow:0 24px 80px #0008;--sans:'Manrope','DM Sans',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;--mono:'DM Mono',ui-monospace,monospace;font-family:var(--sans);font-synthesis:none;text-rendering:optimizeLegibility}
 *{box-sizing:border-box}
-html{scroll-behavior:smooth}
+html{scroll-behavior:auto}
 body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font-family:var(--sans);font-size:14px}
 button,input,select,textarea{font:inherit}
 button{cursor:pointer}

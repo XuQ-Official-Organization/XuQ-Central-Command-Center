@@ -15,6 +15,14 @@ const [html, js, publicJs, css, canonicalCss, apiSource, serviceWorker, workerSo
   readFile(new URL("src/index.ts", root), "utf8")
 ]);
 
+test("navigation resets the document scroll position when switching modules", () => {
+  const handlerStart = js.indexOf("// Capture navigation clicks before feature initialization");
+  const handlerEnd = js.indexOf("const initialGitHubInstall", handlerStart);
+  assert.ok(handlerStart >= 0 && handlerEnd > handlerStart, "early navigation handler exists");
+  assert.ok(js.slice(handlerStart, handlerEnd).includes("window.scrollTo(0, 0)"));
+  assert.ok(css.includes("html{scroll-behavior:auto}"));
+});
+
 test("Universal Command Interface exposes searchable owner-safe navigation and dialog commands", () => {
   const start = js.indexOf("const universalCommandCatalog = [");
   const end = js.indexOf("\n];", start) + 3;
