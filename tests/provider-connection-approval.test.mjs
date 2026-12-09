@@ -11,7 +11,9 @@ test("provider connection preflight refreshes approvals and enforces the exact o
   assert.match(app, /item\.risk_level === "sensitive"/);
   assert.match(app, /item\.environment === "other"/);
   assert.match(app, /!item\.consumed_at/);
-  assert.match(app, /item\.requester_id === item\.approver_id/);
+  assert.match(app, /item\.requester_id === actorId && item\.approver_id === actorId/);
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  assert.match(api, /actor_id: actorSubject/);
   assert.match(app, /Number\.isFinite\(Date\.parse\(item\.expires_at\)\)/);
 });
 
@@ -33,8 +35,7 @@ test("automatically prepared approval requests are owner/requester scoped, dedup
   const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
   assert.match(api, /WHERE owner_id = \? AND requester_id = \? AND action = \? AND target_type = \? AND target_id = \?/);
   assert.match(api, /status = 'pending' AND expires_at > \?/);
-  assert.match(api, /ttlMs: providerConnectionApproval \? 30 \* 60 \* 1000 : undefined/);
-  assert.match(api, /ttlMs: providerConnectionApproval \? 30 \* 60 \* 1000 : undefined/);
+  assert.equal((api.match(/ttlMs: providerConnectionApproval \? 30 \* 60 \* 1000 : undefined/g) || []).length, 2);
 });
 
 test("protected provider API exposes approval-policy failure reasons without exposing credentials", async () => {
