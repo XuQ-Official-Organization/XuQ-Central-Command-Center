@@ -212,7 +212,7 @@ test("dry run matches the audited 17-project, 7-control-plane baseline and apply
 });
 
 
-test("completed consolidation remains blocked and explains a missing preserved project", async () => {
+test("completed consolidation remains complete after an authorized project deletion", async () => {
   const { database, DB } = fixture();
   try {
     await applyBaseSchema(database);
@@ -227,12 +227,45 @@ test("completed consolidation remains blocked and explains a missing preserved p
 
     database.prepare("DELETE FROM projects WHERE id = (SELECT id FROM projects WHERE owner_id = ? AND name = 'XûQ' LIMIT 1)").run(workspace);
     const after = await service.getSharedWorkspaceMigrationPreview({ DB });
-    assert.equal(after.status, "blocked");
+    assert.equal(after.status, "complete", JSON.stringify(after.notes));
     assert.equal(after.projectCount, 16);
+    assert.equal(after.projects.length, 16);
     assert.equal(after.duplicateNameGroups.length, 7);
-    assert.ok(after.notes.some((note) => note.includes("17 preserved project records; 16 are currently present")));
-    assert.ok(after.notes.some((note) => note.includes("8 duplicate-name groups; 7 are currently present")));
+    assert.equal(after.legacyRows, 0);
+    assert.equal(after.unexpectedRows, 0);
     assert.equal(database.prepare("SELECT COUNT(*) AS n FROM organization_legacy_owner_partitions WHERE organization_id = ?").get(workspace).n, 2);
+  } finally {
+    database.close();
+  }
+});
+
+test("completed consolidation accepts new projects and recalculates duplicate-name groups dynamically", async () => {
+  const { database, DB } = fixture();
+  try {
+    await applyBaseSchema(database);
+    seedReviewedProductionBaseline(database);
+    const service = await loadMigrationService();
+    const before = await service.getSharedWorkspaceMigrationPreview({ DB });
+    const applied = await service.applySharedWorkspaceMigration(
+      { DB }, actor, before.fingerprint, "CONSOLIDATE_SHARED_WORKSPACE_DATA"
+    );
+    assert.equal(applied.applied, true);
+    assert.equal(applied.preview.status, "complete");
+
+    const insert = database.prepare(
+      "INSERT INTO projects (id, owner_id, name, kind, parent_id, status, sort_order) VALUES (?, ?, ?, 'project', NULL, 'active', ?)"
+    );
+    insert.run("added-1", workspace, "Added project", 18);
+    insert.run("added-2", workspace, "Added project", 19);
+
+    const after = await service.getSharedWorkspaceMigrationPreview({ DB });
+    assert.equal(after.status, "complete", JSON.stringify(after.notes));
+    assert.equal(after.projectCount, 19);
+    assert.equal(after.projects.length, 19);
+    assert.equal(after.duplicateNameGroups.length, 9);
+    assert.equal(after.duplicateNameGroups.find((group) => group.name === "Added project").count, 2);
+    assert.equal(after.legacyRows, 0);
+    assert.equal(after.unexpectedRows, 0);
   } finally {
     database.close();
   }
