@@ -71,3 +71,55 @@ export async function authorizeControlPlaneChange(
   }
   return decision;
 }
+
+
+/**
+ * Destructive project deletion is restricted to active workspace Owners and
+ * requires a separately approved, exact-target action. Approval is consumed
+ * before the database transaction; a failed deletion therefore cannot replay
+ * the same approval.
+ */
+export async function authorizeProjectDeletion(
+  env: Env,
+  input: {
+    ownerId: string;
+    actorId: string;
+    actorRole: WorkspaceRole;
+    projectId: string;
+    approvalId?: string | null;
+    now?: number;
+  }
+): Promise<ControlPlaneAuthorization> {
+  if (input.actorRole !== "owner" || !input.actorId || !input.projectId) {
+    return { allowed: false, reasonCode: "workspace_owner_required" };
+  }
+  const capability = "projects:delete";
+  const policyInput = {
+    ownerId: input.ownerId,
+    actorId: input.actorId,
+    connectionOwnerId: input.ownerId,
+    connectionStatus: "connected" as const,
+    grantedCapabilities: [capability],
+    requiredCapability: capability,
+    action: "project.delete",
+    targetType: "project",
+    targetId: input.projectId,
+    risk: "destructive" as const,
+    environment: "other" as const,
+    ...(input.approvalId === undefined ? {} : { approvalId: input.approvalId }),
+    flags: {
+      stagingWritesEnabled: false,
+      productionWritesEnabled: false,
+      externalExecutionEnabled: false,
+      paidAiEnabled: false
+    },
+    ...(input.now === undefined ? {} : { now: input.now })
+  };
+  const dependencies = {
+    evaluate: evaluateActionPolicy,
+    getApproval: (approvalInput: Parameters<typeof getUsableActionApproval>[1]) => getUsableActionApproval(env, approvalInput),
+    consumeApproval: (approvalInput: Parameters<typeof consumeActionApproval>[1]) => consumeActionApproval(env, approvalInput)
+  };
+  const decision = await authorizeActionExecution(policyInput, dependencies);
+  return { allowed: decision.allowed, reasonCode: decision.reasonCode };
+}

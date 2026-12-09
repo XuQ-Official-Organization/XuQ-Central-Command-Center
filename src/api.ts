@@ -8,7 +8,7 @@ import { createGitHubInstallationToken, fetchGitHubInstallation } from "./integr
 import { createSupabaseAdapter, verifySupabaseToken } from "./integrations/supabase-adapter";
 import { createVercelAdapter, verifyVercelToken } from "./integrations/vercel-adapter";
 import { createActionApproval, decideActionApproval } from "./operations/approval-service";
-import { authorizeControlPlaneChange } from "./operations/control-plane-authorization";
+import { authorizeControlPlaneChange, authorizeProjectDeletion } from "./operations/control-plane-authorization";
 import { acceptOrganizationInvitation, createOrganizationInvitation, listOrganizationInvitations, revokeOrganizationInvitation } from "./operations/organization-invitation-service";
 import { bootstrapXuqOrganization } from "./operations/organization-bootstrap-service";
 import { listActiveOrganizationMemberships, resolveActiveOrganizationMembership, resolveUniqueActiveOrganizationMembership, listOrganizationAuditEvents, listOrganizationMembers, updateOrganizationMembership } from "./operations/organization-membership-service";
@@ -2832,10 +2832,33 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
   }
   if (projectMatch && request.method === "DELETE") {
     const id = projectMatch[1]!;
+    if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
     if (!(await ownsProject(env, ownerId, id))) return json({ error: "Project not found." }, 404);
+    const authorization = await authorizeProjectDeletion(env, {
+      ownerId,
+      actorId: actorSubject,
+      actorRole,
+      projectId: id,
+      approvalId: request.headers.get("X-Action-Approval-Id")
+    });
+    if (!authorization.allowed) {
+      const messages: Record<string, string> = {
+        workspace_owner_required: "Only an active workspace Owner can delete a project.",
+        explicit_approval_required: "A separate active Owner approval for this exact project deletion is required.",
+        approval_mismatch: "The approval does not match this requester, project, action, or risk level.",
+        approval_expired: "The project deletion approval has expired. Request a new approval.",
+        approval_already_consumed: "This project deletion approval has already been used."
+      };
+      return json({ error: messages[authorization.reasonCode] ?? "Project deletion was blocked by the security policy.", code: authorization.reasonCode }, 403);
+    }
     const children = await env.DB.prepare("SELECT COUNT(*) AS total FROM projects WHERE parent_id = ? AND owner_id = ?").bind(id, ownerId).first<{total:number}>();
     if ((children?.total ?? 0) > 0) return json({ error: "Move or delete child workspaces before deleting this workspace." }, 409);
-    await env.DB.prepare("DELETE FROM projects WHERE id = ? AND owner_id = ?").bind(id, ownerId).run();
+    const result = await env.DB.batch([
+      env.DB.prepare("DELETE FROM projects WHERE id = ? AND owner_id = ?").bind(id, ownerId),
+      env.DB.prepare("INSERT INTO admin_audit_events (id, owner_id, actor_id, event_type, target_type, target_id, details_json) SELECT ?, ?, ?, 'project.deleted', 'project', ?, ? WHERE changes() = 1")
+        .bind(crypto.randomUUID(), ownerId, actorSubject, id, JSON.stringify({ project_id: id, approval_required: true }))
+    ]);
+    if ((result[0]?.meta?.changes ?? 0) !== 1) return json({ error: "Project not found." }, 404);
     return json({ ok: true });
   }
 
