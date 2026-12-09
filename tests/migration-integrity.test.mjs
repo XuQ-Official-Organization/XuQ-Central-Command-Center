@@ -9,7 +9,7 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
     .filter((name) => /^\d{4}_[a-z0-9_]+\.sql$/.test(name))
     .sort();
 
-  assert.equal(names.length, 33, "migration sequence should include all 33 checked-in migrations");
+  assert.equal(names.length, 34, "migration sequence should include all 34 checked-in migrations");
   assert.deepEqual(names, names.map((name, index) => {
     const expected = String(index + 1).padStart(4, "0");
     assert.equal(name.slice(0, 4), expected, "migration numbering must be contiguous");
@@ -50,6 +50,17 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
     assert.ok(migrationTables.includes("organization_invitations"));
     assert.ok(migrationTables.includes("organization_audit_events"));
     assert.ok(database.prepare("PRAGMA table_info(cloudflare_access_sessions)").all().some((column) => column.name === "authenticated_email"));
+    assert.ok(database.prepare("PRAGMA table_info(analytics_snapshots)").all().some((column) => column.name === "capture_source"));
+
+    database.prepare("INSERT INTO analytics_snapshots (id, owner_id, captured_at, metrics_json, capture_source) VALUES (?, ?, ?, ?, ?)")
+      .run("snapshot-scheduled-a", "owner-a", "2026-12-09T00:17:00.000Z", "{}", "scheduled");
+    assert.throws(
+      () => database.prepare("INSERT INTO analytics_snapshots (id, owner_id, captured_at, metrics_json, capture_source) VALUES (?, ?, ?, ?, ?)")
+        .run("snapshot-scheduled-b", "owner-a", "2026-12-09T12:17:00.000Z", "{}", "scheduled"),
+      /UNIQUE constraint failed/
+    );
+    database.prepare("INSERT INTO analytics_snapshots (id, owner_id, captured_at, metrics_json, capture_source) VALUES (?, ?, ?, ?, ?)")
+      .run("snapshot-manual-a", "owner-a", "2026-12-09T12:18:00.000Z", "{}", "manual");
 
     database.prepare("INSERT INTO projects (id, owner_id, name) VALUES (?, ?, ?)").run("project-a", "owner-a", "Project A");
     database.prepare("INSERT INTO projects (id, owner_id, name) VALUES (?, ?, ?)").run("project-b", "owner-a", "Project B");
