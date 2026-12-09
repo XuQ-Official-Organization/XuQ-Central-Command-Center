@@ -34,7 +34,7 @@ const makeDb = ({ organization = null, membership = null, identity = null, sessi
             store.organization = { id: this.values[0], status: "active" };
             store.membership = { role: "owner", status: "active", subject_id: this.values[2] };
           } else if (this.sql.includes("INSERT INTO organization_memberships")) {
-            store.membership = { role: this.sql.includes("'operator'") ? "operator" : "owner", status: "active", subject_id: this.values[1] };
+            store.membership = { role: this.values[2] ?? (this.sql.includes("'operator'") ? "operator" : "owner"), status: "active", subject_id: this.values[1] };
           } else if (this.sql.includes("INSERT INTO organization_external_identities")) {
             if (!store.identity) store.identity = { status: "active", provider_subject_id: this.values[1], subject_id: this.values[2] };
             else store.identity.status = "active";
@@ -285,4 +285,32 @@ test("Cloudflare Access identities join an existing workspace as operators and c
   assert.equal(await service.resolveCloudflareAccessWorkspaceIdentity(suspended.env, {
     sub: "cloudflare-subject-2"
   }), null);
+});
+
+
+test("the two verified Cloudflare account owners receive workspace Owner role", async () => {
+  const service = await load();
+  for (const email of ["elianssotero11@gmail.com", "xuq.official@gmail.com"]) {
+    const fresh = makeDb({ organization: { id: "xuq-central-command-center", status: "active" } });
+    const identity = await service.resolveCloudflareAccessWorkspaceIdentity(fresh.env, {
+      sub: "cloudflare-" + email,
+      email: "  " + email.toUpperCase() + "  "
+    });
+    assert.equal(identity.role, "owner");
+    assert.equal(fresh.store.membership.role, "owner");
+    assert.ok(fresh.calls.some(({ sql, values }) =>
+      sql.includes("INSERT INTO organization_memberships") && values[2] === "owner" && values[3] === 1
+    ));
+  }
+});
+
+test("ordinary Cloudflare Access members remain operators", async () => {
+  const service = await load();
+  const fresh = makeDb({ organization: { id: "xuq-central-command-center", status: "active" } });
+  const identity = await service.resolveCloudflareAccessWorkspaceIdentity(fresh.env, {
+    sub: "cloudflare-ordinary-member",
+    email: "member@example.com"
+  });
+  assert.equal(identity.role, "operator");
+  assert.equal(fresh.store.membership.role, "operator");
 });
