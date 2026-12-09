@@ -1,3 +1,35 @@
+# Current verified continuation — 2026-12-09 (Worker v31)
+
+This entry supersedes the older v26 snapshot below. Historical evidence is retained for traceability; use this section for current release state.
+
+- **Product / repository:** XûQ Central Command Center — `XuQ-Official-Organization/XuQ-Central-Command-Center`.
+- **Main source commit:** `417225d701896d6944b8cbd426eb9fe51a23f6c6` (PR #140 merge); latest `main` HEAD is generated-artifact commit `e26ee53844084b4a5e46518e77225558f84e1c1d`.
+- **Latest production Worker:** `xuq-central-command-center`, version **31**, version ID `2b94224e-14e0-43bd-ba35-baf826da1490`, deployment `b88b9f6f-9fb0-4fa4-8649-2083a5732d8f`, **100% traffic**. Version 31 annotation points to PR #140 merge commit `417225d701896d6944b8cbd426eb9fe51a23f6c6`.
+- **PR #140:** [Restrict administration overview to admin roles](https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/140) — merged. It prevents Viewer/Operator from reading Administration overview membership and audit data.
+- **Exact-commit CI evidence:** [CI run 48303474590](https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/actions/runs/48303474590), [Repository Security run 48303474692](https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/actions/runs/48303474692), and [Production build artifact run 48303474516](https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/actions/runs/48303474516) all completed successfully on `417225d701896d6944b8cbd426eb9fe51a23f6c6`. CI steps include typecheck, full test suite, browser JavaScript syntax and whitespace validation; security includes dependency audit and full-history secret scan; production build generated a Worker artifact without deploying it.
+- **Repository inventory:** 73 test files; 20 capability domains; 224 baseline capabilities. The canonical matrix currently reports **167 Partial, 57 Unverified, 0 Verified**. The 224 are not a scope ceiling; the catalog permits additional stable-ID capabilities.
+- **Authentication evidence:** a credential-less browser smoke test of `/`, `/api/health`, `/api/projects`, and `/cloudflare-auth/session` reached Cloudflare Access for all four routes. It did not validate the protected application or API payloads.
+- **Production Access / session evidence:** Cloudflare Access logs contain an allowed login event for the designated account identity. A read-only D1 query found the latest local Cloudflare session created at **10:34 UTC**, expiring at **11:04 UTC**; Worker v30 was deployed at **12:20 UTC** and v31 at **12:40 UTC**. Those observed sessions predate the Owner-mapping deployment and carry the old Operator membership. Source and regression tests now map the two designated Cloudflare owner identities to workspace Owner on a new session exchange. **A fresh authenticated sign-in after v31 is still required** before declaring the login/role mapping accepted. No passwords, OTPs, raw session tokens or secret values are recorded here.
+- **Production D1 safety:** the audit query was read-only; Cloudflare reported `changed_db: false` and `rows_written: 0`. No production D1 data was changed in this continuation.
+- **Repository governance:** the `main` branch currently reports branch protection disabled. Do not change repository settings without the required explicit owner approval.
+- **Administration / Organization distinction:** the Organization module has tenant-scoped member and invitation APIs/UI. The Administration overview's `membership_management_enabled: false` is a separate owner-scoped Administration capability; do not simply flip this flag or duplicate Organization membership controls. Verify the intended boundary and UI messaging before changing it.
+- **Agent/plugin cost boundary:** the connected CodeAgent inventory exposes only managed agents that consume wallet credits; no linked free coding agent or Agent Lee Relay identity was found. They were not used. Work so far used connected GitHub, Cloudflare and read-only browser integrations; no paid AI or external MCP execution was enabled.
+- **Release decision:** production deployment is active, but **Full Production Release remains incomplete**. Do not mark the product complete until authenticated Android/desktop acceptance, every capability's applicable evidence, full route-to-handler-to-service-to-SQL authorization review, adversarial tenant isolation, provider lifecycle acceptance, notifications, backup restore drill, security sign-off and post-deployment verification pass.
+
+## Immediate continuation gates
+
+- [ ] Obtain a fresh Cloudflare Access sign-in after Worker v31; verify the new session resolves to workspace Owner and authenticated APIs load.
+- [ ] Reconcile every route and HTTP method against the role-policy registry and service/SQL authorization.
+- [ ] Add adversarial two-workspace tests for foreign IDs, nested resources, pagination, imports/exports and concurrent role revocation.
+- [ ] Verify all 224 baseline capabilities plus approved additions against frontend, backend, database/integration, authorization/audit, tests, accessibility/responsive behavior, documentation and runtime/release evidence.
+- [ ] Complete provider lifecycle and failure-recovery acceptance without enabling paid AI or external MCP execution.
+- [ ] Complete notifications and communications delivery design/implementation or record an explicit product-owner-approved dependency boundary.
+- [ ] Complete backup restore drill and disaster-recovery acceptance.
+- [ ] Complete independent security review and Android/desktop end-to-end acceptance.
+- [ ] Obtain separate explicit approval before any PR merge, production deployment, production D1/settings/secrets change, staging write, paid AI activation or external MCP execution.
+
+---
+
 # Implementation checklist
 
 ## Authoritative continuation snapshot — 2026-12-09 (Worker v26)
