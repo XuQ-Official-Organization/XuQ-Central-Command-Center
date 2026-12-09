@@ -23,6 +23,7 @@ interface CachedJwkSet {
 
 const JWKS_CACHE_TTL_MS = 5 * 60 * 1000;
 const JWKS_FORCED_REFRESH_COOLDOWN_MS = 30 * 1000;
+const ACCESS_JWKS_TIMEOUT_MS = 8_000;
 let cachedJwkSet: CachedJwkSet | null = null;
 
 async function loadJwkSet(domain: string, forceRefresh = false): Promise<JwkSet | null> {
@@ -38,7 +39,8 @@ async function loadJwkSet(domain: string, forceRefresh = false): Promise<JwkSet 
     cachedJwkSet.lastForcedRefreshAt = now;
   }
   const response = await fetch(`https://${domain}/cdn-cgi/access/certs`, {
-    headers: { Accept: "application/json" }
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(ACCESS_JWKS_TIMEOUT_MS)
   });
   if (!response.ok) return null;
   const value = await response.json() as JwkSet;

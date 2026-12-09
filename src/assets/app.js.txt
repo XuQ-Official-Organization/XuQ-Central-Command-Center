@@ -222,40 +222,50 @@ const setFrontendRuntimeStatus = (message = "", stateName = "info") => {
   status.hidden = !message;
 };
 const api = async (path, options = {}) => {
-  const response = await fetch(path, {
-    ...options,
-    credentials: "same-origin",
-    cache: options.cache || "no-store",
-    headers: { "Content-Type": "application/json", ...(options.headers || {}) }
-  });
-  if (response.redirected) {
-    setWorkspaceAuthState("signed-out");
-    throw new Error("This request was redirected to a sign-in page. Complete workspace sign-in, then retry.");
-  }
-  if (response.status === 401) {
-    setWorkspaceAuthState("signed-out");
-    throw new Error("Your sign-in session is not available to this request. Sign in again, then retry.");
-  }
-  if (response.status === 403) setWorkspaceAuthState("authenticated");
-  const raw = await response.text();
-  let data = {};
-  let invalidPayload = false;
-  if (raw) {
-    try { data = JSON.parse(raw); }
-    catch {
-      invalidPayload = true;
-      data = { error: response.ok
-        ? "The server returned a non-JSON response where workspace data was expected."
-        : "The server returned an unexpected response (HTTP " + response.status + ")." };
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 15000);
+  try {
+    const response = await fetch(path, {
+      ...options,
+      credentials: "same-origin",
+      cache: options.cache || "no-store",
+      signal: controller.signal,
+      headers: { "Content-Type": "application/json", ...(options.headers || {}) }
+    });
+    if (response.redirected) {
+      setWorkspaceAuthState("signed-out");
+      throw new Error("This request was redirected to a sign-in page. Complete workspace sign-in, then retry.");
     }
+    if (response.status === 401) {
+      setWorkspaceAuthState("signed-out");
+      throw new Error("Your sign-in session is not available to this request. Sign in again, then retry.");
+    }
+    if (response.status === 403) setWorkspaceAuthState("authenticated");
+    const raw = await response.text();
+    let data = {};
+    let invalidPayload = false;
+    if (raw) {
+      try { data = JSON.parse(raw); }
+      catch {
+        invalidPayload = true;
+        data = { error: response.ok
+          ? "The server returned a non-JSON response where workspace data was expected."
+          : "The server returned an unexpected response (HTTP " + response.status + ")." };
+      }
+    }
+    if (!response.ok || invalidPayload) {
+      if (invalidPayload) setWorkspaceAuthState("unknown");
+      throw new Error(data.error || "The request could not be completed (HTTP " + response.status + ").");
+    }
+    if (!["GET","HEAD"].includes(String(options.method || "GET").toUpperCase())) { state.globalSearchIndex = null; state.globalSearchPromise = null; state.globalSearchFetchedAt = 0; }
+    setWorkspaceAuthState("authenticated");
+    return data;
+  } catch (error) {
+    if (error?.name === "AbortError") throw new Error("Workspace API request timed out after 15 seconds. Retry after checking your connection.");
+    throw error;
+  } finally {
+    window.clearTimeout(timeout);
   }
-  if (!response.ok || invalidPayload) {
-    if (invalidPayload) setWorkspaceAuthState("unknown");
-    throw new Error(data.error || "The request could not be completed (HTTP " + response.status + ").");
-  }
-  if (!["GET","HEAD"].includes(String(options.method || "GET").toUpperCase())) { state.globalSearchIndex = null; state.globalSearchPromise = null; state.globalSearchFetchedAt = 0; }
-  setWorkspaceAuthState("authenticated");
-  return data;
 };
 const showNotice = (message = "") => { notice.textContent = message; };
 if (initialGitHubInstall) {
@@ -4538,20 +4548,24 @@ const initializeWorkspace = async () => {
   setWorkspaceAuthState("checking");
   setFrontendRuntimeStatus("Checking your sign-in and workspace status…", "pending");
   let initializationFinished = false;
+  const startupController = new AbortController();
+  const startupTimeout = window.setTimeout(() => startupController.abort(), 12000);
   const watchdog = window.setTimeout(() => {
     if (!initializationFinished) {
       setFrontendRuntimeStatus("Workspace startup is taking longer than expected. Check your connection, then reload this page. If it repeats, report that the startup check did not finish.", "warning");
     }
-  }, 15000);
+  }, 8000);
   const finishInitialization = () => {
     initializationFinished = true;
     window.clearTimeout(watchdog);
+    window.clearTimeout(startupTimeout);
   };
   try {
     const response = await fetch("/api/organization/legacy-data-migration/preview", {
       credentials: "same-origin",
       headers: { "Accept": "application/json" },
-      cache: "no-store"
+      cache: "no-store",
+      signal: startupController.signal
     });
     if (response.redirected) {
       setWorkspaceAuthState("signed-out");
@@ -4599,8 +4613,10 @@ const initializeWorkspace = async () => {
     finishInitialization();
   } catch (error) {
     setWorkspaceAuthState("unknown");
-    showSharedWorkspaceMigrationGate(null, "Workspace startup could not be verified: " + (error?.message || "Unexpected browser or network error") + ". The application modules remain locked.");
-    setFrontendRuntimeStatus("Workspace startup failed before module data could load. Reload the page; if it repeats, share the visible error with the maintainer.", "error");
+    const timeoutMessage = "The sign-in check timed out after 12 seconds. The authentication or workspace status service did not respond.";
+    const failureMessage = error?.name === "AbortError" ? timeoutMessage : (error?.message || "Unexpected browser or network error");
+    showSharedWorkspaceMigrationGate(null, "Workspace startup could not be verified: " + failureMessage + ". The application modules remain locked.");
+    setFrontendRuntimeStatus(error?.name === "AbortError" ? timeoutMessage : "Workspace startup failed before module data could load. Reload the page; if it repeats, share the visible error with the maintainer.", "error");
     finishInitialization();
   }
 };

@@ -42,6 +42,10 @@ test("workspace bootstrap exposes fatal browser errors and has a visible startup
   assert.match(app, /event\?\.type === "error" && target !== window/);
   assert.match(app, /window\.addEventListener\("unhandledrejection", \(event\) => report\(event, event\.reason\)\)/);
   assert.match(app, /Workspace startup is taking longer than expected/);
+  assert.match(app, /const startupController = new AbortController\(\)/);
+  assert.match(app, /signal: startupController\.signal/);
+  assert.match(app, /The sign-in check timed out after 12 seconds/);
+  assert.match(app, /Workspace API request timed out after 15 seconds/);
   assert.match(app, /reason\?\.message \|\| event\?\.message/);
   assert.match(app, /safePath\(event\?\.filename \|\| target\?\.src/);
   assert.match(app, /setFrontendRuntimeStatus\("Workspace access verified/);

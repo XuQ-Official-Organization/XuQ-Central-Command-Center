@@ -6,6 +6,8 @@ const CALLBACK_URI = APP_ORIGIN + "/auth/github/callback";
 const OAUTH_STATE_TTL_SECONDS = 600;
 const SESSION_TTL_SECONDS = 8 * 60 * 60;
 const MEMBERSHIP_RECHECK_MS = 60 * 1000;
+const GITHUB_API_TIMEOUT_MS = 8_000;
+const GITHUB_TOKEN_EXCHANGE_TIMEOUT_MS = 10_000;
 const SESSION_COOKIE = "xuq_session";
 const STATE_COOKIE = "xuq_github_oauth_state";
 const encoder = new TextEncoder();
@@ -160,7 +162,7 @@ const requestGitHubJson = async <T>(url: string, token?: string): Promise<T> => 
     "User-Agent": "Xuq-Central-Command-Center"
   });
   if (token) headers.set("Authorization", `Bearer ${token}`);
-  const response = await fetch(url, { headers });
+  const response = await fetch(url, { headers, signal: AbortSignal.timeout(GITHUB_API_TIMEOUT_MS) });
   if (response.status === 404 || response.status === 403) {
     throw new Error("github_identity_not_authorized");
   }
@@ -308,7 +310,8 @@ export async function handleGitHubOAuthCallback(request: Request, env: Env): Pro
         code,
         redirect_uri: CALLBACK_URI,
         code_verifier: consumed.code_verifier
-      })
+      }),
+      signal: AbortSignal.timeout(GITHUB_TOKEN_EXCHANGE_TIMEOUT_MS)
     });
     if (!tokenResponse.ok) return redirect("/?auth=upstream_error", [clearStateCookie()]);
     const tokenPayload = await tokenResponse.json() as OAuthTokenResponse;
