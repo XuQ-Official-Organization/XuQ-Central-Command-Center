@@ -212,6 +212,15 @@ test("unclassified mutation routes fail closed for every non-owner role", async 
   assert.equal(authorizeWorkspaceRoute("OPTIONS", "/api/unregistered/write", "viewer").allowed, true);
 });
 
+test("project deletion remains an Operator workflow but is protected by an independent Owner approval at the API boundary", async () => {
+  const { authorizeWorkspaceRoute } = await load();
+  assert.equal(authorizeWorkspaceRoute("GET", "/api/projects", "operator").allowed, true);
+  assert.equal(authorizeWorkspaceRoute("PATCH", "/api/projects/project-1", "operator").allowed, true);
+  assert.equal(authorizeWorkspaceRoute("DELETE", "/api/projects/project-1", "operator").allowed, true);
+  assert.equal(authorizeWorkspaceRoute("DELETE", "/api/projects/project-1", "owner").allowed, true);
+  assert.equal(authorizeWorkspaceRoute("DELETE", "/api/projects/project-1", "viewer").reason, "read_only_role");
+});
+
 test("known operator routes remain explicitly allowed while nearby unknown paths are denied", async () => {
   const { authorizeWorkspaceRoute } = await load();
   assert.equal(authorizeWorkspaceRoute("POST", "/api/tasks", "operator").allowed, true);
