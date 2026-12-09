@@ -35,7 +35,8 @@ test("automatically prepared approval requests are owner/requester scoped, dedup
   const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
   assert.match(api, /WHERE owner_id = \? AND requester_id = \? AND action = \? AND target_type = \? AND target_id = \?/);
   assert.match(api, /status = 'pending' AND expires_at > \?/);
-  assert.equal((api.match(/ttlMs: providerConnectionApproval \? 30 \* 60 \* 1000 : undefined/g) || []).length, 2);
+  assert.equal((api.match(/ttlMs: 30 \* 60 \* 1000/g) || []).length, 2);
+  assert.match(api, /\.\.\.\(providerConnectionApproval \? \{ ttlMs: 30 \* 60 \* 1000 \} : \{\}\)/);
 });
 
 test("protected provider API exposes approval-policy failure reasons without exposing credentials", async () => {
