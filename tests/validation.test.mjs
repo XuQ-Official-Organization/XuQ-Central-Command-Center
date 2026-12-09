@@ -141,6 +141,10 @@ test("workspace deletion is blocked while child workspaces exist", async () => {
   assert.match(api, /FROM resource_inventory WHERE owner_id = \? AND workspace_id = \?/);
   assert.match(api, /FROM tasks WHERE owner_id = \? AND workspace_id = \?/);
   assert.match(app, /direct child workspace/);
+  assert.match(app, /approvalHeadersFor\(\s*"project\.delete"/);
+  assert.match(app, /riskLevel: "destructive"/);
+  assert.match(app, /headers:approvalHeaders/);
+  assert.match(app, /No project data was deleted/);
 });
 
 test("project deletion is guarded by SQLite against concurrent linked-record creation", async () => {
