@@ -105,8 +105,30 @@ test("only the authenticated owner can decide an approval and decisions are cond
     now: 1_800_000_000_000, ttlMs: 3_600_000
   }), true);
   assert.match(calls[2].sql, /status = 'pending'/);
+  assert.match(calls[2].sql, /requester_id <> \?/);
+  assert.match(calls[2].sql, /risk_level = 'reversible' AND environment IN \('development', 'other'\)/);
   assert.equal(calls[2].values[0], "approved");
   assert.equal(calls[2].values[1], "owner-1");
+  assert.equal(calls[2].values.at(-1), "owner-1");
+});
+
+test("high-risk and production approvals require a different active workspace Owner", async () => {
+  const service = await loadService();
+  const rejected = fakeEnv({ changes: 0 });
+  assert.equal(await service.decideActionApproval(rejected.env, {
+    ownerId: "owner-1", approverId: "owner-1", approvalId: "approval-high-risk",
+    decision: "approved", now: 1_800_000_000_000
+  }), false);
+  const decision = rejected.calls.at(-1);
+  assert.match(decision.sql, /requester_id <> \?/);
+  assert.equal(decision.values.at(-1), "owner-1");
+
+  const developmentReversible = fakeEnv({ changes: 1 });
+  assert.equal(await service.decideActionApproval(developmentReversible.env, {
+    ownerId: "owner-1", approverId: "owner-1", approvalId: "approval-reversible",
+    decision: "approved", now: 1_800_000_000_000
+  }), true);
+  assert.match(developmentReversible.calls.at(-1).sql, /environment IN \('development', 'other'\)/);
 });
 
 test("usable approvals are exact-match, owner-only, time-limited and mapped to policy contracts", async () => {
