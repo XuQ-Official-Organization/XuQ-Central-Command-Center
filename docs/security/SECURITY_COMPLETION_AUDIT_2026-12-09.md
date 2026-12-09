@@ -201,3 +201,14 @@ A fresh read-only `GET /accounts/f21caef01c1871c0b0212b04a58a0cc0/access/apps` c
 The Worker setting previously read shows `ACCESS_AUD` matches the second, path-scoped application. The evidence therefore supports that the Worker validates a Cloudflare Access JWT on the session-exchange path, while the general Worker destination has an explicit public path override for `/*`. Do not describe the entire application as uniformly Access-protected. The API relies on the Worker-issued local session cookie after the protected session exchange.
 
 **Required security decision and tests:** verify Cloudflare's effective routing/precedence for the overlapping Worker-wide `/* public` destination and path-specific session application; test unauthenticated direct requests to every `/api/*` route, session exchange without/with a valid Access JWT, and the exact behavior after Cloudflare account membership removal. Confirm whether the 24-hour Access application session and 30-minute local Worker session produce an acceptable revocation window. Do not alter either Access application, its audience, destination behavior, policy, or Worker settings without separate explicit approval.
+
+
+## Superseding Cloudflare owner mapping implementation — 2026-12-09
+
+PR #136 was merged to `main` as `1e9976cfd3681b01727544422e8470f20db340a1`. It implements the explicitly designated Cloudflare workspace Owner mapping for `elianssotero11@gmail.com` and `xuq.official@gmail.com` in `resolveCloudflareAccessWorkspaceIdentity`.
+
+The mapping trusts the email claim only after `src/auth.ts::authenticate` verifies the Cloudflare Access JWT signature, issuer, audience, and time claims. Cloudflare Access account membership remains enforced by the matching Access application policy at the session-exchange path. Ordinary Cloudflare Access identities remain operators; the two designated identities are promoted to workspace Owner. Regression tests cover both designated owners and ordinary members.
+
+Post-merge CI, Repository Security, and Production build artifact workflows all passed on the merge commit. The production Worker has **not** been deployed with this change; production D1, Access applications, settings, and secrets remain unchanged.
+
+This supersedes earlier notes that the two Cloudflare owners had no workspace Owner mapping implementation. It does not close the separate Access destination coverage and external membership-removal/session-revocation findings. The current production Access inventory still shows a Worker-wide public destination override and a separate path-scoped session-exchange application. Their effective security behavior and membership-revocation window must still be validated before security sign-off.
