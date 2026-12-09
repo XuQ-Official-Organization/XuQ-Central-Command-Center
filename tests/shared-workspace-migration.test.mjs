@@ -92,7 +92,7 @@ function fixture() {
     } else if (name === "admin_account_profiles") {
       database.exec("CREATE TABLE admin_account_profiles (owner_id TEXT PRIMARY KEY)");
     } else if (name === "admin_memberships") {
-      database.exec("CREATE TABLE admin_memberships (owner_id TEXT NOT NULL, subject_id TEXT NOT NULL, role TEXT NOT NULL, status TEXT NOT NULL, PRIMARY KEY(owner_id, subject_id))");
+      database.exec("CREATE TABLE admin_memberships (owner_id TEXT NOT NULL, subject_id TEXT NOT NULL, role TEXT NOT NULL, status TEXT NOT NULL, created_by TEXT NOT NULL DEFAULT 'fixture', PRIMARY KEY(owner_id, subject_id))");
     } else if (name === "admin_audit_events") {
       continue;
     } else {
@@ -108,6 +108,14 @@ async function applyBaseSchema(database, withWorkspace = true) {
   database.exec(await read("migrations/0028_external_identity_and_sessions.sql"));
   database.exec(await read("migrations/0029_shared_workspace_owner_partition.sql"));
   database.exec(await read("migrations/0030_shared_workspace_admin_audit_actor.sql"));
+  database.exec(`
+    CREATE TRIGGER admin_memberships_owner_identity_immutable
+    BEFORE UPDATE OF owner_id, subject_id, created_by ON admin_memberships
+    WHEN NEW.owner_id <> OLD.owner_id OR NEW.subject_id <> OLD.subject_id OR NEW.created_by <> OLD.created_by
+    BEGIN
+      SELECT RAISE(ABORT, 'administrative membership identity is immutable');
+    END;
+  `);
   if (withWorkspace) {
     database.prepare("INSERT INTO organizations (id, display_name, status, created_by_subject) VALUES (?, ?, 'active', ?)")
       .run(workspace, "XûQ Central Command Center", actor);
@@ -185,6 +193,11 @@ test("dry run matches the audited 17-project, 7-control-plane baseline and apply
     assert.equal(database.prepare("SELECT COUNT(*) AS n FROM organization_legacy_owner_partitions WHERE organization_id = ?").get(workspace).n, 2);
     assert.equal(database.prepare("SELECT owner_id, subject_id FROM admin_memberships").get().owner_id, workspace);
     assert.equal(database.prepare("SELECT subject_id FROM admin_memberships").get().subject_id, legacyB);
+    assert.throws(
+      () => database.prepare("UPDATE admin_memberships SET owner_id = ? WHERE subject_id = ?").run(legacyA, legacyB),
+      /administrative membership identity is immutable/
+    );
+    assert.equal(database.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'trigger' AND name = 'admin_memberships_owner_identity_immutable'").get().n, 1);
     assert.equal(database.prepare("SELECT COUNT(*) AS n FROM organization_audit_events WHERE organization_id = ? AND event_type = 'organization.legacy_owner_partitions.consolidated'").get(workspace).n, 1);
 
     const replay = await service.applySharedWorkspaceMigration(
