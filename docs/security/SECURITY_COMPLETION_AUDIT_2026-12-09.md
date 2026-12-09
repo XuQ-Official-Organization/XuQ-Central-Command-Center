@@ -120,3 +120,13 @@ No source-only test proves the production Cloudflare Access policy, browser sess
 - [ ] Separate explicit approval for any production settings, D1 changes, merge and deployment.
 
 **Decision:** Security is NOT 100% complete and must not receive production security sign-off yet. PR #134 closes a confirmed approval-coverage gap, but Cloudflare account eligibility, universal tenant isolation, transaction-time role revalidation, complete approval coverage, and authenticated runtime acceptance remain release blockers.
+
+
+## Follow-up verification after PR #134 merge
+
+- PR #134 was squash-merged to `main` as commit `885a3a0670cad4f6e0ffa7387171c4e0f01636ce`.
+- Post-merge CI, Repository Security, and Production build artifact workflows all completed successfully on that merge commit.
+- The Production build artifact workflow built the Worker bundle and uploaded the artifact; it did not deploy the Worker.
+- The authenticated Cloudflare connector identity available during this follow-up check reported `elianssotero11@gmail.com`, not the intended Command Center Cloudflare account identity `xuq.official@gmail.com`. Therefore this connector session cannot be used as evidence about the intended production account's Access applications, policies, or account membership. No Cloudflare account resources were read or modified during this check.
+- This reinforces the existing release blocker: obtain an authenticated Cloudflare connection to the intended XûQ account, inspect the production Access application and account allow policy read-only, then request separate explicit approval before any setting change.
+- Do not infer that the documented Access policy mismatch has been corrected. Do not change the Access application path, audience, allow policy, Worker settings, secrets, or production traffic without explicit approval.
