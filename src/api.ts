@@ -2889,7 +2889,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       env.DB.prepare("SELECT COUNT(*) AS total FROM project_dependencies WHERE owner_id = ? AND (project_id = ? OR depends_on_project_id = ?)").bind(ownerId, id, id).first<{ total: number }>()
     ]);
     if ((children?.total ?? 0) > 0) {
-      return json({ error: "Move or delete child projects before deleting this project.", code: "project_has_children" }, 409);
+      return json({ error: "Move or delete child workspaces before deleting this workspace.", code: "project_has_children" }, 409);
     }
     if ((shortcuts?.total ?? 0) > 0 || (dependencies?.total ?? 0) > 0) {
       return json({
