@@ -4,6 +4,7 @@ var __name = (target, value) => __defProp(target, "name", { value, configurable:
 // src/auth.ts
 var JWKS_CACHE_TTL_MS = 5 * 60 * 1e3;
 var JWKS_FORCED_REFRESH_COOLDOWN_MS = 30 * 1e3;
+var ACCESS_JWKS_TIMEOUT_MS = 8e3;
 var cachedJwkSet = null;
 async function loadJwkSet(domain, forceRefresh = false) {
   const now = Date.now();
@@ -17,7 +18,8 @@ async function loadJwkSet(domain, forceRefresh = false) {
     cachedJwkSet.lastForcedRefreshAt = now;
   }
   const response = await fetch(`https://${domain}/cdn-cgi/access/certs`, {
-    headers: { Accept: "application/json" }
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(ACCESS_JWKS_TIMEOUT_MS)
   });
   if (!response.ok) return null;
   const value = await response.json();
@@ -97,6 +99,8 @@ var CALLBACK_URI = APP_ORIGIN + "/auth/github/callback";
 var OAUTH_STATE_TTL_SECONDS = 600;
 var SESSION_TTL_SECONDS = 8 * 60 * 60;
 var MEMBERSHIP_RECHECK_MS = 60 * 1e3;
+var GITHUB_API_TIMEOUT_MS = 8e3;
+var GITHUB_TOKEN_EXCHANGE_TIMEOUT_MS = 1e4;
 var SESSION_COOKIE = "xuq_session";
 var STATE_COOKIE = "xuq_github_oauth_state";
 var encoder = new TextEncoder();
@@ -184,7 +188,7 @@ var requestGitHubJson = /* @__PURE__ */ __name(async (url, token) => {
     "User-Agent": "Xuq-Central-Command-Center"
   });
   if (token) headers.set("Authorization", `Bearer ${token}`);
-  const response = await fetch(url, { headers });
+  const response = await fetch(url, { headers, signal: AbortSignal.timeout(GITHUB_API_TIMEOUT_MS) });
   if (response.status === 404 || response.status === 403) {
     throw new Error("github_identity_not_authorized");
   }
@@ -312,7 +316,8 @@ async function handleGitHubOAuthCallback(request4, env) {
         code,
         redirect_uri: CALLBACK_URI,
         code_verifier: consumed.code_verifier
-      })
+      }),
+      signal: AbortSignal.timeout(GITHUB_TOKEN_EXCHANGE_TIMEOUT_MS)
     });
     if (!tokenResponse.ok) return redirect("/?auth=upstream_error", [clearStateCookie()]);
     const tokenPayload = await tokenResponse.json();
@@ -10162,7 +10167,7 @@ __name(authorizeWorkspaceRoute, "authorizeWorkspaceRoute");
 
 // src/index.ts
 import indexHtml from "./57c23a2a112000132d28d0dba23b7d5cf2616d59-index.html";
-import appJs from "./4edfbdc3726b1a6086915c0db9d37dce7bfcb529-app.js.txt";
+import appJs from "./cfefb0d411d5b0b0fc10a2ae88e7aa017fef5920-app.js.txt";
 import stylesCss from "./ed0bf89b2eb6ebdbd8ae64d427e736323aad1fa9-styles.css.txt";
 import serviceWorker from "./329f05688b0504943f63baa16a24a5ad6fd93a2c-sw.js.txt";
 var securityHeaders = {
