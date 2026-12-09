@@ -177,3 +177,15 @@ No source-only test proves the production Cloudflare Access policy, browser sess
 - Required: test approval creation/decision/consumption for role changes, revoked users, expired approvals, exact target/action/environment mismatches, concurrent replay, same-actor approval, and execution failure after consumption. Ensure every sensitive handler calls the shared gate immediately before its side effect.
 
 **Status:** this follow-up is source-level evidence only. It does not certify complete tenant isolation, complete approval coverage, authenticated runtime behavior, or production security. No application code, production Worker, D1 data, Cloudflare settings or secrets were changed by this audit update.
+
+
+## Cloudflare second-owner invitation acceptance — verified 2026-12-09 follow-up
+
+A fresh read-only `GET /accounts/f21caef01c1871c0b0212b04a58a0cc0/members` after the invitee completed acceptance now confirms:
+
+- `elianssotero11@gmail.com`: membership `accepted`, role `Super Administrator - All Privileges`, 2FA enabled.
+- `xuq.official@gmail.com`: membership `accepted`, role `Super Administrator - All Privileges`, 2FA enabled.
+- The `xuq.official@gmail.com` membership ID remains `0d0214255a05b32b2676a063037dd1c1`; Cloudflare now returns `status: accepted` and `two_factor_authentication_enabled: true`.
+- Both memberships are scoped to the production Worker account `f21caef01c1871c0b0212b04a58a0cc0`.
+
+This closes the pending-invitation and second-owner-2FA checklist items for Cloudflare account membership. It does **not** close the separate Worker authentication/Access coverage issues: the path-scoped Access application, full-host policy coverage, local session external-membership revalidation, and immutable cross-provider identity mapping still require verification and/or implementation. No Worker, Access policy, D1, secret or production traffic changes were made during this read-only verification.
