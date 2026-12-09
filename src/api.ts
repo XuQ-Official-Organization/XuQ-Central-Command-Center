@@ -14,6 +14,7 @@ import { bootstrapXuqOrganization } from "./operations/organization-bootstrap-se
 import { listActiveOrganizationMemberships, resolveActiveOrganizationMembership, resolveUniqueActiveOrganizationMembership, listOrganizationAuditEvents, listOrganizationMembers, updateOrganizationMembership } from "./operations/organization-membership-service";
 import { addTaskDependency, createManualTaskRun, createTask, listTaskDependencies, listTaskEvents, listTaskRunEvents, listTaskRuns, listTasks, updateTask, updateTaskRunStatus } from "./operations/task-service";
 import { getProjectImpactReport, listProjectDependencies, replaceProjectDependencies } from "./operations/project-dependency-service";
+import { deleteProjectWithApproval } from "./operations/project-deletion-service";
 import type { TaskPriority, TaskRunStatus, TaskStatus } from "./operations/task-service";
 import { createTaskComment, createTaskFromTemplate, createTaskTemplateFromTask, deleteTaskTemplate, listTaskComments, listTaskTemplates } from "./operations/task-enhancements-service";
 import { assignAgentToTask, createAgent, getAgentPerformanceOverview, getTaskRoutingPreview, listAgentAssignments, listAgentEvents, listAgents, updateAgentAssignment, updateAgentStatus } from "./operations/agent-service";
@@ -2832,11 +2833,32 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
   }
   if (projectMatch && request.method === "DELETE") {
     const id = projectMatch[1]!;
-    if (!(await ownsProject(env, ownerId, id))) return json({ error: "Project not found." }, 404);
-    const children = await env.DB.prepare("SELECT COUNT(*) AS total FROM projects WHERE parent_id = ? AND owner_id = ?").bind(id, ownerId).first<{total:number}>();
-    if ((children?.total ?? 0) > 0) return json({ error: "Move or delete child workspaces before deleting this workspace." }, 409);
-    await env.DB.prepare("DELETE FROM projects WHERE id = ? AND owner_id = ?").bind(id, ownerId).run();
-    return json({ ok: true });
+    if (actorRole !== "owner") {
+      return json({ error: "Only an active workspace Owner can delete a project.", code: "workspace_owner_required" }, 403);
+    }
+    try {
+      const result = await deleteProjectWithApproval(env, {
+        ownerId,
+        actorId: actorSubject,
+        projectId: id,
+        approvalId: request.headers.get("X-Action-Approval-Id") ?? ""
+      });
+      return json({ ok: true, deleted: result });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        project_not_found: "Project not found.",
+        project_delete_approval_required: "A separate active workspace Owner must approve this exact project deletion before it can proceed.",
+        project_delete_approval_invalid: "No valid, unexpired, unused destructive approval matches this exact project and requester.",
+        project_delete_relationship_conflict: "This project still has child projects, assigned tasks, linked resources, or project dependencies. Reassign or remove those relationships before deletion.",
+        project_delete_conflict: "The project changed before deletion could complete. Refresh and review its relationships.",
+        project_delete_audit_failed: "The project deletion audit record could not be confirmed. The operation was rolled back."
+      };
+      const status = code === "project_not_found" ? 404 :
+        code === "project_delete_relationship_conflict" || code === "project_delete_conflict" ? 409 :
+        code === "project_delete_approval_required" || code === "project_delete_approval_invalid" ? 403 : 503;
+      return json({ error: messages[code] ?? "Project deletion could not be completed safely.", code: code || "project_delete_unavailable" }, status);
+    }
   }
 
   if (request.method === "POST" && path === "/api/shortcuts") {
