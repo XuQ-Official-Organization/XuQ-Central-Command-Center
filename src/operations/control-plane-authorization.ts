@@ -30,20 +30,17 @@ export async function authorizeControlPlaneChange(
     return { allowed: false, reasonCode: "workspace_owner_required" };
   }
   const capability = "control_plane:credential_management";
-  const decision = await authorizeActionExecution({
+  const policyInput = {
     ownerId: input.ownerId,
     actorId: input.actorId,
     connectionOwnerId: input.ownerId,
-    connectionStatus: "connected",
+    connectionStatus: "connected" as const,
     grantedCapabilities: [capability],
     requiredCapability: capability,
-    action: input.action,
-    targetType: input.targetType,
     targetId: input.targetId,
-    risk: "sensitive",
-    environment: "other",
+    risk: "sensitive" as const,
+    environment: "other" as const,
     ...(input.approvalId === undefined ? {} : { approvalId: input.approvalId }),
-    approverId: input.actorId,
     flags: {
       stagingWritesEnabled: false,
       productionWritesEnabled: false,
@@ -51,10 +48,26 @@ export async function authorizeControlPlaneChange(
       paidAiEnabled: false
     },
     ...(input.now === undefined ? {} : { now: input.now })
-  }, {
+  };
+  const dependencies = {
     evaluate: evaluateActionPolicy,
-    getApproval: (approvalInput) => getUsableActionApproval(env, approvalInput),
-    consumeApproval: (approvalInput) => consumeActionApproval(env, approvalInput)
-  });
+    getApproval: (approvalInput: Parameters<typeof getUsableActionApproval>[1]) => getUsableActionApproval(env, approvalInput),
+    consumeApproval: (approvalInput: Parameters<typeof consumeActionApproval>[1]) => consumeActionApproval(env, approvalInput)
+  };
+  const contracts = [{ action: input.action, targetType: input.targetType }];
+  const legacyProviderConnectionApproval =
+    input.action === "provider.connection.create" &&
+    input.targetType === "provider_catalog" &&
+    ["cloudflare", "supabase", "vercel"].includes(input.targetId);
+  if (legacyProviderConnectionApproval) contracts.push({ action: "provider.connect", targetType: "provider" });
+  let decision: ControlPlaneAuthorization = { allowed: false, reasonCode: "explicit_approval_required" };
+  for (const contract of contracts) {
+    decision = await authorizeActionExecution({
+      ...policyInput,
+      action: contract.action,
+      targetType: contract.targetType
+    }, dependencies);
+    if (decision.allowed || decision.reasonCode !== "explicit_approval_required") return decision;
+  }
   return decision;
 }
