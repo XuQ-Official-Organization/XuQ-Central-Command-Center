@@ -8,8 +8,10 @@ test("provider connection preflight refreshes approvals and enforces the exact o
   assert.match(app, /item\.action === action/);
   assert.match(app, /item\.target_type === targetType/);
   assert.match(app, /item\.target_id === targetId/);
-  assert.match(app, /item\.risk_level === "sensitive"/);
-  assert.match(app, /item\.environment === "other"/);
+  assert.match(app, /const riskLevel = String\(options\.riskLevel \|\| "sensitive"\)/);
+  assert.match(app, /item\.risk_level === riskLevel/);
+  assert.match(app, /const environment = String\(options\.environment \|\| "other"\)/);
+  assert.match(app, /item\.environment === environment/);
   assert.match(app, /!item\.consumed_at/);
   assert.match(app, /item\.requester_id === actorId && item\.approver_id === actorId/);
   const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
@@ -27,8 +29,8 @@ test("provider connection opens only after approval and auto-prepares a correctl
   assert.match(api, /action === "provider\.connection\.create"/);
   assert.match(api, /targetType === "provider_catalog"/);
   assert.match(api, /providerKey === targetId/);
-  assert.match(app, /risk_level: "sensitive"/);
-  assert.match(app, /environment: "other"/);
+  assert.match(app, /risk_level: riskLevel/);
+  assert.match(app, /environment,/);
 });
 
 test("automatically prepared approval requests are owner/requester scoped, deduplicated, and time-limited", async () => {
