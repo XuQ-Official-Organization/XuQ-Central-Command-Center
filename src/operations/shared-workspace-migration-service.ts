@@ -30,7 +30,7 @@ const EXPECTED_CANONICAL_BASELINE: Record<string, number> = {
 
 const OWNER_SCOPED_TABLES = [
   "action_approval_events","action_approvals","admin_account_profiles","admin_audit_events","admin_memberships",
-  "admin_notification_preferences","admin_preferences","agent_assignments","agent_events","agent_profiles",
+  "admin_notification_preferences","admin_preferences","agent_assignments","agent_events","agent_permission_grants","agent_profiles","agent_recovery_cases","agent_trust_assessments","agent_versions",
   "ai_model_profiles","ai_office_events","ai_office_handoffs","ai_office_memberships","ai_office_resources",
   "ai_offices","ai_provider_connections","ai_provider_credentials","ai_provider_events","ai_provider_policy",
   "ai_routing_profiles","analytics_snapshots","audit_events","automation_events",
@@ -40,7 +40,7 @@ const OWNER_SCOPED_TABLES = [
   "knowledge_documents","knowledge_events","knowledge_search_index_documents","knowledge_search_tokens",
   "knowledge_versions","mcp_events","mcp_policy","mcp_server_credentials","mcp_servers","mcp_tools","messages",
   "monitoring_incident_events","monitoring_incidents","orchestration_events","orchestration_plan_steps",
-  "orchestration_plans","projects","provider_connections","provider_credentials","provider_sync_state",
+  "orchestration_plans","project_dependencies","projects","provider_connections","provider_credentials","provider_sync_state",
   "resource_inventory","task_comments","task_dependencies","task_events","task_run_events","task_runs",
   "task_templates","tasks"
 ] as const;
@@ -189,11 +189,11 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
     const statements = [
       ...countStatements,
       env.DB.prepare(
-        "SELECT id, name, kind, parent_id, status, sort_order, owner_id FROM projects WHERE owner_id IN (?, ?) ORDER BY owner_id, sort_order, name"
-      ).bind(LEGACY_PARTITIONS[0].id, LEGACY_PARTITIONS[1].id),
+        "SELECT id, name, kind, parent_id, status, sort_order, owner_id FROM projects WHERE owner_id IN (?, ?, ?) ORDER BY owner_id, sort_order, name"
+      ).bind(LEGACY_PARTITIONS[0].id, LEGACY_PARTITIONS[1].id, WORKSPACE_ID),
       env.DB.prepare(
-        "SELECT name, COUNT(*) AS count FROM projects WHERE owner_id IN (?, ?) GROUP BY name HAVING COUNT(*) > 1 ORDER BY name"
-      ).bind(LEGACY_PARTITIONS[0].id, LEGACY_PARTITIONS[1].id),
+        "SELECT name, COUNT(*) AS count FROM projects WHERE owner_id IN (?, ?, ?) GROUP BY name HAVING COUNT(*) > 1 ORDER BY name"
+      ).bind(LEGACY_PARTITIONS[0].id, LEGACY_PARTITIONS[1].id, WORKSPACE_ID),
       env.DB.prepare("SELECT COUNT(*) AS count FROM shortcuts"),
       env.DB.prepare(
         "SELECT COUNT(*) AS count FROM organization_legacy_owner_partitions WHERE organization_id = ?"
@@ -232,8 +232,9 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
     const legacyRows = tableCounts.reduce((sum, item) => sum + item.legacyRows, 0);
     const canonicalRows = tableCounts.reduce((sum, item) => sum + item.canonicalRows, 0);
     const unexpectedRows = tableCounts.reduce((sum, item) => sum + item.unexpectedRows, 0);
-    const projectCount = tableCounts.find((item) => item.table === "projects")?.legacyRows ?? 0;
-    const controlPlaneRows = legacyRows - projectCount;
+    const projectTable = tableCounts.find((item) => item.table === "projects");
+    const projectCount = (projectTable?.legacyRows ?? 0) + (projectTable?.canonicalRows ?? 0);
+    const controlPlaneRows = (legacyRows + canonicalRows) - projectCount;
     const resourceInventoryRows = tableCounts.find((item) => item.table === "resource_inventory")?.legacyRows ?? 0;
     const notes: string[] = [];
 
@@ -261,10 +262,33 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
       legacyRows === 0 &&
       canonicalRows >= 24 &&
       unexpectedRows === 0 &&
-      canonicalBaselinePreserved
+      canonicalBaselinePreserved &&
+      projectCount === 17 &&
+      duplicateNameGroups.length === 8 &&
+      controlPlaneRows === 7 &&
+      projects.length === 17 &&
+      projects.every((project) => project.status === "active")
     );
     if (completedPartitions === 2 && !migrationComplete) {
-      notes.push("The consolidation markers exist, but baseline records or owner-partition checks no longer verify. Application access remains locked.");
+      if (projectCount !== 17) {
+        notes.push(`The consolidated workspace must contain 17 preserved project records; ${projectCount} are currently present.`);
+      }
+      if (duplicateNameGroups.length !== 8) {
+        notes.push(`The consolidated workspace must preserve 8 duplicate-name groups; ${duplicateNameGroups.length} are currently present.`);
+      }
+      if (controlPlaneRows !== 7) {
+        notes.push(`The consolidated workspace must preserve 7 control-plane records; ${controlPlaneRows} are currently present.`);
+      }
+      if (legacyRows !== 0) notes.push(`${legacyRows} owner-scoped records remain in legacy partitions.`);
+      if (unexpectedRows !== 0) notes.push(`${unexpectedRows} owner-scoped records belong to unexpected owner partitions.`);
+      const mismatchedTables = tableCounts
+        .filter((item) => item.canonicalRows < (EXPECTED_CANONICAL_BASELINE[item.table] ?? 0))
+        .map((item) => `${item.table}: expected at least ${EXPECTED_CANONICAL_BASELINE[item.table]}, found ${item.canonicalRows}`);
+      if (mismatchedTables.length) notes.push(`Canonical baseline table counts do not verify: ${mismatchedTables.join("; ")}.`);
+      if (projects.some((project) => project.status !== "active")) {
+        notes.push("One or more preserved project records are not active.");
+      }
+      notes.push("Application access remains locked until every preserved record and owner-partition check verifies.");
     }
 
     const safeToApply = Boolean(
