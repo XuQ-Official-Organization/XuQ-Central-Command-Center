@@ -152,3 +152,28 @@ No source-only test proves the production Cloudflare Access policy, browser sess
 **Security impact:** a Cloudflare account member who has successfully obtained a local session may retain access through that local cookie until its 30-minute expiry or local revocation, even if external Cloudflare account membership is removed in the meantime. Also, a new Cloudflare Access identity is locally provisioned as an operator by source default; this does not prove that the two declared top-level owner identities are recognized as workspace owners through this provider path.
 
 **Required before release:** verify the exact Cloudflare Access hostname/path coverage for the entire Worker; define and implement an immutable, verified cross-provider owner mapping or explicitly separate Cloudflare account operators from workspace owners; implement bounded external-membership/session revocation semantics (or an equally strong verified control) for all protected API requests; and test member removal, account mismatch, identity collision, session expiry and owner/operator role expectations. Any Access policy or Worker configuration change still requires separate explicit approval. No production settings or data were changed during this source review.
+
+
+## Follow-up route, tenant-scope and approval review
+
+### Route inventory
+
+- The current API dispatcher contains 62 distinct literal `path ===` checks and 28 distinct `path.match(...)` route-family patterns in `src/api.ts` (source scan of `main`, 2026-12-09). The route-policy tests cover a substantial fixed set of representative routes, but they do not automatically derive and compare the complete API handler inventory against the route-policy inventory. This leaves a drift risk: a newly added mutation route can silently fall through to the default owner-only policy, or a route alias/method can be classified differently than intended.
+- `tests/workspace-route-policy.test.mjs` verifies representative role decisions and a minimum route-case count. It does not prove every actual handler/method/alias is covered, nor does it exercise handler-level authorization and resource scoping.
+- Required: generate or maintain an explicit handler-to-policy matrix for every route pattern and HTTP method, including aliases, and fail CI if an API mutation handler is missing a role-policy case. Then exercise the same route set at handler level for all four roles.
+
+### Tenant scoping
+
+- A direct scan of `src/api.ts` found 68 `env.DB.prepare(...)` call sites. Most tenant-owned reads and mutations visibly constrain by `owner_id` or derive access through an owner-scoped parent resource. Some SQL is dynamically assembled, some statements are workspace-independent health/cleanup operations, and some child inserts rely on a preceding parent ownership check; therefore raw string counts are not a security proof.
+- The `/api/resources` list applies `r.owner_id = ?` as the base filter before optional query filters, and the associated count query reuses that same owner-scoped filter. Project joins also constrain both project ID and owner ID.
+- Shortcut creation validates the selected project through an owner-scoped project ownership check before inserting the child record; patch/delete queries scope through the parent project's owner ID.
+- No confirmed cross-tenant disclosure was established by this focused source pass. However, no automated adversarial two-workspace test suite or exhaustive handler-to-SQL proof was found in the inspected files. Do not treat the above examples as complete tenant-isolation acceptance.
+- Required: construct two independent workspace fixtures and test every list/read/detail/update/delete/export/import and nested-child route with foreign IDs; verify no data leakage, state changes, count leakage or distinguishable existence responses. Include pagination/filter combinations, resource reparenting, duplicate IDs, and race conditions.
+
+### Approval policy and separation of duties
+
+- The approval service binds the approval to owner/workspace, requester, approver, action, target type, target ID, risk, environment, expiry and one-time consumption. The approver must be an active workspace owner at decision, lookup and consumption time. Consumption uses a conditional update as a replay guard.
+- The inspected service does not require `approverId !== requesterId`; an active owner can approve their own request. The product's intended separation-of-duties policy for sensitive, destructive, production, paid-AI and external-execution actions must be explicitly decided and tested. This is a policy decision, not an assumed defect.
+- Required: test approval creation/decision/consumption for role changes, revoked users, expired approvals, exact target/action/environment mismatches, concurrent replay, same-actor approval, and execution failure after consumption. Ensure every sensitive handler calls the shared gate immediately before its side effect.
+
+**Status:** this follow-up is source-level evidence only. It does not certify complete tenant isolation, complete approval coverage, authenticated runtime behavior, or production security. No application code, production Worker, D1 data, Cloudflare settings or secrets were changed by this audit update.
