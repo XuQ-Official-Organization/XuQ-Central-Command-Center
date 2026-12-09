@@ -2074,15 +2074,13 @@ async function decideActionApproval(env, input) {
 }
 __name(decideActionApproval, "decideActionApproval");
 async function getUsableActionApproval(env, input) {
-  if (!await isActiveWorkspaceOwner(env, input.ownerId, input.approverId)) return null;
   const now = input.now ?? Date.now();
   const row = await env.DB.prepare(
-    "SELECT id, owner_id, requester_id, approver_id, action, target_type, target_id, risk_level, environment, decided_at, expires_at, consumed_at FROM action_approvals WHERE id = ? AND owner_id = ? AND requester_id = ? AND approver_id = ? AND action = ? AND target_type = ? AND target_id = ? AND risk_level = ? AND environment = ? AND status = 'approved' AND consumed_at IS NULL AND expires_at > ?"
+    "SELECT id, owner_id, requester_id, approver_id, action, target_type, target_id, risk_level, environment, decided_at, expires_at, consumed_at FROM action_approvals WHERE id = ? AND owner_id = ? AND requester_id = ? AND action = ? AND target_type = ? AND target_id = ? AND risk_level = ? AND environment = ? AND status = 'approved' AND consumed_at IS NULL AND expires_at > ? AND (approver_id <> requester_id OR (risk_level = 'reversible' AND environment IN ('development', 'other')))"
   ).bind(
     input.approvalId,
     input.ownerId,
     input.actorId,
-    input.approverId,
     input.action,
     input.targetType,
     input.targetId,
@@ -2090,11 +2088,12 @@ async function getUsableActionApproval(env, input) {
     input.environment,
     new Date(now).toISOString()
   ).first();
-  if (!row) return null;
+  if (!row || !await isActiveWorkspaceOwner(env, input.ownerId, row.approver_id)) return null;
   return {
     id: row.id,
     ownerId: row.owner_id,
     actorId: row.requester_id,
+    approverId: row.approver_id,
     action: row.action,
     targetType: row.target_type,
     targetId: row.target_id,
@@ -2131,7 +2130,7 @@ __name(consumeActionApproval, "consumeActionApproval");
 
 // src/operations/action-execution-gate.ts
 async function authorizeActionExecution(input, dependencies) {
-  const { approvalId, approverId, ...policyInput } = input;
+  const { approvalId, ...policyInput } = input;
   if (policyInput.risk === "read") {
     return dependencies.evaluate({ ...policyInput, approval: null });
   }
@@ -2141,7 +2140,6 @@ async function authorizeActionExecution(input, dependencies) {
   const approvalInput = {
     ownerId: policyInput.ownerId,
     actorId: policyInput.actorId,
-    approverId,
     approvalId,
     action: policyInput.action,
     targetType: policyInput.targetType,
@@ -2151,8 +2149,8 @@ async function authorizeActionExecution(input, dependencies) {
   };
   const approval = await dependencies.getApproval(approvalInput);
   const decision = dependencies.evaluate({ ...policyInput, approval });
-  if (!decision.allowed) return decision;
-  const consumed = await dependencies.consumeApproval(approvalInput);
+  if (!decision.allowed || !approval) return decision;
+  const consumed = await dependencies.consumeApproval({ ...approvalInput, approverId: approval.approverId });
   if (!consumed) {
     return dependencies.evaluate({
       ...policyInput,
@@ -2189,7 +2187,7 @@ function evaluateActionPolicy(input) {
   }
   const approval = input.approval;
   if (!approval) return deny("explicit_approval_required");
-  if (!approval.id || approval.ownerId !== input.ownerId || approval.actorId !== input.actorId || approval.action !== input.action || approval.targetType !== input.targetType || approval.targetId !== input.targetId || approval.risk !== input.risk || approval.environment !== input.environment) return deny("approval_mismatch");
+  if (!approval.id || approval.ownerId !== input.ownerId || approval.actorId !== input.actorId || !approval.approverId || approval.approverId === approval.actorId && !(input.risk === "reversible" && (input.environment === "development" || input.environment === "other")) || approval.action !== input.action || approval.targetType !== input.targetType || approval.targetId !== input.targetId || approval.risk !== input.risk || approval.environment !== input.environment) return deny("approval_mismatch");
   if (approval.consumedAt !== null) return deny("approval_already_consumed");
   const now = input.now ?? Date.now();
   if (!Number.isFinite(approval.approvedAt) || approval.approvedAt > now || !Number.isFinite(approval.expiresAt) || approval.expiresAt <= now) {
@@ -2205,20 +2203,17 @@ async function authorizeControlPlaneChange(env, input) {
     return { allowed: false, reasonCode: "workspace_owner_required" };
   }
   const capability = "control_plane:credential_management";
-  const decision = await authorizeActionExecution({
+  const policyInput = {
     ownerId: input.ownerId,
     actorId: input.actorId,
     connectionOwnerId: input.ownerId,
     connectionStatus: "connected",
     grantedCapabilities: [capability],
     requiredCapability: capability,
-    action: input.action,
-    targetType: input.targetType,
     targetId: input.targetId,
     risk: "sensitive",
     environment: "other",
     ...input.approvalId === void 0 ? {} : { approvalId: input.approvalId },
-    approverId: input.actorId,
     flags: {
       stagingWritesEnabled: false,
       productionWritesEnabled: false,
@@ -2226,11 +2221,24 @@ async function authorizeControlPlaneChange(env, input) {
       paidAiEnabled: false
     },
     ...input.now === void 0 ? {} : { now: input.now }
-  }, {
+  };
+  const dependencies = {
     evaluate: evaluateActionPolicy,
     getApproval: /* @__PURE__ */ __name((approvalInput) => getUsableActionApproval(env, approvalInput), "getApproval"),
     consumeApproval: /* @__PURE__ */ __name((approvalInput) => consumeActionApproval(env, approvalInput), "consumeApproval")
-  });
+  };
+  const contracts = [{ action: input.action, targetType: input.targetType }];
+  const legacyProviderConnectionApproval = input.action === "provider.connection.create" && input.targetType === "provider_catalog" && ["cloudflare", "supabase", "vercel"].includes(input.targetId);
+  if (legacyProviderConnectionApproval) contracts.push({ action: "provider.connect", targetType: "provider" });
+  let decision = { allowed: false, reasonCode: "explicit_approval_required" };
+  for (const contract of contracts) {
+    decision = await authorizeActionExecution({
+      ...policyInput,
+      action: contract.action,
+      targetType: contract.targetType
+    }, dependencies);
+    if (decision.allowed || decision.reasonCode !== "explicit_approval_required") return decision;
+  }
   return decision;
 }
 __name(authorizeControlPlaneChange, "authorizeControlPlaneChange");
@@ -6752,7 +6760,6 @@ async function restoreBackupV2(env, ownerId, actorId, idempotencyKey, approvalId
   const approvalInput = {
     ownerId,
     actorId,
-    approverId: actorId,
     approvalId,
     action: "backup.restore",
     targetType: "backup",
@@ -6762,7 +6769,7 @@ async function restoreBackupV2(env, ownerId, actorId, idempotencyKey, approvalId
   };
   const approval = await getUsableActionApproval(env, approvalInput);
   if (!approval) throw new Error("backup_restore_approval_required");
-  const consumed = await consumeActionApproval(env, approvalInput);
+  const consumed = await consumeActionApproval(env, { ...approvalInput, approverId: approval.approverId });
   if (!consumed) throw new Error("backup_restore_approval_consumed");
   const datasets = envelope.datasets;
   const idMaps = makeIdMaps(datasets);
@@ -10251,7 +10258,7 @@ __name(authorizeWorkspaceRoute, "authorizeWorkspaceRoute");
 
 // src/index.ts
 import indexHtml from "./335b263a2e6431d13427b39677bbffb0b92c3480-index.html";
-import appJs from "./ca3771a155ca31457158e646458a9240d6142e45-app.js.txt";
+import appJs from "./6a30d713e54c4bb5466132c8eb18e0aa90ba557d-app.js.txt";
 import stylesCss from "./bfe3cf8ef581227059517bec1d13f30da7aac614-styles.css.txt";
 import serviceWorker from "./329f05688b0504943f63baa16a24a5ad6fd93a2c-sw.js.txt";
 var securityHeaders = {
