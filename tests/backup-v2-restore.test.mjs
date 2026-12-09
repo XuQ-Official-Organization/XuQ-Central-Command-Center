@@ -74,8 +74,8 @@ function createEnv({ receipt = null, failBatch = false, receiptAfterBatch = null
                   return values[1] === "approval-owner" || values[0] === values[1] ? { allowed: 1 } : null;
                 }
                 if (sql.includes("FROM action_approvals")) {
-                  return approval ? {
-                    id: values[0], owner_id: values[1], requester_id: "destination-owner", approver_id: "approval-owner",
+                  return approval && values[2] === "destination-owner" ? {
+                    id: values[0], owner_id: values[1], requester_id: values[2], approver_id: "approval-owner",
                     action: values[3], target_type: values[4], target_id: values[5],
                     risk_level: values[6], environment: values[7],
                     decided_at: "2026-12-07T00:00:00.000Z",
