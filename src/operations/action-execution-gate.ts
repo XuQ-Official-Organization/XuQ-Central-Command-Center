@@ -53,7 +53,7 @@ export async function authorizeActionExecution(
   };
   const approval = await dependencies.getApproval(approvalInput);
   const decision = dependencies.evaluate({ ...policyInput, approval });
-  if (!decision.allowed) return decision;
+  if (!decision.allowed || !approval) return decision;
 
   const consumed = await dependencies.consumeApproval({ ...approvalInput, approverId: approval.approverId });
   if (!consumed) {
