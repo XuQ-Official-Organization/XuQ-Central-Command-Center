@@ -873,16 +873,62 @@ const loadApprovals = async () => {
     notice.textContent="";
   } catch(error) { notice.textContent=error.message+" If migration 0006 has not been approved and applied, the Approval Center database is not available yet."; }
 };
-const approvalHeadersFor = async (action, targetType, targetId) => {
-  if (!state.approvalData) await loadApprovals();
+const approvalHeadersFor = async (action, targetType, targetId, options = {}) => {
+  // Always fetch the server's latest rows. Approval Center state may be stale after
+  // another tab or view creates/approves a request.
+  const latest = await api("/api/approvals");
+  const approvals = Array.isArray(latest.approvals) ? latest.approvals : [];
+  state.approvalData = { approvals, events: state.approvalData?.events || [] };
   const now = Date.now();
-  const match = (state.approvalData?.approvals || [])
-    .filter((item) => item.status === "approved" && item.action === action &&
-      item.target_type === targetType && item.target_id === targetId && item.risk_level === "sensitive" &&
-      item.environment === "other" && Date.parse(item.expires_at) > now)
+  const exact = approvals.filter((item) =>
+    item.action === action &&
+    item.target_type === targetType &&
+    item.target_id === targetId &&
+    item.risk_level === "sensitive" &&
+    item.environment === "other"
+  );
+  const match = exact
+    .filter((item) => item.status === "approved" && !item.consumed_at &&
+      Boolean(item.requester_id) && item.requester_id === item.approver_id &&
+      Number.isFinite(Date.parse(item.expires_at)) && Date.parse(item.expires_at) > now)
     .sort((a, b) => Date.parse(b.decided_at || b.requested_at) - Date.parse(a.decided_at || a.requested_at))[0];
-  if (!match) throw new Error("Create and approve a matching sensitive / other-environment request in Approval Center first. Approval does not execute the change.");
-  return { "X-Action-Approval-Id": match.id };
+  if (match) return { "X-Action-Approval-Id": match.id };
+
+  if (options.createIfMissing === true &&
+      action === "provider.connection.create" &&
+      targetType === "provider_catalog") {
+    const providerKey = String(options.providerKey || targetId);
+    await api("/api/approvals", {
+      method: "POST",
+      body: JSON.stringify({
+        action,
+        target_type: targetType,
+        target_id: targetId,
+        provider_key: providerKey,
+        risk_level: "sensitive",
+        environment: "other",
+        justification: "Owner-initiated provider connection. The credential is encrypted by the workspace and provider resource discovery remains read-only."
+      })
+    });
+    await loadApprovals();
+    return null;
+  }
+
+  const consumed = exact.some((item) => item.status === "consumed" || Boolean(item.consumed_at));
+  const expired = exact.some((item) => item.status === "approved" &&
+    (!Number.isFinite(Date.parse(item.expires_at)) || Date.parse(item.expires_at) <= now));
+  const actorMismatch = exact.some((item) => item.status === "approved" &&
+    item.requester_id && item.approver_id && item.requester_id !== item.approver_id);
+  const reason = consumed
+    ? "The matching approval has already been consumed."
+    : expired
+      ? "The matching approval has expired."
+      : actorMismatch
+        ? "The requester and approver must be the same active workspace owner."
+        : "No approved request has the exact action and target identifiers.";
+  throw new Error("No usable owner approval. Required: " + action + " · " + targetType + ":" + targetId +
+    " · sensitive / other. " + reason +
+    (action === "provider.connection.create" ? " Close the connection dialog and tap Connect again to prepare a fresh request automatically." : ""));
 };
 const filterApprovals = () => {
   const query=state.query.trim().toLowerCase();
@@ -2767,12 +2813,33 @@ $("#provider-catalog").addEventListener("click", async (event) => {
     return;
   }
   if (!["cloudflare", "supabase", "vercel"].includes(button.dataset.connectProvider)) return;
+  state.pendingProviderKey=button.dataset.connectProvider;
+  button.disabled=true;
+  try {
+    const approval = await approvalHeadersFor(
+      "provider.connection.create",
+      "provider_catalog",
+      state.pendingProviderKey,
+      { createIfMissing: true, providerKey: state.pendingProviderKey }
+    );
+    if (!approval) {
+      const providerLabel = state.pendingProviderKey === "cloudflare" ? "Cloudflare" :
+        state.pendingProviderKey === "supabase" ? "Supabase" : "Vercel";
+      showNotice("A matching " + providerLabel + " connection approval request is ready in Approval Center. Approve it, then tap Connect " + providerLabel + " again. No provider token has been requested, sent, or stored.");
+      document.querySelector('[data-view="approvals"]')?.click();
+      return;
+    }
+  } catch (error) {
+    showNotice(error.message);
+    return;
+  } finally {
+    button.disabled=false;
+  }
   $("#cloudflare-connect-form").reset();
   $("#cloudflare-account-field").hidden=true;
   $("#cloudflare-connect-submit").disabled=true;
   $("#cloudflare-connect-status").textContent="Enter a provider access token, then verify it to load accessible accounts.";
   state.pendingProviderToken="";
-  state.pendingProviderKey=button.dataset.connectProvider;
   const providerName=state.pendingProviderKey==="supabase"?"Supabase":state.pendingProviderKey==="vercel"?"Vercel":"Cloudflare";
   $("#provider-connect-title").textContent="Connect "+providerName;
   $("#provider-token-label").textContent=providerName+(providerName==="Supabase"?" personal access token":providerName==="Vercel"?" access token":" API token");
