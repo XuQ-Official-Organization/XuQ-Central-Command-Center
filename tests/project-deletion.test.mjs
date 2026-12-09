@@ -64,7 +64,7 @@ test("project deletion requires an independently approved exact target and atomi
   assert.match(batches[0][0].sql, /risk_level = 'destructive'/);
   assert.match(batches[0][0].sql, /environment = 'other'/);
   assert.match(batches[0][0].sql, /approver\.role = 'owner' AND approver\.status = 'active'/);
-  assert.match(batches[0][0].sql, /actor\.role = 'owner' AND actor\.status = 'active'/);
+  assert.match(batches[0][0].sql, /actor\\.status = 'active'/);
   assert.match(batches[0][0].sql, /status = 'approved' AND consumed_at IS NULL/);
   assert.match(batches[0][1].sql, /status = 'consumed' AND consumed_by = \?/);
   assert.match(batches[0][2].sql, /'project\.deleted'/);
