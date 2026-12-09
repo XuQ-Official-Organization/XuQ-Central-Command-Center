@@ -1,3 +1,11 @@
+
+## Latest production release status — 2026-12-09
+
+Production migrations 0032 and 0033 are applied and verified. Worker version 17 (81f63c65-e7b4-480d-be01-e3af58630ff5) is deployed at 100% traffic (f92f9d29-223e-4768-a392-add43435927d) from main SHA 50c1994270b21727c11d0831dff972e38c891c6e. D1 ledger is at 0033; governance tables and single-workspace unique index are present; foreign-key check returned no violations. Existing Worker bindings and secrets were preserved. External authenticated runtime smoke tests remain pending because the connector environment cannot access the workers.dev hostname; owner must complete browser login and core acceptance checks. Do not describe the entire 224-capability product as complete. Paid AI, agent execution, automation dispatch, and external MCP remain disabled. Full evidence is in docs/PRODUCTION_RELEASE_PREFLIGHT_2026-12-09.md.
+> **LATEST LIVE RELEASE PREFLIGHT — 2026-12-09:** Current `main` HEAD is `50c1994270b21727c11d0831dff972e38c891c6e`. PRs #91, #111, #112, and #113 are merged; PRs #97 and #69 remain open and must not be merged wholesale. Exact-main CI/build/security runs `48107331923`, `48107331601`, and `48107331587` all succeeded. The current production Worker is version 16 at 100% traffic and does not contain the latest main default-deny route policy; its exact source SHA is unproven. Production D1 has 79 tables and migrations 0001–0031 applied; 0032 and 0033 are pending. Read-only checks show one organization, two active memberships, 17 projects, zero agent profiles, no foreign-key violations; full `integrity_check` was blocked by `SQLITE_AUTH`. Backup/restore verification, migrations, deployment, GitHub-owner edge reachability, and authenticated runtime acceptance remain open. See [Production Release Preflight](PRODUCTION_RELEASE_PREFLIGHT_2026-12-09.md) for exact evidence and gates. No production changes were made.
+
+---
+
 # XûQ Central Command Center — Production Readiness Gap Register
 
 > **Count reconciliation — 2026-12-09:** The canonical matrix currently has 224 capability rows: 167 Partial, 57 Unverified, 0 Verified. Older audit narratives elsewhere in this document may contain dated runtime findings; do not use their old counts or commit baselines as current without revalidation. The live main HEAD at this handoff is `dcaf08bae624789daab5c3df2deba7794ecfd7d8`.
