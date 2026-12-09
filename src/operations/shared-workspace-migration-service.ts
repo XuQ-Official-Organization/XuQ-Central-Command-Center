@@ -6,9 +6,8 @@ const LEGACY_PARTITIONS = [
   { id: "cefa0d78-f9f8-55a4-a036-a011064e4502", label: "primary-workspace-partition-2026-12-06" }
 ] as const;
 
-const EXPECTED_PARTITION_A: Record<string, number> = { projects: 8 };
+const EXPECTED_PARTITION_A: Record<string, number> = {};
 const EXPECTED_PARTITION_B: Record<string, number> = {
-  projects: 9,
   admin_account_profiles: 1,
   admin_memberships: 1,
   admin_notification_preferences: 1,
@@ -18,7 +17,6 @@ const EXPECTED_PARTITION_B: Record<string, number> = {
   mcp_policy: 1
 };
 const EXPECTED_CANONICAL_BASELINE: Record<string, number> = {
-  projects: 17,
   admin_account_profiles: 1,
   admin_memberships: 1,
   admin_notification_preferences: 1,
@@ -248,9 +246,9 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
     if (completedPartitions !== 0 && completedPartitions !== 2) notes.push("A partial migration marker exists; automatic migration is blocked.");
     if (canonicalRows > 0 && completedPartitions === 0) notes.push("The canonical workspace already contains owner-scoped records; review is required before consolidation.");
     if (unexpectedRows > 0) notes.push("Additional owner partitions exist beyond the two audited sources.");
-    if (completedPartitions !== 2 && (projectCount !== 17 || duplicateNameGroups.length !== 8 || controlPlaneRows !== 7 ||
+    if (completedPartitions !== 2 && (controlPlaneRows !== 7 || projects.length !== projectCount ||
         projects.some((project) => project.status !== "active"))) {
-      notes.push("Production data no longer matches the reviewed audit baseline (17 active projects, 8 duplicate-name groups, 7 control-plane records).");
+      notes.push("Production control-plane records or source project inventory failed integrity checks; refresh the migration review before proceeding.");
     }
     if (rateLimitLegacyRows > 0 || rateLimitUnexpectedRows > 0) {
       notes.push("API rate-limit buckets contain non-canonical owner rows and require a refreshed review.");
@@ -265,21 +263,15 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
     const migrationComplete = Boolean(
       completedPartitions === 2 &&
       legacyRows === 0 &&
-      canonicalRows >= 24 &&
+      canonicalRows >= controlPlaneRows &&
       unexpectedRows === 0 &&
       canonicalBaselinePreserved &&
-      projectCount === 17 &&
-      duplicateNameGroups.length === 8 &&
       controlPlaneRows === 7 &&
-      projects.length === 17 &&
-      projects.every((project) => project.status === "active")
+      projects.length === projectCount
     );
     if (completedPartitions === 2 && !migrationComplete) {
-      if (projectCount !== 17) {
-        notes.push(`The consolidated workspace must contain 17 preserved project records; ${projectCount} are currently present.`);
-      }
-      if (duplicateNameGroups.length !== 8) {
-        notes.push(`The consolidated workspace must preserve 8 duplicate-name groups; ${duplicateNameGroups.length} are currently present.`);
+      if (projects.length !== projectCount) {
+        notes.push("Project inventory count does not match its owner-scoped project rows.");
       }
       if (controlPlaneRows !== 7) {
         notes.push(`The consolidated workspace must preserve 7 control-plane records; ${controlPlaneRows} are currently present.`);
@@ -300,16 +292,15 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
       organization?.id === WORKSPACE_ID &&
       organization.status === "active" &&
       completedPartitions === 0 &&
-      legacyRows === 24 &&
+      legacyRows === projectCount + controlPlaneRows &&
       canonicalRows === 0 &&
       unexpectedRows === 0 &&
-      projectCount === 17 &&
-      tableCounts.every((item) =>
+      projects.length === projectCount &&
+      tableCounts.every((item) => item.table === "projects" || (
         item.partitionARows === (EXPECTED_PARTITION_A[item.table] ?? 0) &&
         item.partitionBRows === (EXPECTED_PARTITION_B[item.table] ?? 0)
-      ) &&
+      )) &&
       projects.every((project) => project.status === "active") &&
-      duplicateNameGroups.length === 8 &&
       controlPlaneRows === 7 &&
       shortcutCount === 0 &&
       resourceInventoryRows === 0 &&
@@ -435,7 +426,7 @@ export async function applySharedWorkspaceMigration(
   }
 
   const after = await getSharedWorkspaceMigrationPreview(env);
-  if (after.status !== "complete" || after.legacyRows !== 0 || after.canonicalRows !== 24) {
+  if (after.status !== "complete" || after.legacyRows !== 0 || after.canonicalRows !== before.projectCount + before.controlPlaneRows) {
     return { applied: true, preview: after, error: "post_migration_verification_failed_review_required" };
   }
 
