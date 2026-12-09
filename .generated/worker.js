@@ -10166,6 +10166,7 @@ var isOwnerOnlyOperation = /* @__PURE__ */ __name((method, path) => {
 var isViewerAllowedOperation = /* @__PURE__ */ __name((method, path) => method.toUpperCase() === "POST" && (path === "/api/import/preview" || path === "/api/organization-invitations/accept"), "isViewerAllowedOperation");
 var isAdministratorOperation = /* @__PURE__ */ __name((method, path) => {
   const verb = method.toUpperCase();
+  if (path === "/api/admin" || path === "/api/admin/overview") return true;
   if (path.startsWith("/api/admin/") && !isReadMethod(verb)) return true;
   if (path === "/api/organization-invitations" && !isReadMethod(verb)) return true;
   if (/^\/api\/organization-invitations\/[^/]+$/.test(path) && path !== "/api/organization-invitations/accept" && !isReadMethod(verb)) return true;
