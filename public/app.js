@@ -898,12 +898,14 @@ const approvalHeadersFor = async (action, targetType, targetId, options = {}) =>
   const legacyProviderConnectionApproval =
     action === "provider.connection.create" && targetType === "provider_catalog" &&
     ["cloudflare", "supabase", "vercel"].includes(targetId);
+  const requiredRisk = options.riskLevel || "sensitive";
+  const requiredEnvironment = options.environment || "other";
   const candidates = approvals.filter((item) => {
     const canonical = item.action === action && item.target_type === targetType && item.target_id === targetId;
     const legacy = legacyProviderConnectionApproval &&
       item.action === "provider.connect" && item.target_type === "provider" &&
       item.target_id === targetId && item.provider_key === targetId;
-    return (canonical || legacy) && item.risk_level === "sensitive" && item.environment === "other";
+    return (canonical || legacy) && item.risk_level === requiredRisk && item.environment === requiredEnvironment;
   });
   const match = candidates
     .filter((item) => item.status === "approved" && !item.consumed_at &&
@@ -917,10 +919,9 @@ const approvalHeadersFor = async (action, targetType, targetId, options = {}) =>
     Number.isFinite(Date.parse(item.expires_at)) && Date.parse(item.expires_at) > now);
   if (pending) return null;
 
-  if (options.createIfMissing === true &&
-    action === "provider.connection.create" &&
-    targetType === "provider_catalog") {
-    const providerKey = String(options.providerKey || targetId);
+  if (options.createIfMissing === true) {
+    const providerKey = action === "provider.connection.create" && targetType === "provider_catalog"
+      ? String(options.providerKey || targetId) : null;
     await api("/api/approvals", {
       method: "POST",
       body: JSON.stringify({
@@ -928,9 +929,10 @@ const approvalHeadersFor = async (action, targetType, targetId, options = {}) =>
         target_type: targetType,
         target_id: targetId,
         provider_key: providerKey,
-        risk_level: "sensitive",
-        environment: "other",
-        justification: "Owner-initiated provider connection. The credential is encrypted by the workspace and provider resource discovery remains read-only."
+        risk_level: requiredRisk,
+        environment: requiredEnvironment,
+        justification: options.justification ||
+          "Owner-initiated provider connection. The credential is encrypted by the workspace and provider resource discovery remains read-only."
       })
     });
     await loadApprovals();
@@ -4320,7 +4322,20 @@ grid.addEventListener("click", async (event) => {
     } else if (button.classList.contains("delete-project")) {
       const children = state.projects.filter((item)=>item.parent_id===project.id);
       if (children.length) showNotice("Move or delete the "+children.length+" direct child workspace(s) before deleting this workspace.");
-      else if (confirm("Delete this workspace and its shortcuts? This cannot be undone.")) { await api("/api/projects/"+project.id,{method:"DELETE"}); await load(); }
+      else if (confirm("Request or execute the approved deletion of this workspace? A different active Owner must approve the exact project before it can be deleted.")) {
+        const headers = await approvalHeadersFor("project.delete", "project", project.id, {
+          createIfMissing: true,
+          riskLevel: "destructive",
+          environment: "other",
+          justification: "Delete project " + project.name + " and its project-scoped records after independent Owner approval."
+        }).catch((error) => { showNotice(error.message); return null; });
+        if (headers) {
+          await api("/api/projects/"+encodeURIComponent(project.id),{method:"DELETE",body:JSON.stringify({}),headers});
+          await load();
+        } else {
+          showNotice("A destructive deletion approval request was created. A different active workspace Owner must approve it before you retry deletion.");
+        }
+      }
     } else {
       const row=button.closest("[data-shortcut]"); const shortcut=project.shortcuts.find((item)=>item.id===row.dataset.shortcut);
       if (button.classList.contains("move-shortcut-up") || button.classList.contains("move-shortcut-down")) {
