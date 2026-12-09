@@ -2095,7 +2095,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         riskLevel: riskLevel as "reversible" | "sensitive" | "production" | "destructive" | "external_execution" | "paid_ai",
         environment: environment as "production" | "staging" | "development" | "other",
         justification: cleanText(body.justification, 500),
-        ttlMs: providerConnectionApproval ? 30 * 60 * 1000 : undefined
+        ...(providerConnectionApproval ? { ttlMs: 30 * 60 * 1000 } : {})
       });
       return json({ id, status: "pending", reused: false }, 201);
     } catch (error) {
@@ -2122,7 +2122,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       approvalId: approvalDecisionMatch[1]!,
       decision: body.decision,
       reason: cleanText(body.reason, 500),
-      ttlMs: providerConnectionApproval ? 30 * 60 * 1000 : undefined
+      ...(providerConnectionApproval ? { ttlMs: 30 * 60 * 1000 } : {})
     });
     if (!changed) return json({ error: "This approval is no longer pending or has expired." }, 409);
     return json({ ok: true, status: body.decision });
