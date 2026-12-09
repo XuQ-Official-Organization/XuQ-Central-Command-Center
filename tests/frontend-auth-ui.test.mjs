@@ -89,3 +89,14 @@ test("frontend UI recovery does not add backend, database, or production deploym
   assert.equal(app.slice(bootstrapStart, bootstrapEnd).includes("legacy-data-migration/apply"), false);
   assert.doesNotMatch(worker, /DB\.batch\(/);
 });
+
+
+test("GitHub OAuth callback results are surfaced to the owner instead of silently returning to the sign-in screen", () => {
+  for (const code of ["cancelled", "invalid_state", "expired", "upstream_error", "denied", "unavailable"]) {
+    assert.match(app, new RegExp("\\b" + code + ":"));
+  }
+  assert.match(app, /const initialAuthResult = new URLSearchParams\(window\.location\.search\)\.get\("auth"\)/);
+  assert.match(app, /if \(initialAuthResult && Object\.hasOwn\(authResultMessages, initialAuthResult\)\)/);
+  assert.match(app, /showNotice\(authResultMessages\[initialAuthResult\]\)/);
+  assert.match(app, /history\.replaceState\(\{\}, "", window\.location\.pathname \+ window\.location\.hash\)/);
+});
