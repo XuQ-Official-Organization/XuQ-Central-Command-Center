@@ -80,7 +80,7 @@ export async function deleteProjectWithApproval(
       "AND EXISTS (SELECT 1 FROM organization_memberships approver WHERE approver.organization_id = ? " +
       "AND approver.subject_id = action_approvals.approver_id AND approver.role = 'owner' AND approver.status = 'active') " +
       "AND EXISTS (SELECT 1 FROM organization_memberships actor WHERE actor.organization_id = ? " +
-      "AND actor.subject_id = ? AND actor.role = 'owner' AND actor.status = 'active') " +
+      "AND actor.subject_id = ? AND actor.status = 'active') " +
       "AND EXISTS (SELECT 1 FROM projects WHERE id = ? AND owner_id = ?) " +
       "AND NOT EXISTS (SELECT 1 FROM projects WHERE parent_id = ? AND owner_id = ?) " +
       "AND NOT EXISTS (SELECT 1 FROM tasks WHERE workspace_id = ? AND owner_id = ?) " +
