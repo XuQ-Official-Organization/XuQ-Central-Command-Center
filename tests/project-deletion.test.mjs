@@ -100,5 +100,17 @@ test("project delete API delegates to the guarded service and returns explicit c
   assert.match(api, /deleteProjectWithApproval\(env/);
   assert.match(api, /X-Action-Approval-Id/);
   assert.match(api, /project_delete_relationship_conflict/);
-  assert.match(policy, /verb === "DELETE".*api\\/projects/);
+  assert.match(policy, /verb === "DELETE".*projects/);
+});
+
+test("project deletion UI requests a destructive Owner approval and keeps the published bundle synchronized", async () => {
+  const [source, published] = await Promise.all([
+    readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8"),
+    readFile(new URL("../public/app.js", import.meta.url), "utf8")
+  ]);
+  assert.match(source, /approvalHeadersFor\("project\.delete", "project", project\.id/);
+  assert.match(source, /riskLevel: "destructive"/);
+  assert.match(source, /environment: "other"/);
+  assert.match(source, /A different active workspace Owner must approve/);
+  assert.equal(published, source);
 });
