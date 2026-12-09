@@ -895,23 +895,31 @@ const approvalHeadersFor = async (action, targetType, targetId, options = {}) =>
   state.approvalData = { approvals, events: state.approvalData?.events || [] };
   const actorId = String(latest.actor_id || "");
   const now = Date.now();
-  const exact = approvals.filter((item) =>
-    item.action === action &&
-    item.target_type === targetType &&
-    item.target_id === targetId &&
-    item.risk_level === "sensitive" &&
-    item.environment === "other"
-  );
-  const match = exact
+  const legacyProviderConnectionApproval =
+    action === "provider.connection.create" && targetType === "provider_catalog" &&
+    ["cloudflare", "supabase", "vercel"].includes(targetId);
+  const candidates = approvals.filter((item) => {
+    const canonical = item.action === action && item.target_type === targetType && item.target_id === targetId;
+    const legacy = legacyProviderConnectionApproval &&
+      item.action === "provider.connect" && item.target_type === "provider" &&
+      item.target_id === targetId && item.provider_key === targetId;
+    return (canonical || legacy) && item.risk_level === "sensitive" && item.environment === "other";
+  });
+  const match = candidates
     .filter((item) => item.status === "approved" && !item.consumed_at &&
-      Boolean(actorId) && item.requester_id === actorId && item.approver_id === actorId &&
+      Boolean(actorId) && item.requester_id === actorId && Boolean(item.approver_id) && item.approver_id !== actorId &&
       Number.isFinite(Date.parse(item.expires_at)) && Date.parse(item.expires_at) > now)
     .sort((a, b) => Date.parse(b.decided_at || b.requested_at) - Date.parse(a.decided_at || a.requested_at))[0];
   if (match) return { "X-Action-Approval-Id": match.id };
 
+  // Reuse an existing unexpired pending request instead of creating duplicates.
+  const pending = candidates.some((item) => item.status === "pending" &&
+    Number.isFinite(Date.parse(item.expires_at)) && Date.parse(item.expires_at) > now);
+  if (pending) return null;
+
   if (options.createIfMissing === true &&
-      action === "provider.connection.create" &&
-      targetType === "provider_catalog") {
+    action === "provider.connection.create" &&
+    targetType === "provider_catalog") {
     const providerKey = String(options.providerKey || targetId);
     await api("/api/approvals", {
       method: "POST",
@@ -929,17 +937,17 @@ const approvalHeadersFor = async (action, targetType, targetId, options = {}) =>
     return null;
   }
 
-  const consumed = exact.some((item) => item.status === "consumed" || Boolean(item.consumed_at));
-  const expired = exact.some((item) => item.status === "approved" &&
+  const consumed = candidates.some((item) => item.status === "consumed" || Boolean(item.consumed_at));
+  const expired = candidates.some((item) => item.status === "approved" &&
     (!Number.isFinite(Date.parse(item.expires_at)) || Date.parse(item.expires_at) <= now));
-  const actorMismatch = exact.some((item) => item.status === "approved" &&
-    (!actorId || item.requester_id !== actorId || item.approver_id !== actorId));
+  const actorMismatch = candidates.some((item) => item.status === "approved" &&
+    item.requester_id === actorId && item.approver_id === actorId);
   const reason = consumed
     ? "The matching approval has already been consumed."
     : expired
       ? "The matching approval has expired."
       : actorMismatch
-        ? "The requester and approver must be the same active workspace owner."
+        ? "A different active workspace Owner must approve this sensitive request."
         : "No approved request has the exact action and target identifiers.";
   throw new Error("No usable owner approval. Required: " + action + " · " + targetType + ":" + targetId +
     " · sensitive / other. " + reason +

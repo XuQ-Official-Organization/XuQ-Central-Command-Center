@@ -36,6 +36,7 @@ const approval = (overrides = {}) => ({
   id: "approval-1",
   ownerId: "owner-1",
   actorId: "owner-1",
+  approverId: "owner-2",
   action: "resource.deploy",
   targetType: "resource",
   targetId: "resource-1",
@@ -62,6 +63,11 @@ test("every non-read action requires an exact, explicit, unexpired and unused ap
   assert.equal(evaluateActionPolicy({ ...input, approval: approval({ targetId: "other-resource" }) }).reasonCode, "approval_mismatch");
   assert.equal(evaluateActionPolicy({ ...input, approval: approval({ actorId: "other-actor" }) }).reasonCode, "approval_mismatch");
   assert.equal(evaluateActionPolicy({ ...input, approval: approval({ action: "resource.delete" }) }).reasonCode, "approval_mismatch");
+  const sensitiveInput = { ...input, risk: "sensitive", environment: "other" };
+  assert.equal(evaluateActionPolicy({
+    ...sensitiveInput,
+    approval: approval({ approverId: "owner-1", risk: "sensitive", environment: "other" })
+  }).reasonCode, "approval_mismatch");
   assert.equal(evaluateActionPolicy({ ...input, approval: approval({ targetType: "other_resource" }) }).reasonCode, "approval_mismatch");
   assert.equal(evaluateActionPolicy({ ...input, approval: approval({ risk: "destructive" }) }).reasonCode, "approval_mismatch");
   assert.equal(evaluateActionPolicy({ ...input, approval: approval({ environment: "production" }) }).reasonCode, "approval_mismatch");
@@ -115,7 +121,7 @@ test("shared execution gate requires approval and consumes it exactly once befor
   const decision = await authorizeActionExecution(input, {
     evaluate: evaluateActionPolicy,
     async getApproval(args) { calls.push("lookup"); assert.equal(args.approvalId, "approval-1"); return approval(); },
-    async consumeApproval(args) { calls.push("consume"); assert.equal(args.targetId, "resource-1"); return true; }
+    async consumeApproval(args) { calls.push("consume"); assert.equal(args.targetId, "resource-1"); assert.equal(args.approverId, "owner-2"); return true; }
   });
   assert.deepEqual(decision, { allowed: true, reasonCode: "allowed_approved_action" });
   assert.deepEqual(calls, ["lookup", "consume"]);

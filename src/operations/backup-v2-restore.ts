@@ -243,7 +243,6 @@ export async function restoreBackupV2(
   const approvalInput = {
     ownerId,
     actorId,
-    approverId: actorId,
     approvalId,
     action: "backup.restore",
     targetType: "backup",
@@ -253,7 +252,7 @@ export async function restoreBackupV2(
   };
   const approval = await getUsableActionApproval(env, approvalInput);
   if (!approval) throw new Error("backup_restore_approval_required");
-  const consumed = await consumeActionApproval(env, approvalInput);
+  const consumed = await consumeActionApproval(env, { ...approvalInput, approverId: approval.approverId });
   if (!consumed) throw new Error("backup_restore_approval_consumed");
 
   const datasets = envelope.datasets;

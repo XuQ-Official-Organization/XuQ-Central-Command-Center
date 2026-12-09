@@ -98,7 +98,6 @@ export async function getUsableActionApproval(
   input: {
     ownerId: string;
     actorId: string;
-    approverId: string;
     approvalId: string;
     action: string;
     targetType: string;
@@ -108,22 +107,22 @@ export async function getUsableActionApproval(
     now?: number;
   }
 ): Promise<ActionApproval | null> {
-  if (!(await isActiveWorkspaceOwner(env, input.ownerId, input.approverId))) return null;
   const now = input.now ?? Date.now();
   const row = await env.DB.prepare(
-    "SELECT id, owner_id, requester_id, approver_id, action, target_type, target_id, risk_level, environment, decided_at, expires_at, consumed_at FROM action_approvals WHERE id = ? AND owner_id = ? AND requester_id = ? AND approver_id = ? AND action = ? AND target_type = ? AND target_id = ? AND risk_level = ? AND environment = ? AND status = 'approved' AND consumed_at IS NULL AND expires_at > ?"
+    "SELECT id, owner_id, requester_id, approver_id, action, target_type, target_id, risk_level, environment, decided_at, expires_at, consumed_at FROM action_approvals WHERE id = ? AND owner_id = ? AND requester_id = ? AND action = ? AND target_type = ? AND target_id = ? AND risk_level = ? AND environment = ? AND status = 'approved' AND consumed_at IS NULL AND expires_at > ? AND (approver_id <> requester_id OR (risk_level = 'reversible' AND environment IN ('development', 'other')))"
   ).bind(
-    input.approvalId, input.ownerId, input.actorId, input.approverId,
+    input.approvalId, input.ownerId, input.actorId,
     input.action, input.targetType, input.targetId, input.riskLevel, input.environment, new Date(now).toISOString()
   ).first<{
     id: string; owner_id: string; requester_id: string; approver_id: string;
     action: string; target_type: string; target_id: string; risk_level: ApprovalRisk; environment: ApprovalEnvironment; decided_at: string; expires_at: string; consumed_at: string | null;
   }>();
-  if (!row) return null;
+  if (!row || !(await isActiveWorkspaceOwner(env, input.ownerId, row.approver_id))) return null;
   return {
     id: row.id,
     ownerId: row.owner_id,
     actorId: row.requester_id,
+    approverId: row.approver_id,
     action: row.action,
     targetType: row.target_type,
     targetId: row.target_id,
