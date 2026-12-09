@@ -10150,9 +10150,9 @@ function authorizeWorkspaceRoute(method, path, role) {
 __name(authorizeWorkspaceRoute, "authorizeWorkspaceRoute");
 
 // src/index.ts
-import indexHtml from "./43a41881bc807cad261f8e1b251462ecd4291988-index.html";
-import appJs from "./de6b3e3de16415e3842f036a4c75eb73e093564f-app.js.txt";
-import stylesCss from "./22d7adf5b3700f7114efbdfbc6667baaec598e09-styles.css.txt";
+import indexHtml from "./57c23a2a112000132d28d0dba23b7d5cf2616d59-index.html";
+import appJs from "./2004fa975c0ad1295c5c8b76993074cdf1dcb426-app.js.txt";
+import stylesCss from "./ed0bf89b2eb6ebdbd8ae64d427e736323aad1fa9-styles.css.txt";
 import serviceWorker from "./329f05688b0504943f63baa16a24a5ad6fd93a2c-sw.js.txt";
 var securityHeaders = {
   "X-Content-Type-Options": "nosniff",

@@ -59,16 +59,12 @@
       <div id="quick-links" class="quick-links"><span class="quick-empty">Your most-used links appear here.</span></div>
       <div class="sidebar-bottom">
         <div class="connection-indicator"><span class="status-dot"></span><span>PRIVATE WORKSPACE</span></div>
-        <div class="sidebar-auth-actions" aria-label="Workspace sign-in">
-          <a class="secondary-button auth-link" href="/cloudflare-auth/session">Sign in with Cloudflare</a>
-          <a class="secondary-button auth-link" href="/auth/github/start">Sign in with GitHub</a>
-          <button id="github-sign-out" class="secondary-button auth-link" type="button">Sign out</button>
-        </div>
         <div class="sidebar-footnote">A single point of control<br>for the XûQ ecosystem.</div>
       </div>
     </aside>
 
     <main class="main-content">
+      <div id="frontend-runtime-status" class="frontend-runtime-status" role="alert" aria-live="assertive" hidden></div>
       <header class="topbar">
         <div class="mobile-brand">
           <span class="mobile-mark">X</span>
@@ -81,6 +77,12 @@
         </label><div id="global-search-results" class="global-search-results" role="listbox" aria-label="Global search results" hidden></div></div>
         <div class="topbar-actions">
           <span class="today-label" id="today-label"></span>
+          <div class="workspace-auth-actions" id="workspace-auth-actions" aria-label="Workspace sign-in status">
+            <span class="workspace-auth-status" id="workspace-auth-status" role="status" aria-live="polite">Checking sign-in…</span>
+            <a id="cloudflare-sign-in" class="secondary-button auth-link" href="/cloudflare-auth/session">Cloudflare sign in</a>
+            <a id="github-sign-in" class="secondary-button auth-link" href="/auth/github/start">GitHub sign in</a>
+            <button id="github-sign-out" class="secondary-button auth-link" type="button" hidden>Sign out</button>
+          </div>
           <button id="theme-toggle" class="icon-button" aria-label="Switch color theme" title="Switch color theme"><span aria-hidden="true">◐</span></button>
           <button id="add-project" class="primary-button"><span class="plus">＋</span><span>New project</span></button>
           <button id="add-task" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New task</span></button>

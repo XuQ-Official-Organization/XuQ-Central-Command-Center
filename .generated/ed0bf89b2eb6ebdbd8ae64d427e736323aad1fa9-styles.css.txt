@@ -1230,32 +1230,24 @@ input::placeholder,textarea::placeholder{color:#71819b}
 @media(max-width:640px){.integration-row[data-organization-member]{flex-direction:column;align-items:stretch}.organization-member-controls{width:100%;grid-template-columns:repeat(2,minmax(0,1fr))}.organization-member-controls button{width:100%}}
 
 
-/* Authentication controls */
-.sidebar-auth-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0 0 12px;
-}
-.sidebar-auth-actions .auth-link {
-  min-height: 34px;
-  padding: 7px 10px;
-  font-size: 11px;
-  line-height: 1.2;
-  text-decoration: none;
-}
-.sidebar-auth-actions .auth-link:disabled {
-  opacity: .55;
-  cursor: wait;
-}
-@media (max-width: 640px) {
-  .sidebar-auth-actions {
-    gap: 6px;
-  }
-  .sidebar-auth-actions .auth-link {
-    min-height: 32px;
-    padding: 6px 8px;
-  }
+/* Workspace authentication controls stay reachable on desktop and Android. */
+.workspace-auth-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
+.workspace-auth-status{max-width:180px;color:var(--muted);font:10px var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.workspace-auth-actions .auth-link{min-height:34px;padding:7px 10px;font-size:11px;line-height:1.2;text-decoration:none;white-space:nowrap}
+.workspace-auth-actions .auth-link:disabled{opacity:.55;cursor:wait}
+.workspace-auth-actions[data-state="authenticated"] .workspace-auth-status{color:var(--accent)}
+.workspace-auth-actions[data-state="restricted"] .workspace-auth-status{color:var(--warm)}
+.frontend-runtime-status{margin:12px 0;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text);font-size:13px;line-height:1.55}
+.frontend-runtime-status[data-state="warning"]{border-color:#8b7443;color:var(--warm)}
+.frontend-runtime-status[data-state="error"]{border-color:var(--danger);color:var(--danger)}
+.workspace-load-error{display:grid;gap:8px}
+.workspace-load-error p{margin:0;color:var(--muted);overflow-wrap:anywhere}
+@media (max-width:900px),(pointer:coarse){
+  .topbar-actions{gap:6px;flex-wrap:wrap;width:100%;justify-content:flex-end}
+  .workspace-auth-actions{order:3;width:100%;justify-content:flex-end;padding-top:4px}
+  .workspace-auth-status{margin-right:auto;max-width:42vw}
+  .workspace-auth-actions .auth-link{min-height:38px;padding:8px 10px}
+  .frontend-runtime-status{margin:8px 0}
 }
 
 
