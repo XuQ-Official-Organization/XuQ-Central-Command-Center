@@ -6890,17 +6890,8 @@ var fingerprint = /* @__PURE__ */ __name(async (value) => {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }, "fingerprint");
-var buildMigrationGuardStatement = /* @__PURE__ */ __name((env, before, actorSubject) => {
-  const countConditions = before.tableCounts.map((item) => {
-    const expected = /* @__PURE__ */ __name((value) => Number.isSafeInteger(value) && value >= 0 ? String(value) : "NULL", "expected");
-    return [
-      `(SELECT COUNT(*) FROM ${item.table} WHERE owner_id = '${LEGACY_PARTITIONS[0].id}') = ${expected(item.partitionARows)}`,
-      `(SELECT COUNT(*) FROM ${item.table} WHERE owner_id = '${LEGACY_PARTITIONS[1].id}') = ${expected(item.partitionBRows)}`,
-      `(SELECT COUNT(*) FROM ${item.table} WHERE owner_id = '${WORKSPACE_ID3}') = ${expected(item.canonicalRows)}`,
-      `(SELECT COUNT(*) FROM ${item.table} WHERE owner_id NOT IN ('${LEGACY_PARTITIONS[0].id}', '${LEGACY_PARTITIONS[1].id}', '${WORKSPACE_ID3}')) = ${expected(item.unexpectedRows)}`
-    ].join(" AND ");
-  }).join(" AND ");
-  const sql = `
+var buildMigrationGuardStatements = /* @__PURE__ */ __name((env, before, actorSubject) => {
+  const globalGuard = env.DB.prepare(`
     WITH expected_projects AS (
       SELECT
         json_extract(value, '$.id') AS id,
@@ -6918,7 +6909,6 @@ var buildMigrationGuardStatement = /* @__PURE__ */ __name((env, before, actorSub
       (SELECT COUNT(*) FROM organization_legacy_owner_partitions WHERE organization_id = ?) = 0
       AND EXISTS (SELECT 1 FROM organizations WHERE id = ? AND status = 'active')
       AND EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id = ? AND subject_id = ? AND role = 'owner' AND status = 'active')
-      AND ${countConditions}
       AND NOT EXISTS (
         SELECT id, name, kind, parent_id, status, sort_order, owner_id
         FROM projects WHERE owner_id IN ('${LEGACY_PARTITIONS[0].id}', '${LEGACY_PARTITIONS[1].id}')
@@ -6936,8 +6926,7 @@ var buildMigrationGuardStatement = /* @__PURE__ */ __name((env, before, actorSub
       AND NOT EXISTS (SELECT 1 FROM api_rate_limit_buckets WHERE owner_id IN ('${LEGACY_PARTITIONS[0].id}', '${LEGACY_PARTITIONS[1].id}'))
       AND NOT EXISTS (SELECT 1 FROM api_rate_limit_buckets WHERE owner_id <> '${WORKSPACE_ID3}')
     ) THEN ? ELSE NULL END, ?
-  `;
-  return env.DB.prepare(sql).bind(
+  `).bind(
     JSON.stringify(before.projects),
     LEGACY_PARTITIONS[0].id,
     WORKSPACE_ID3,
@@ -6948,7 +6937,28 @@ var buildMigrationGuardStatement = /* @__PURE__ */ __name((env, before, actorSub
     LEGACY_PARTITIONS[0].label,
     JSON.stringify(Object.fromEntries(before.tableCounts.map((item) => [item.table, item.partitionARows])))
   );
-}, "buildMigrationGuardStatement");
+  const countGuards = [];
+  for (let offset = 0; offset < before.tableCounts.length; offset += 10) {
+    const chunk = before.tableCounts.slice(offset, offset + 10);
+    const mismatches = chunk.map((item) => {
+      const expected = /* @__PURE__ */ __name((value) => Number.isSafeInteger(value) && value >= 0 ? String(value) : "NULL", "expected");
+      return [
+        `(SELECT COUNT(*) FROM ${item.table} WHERE owner_id = '${LEGACY_PARTITIONS[0].id}') <> ${expected(item.partitionARows)}`,
+        `(SELECT COUNT(*) FROM ${item.table} WHERE owner_id = '${LEGACY_PARTITIONS[1].id}') <> ${expected(item.partitionBRows)}`,
+        `(SELECT COUNT(*) FROM ${item.table} WHERE owner_id = '${WORKSPACE_ID3}') <> ${expected(item.canonicalRows)}`,
+        `(SELECT COUNT(*) FROM ${item.table} WHERE owner_id NOT IN ('${LEGACY_PARTITIONS[0].id}', '${LEGACY_PARTITIONS[1].id}', '${WORKSPACE_ID3}')) <> ${expected(item.unexpectedRows)}`
+      ].join(" OR ");
+    }).join(" OR ");
+    countGuards.push(env.DB.prepare(`
+      INSERT INTO organization_legacy_owner_partitions
+        (legacy_owner_id, organization_id, source_label, row_counts_json)
+      SELECT legacy_owner_id, organization_id, source_label, row_counts_json
+      FROM organization_legacy_owner_partitions
+      WHERE legacy_owner_id = ? AND (${mismatches})
+    `).bind(LEGACY_PARTITIONS[0].id));
+  }
+  return [globalGuard, ...countGuards];
+}, "buildMigrationGuardStatements");
 async function getSharedWorkspaceMigrationPreview(env) {
   try {
     const countStatements = OWNER_SCOPED_TABLES.map((table) => env.DB.prepare(
@@ -7104,7 +7114,7 @@ async function applySharedWorkspaceMigration(env, actorSubject, submittedFingerp
     return { applied: false, preview: before, error: "migration_preview_changed_or_not_safe" };
   }
   const statements = [
-    buildMigrationGuardStatement(env, before, actorSubject),
+    ...buildMigrationGuardStatements(env, before, actorSubject),
     ...LEGACY_PARTITIONS.slice(1).map((partition) => env.DB.prepare(
       "INSERT INTO organization_legacy_owner_partitions (legacy_owner_id, organization_id, source_label, row_counts_json) VALUES (?, ?, ?, ?)"
     ).bind(
@@ -7113,9 +7123,21 @@ async function applySharedWorkspaceMigration(env, actorSubject, submittedFingerp
       partition.label,
       JSON.stringify(Object.fromEntries(before.tableCounts.map((item) => [item.table, item.partitionBRows])))
     )),
+    // admin_memberships protects owner_id as immutable identity. Suspend only
+    // that trigger inside this atomic batch, restore its exact definition before
+    // commit, and let any failure roll the trigger change and data writes back.
+    env.DB.prepare("DROP TRIGGER IF EXISTS admin_memberships_owner_identity_immutable"),
     ...OWNER_SCOPED_TABLES.map((table) => env.DB.prepare(
       `UPDATE ${table} SET owner_id = ? WHERE owner_id IN (?, ?)`
     ).bind(WORKSPACE_ID3, LEGACY_PARTITIONS[0].id, LEGACY_PARTITIONS[1].id)),
+    env.DB.prepare(`
+      CREATE TRIGGER IF NOT EXISTS admin_memberships_owner_identity_immutable
+      BEFORE UPDATE OF owner_id, subject_id, created_by ON admin_memberships
+      WHEN NEW.owner_id <> OLD.owner_id OR NEW.subject_id <> OLD.subject_id OR NEW.created_by <> OLD.created_by
+      BEGIN
+        SELECT RAISE(ABORT, 'administrative membership identity is immutable');
+      END
+    `),
     env.DB.prepare(
       "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, details_json) VALUES (?, ?, ?, 'organization.legacy_owner_partitions.consolidated', ?)"
     ).bind(
