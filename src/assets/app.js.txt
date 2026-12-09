@@ -895,6 +895,8 @@ const approvalHeadersFor = async (action, targetType, targetId, options = {}) =>
   state.approvalData = { approvals, events: state.approvalData?.events || [] };
   const actorId = String(latest.actor_id || "");
   const now = Date.now();
+  const expectedRisk = String(options.riskLevel || "sensitive");
+  const expectedEnvironment = String(options.environment || "other");
   const legacyProviderConnectionApproval =
     action === "provider.connection.create" && targetType === "provider_catalog" &&
     ["cloudflare", "supabase", "vercel"].includes(targetId);
@@ -903,7 +905,7 @@ const approvalHeadersFor = async (action, targetType, targetId, options = {}) =>
     const legacy = legacyProviderConnectionApproval &&
       item.action === "provider.connect" && item.target_type === "provider" &&
       item.target_id === targetId && item.provider_key === targetId;
-    return (canonical || legacy) && item.risk_level === "sensitive" && item.environment === "other";
+    return (canonical || legacy) && item.risk_level === expectedRisk && item.environment === expectedEnvironment;
   });
   const match = candidates
     .filter((item) => item.status === "approved" && !item.consumed_at &&
@@ -917,20 +919,18 @@ const approvalHeadersFor = async (action, targetType, targetId, options = {}) =>
     Number.isFinite(Date.parse(item.expires_at)) && Date.parse(item.expires_at) > now);
   if (pending) return null;
 
-  if (options.createIfMissing === true &&
-    action === "provider.connection.create" &&
-    targetType === "provider_catalog") {
-    const providerKey = String(options.providerKey || targetId);
+  if (options.createIfMissing === true) {
+    const providerKey = action === "provider.connection.create" ? String(options.providerKey || targetId) : null;
     await api("/api/approvals", {
       method: "POST",
       body: JSON.stringify({
         action,
         target_type: targetType,
         target_id: targetId,
-        provider_key: providerKey,
-        risk_level: "sensitive",
-        environment: "other",
-        justification: "Owner-initiated provider connection. The credential is encrypted by the workspace and provider resource discovery remains read-only."
+        ...(providerKey ? { provider_key: providerKey } : {}),
+        risk_level: expectedRisk,
+        environment: expectedEnvironment,
+        justification: String(options.justification || "Requested action requires an independent active Owner approval before execution.")
       })
     });
     await loadApprovals();
@@ -951,7 +951,7 @@ const approvalHeadersFor = async (action, targetType, targetId, options = {}) =>
         : "No approved request has the exact action and target identifiers.";
   throw new Error("No usable owner approval. Required: " + action + " · " + targetType + ":" + targetId +
     " · sensitive / other. " + reason +
-    (action === "provider.connection.create" ? " Close the connection dialog and tap Connect again to prepare a fresh request automatically." : ""));
+    (options.createIfMissing === true ? " A new approval request could not be prepared automatically; review Approval Center and retry." : ""));
 };
 const filterApprovals = () => {
   const query=state.query.trim().toLowerCase();
@@ -4320,7 +4320,31 @@ grid.addEventListener("click", async (event) => {
     } else if (button.classList.contains("delete-project")) {
       const children = state.projects.filter((item)=>item.parent_id===project.id);
       if (children.length) showNotice("Move or delete the "+children.length+" direct child workspace(s) before deleting this workspace.");
-      else if (confirm("Delete this workspace and its shortcuts? This cannot be undone.")) { await api("/api/projects/"+project.id,{method:"DELETE"}); await load(); }
+      else if (confirm("Request or perform deletion of this project? A different active Owner must approve this exact project first. Linked tasks, resources, shortcuts, or dependencies prevent deletion.")) {
+        try {
+          const approvalHeaders = await approvalHeadersFor(
+            "project.delete",
+            "project",
+            project.id,
+            {
+              createIfMissing: true,
+              riskLevel: "destructive",
+              environment: "other",
+              justification: "Delete project " + project.name + " after confirming that no child projects or linked records remain."
+            }
+          );
+          if (!approvalHeaders) {
+            showNotice("A separate active Owner approval request for this exact project is now in Approval Center. No project data was deleted. Ask the other Owner to approve it, then retry Delete.");
+            document.querySelector('[data-view="approvals"]')?.click();
+            return;
+          }
+          await api("/api/projects/"+encodeURIComponent(project.id),{method:"DELETE",headers:approvalHeaders});
+          showNotice("Project deleted and audit event recorded.");
+          await load();
+        } catch(error) {
+          showNotice(error.message);
+        }
+      }
     } else {
       const row=button.closest("[data-shortcut]"); const shortcut=project.shortcuts.find((item)=>item.id===row.dataset.shortcut);
       if (button.classList.contains("move-shortcut-up") || button.classList.contains("move-shortcut-down")) {
