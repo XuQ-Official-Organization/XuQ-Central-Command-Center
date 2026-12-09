@@ -13,7 +13,7 @@ const isOwnerOnlyOperation = (method: string, path: string): boolean => {
   if (path === "/api/github/installations/start" || path === "/api/github/installations/callback") return true;
   if (path === "/api/organization/bootstrap") return true;
   if (path === "/api/organization/legacy-data-migration/apply") return true;
-  if (verb === "DELETE" && /^\/api\/projects\/[\\w-]+$/.test(path)) return true;
+  if (verb === "DELETE" && /^\/api\/projects\/[\w-]+$/.test(path)) return true;
   if (path === "/api/import" && verb !== "GET") return true;
   if (path.startsWith("/api/import/restore")) return true;
   if (/^\/api\/approvals\/[^/]+\/decision$/.test(path)) return true;
@@ -101,7 +101,6 @@ const OPERATOR_MUTATIONS: ReadonlyArray<readonly [string, RegExp]> = [
   ["PUT", /^\/api\/projects\/[\w-]+\/dependencies$/],
   ["POST", /^\/api\/projects$/],
   ["PATCH", /^\/api\/projects\/[\w-]+$/],
-  ["DELETE", /^\/api\/projects\/[\w-]+$/],
   ["POST", /^\/api\/shortcuts$/],
   ["PATCH", /^\/api\/shortcuts\/[\w-]+$/],
   ["DELETE", /^\/api\/shortcuts\/[\w-]+$/]
