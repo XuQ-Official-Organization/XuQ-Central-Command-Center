@@ -33,7 +33,7 @@ const OWNER_SCOPED_TABLES = [
   "admin_notification_preferences","admin_preferences","agent_assignments","agent_events","agent_profiles",
   "ai_model_profiles","ai_office_events","ai_office_handoffs","ai_office_memberships","ai_office_resources",
   "ai_offices","ai_provider_connections","ai_provider_credentials","ai_provider_events","ai_provider_policy",
-  "ai_routing_profiles","analytics_snapshots","api_rate_limit_buckets","audit_events","automation_events",
+  "ai_routing_profiles","analytics_snapshots","audit_events","automation_events",
   "automation_run_steps","automation_runs","automation_triggers","automation_versions","automation_workflows",
   "backup_restore_receipts","central_agent_events","central_agent_intakes","central_agent_profiles",
   "conversation_events","conversation_participants","conversations","github_installation_states",
@@ -138,6 +138,8 @@ const buildMigrationGuardStatement = (env: Env, before: SharedWorkspaceMigration
       )
       AND (SELECT COUNT(*) FROM shortcuts) = 0
       AND (SELECT COUNT(*) FROM resource_inventory) = 0
+      AND NOT EXISTS (SELECT 1 FROM api_rate_limit_buckets WHERE owner_id IN ('${LEGACY_PARTITIONS[0].id}', '${LEGACY_PARTITIONS[1].id}'))
+      AND NOT EXISTS (SELECT 1 FROM api_rate_limit_buckets WHERE owner_id <> '${WORKSPACE_ID}')
     ) THEN ? ELSE NULL END, ?
   `;
 
@@ -211,6 +213,13 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
     const completedPartitions = count(markerRow?.count);
     const organization = results[OWNER_SCOPED_TABLES.length + 4]?.results?.[0] as { id?: string; status?: string } | undefined;
 
+    const rateLimitOwnership = await env.DB.prepare(
+      "SELECT SUM(CASE WHEN owner_id IN (?, ?) THEN 1 ELSE 0 END) AS legacy_rows, SUM(CASE WHEN owner_id <> ? THEN 1 ELSE 0 END) AS unexpected_rows FROM api_rate_limit_buckets"
+    ).bind(LEGACY_PARTITIONS[0].id, LEGACY_PARTITIONS[1].id, WORKSPACE_ID)
+      .first<{ legacy_rows: number; unexpected_rows: number }>();
+    const rateLimitLegacyRows = count(rateLimitOwnership?.legacy_rows);
+    const rateLimitUnexpectedRows = count(rateLimitOwnership?.unexpected_rows);
+
     const legacyRows = tableCounts.reduce((sum, item) => sum + item.legacyRows, 0);
     const canonicalRows = tableCounts.reduce((sum, item) => sum + item.canonicalRows, 0);
     const unexpectedRows = tableCounts.reduce((sum, item) => sum + item.unexpectedRows, 0);
@@ -227,6 +236,9 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
     if (completedPartitions !== 2 && (projectCount !== 17 || duplicateNameGroups.length !== 8 || controlPlaneRows !== 7 ||
         projects.some((project) => project.status !== "active"))) {
       notes.push("Production data no longer matches the reviewed audit baseline (17 active projects, 8 duplicate-name groups, 7 control-plane records).");
+    }
+    if (rateLimitLegacyRows > 0 || rateLimitUnexpectedRows > 0) {
+      notes.push("API rate-limit buckets contain non-canonical owner rows and require a refreshed review.");
     }
     if (shortcutCount !== 0 || resourceInventoryRows !== 0) {
       notes.push("Shortcut or resource inventory rows are present and require a refreshed migration review.");
@@ -262,7 +274,9 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
       duplicateNameGroups.length === 8 &&
       controlPlaneRows === 7 &&
       shortcutCount === 0 &&
-      resourceInventoryRows === 0
+      resourceInventoryRows === 0 &&
+      rateLimitLegacyRows === 0 &&
+      rateLimitUnexpectedRows === 0
     );
 
     const status: SharedWorkspaceMigrationPreview["status"] =
@@ -275,7 +289,9 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
       projects,
       duplicateNameGroups,
       shortcutCount,
-      completedPartitions
+      completedPartitions,
+      rateLimitLegacyRows,
+      rateLimitUnexpectedRows
     };
 
     return {
