@@ -164,7 +164,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       });
       const approvalMessages: Record<string, string> = {
         workspace_owner_required: "Only an active workspace owner can make this provider connection change.",
-        explicit_approval_required: "No usable approval was found for this exact action and target.",
+        explicit_approval_required: "No usable approval matched this exact action, target, workspace owner, requester/approver identity, risk, environment, expiry, and unused status.",
         approval_mismatch: "The approval does not match the signed-in owner, requester, action, target, risk, or environment.",
         approval_expired: "The matching owner approval has expired. Request a fresh approval before retrying.",
         approval_already_consumed: "The matching owner approval has already been used and cannot be replayed."
@@ -2042,7 +2042,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const result = await env.DB.prepare(
       "SELECT id, requester_id, approver_id, action, target_type, target_id, provider_key, risk_level, environment, justification, status, requested_at, decided_at, expires_at, consumed_at, consumed_by, decision_reason FROM action_approvals WHERE owner_id = ? ORDER BY requested_at DESC LIMIT 100"
     ).bind(ownerId).all<Record<string, unknown>>();
-    return json({ approvals: result.results });
+    return json({ approvals: result.results, actor_id: actorSubject });
   }
 
   if (request.method === "GET" && path === "/api/approval-events") {
