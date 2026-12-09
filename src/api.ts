@@ -805,9 +805,13 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
   if (request.method === "POST" && ["/api/mcp-servers", "/api/mcp/servers"].includes(path)) {
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid MCP server registration is required." }, 400);
+    const serverName = cleanText(body.name, 121);
+    const serverEndpoint = cleanText(body.endpoint_url, 2049);
+    const blocked = await authorizeCredentialChange("mcp.server.create", "mcp_server_endpoint", serverEndpoint);
+    if (blocked) return blocked;
     try {
       const server = await createMCPServer(env, ownerId, actorSubject, {
-        name: cleanText(body.name, 121), transport: cleanText(body.transport, 40) as MCPTransport, endpointUrl: cleanText(body.endpoint_url, 2049), scopes: Array.isArray(body.granted_scopes) ? body.granted_scopes.filter((value): value is string => typeof value === "string") : []
+        name: serverName, transport: cleanText(body.transport, 40) as MCPTransport, endpointUrl: serverEndpoint, scopes: Array.isArray(body.granted_scopes) ? body.granted_scopes.filter((value): value is string => typeof value === "string") : []
       });
       return json({ server }, 201);
     } catch (error) {
@@ -900,11 +904,14 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
   if (mcpToolsMatch && request.method === "POST") {
     const body = await readSmallJson(request, 40_000);
     if (!body) return json({ error: "Valid MCP tool metadata is required." }, 400);
+    const toolName = cleanText(body.name, 121);
+    const blocked = await authorizeCredentialChange("mcp.tool.register", "mcp_tool", mcpToolsMatch[1] + ":" + toolName);
+    if (blocked) return blocked;
     try {
       const inputSchema = body.input_schema && typeof body.input_schema === "object" && !Array.isArray(body.input_schema) ? body.input_schema as Record<string, unknown> : {};
       const outputSchema = body.output_schema && typeof body.output_schema === "object" && !Array.isArray(body.output_schema) ? body.output_schema as Record<string, unknown> : null;
       const tool = await registerMCPToolMetadata(env, ownerId, actorSubject, mcpToolsMatch[1], {
-        name: cleanText(body.name, 121), description: cleanText(body.description, 2001), inputSchema,
+        name: toolName, description: cleanText(body.description, 2001), inputSchema,
         outputSchema, riskLevel: cleanText(body.risk_level, 40) as MCPToolRisk
       });
       return json({ tool }, 201);
@@ -1012,10 +1019,14 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid AI model profile is required." }, 400);
     const capabilities = Array.isArray(body.capabilities) ? body.capabilities.filter((value): value is string => typeof value === "string") : [];
+    const connectionId = cleanText(body.connection_id, 128);
+    const modelKey = cleanText(body.model_key, 121);
+    const blocked = await authorizeCredentialChange("ai_provider.model_profile.create", "ai_model_profile", connectionId + ":" + modelKey);
+    if (blocked) return blocked;
     try {
       const model = await createAIModelProfile(env, ownerId, actorSubject, {
-        connectionId: cleanText(body.connection_id, 128),
-        modelKey: cleanText(body.model_key, 121),
+        connectionId,
+        modelKey,
         displayName: cleanText(body.display_name, 121),
         capabilities,
         contextWindow: body.context_window === null || body.context_window === "" ? null : Number(body.context_window)
@@ -1040,11 +1051,15 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const fallbackIds = Array.isArray(body.fallback_profile_ids)
       ? body.fallback_profile_ids.filter((value): value is string => typeof value === "string")
       : [];
+    const routingName = cleanText(body.name, 121);
+    const primaryModelProfileId = cleanText(body.primary_model_profile_id, 128);
+    const blocked = await authorizeCredentialChange("ai_provider.routing_profile.create", "ai_routing_profile", routingName + ":" + primaryModelProfileId);
+    if (blocked) return blocked;
     try {
       const profile = await createAIRoutingProfile(env, ownerId, actorSubject, {
-        name: cleanText(body.name, 121),
+        name: routingName,
         purpose: cleanText(body.purpose, 81),
-        primaryModelProfileId: cleanText(body.primary_model_profile_id, 128),
+        primaryModelProfileId,
         fallbackProfileIds: fallbackIds
       });
       return json({ profile }, 201);
