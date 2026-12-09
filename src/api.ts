@@ -1,4 +1,4 @@
-import { ensureOwnerData, listProjects, ownsProject } from "./db";
+import { listProjects, ownsProject } from "./db";
 import type { Env, Project, WorkspaceRole } from "./types";
 import { getProviderDefinition, listProviderDefinitions } from "./integrations/registry";
 import { deleteProviderCredential, getCredentialVaultStatus, loadProviderCredential, storeProviderCredential } from "./integrations/credential-vault";
@@ -459,9 +459,6 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       return json({ error: denied ? "Organization administrator permission is required." : "Organization audit events could not be loaded." }, denied ? 403 : 503);
     }
   }
-
-  // Apply the mutation budget before owner bootstrap can perform additional D1 work.
-  await ensureOwnerData(env, ownerId);
 
   if (path === "/api/tasks" && request.method === "GET") {
     try {
