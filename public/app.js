@@ -4328,7 +4328,7 @@ grid.addEventListener("click", async (event) => {
           riskLevel: "destructive",
           environment: "other",
           justification: "Delete project " + project.name + " and its project-scoped records after independent Owner approval."
-        }).catch((error) => { showNotice(error.message); return null; });
+        });
         if (headers) {
           await api("/api/projects/"+encodeURIComponent(project.id),{method:"DELETE",body:JSON.stringify({}),headers});
           await load();
