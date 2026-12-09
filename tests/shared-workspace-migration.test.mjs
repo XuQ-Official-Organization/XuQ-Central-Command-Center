@@ -225,7 +225,7 @@ test("completed consolidation remains blocked and explains a missing preserved p
     assert.equal(applied.applied, true);
     assert.equal(applied.preview.status, "complete");
 
-    database.prepare("DELETE FROM projects WHERE owner_id = ? AND name = 'XûQ'").run(workspace);
+    database.prepare("DELETE FROM projects WHERE id = (SELECT id FROM projects WHERE owner_id = ? AND name = 'XûQ' LIMIT 1)").run(workspace);
     const after = await service.getSharedWorkspaceMigrationPreview({ DB });
     assert.equal(after.status, "blocked");
     assert.equal(after.projectCount, 16);
