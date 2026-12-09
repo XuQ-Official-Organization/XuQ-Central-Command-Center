@@ -906,7 +906,8 @@ const approvalHeadersFor = async (action, targetType, targetId, options = {}) =>
       item.action === "provider.connect" && item.target_type === "provider" &&
       item.target_id === targetId && item.provider_key === targetId;
     const riskMatches = requiredRisk === "sensitive" ? item.risk_level === "sensitive" : item.risk_level === requiredRisk;
-    return (canonical || legacy) && riskMatches && item.environment === requiredEnvironment;
+    const environmentMatches = requiredEnvironment === "other" ? item.environment === "other" : item.environment === requiredEnvironment;
+    return (canonical || legacy) && riskMatches && environmentMatches;
   });
   const match = candidates
     .filter((item) => item.status === "approved" && !item.consumed_at &&
