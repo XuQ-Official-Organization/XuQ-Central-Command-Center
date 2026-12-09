@@ -2883,20 +2883,25 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     ).bind(id, ownerId).first<{ id: string; name: string; kind: string; status: string }>();
     if (!project) return json({ error: "Project not found." }, 404);
 
-    const [children, shortcuts, dependencies] = await Promise.all([
+    const [children, shortcuts, dependencies, linkedResources, linkedTasks] = await Promise.all([
       env.DB.prepare("SELECT COUNT(*) AS total FROM projects WHERE parent_id = ? AND owner_id = ?").bind(id, ownerId).first<{ total: number }>(),
       env.DB.prepare("SELECT COUNT(*) AS total FROM shortcuts WHERE project_id = ?").bind(id).first<{ total: number }>(),
-      env.DB.prepare("SELECT COUNT(*) AS total FROM project_dependencies WHERE owner_id = ? AND (project_id = ? OR depends_on_project_id = ?)").bind(ownerId, id, id).first<{ total: number }>()
+      env.DB.prepare("SELECT COUNT(*) AS total FROM project_dependencies WHERE owner_id = ? AND (project_id = ? OR depends_on_project_id = ?)").bind(ownerId, id, id).first<{ total: number }>(),
+      env.DB.prepare("SELECT COUNT(*) AS total FROM resource_inventory WHERE owner_id = ? AND workspace_id = ?").bind(ownerId, id).first<{ total: number }>(),
+      env.DB.prepare("SELECT COUNT(*) AS total FROM tasks WHERE owner_id = ? AND workspace_id = ?").bind(ownerId, id).first<{ total: number }>()
     ]);
     if ((children?.total ?? 0) > 0) {
       return json({ error: "Move or delete child workspaces before deleting this workspace.", code: "project_has_children" }, 409);
     }
-    if ((shortcuts?.total ?? 0) > 0 || (dependencies?.total ?? 0) > 0) {
+    if ((shortcuts?.total ?? 0) > 0 || (dependencies?.total ?? 0) > 0 ||
+        (linkedResources?.total ?? 0) > 0 || (linkedTasks?.total ?? 0) > 0) {
       return json({
-        error: "Remove this project's shortcuts and project-dependency links before deleting it. No related records were removed.",
+        error: "Unlink this project's shortcuts, dependencies, provider resources, and tasks before deleting it. No related records or associations were removed.",
         code: "project_has_associations",
         shortcuts: shortcuts?.total ?? 0,
-        dependencies: dependencies?.total ?? 0
+        dependencies: dependencies?.total ?? 0,
+        linked_resources: linkedResources?.total ?? 0,
+        linked_tasks: linkedTasks?.total ?? 0
       }, 409);
     }
 
