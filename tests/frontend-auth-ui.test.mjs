@@ -41,7 +41,8 @@ test("workspace bootstrap exposes fatal browser errors and has a visible startup
   assert.match(app, /window\.addEventListener\("error", \(event\) =>/);
   assert.match(app, /event\?\.type === "error" && target !== window/);
   assert.match(app, /window\.addEventListener\("unhandledrejection", \(event\) => report\(event, event\.reason\)\)/);
-  assert.match(app, /Workspace startup is taking longer than expected/);\n  assert.match(app, /reason\?\.message \|\| event\?\.message/);\n  assert.match(app, /safePath\(event\?\.filename \|\| target\?\.src/);
+  assert.match(app, /Workspace startup is taking longer than expected/);
+  assert.match(app, /reason\?\.message \|\| event\?\.message/);\n  assert.match(app, /safePath\(event\?\.filename \|\| target\?\.src/);
   assert.match(app, /setFrontendRuntimeStatus\("Workspace access verified/);
   assert.match(app, /The workspace returned an unreadable status response/);
 });
