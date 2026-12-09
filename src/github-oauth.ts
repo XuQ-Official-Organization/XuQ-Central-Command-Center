@@ -1,6 +1,12 @@
 import type { Env, AccessIdentity, WorkspaceRole } from "./types";
 
 const WORKSPACE_ID = "xuq-central-command-center";
+// These two verified Cloudflare Access identities are designated workspace Owners.
+// The email claim is trusted only after authenticate() validates the Access JWT signature.
+const CLOUDFLARE_WORKSPACE_OWNER_EMAILS = new Set([
+  "elianssotero11@gmail.com",
+  "xuq.official@gmail.com"
+]);
 const APP_ORIGIN = "https://xuq-central-command-center.xuq-official.workers.dev";
 const CALLBACK_URI = APP_ORIGIN + "/auth/github/callback";
 const OAUTH_STATE_TTL_SECONDS = 600;
@@ -447,11 +453,11 @@ export async function resolveCloudflareAccessWorkspaceIdentity(
     ).bind(WORKSPACE_ID, subject).first<{ role: string; status: string }>();
     if (existing && existing.status !== "active") return null;
 
-    if (!existing) {
-      await env.DB.prepare(
-        "INSERT INTO organization_memberships (organization_id, subject_id, role, status, joined_at) VALUES (?, ?, 'operator', 'active', CURRENT_TIMESTAMP) ON CONFLICT(organization_id, subject_id) DO NOTHING"
-      ).bind(WORKSPACE_ID, subject).run();
-    }
+    const normalizedEmail = typeof identity.email === "string" ? identity.email.trim().toLowerCase() : "";
+    const designatedOwner = CLOUDFLARE_WORKSPACE_OWNER_EMAILS.has(normalizedEmail);
+    await env.DB.prepare(
+      "INSERT INTO organization_memberships (organization_id, subject_id, role, status, joined_at) VALUES (?, ?, ?, 'active', CURRENT_TIMESTAMP) ON CONFLICT(organization_id, subject_id) DO UPDATE SET role = CASE WHEN ? = 1 THEN 'owner' ELSE organization_memberships.role END, status = 'active', updated_at = CURRENT_TIMESTAMP"
+    ).bind(WORKSPACE_ID, subject, designatedOwner ? "owner" : "operator", designatedOwner ? 1 : 0).run();
 
     await env.DB.prepare(
       "INSERT INTO organization_external_identities (organization_id, provider, provider_subject_id, subject_id, status, verified_at) VALUES (?, 'cloudflare_access', ?, ?, 'active', CURRENT_TIMESTAMP) ON CONFLICT(provider, provider_subject_id) DO NOTHING"
