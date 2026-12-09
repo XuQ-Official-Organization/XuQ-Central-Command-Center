@@ -2187,7 +2187,7 @@ const loadOrganizationInvitations = async () => {
   const organizationId = $("#organization-id").value.trim();
   const list = $("#organization-invitations");
   if (!organizationId) {
-    list.innerHTML = '<div class="integration-empty">Enter the owner-provisioned canonical organization ID to load invitations.</div>';
+    list.innerHTML = '<div class="integration-empty">Select an active organization above to load invitations.</div>';
     return;
   }
   list.innerHTML = '<div class="command-loading">Loading organization invitations…</div>';
@@ -2207,7 +2207,7 @@ const loadOrganizationMembers = async () => {
   const list = $("#organization-tenant-members");
   const audit = $("#organization-audit-events");
   if (organizationId.length < 16 || organizationId.length > 80) {
-    list.innerHTML = '<div class="integration-empty">Enter a valid owner-provisioned organization ID to load tenant members.</div>';
+    list.innerHTML = '<div class="integration-empty">Load your organizations above and select an active organization before loading members.</div>';
     audit.innerHTML = '<div class="integration-empty">Organization audit events require a provisioned tenant ID.</div>';
     return;
   }
@@ -2641,7 +2641,7 @@ $("#organization-invitation-form").addEventListener("submit", async (event) => {
   const button = form.querySelector('button[type="submit"]');
   const organizationId = $("#organization-id").value.trim();
   if (organizationId.length < 16 || organizationId.length > 80) {
-    $("#organization-invitations").textContent = "Enter a valid owner-provisioned organization ID.";
+    $("#organization-invitations").textContent = "Select an active organization above before loading invitations.";
     return;
   }
   button.disabled = true;

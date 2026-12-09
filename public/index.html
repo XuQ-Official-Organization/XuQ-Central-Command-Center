@@ -695,7 +695,7 @@
             <div id="organization-members" class="integration-list"><div class="loading">Loading workspace membership…</div></div>
             <div id="organization-membership-status" class="integration-empty"></div>
             <div class="integration-block-heading"><div><h3 id="organization-tenant-members-title">Organization members</h3><p>Manage active tenant memberships using server-enforced roles and last-owner protection.</p></div><button id="load-organization-members" class="secondary-button" type="button">Load members &amp; audit</button></div>
-            <div id="organization-tenant-members" class="integration-list"><div class="integration-empty">Enter the owner-provisioned organization ID below, then load members.</div></div>
+            <div id="organization-tenant-members" class="integration-list"><div class="integration-empty">Load your organizations above, select an active organization, then load members and audit events.</div></div>
             <div class="integration-block-heading"><div><h3 id="organization-audit-title">Organization audit trail</h3><p>Append-only membership and invitation governance events.</p></div></div>
             <div id="organization-audit-events" class="integration-list"><div class="integration-empty">Organization audit events have not been loaded.</div></div>
           </section>
@@ -709,7 +709,7 @@
               <button class="primary-button" type="submit">Create invitation</button>
             </form>
             <p id="organization-invitation-token" class="notice" role="status" aria-live="polite" hidden></p>
-            <div id="organization-invitations" class="integration-list"><div class="integration-empty">Enter the canonical organization ID to load invitations.</div></div>
+            <div id="organization-invitations" class="integration-list"><div class="integration-empty">Select an active organization above to load invitations.</div></div>
             <form id="organization-invitation-accept-form" class="admin-form">
               <label>One-time invitation token<input name="token" type="text" minlength="64" maxlength="64" pattern="[a-f0-9]{64}" required autocomplete="off"></label>
               <button class="secondary-button" type="submit">Accept invitation for signed-in account</button>
