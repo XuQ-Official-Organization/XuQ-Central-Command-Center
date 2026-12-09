@@ -1,20 +1,46 @@
-// Surface fatal browser startup failures instead of leaving the entire workspace
-// looking as though its API requests are still loading forever.
+// Surface fatal browser startup failures with a safe, actionable diagnostic.
+// Keep query strings and fragments out of the displayed location because they may
+// contain transient authentication or provider state.
 (() => {
-  const report = () => {
+  const safePath = (value) => {
+    if (!value) return "";
+    try { return new URL(value, window.location.href).pathname; }
+    catch { return String(value).split(/[?#]/, 1)[0].slice(0, 180); }
+  };
+  const report = (event, rejectionReason) => {
+    const target = event?.target;
+    if (event?.type === "error" && target !== window &&
+        target?.tagName !== "SCRIPT") return;
+
     const status = document.getElementById("frontend-runtime-status");
     if (!status) return;
+
+    const reason = rejectionReason ?? event?.error ?? null;
+    const detail = typeof reason === "string"
+      ? reason
+      : reason?.message || event?.message || "";
+    const location = safePath(event?.filename || target?.src || "");
+    const line = Number(event?.lineno || 0);
+    const column = Number(event?.colno || 0);
+    const position = location
+      ? location + (line ? ":" + line + (column ? ":" + column : "") : "")
+      : "";
+    const diagnostic = [
+      event?.type === "unhandledrejection" ? "Unhandled promise rejection" : "Browser runtime error",
+      detail ? String(detail).replace(/\s+/g, " ").slice(0, 240) : "",
+      position
+    ].filter(Boolean).join(" · ");
+
     status.hidden = false;
     status.dataset.state = "error";
-    status.textContent = "The workspace interface encountered a browser error and could not finish starting. Reload this page. If the issue continues, share this message with the workspace maintainer.";
+    status.dataset.errorSource = event?.type || "unknown";
+    status.textContent = "The workspace interface encountered a browser error and could not finish starting. Reload this page. If the issue continues, share this diagnostic with the workspace maintainer. Diagnostic: " + diagnostic;
+    console.error("[XûQ Central Command Center] Frontend startup failure:", diagnostic, reason || "");
   };
-  window.addEventListener("error", (event) => {
-    if (event.target !== window && event.target?.tagName !== "SCRIPT") return;
-    report();
-  }, true);
-  window.addEventListener("unhandledrejection", report);
+  window.addEventListener("error", (event) => report(event), true);
+  window.addEventListener("unhandledrejection", (event) => report(event, event.reason));
 })();
-
+ 
 // Capture navigation clicks before feature initialization so a later startup error
 // cannot leave every sidebar and mobile navigation control inert.
 (() => {
