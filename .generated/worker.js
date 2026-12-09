@@ -7272,8 +7272,15 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
         targetId,
         approvalId: request4.headers.get("X-Action-Approval-Id")
       });
+      const approvalMessages = {
+        workspace_owner_required: "Only an active workspace owner can make this provider connection change.",
+        explicit_approval_required: "No usable approval matched this exact action, target, workspace owner, requester/approver identity, risk, environment, expiry, and unused status.",
+        approval_mismatch: "The approval does not match the signed-in owner, requester, action, target, risk, or environment.",
+        approval_expired: "The matching owner approval has expired. Request a fresh approval before retrying.",
+        approval_already_consumed: "The matching owner approval has already been used and cannot be replayed."
+      };
       return decision.allowed ? null : json({
-        error: "A matching, unexpired owner approval is required for this credential change.",
+        error: approvalMessages[decision.reasonCode] ?? "The provider connection change was blocked by the approval policy.",
         code: decision.reasonCode
       }, 403);
     } catch {
@@ -9073,7 +9080,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
     const result = await env.DB.prepare(
       "SELECT id, requester_id, approver_id, action, target_type, target_id, provider_key, risk_level, environment, justification, status, requested_at, decided_at, expires_at, consumed_at, consumed_by, decision_reason FROM action_approvals WHERE owner_id = ? ORDER BY requested_at DESC LIMIT 100"
     ).bind(ownerId).all();
-    return json({ approvals: result.results });
+    return json({ approvals: result.results, actor_id: actorSubject });
   }
   if (request4.method === "GET" && path === "/api/approval-events") {
     const result = await env.DB.prepare(
@@ -9105,18 +9112,29 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
     const environment = environments.includes(String(body.environment)) ? String(body.environment) : "";
     if (!riskLevel || !environment) return json({ error: "Choose a supported risk level and environment." }, 400);
     try {
+      const action = cleanText(body.action, 120);
+      const targetType = cleanText(body.target_type, 100);
+      const targetId = cleanText(body.target_id, 240);
+      const providerKey = cleanText(body.provider_key, 64) || null;
+      const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+      const existingPending = await env.DB.prepare(
+        "SELECT id FROM action_approvals WHERE owner_id = ? AND requester_id = ? AND action = ? AND target_type = ? AND target_id = ? AND provider_key IS ? AND risk_level = ? AND environment = ? AND status = 'pending' AND expires_at > ? ORDER BY requested_at DESC LIMIT 1"
+      ).bind(ownerId, actorSubject, action, targetType, targetId, providerKey, riskLevel, environment, nowIso).first();
+      if (existingPending) return json({ id: existingPending.id, status: "pending", reused: true });
+      const providerConnectionApproval = action === "provider.connection.create" && targetType === "provider_catalog" && providerKey === targetId && ["cloudflare", "supabase", "vercel"].includes(providerKey ?? "");
       const id = await createActionApproval(env, {
         ownerId,
         requesterId: actorSubject,
-        action: cleanText(body.action, 120),
-        targetType: cleanText(body.target_type, 100),
-        targetId: cleanText(body.target_id, 240),
-        providerKey: cleanText(body.provider_key, 64) || null,
+        action,
+        targetType,
+        targetId,
+        providerKey,
         riskLevel,
         environment,
-        justification: cleanText(body.justification, 500)
+        justification: cleanText(body.justification, 500),
+        ...providerConnectionApproval ? { ttlMs: 30 * 60 * 1e3 } : {}
       });
-      return json({ id, status: "pending" }, 201);
+      return json({ id, status: "pending", reused: false }, 201);
     } catch (error) {
       return json({ error: error instanceof Error && error.message === "approval_request_invalid" ? "Complete the action and target details." : "The approval request could not be created." }, 400);
     }
@@ -9128,12 +9146,17 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
     if (!body || body.decision !== "approved" && body.decision !== "rejected") {
       return json({ error: "Choose approve or reject." }, 400);
     }
+    const pendingApproval = await env.DB.prepare(
+      "SELECT action, target_type FROM action_approvals WHERE id = ? AND owner_id = ? AND status = 'pending'"
+    ).bind(approvalDecisionMatch[1], ownerId).first();
+    const providerConnectionApproval = pendingApproval?.action === "provider.connection.create" && pendingApproval.target_type === "provider_catalog";
     const changed = await decideActionApproval(env, {
       ownerId,
       approverId: actorSubject,
       approvalId: approvalDecisionMatch[1],
       decision: body.decision,
-      reason: cleanText(body.reason, 500)
+      reason: cleanText(body.reason, 500),
+      ...providerConnectionApproval ? { ttlMs: 30 * 60 * 1e3 } : {}
     });
     if (!changed) return json({ error: "This approval is no longer pending or has expired." }, 409);
     return json({ ok: true, status: body.decision });
@@ -10189,7 +10212,7 @@ __name(authorizeWorkspaceRoute, "authorizeWorkspaceRoute");
 
 // src/index.ts
 import indexHtml from "./335b263a2e6431d13427b39677bbffb0b92c3480-index.html";
-import appJs from "./db6536ede2d8257e6b6caeedb6f7f88558414112-app.js.txt";
+import appJs from "./ebd42fc38bead998f5ac8ce9104c1b9625094b5e-app.js.txt";
 import stylesCss from "./ed0bf89b2eb6ebdbd8ae64d427e736323aad1fa9-styles.css.txt";
 import serviceWorker from "./329f05688b0504943f63baa16a24a5ad6fd93a2c-sw.js.txt";
 var securityHeaders = {
