@@ -329,3 +329,41 @@ test("organization tenant identity migration is additive, tenant-scoped, and pro
     assert.deepEqual(database.prepare("PRAGMA foreign_key_check").all(), []);
   } finally { database.close(); }
 });
+
+
+test("Project dependency listing rejects a foreign-owner project before reading its edges", async () => {
+  const service = await loadService("src/operations/project-dependency-service.ts");
+  const DB = missingOwnerRecordDb();
+  await assert.rejects(
+    service.listProjectDependencies({ DB }, "owner-b", "project-owned-by-a"),
+    /project_not_found/
+  );
+  assert.equal(DB.queries.length, 1);
+  assert.match(DB.queries[0].sql, /SELECT id FROM projects WHERE id = \? AND owner_id = \?/);
+  assert.deepEqual(DB.queries[0].values, ["project-owned-by-a", "owner-b"]);
+});
+
+test("Project dependency replacement rejects a foreign-owner parent before any dependency lookup or write", async () => {
+  const service = await loadService("src/operations/project-dependency-service.ts");
+  const DB = missingOwnerRecordDb();
+  await assert.rejects(
+    service.replaceProjectDependencies({ DB }, "owner-b", "owner-b", "project-owned-by-a", ["project-owned-by-b"]),
+    /project_not_found/
+  );
+  assert.equal(DB.queries.length, 1);
+  assert.match(DB.queries[0].sql, /SELECT id FROM projects WHERE id = \? AND owner_id = \?/);
+  assert.deepEqual(DB.queries[0].values, ["project-owned-by-a", "owner-b"]);
+});
+
+test("Project impact report cannot include a foreign-owner project identifier", async () => {
+  const service = await loadService("src/operations/project-dependency-service.ts");
+  const DB = missingOwnerRecordDb();
+  await assert.rejects(
+    service.getProjectImpactReport({ DB }, "owner-b", "project-owned-by-a"),
+    /project_not_found/
+  );
+  assert.equal(DB.queries.length, 2);
+  assert.match(DB.queries[0].sql, /FROM projects WHERE owner_id = \?/);
+  assert.match(DB.queries[1].sql, /FROM project_dependencies WHERE owner_id = \?/);
+  assert.deepEqual(DB.queries.map((query) => query.values), [["owner-b"], ["owner-b"]]);
+});
