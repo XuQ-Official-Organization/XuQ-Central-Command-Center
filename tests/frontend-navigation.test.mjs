@@ -715,3 +715,16 @@ test("Analytics page exposes the provider connection stacked chart from its exis
   assert.ok(js.includes("renderProviderConnectionStackedChart(state.analytics);"));
   assert.ok(js.includes("connectionsByProvider"));
 });
+
+
+test("Provider connection dialog close listener does not access its later lexical binding during startup", async () => {
+  const source = await readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8");
+  const served = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  for (const app of [source, served]) {
+    const listener = app.indexOf('$("#provider-connect-dialog").addEventListener("close"');
+    const declaration = app.indexOf('const projectDialog = $("#project-dialog"), shortcutDialog = $("#shortcut-dialog"), providerDialog = $("#provider-connect-dialog")');
+    assert.ok(listener >= 0, "provider dialog close listener binds through its DOM selector");
+    assert.ok(declaration > listener, "listener registration does not read providerDialog before initialization");
+    assert.doesNotMatch(app, /providerDialog\.addEventListener\("close"/);
+  }
+});
