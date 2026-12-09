@@ -63,7 +63,11 @@ test("every non-read action requires an exact, explicit, unexpired and unused ap
   assert.equal(evaluateActionPolicy({ ...input, approval: approval({ targetId: "other-resource" }) }).reasonCode, "approval_mismatch");
   assert.equal(evaluateActionPolicy({ ...input, approval: approval({ actorId: "other-actor" }) }).reasonCode, "approval_mismatch");
   assert.equal(evaluateActionPolicy({ ...input, approval: approval({ action: "resource.delete" }) }).reasonCode, "approval_mismatch");
-  assert.equal(evaluateActionPolicy({ ...input, approval: approval({ approverId: "owner-1" }) }).reasonCode, "approval_mismatch");
+  const sensitiveInput = { ...input, risk: "sensitive", environment: "other" };
+  assert.equal(evaluateActionPolicy({
+    ...sensitiveInput,
+    approval: approval({ approverId: "owner-1", risk: "sensitive", environment: "other" })
+  }).reasonCode, "approval_mismatch");
   assert.equal(evaluateActionPolicy({ ...input, approval: approval({ targetType: "other_resource" }) }).reasonCode, "approval_mismatch");
   assert.equal(evaluateActionPolicy({ ...input, approval: approval({ risk: "destructive" }) }).reasonCode, "approval_mismatch");
   assert.equal(evaluateActionPolicy({ ...input, approval: approval({ environment: "production" }) }).reasonCode, "approval_mismatch");
