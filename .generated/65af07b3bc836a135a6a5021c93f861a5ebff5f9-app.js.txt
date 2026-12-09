@@ -272,6 +272,19 @@ if (initialGitHubInstall) {
   showNotice(initialGitHubInstall === "connected" ? "GitHub App installed and organization connected. Run a health check and discover its repositories." : initialGitHubInstall === "cancelled" ? "GitHub App installation was cancelled." : "GitHub App installation could not be completed. Confirm the App setup URL and required Worker configuration, then retry.");
   history.replaceState({}, "", window.location.pathname + window.location.hash);
 }
+const initialAuthResult = new URLSearchParams(window.location.search).get("auth");
+const authResultMessages = {
+  cancelled: "GitHub sign-in was cancelled. You can retry when ready.",
+  invalid_state: "GitHub sign-in could not be verified because the security state did not match. Start sign-in again.",
+  expired: "The GitHub sign-in attempt expired before it could be completed. Start sign-in again.",
+  upstream_error: "GitHub could not complete the sign-in request. Retry in a moment.",
+  denied: "GitHub verified the account, but it is not an active Owner of XuQ-Official-Organization. Use an eligible organization Owner account.",
+  unavailable: "GitHub sign-in could not complete because a required workspace service or configuration was unavailable. Retry; if it persists, share this message with the maintainer."
+};
+if (initialAuthResult && Object.hasOwn(authResultMessages, initialAuthResult)) {
+  showNotice(authResultMessages[initialAuthResult]);
+  history.replaceState({}, "", window.location.pathname + window.location.hash);
+}
 const remember = (id) => {
   state.recent = [id, ...state.recent.filter((item) => item !== id)].slice(0, 30);
   localStorage.setItem("xuq-central-command-center-recent", JSON.stringify(state.recent));
