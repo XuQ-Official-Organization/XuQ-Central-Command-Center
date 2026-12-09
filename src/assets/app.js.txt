@@ -697,13 +697,22 @@ const loadIntegrations = async (append = false) => {
   const notice = $("#integrations-notice");
   try {
     const offset = append ? state.resourceOffset : 0;
-    const [providers, connections, resources, sync, audit] = await Promise.all([
+    const [providersResult, connectionsResult, resourcesResult, syncResult, auditResult] = await Promise.allSettled([
       api("/api/providers"),
       api("/api/provider-connections"),
       api("/api/resources?limit=50&offset="+offset+"&q="+encodeURIComponent($("#resource-inventory-search")?.value || "")+"&provider="+encodeURIComponent($("#resource-provider-filter")?.value || "")+"&status="+encodeURIComponent($("#resource-status-filter")?.value || "")+"&lifecycle="+encodeURIComponent($("#resource-lifecycle-filter")?.value || "")+"&environment="+encodeURIComponent($("#resource-environment-filter")?.value || "")),
       api("/api/provider-sync-state"),
       api("/api/audit-events")
     ]);
+    const requiredResults = [providersResult, connectionsResult, resourcesResult, syncResult];
+    const failedRequired = requiredResults.find((result) => result.status === "rejected");
+    if (failedRequired) throw failedRequired.reason;
+    const providers = providersResult.value;
+    const connections = connectionsResult.value;
+    const resources = resourcesResult.value;
+    const sync = syncResult.value;
+    const audit = auditResult.status === "fulfilled" ? auditResult.value : { events: [] };
+    const auditRestricted = auditResult.status === "rejected";
     state.integrationData = { providers: providers.providers || [], connections: connections.connections || [], resources: resources.resources || [], total: resources.total || 0, nextOffset: resources.next_offset, sync: sync.sync || [], events: audit.events || [] };
     if (append && state._resourceRows) state.integrationData.resources = [...state._resourceRows, ...state.integrationData.resources];
     state._resourceRows = state.integrationData.resources;
@@ -753,9 +762,11 @@ const loadIntegrations = async (append = false) => {
     );
     filterIntegrations();
     $("#integrations-checked").textContent="Last checked: "+new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"short"}).format(new Date());
-    notice.textContent="";
+    notice.textContent = auditRestricted
+      ? "Inventory loaded. Audit history is restricted to workspace administrators; ask an administrator to review audit events."
+      : "";
   } catch(error) {
-    notice.textContent=error.message+" If the provider inventory migration has not been approved and applied, these tables are not available yet.";
+    notice.textContent=error.message;
   }
 };
 
