@@ -146,6 +146,7 @@ test("GitHub callback grants a session only to an active organization Owner and 
     assert.ok(store.session.access_token_ciphertext);
     assert.notEqual(store.session.access_token_ciphertext, "mock-github-token");
     assert.equal(fetchCalls.length, 3);
+    assert.ok(fetchCalls.every(({ init }) => init.signal instanceof AbortSignal), "all GitHub identity and token requests must have bounded abort signals");
     const cookie = response.headers.get("Set-Cookie");
     const sessionId = parseCookie(cookie, SESSION_COOKIE);
     assert.match(cookie, /HttpOnly/);

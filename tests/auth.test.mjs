@@ -29,12 +29,14 @@ const setup = async () => {
   const jwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
   jwk.kid = "key-1";
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async (url) => {
+  const fetchCalls = [];
+  globalThis.fetch = async (url, init = {}) => {
+    fetchCalls.push({ url: String(url), init });
     assert.equal(String(url), "https://team.example.cloudflareaccess.com/cdn-cgi/access/certs");
     return new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
   };
   return {
-    pair, originalFetch,
+    pair, originalFetch, fetchCalls,
     env: { ACCESS_TEAM_DOMAIN: "team.example.cloudflareaccess.com", ACCESS_AUD: "audience-1" },
     restore() { globalThis.fetch = originalFetch; }
   };
@@ -54,6 +56,8 @@ test("Cloudflare Access authentication accepts only a valid signed token with ma
       headers: { "Cf-Access-Jwt-Assertion": token }
     }), state.env);
     assert.deepEqual(result, { sub: "owner-123", email: "owner@example.com" });
+    assert.equal(state.fetchCalls.length, 1);
+    assert.ok(state.fetchCalls[0].init.signal instanceof AbortSignal);
   } finally {
     state.restore();
   }
