@@ -40,6 +40,7 @@ const isViewerAllowedOperation = (method: string, path: string): boolean =>
 
 const isAdministratorOperation = (method: string, path: string): boolean => {
   const verb = method.toUpperCase();
+  if (path === "/api/admin" || path === "/api/admin/overview") return true;
   if (path.startsWith("/api/admin/") && !isReadMethod(verb)) return true;
   if (path === "/api/organization-invitations" && !isReadMethod(verb)) return true;
   if (/^\/api\/organization-invitations\/[^/]+$/.test(path) &&
