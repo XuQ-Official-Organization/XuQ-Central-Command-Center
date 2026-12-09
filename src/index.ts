@@ -11,6 +11,7 @@ import {
   handleWorkspaceLogout
 } from "./cloudflare-access-session";
 import { handleApi } from "./api";
+import { captureScheduledAnalyticsSnapshots } from "./operations/analytics-snapshot-service";
 import type { Env } from "./types";
 import { authorizeWorkspaceRoute } from "./security/workspace-route-policy";
 import indexHtml from "../public/index.html";
@@ -72,6 +73,21 @@ const staticAsset = (pathname: string): Response => {
 };
 
 export default {
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil((async () => {
+      const result = await captureScheduledAnalyticsSnapshots(env, controller.scheduledTime);
+      console.log(JSON.stringify({
+        event: "analytics_snapshot_schedule",
+        scheduled_at: new Date(controller.scheduledTime).toISOString(),
+        ...result
+      }));
+    })().catch((error: unknown) => {
+      console.error(JSON.stringify({
+        event: "analytics_snapshot_schedule_failed",
+        error: error instanceof Error ? error.message : "unknown_error"
+      }));
+    }));
+  },
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/auth/github/start") {
