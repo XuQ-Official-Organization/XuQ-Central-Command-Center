@@ -94,6 +94,10 @@ __name(authenticate, "authenticate");
 
 // src/github-oauth.ts
 var WORKSPACE_ID = "xuq-central-command-center";
+var CLOUDFLARE_WORKSPACE_OWNER_EMAILS = /* @__PURE__ */ new Set([
+  "elianssotero11@gmail.com",
+  "xuq.official@gmail.com"
+]);
 var APP_ORIGIN = "https://xuq-central-command-center.xuq-official.workers.dev";
 var CALLBACK_URI = APP_ORIGIN + "/auth/github/callback";
 var OAUTH_STATE_TTL_SECONDS = 600;
@@ -410,11 +414,11 @@ async function resolveCloudflareAccessWorkspaceIdentity(env, identity) {
       "SELECT role, status FROM organization_memberships WHERE organization_id = ? AND subject_id = ? LIMIT 1"
     ).bind(WORKSPACE_ID, subject).first();
     if (existing && existing.status !== "active") return null;
-    if (!existing) {
-      await env.DB.prepare(
-        "INSERT INTO organization_memberships (organization_id, subject_id, role, status, joined_at) VALUES (?, ?, 'operator', 'active', CURRENT_TIMESTAMP) ON CONFLICT(organization_id, subject_id) DO NOTHING"
-      ).bind(WORKSPACE_ID, subject).run();
-    }
+    const normalizedEmail = typeof identity.email === "string" ? identity.email.trim().toLowerCase() : "";
+    const designatedOwner = CLOUDFLARE_WORKSPACE_OWNER_EMAILS.has(normalizedEmail);
+    await env.DB.prepare(
+      "INSERT INTO organization_memberships (organization_id, subject_id, role, status, joined_at) VALUES (?, ?, ?, 'active', CURRENT_TIMESTAMP) ON CONFLICT(organization_id, subject_id) DO UPDATE SET role = CASE WHEN ? = 1 THEN 'owner' ELSE organization_memberships.role END, status = 'active', updated_at = CURRENT_TIMESTAMP"
+    ).bind(WORKSPACE_ID, subject, designatedOwner ? "owner" : "operator", designatedOwner ? 1 : 0).run();
     await env.DB.prepare(
       "INSERT INTO organization_external_identities (organization_id, provider, provider_subject_id, subject_id, status, verified_at) VALUES (?, 'cloudflare_access', ?, ?, 'active', CURRENT_TIMESTAMP) ON CONFLICT(provider, provider_subject_id) DO NOTHING"
     ).bind(WORKSPACE_ID, subject, subject).run();
