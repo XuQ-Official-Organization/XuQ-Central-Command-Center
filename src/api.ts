@@ -2833,9 +2833,6 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
   }
   if (projectMatch && request.method === "DELETE") {
     const id = projectMatch[1]!;
-    if (actorRole !== "owner") {
-      return json({ error: "Only an active workspace Owner can delete a project.", code: "workspace_owner_required" }, 403);
-    }
     try {
       const result = await deleteProjectWithApproval(env, {
         ownerId,
