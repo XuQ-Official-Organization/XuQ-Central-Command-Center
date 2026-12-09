@@ -152,14 +152,13 @@ test("workspace filters do not expose resources belonging to excluded ancestor w
 
 
 
-test("new owner starter portfolio is collision-safe and hierarchically seeded", async () => {
+test("project registry remains database-driven and never reseeds a fixed starter portfolio", async () => {
   const db = await readFile(new URL("../src/db.ts", import.meta.url), "utf8");
-  assert.match(db, /ownerScopedSeedId/);
-  assert.match(db, /crypto\.subtle\.digest\("SHA-256"/);
-  assert.match(db, /INSERT OR IGNORE INTO projects/);
-  assert.match(db, /"checkmaitrex".*"CheckmaîtréX".*"business".*"xuq"/);
-  assert.match(db, /"auxqent".*"aûXQént".*"system".*"xuq"/);
-  assert.match(db, /parentKey \? ids\.get\(parentKey\) : null/);
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  assert.match(db, /FROM projects WHERE owner_id = \?/);
+  assert.doesNotMatch(db, /ownerScopedSeedId|DEFAULT_PROJECTS|ensureOwnerData/);
+  assert.doesNotMatch(api, /ensureOwnerData\s*\(/);
+  assert.doesNotMatch(db, /CheckmaîtréX|aûXQént/);
 });
 
 test("resource registry stores and filters environment and provider metadata", async () => {
