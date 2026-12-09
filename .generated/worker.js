@@ -10151,7 +10151,7 @@ __name(authorizeWorkspaceRoute, "authorizeWorkspaceRoute");
 
 // src/index.ts
 import indexHtml from "./57c23a2a112000132d28d0dba23b7d5cf2616d59-index.html";
-import appJs from "./2004fa975c0ad1295c5c8b76993074cdf1dcb426-app.js.txt";
+import appJs from "./05bcee5a66573f31c2d05af5bf85b42e83d10d77-app.js.txt";
 import stylesCss from "./ed0bf89b2eb6ebdbd8ae64d427e736323aad1fa9-styles.css.txt";
 import serviceWorker from "./329f05688b0504943f63baa16a24a5ad6fd93a2c-sw.js.txt";
 var securityHeaders = {
