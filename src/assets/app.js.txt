@@ -94,6 +94,9 @@
     const button = target?.closest("button[data-view]") || null;
     if (!button) return;
     const view = button.dataset.view;
+    // Every module opens at its own top-level context instead of inheriting the
+    // previous view's document scroll position.
+    window.scrollTo(0, 0);
     const navigate = window.__xuqNavigateView;
     const showFallbackView = () => {
       // Keep navigation usable if the main view transition throws during recovery.
