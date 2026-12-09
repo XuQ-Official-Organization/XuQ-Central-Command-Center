@@ -54,3 +54,17 @@ test("Organization member controls remain responsive and Worker CSS stays synchr
   assert.match(styles, /\.organization-member-controls/);
   assert.match(styles, /@media\(max-width:640px\).*organization-member-controls/s);
 });
+
+
+test("Organization member and invitation empty states guide users to the organization selector instead of a read-only ID field", async () => {
+  const [html, app] = await Promise.all([
+    readFile(new URL("../public/index.html", import.meta.url), "utf8"),
+    readFile(new URL("../public/app.js", import.meta.url), "utf8")
+  ]);
+  assert.match(html, /Load your organizations above, select an active organization, then load members and audit events/);
+  assert.match(html, /Select an active organization above to load invitations/);
+  assert.match(html, /id="organization-id"[^>]*readonly/);
+  assert.match(app, /Load your organizations above and select an active organization before loading members/);
+  assert.match(app, /Select an active organization above before loading invitations/);
+  assert.doesNotMatch(html + app, /Enter (?:the )?(?:owner-provisioned|canonical) organization ID/);
+});
