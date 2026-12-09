@@ -71,16 +71,13 @@ function createEnv({ receipt = null, failBatch = false, receiptAfterBatch = null
               ...statement,
               async first() {
                 if (sql.includes("FROM organization_memberships")) {
-                  return values[0] === values[1] ? { allowed: 1 } : null;
-                }
-                if (sql.includes("FROM organization_memberships")) {
-                  return values[0] === values[1] ? { allowed: 1 } : null;
+                  return values[1] === "approval-owner" || values[0] === values[1] ? { allowed: 1 } : null;
                 }
                 if (sql.includes("FROM action_approvals")) {
                   return approval ? {
-                    id: values[0], owner_id: values[1], requester_id: values[2], approver_id: values[3],
-                    action: values[4], target_type: values[5], target_id: values[6],
-                    risk_level: values[7], environment: values[8],
+                    id: values[0], owner_id: values[1], requester_id: values[2], approver_id: "approval-owner",
+                    action: values[3], target_type: values[4], target_id: values[5],
+                    risk_level: values[6], environment: values[7],
                     decided_at: "2026-12-07T00:00:00.000Z",
                     expires_at: "2026-12-08T00:00:00.000Z",
                     consumed_at: null
@@ -150,11 +147,11 @@ test("restores valid records in one atomic owner-scoped batch with fresh ID rema
   assert.ok(env.lastBatch.some((statement) => statement.values.includes("destination-owner")));
   const approvalLookup = env.prepared.find((statement) => statement.sql.includes("FROM action_approvals"));
   assert.ok(approvalLookup);
-  assert.equal(approvalLookup.values[4], "backup.restore");
-  assert.equal(approvalLookup.values[5], "backup");
-  assert.equal(approvalLookup.values[6], result.source_sha256);
+  assert.equal(approvalLookup.values[3], "backup.restore");
+  assert.equal(approvalLookup.values[4], "backup");
+  assert.equal(approvalLookup.values[5], result.source_sha256);
+  assert.equal(approvalLookup.values[6], "production");
   assert.equal(approvalLookup.values[7], "production");
-  assert.equal(approvalLookup.values[8], "production");
   assert.ok(env.prepared.some((statement) => statement.sql.includes("UPDATE action_approvals SET status = 'consumed'")));
   const membershipIndex = env.lastBatch.findIndex((statement) => /INSERT OR IGNORE INTO admin_memberships/.test(statement.sql));
   const auditIndex = env.lastBatch.findIndex((statement) => /INSERT INTO admin_audit_events/.test(statement.sql));
