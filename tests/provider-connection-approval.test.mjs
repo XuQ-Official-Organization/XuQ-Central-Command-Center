@@ -27,8 +27,8 @@ test("provider connection opens only after approval and auto-prepares a correctl
   assert.match(api, /action === "provider\.connection\.create"/);
   assert.match(api, /targetType === "provider_catalog"/);
   assert.match(api, /providerKey === targetId/);
-  assert.match(api, /risk_level: "sensitive"/);
-  assert.match(api, /environment: "other"/);
+  assert.match(app, /risk_level: "sensitive"/);
+  assert.match(app, /environment: "other"/);
 });
 
 test("automatically prepared approval requests are owner/requester scoped, deduplicated, and time-limited", async () => {
