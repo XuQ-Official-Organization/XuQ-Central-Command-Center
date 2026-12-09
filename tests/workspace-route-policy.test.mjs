@@ -116,7 +116,7 @@ const routeCases = [
   ["PUT", "/api/projects/project-1/dependencies", "operator"],
   ["POST", "/api/projects", "operator"],
   ["PATCH", "/api/projects/project-1", "operator"],
-  ["DELETE", "/api/projects/project-1", "operator"],
+  ["DELETE", "/api/projects/project-1", "owner"],
   ["POST", "/api/shortcuts", "operator"],
   ["PATCH", "/api/shortcuts/shortcut-1", "operator"],
   ["DELETE", "/api/shortcuts/shortcut-1", "operator"],
@@ -210,6 +210,16 @@ test("unclassified mutation routes fail closed for every non-owner role", async 
   }
   assert.equal(authorizeWorkspaceRoute("GET", "/api/unregistered/read", "viewer").allowed, true);
   assert.equal(authorizeWorkspaceRoute("OPTIONS", "/api/unregistered/write", "viewer").allowed, true);
+});
+
+test("project deletion is restricted to Owners while project reads and reversible edits retain their existing roles", async () => {
+  const { authorizeWorkspaceRoute } = await load();
+  assert.equal(authorizeWorkspaceRoute("GET", "/api/projects", "operator").allowed, true);
+  assert.equal(authorizeWorkspaceRoute("PATCH", "/api/projects/project-1", "operator").allowed, true);
+  assert.equal(authorizeWorkspaceRoute("DELETE", "/api/projects/project-1", "owner").allowed, true);
+  for (const role of ["viewer", "operator", "administrator"]) {
+    assert.equal(authorizeWorkspaceRoute("DELETE", "/api/projects/project-1", role).reason, "owner_required");
+  }
 });
 
 test("known operator routes remain explicitly allowed while nearby unknown paths are denied", async () => {
