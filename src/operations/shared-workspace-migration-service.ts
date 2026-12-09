@@ -234,7 +234,12 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
     const unexpectedRows = tableCounts.reduce((sum, item) => sum + item.unexpectedRows, 0);
     const projectTable = tableCounts.find((item) => item.table === "projects");
     const projectCount = (projectTable?.legacyRows ?? 0) + (projectTable?.canonicalRows ?? 0);
-    const controlPlaneRows = (legacyRows + canonicalRows) - projectCount;
+    const controlPlaneRows = Object.keys(EXPECTED_CANONICAL_BASELINE)
+      .filter((table) => table !== "projects")
+      .reduce((sum, table) => {
+        const item = tableCounts.find((candidate) => candidate.table === table);
+        return sum + (item?.legacyRows ?? 0) + (item?.canonicalRows ?? 0);
+      }, 0);
     const resourceInventoryRows = tableCounts.find((item) => item.table === "resource_inventory")?.legacyRows ?? 0;
     const notes: string[] = [];
 
