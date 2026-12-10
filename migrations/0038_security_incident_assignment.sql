@@ -26,6 +26,7 @@ WHEN NEW.issue_code LIKE 'security:%'
   AND NEW.assigned_to_subject IS NOT NULL
   AND NOT EXISTS (
     SELECT 1 FROM organization_memberships m
+    JOIN organizations o ON o.id = m.organization_id AND o.status = 'active'
     WHERE m.organization_id = NEW.owner_id
       AND m.subject_id = NEW.assigned_to_subject
       AND m.status = 'active'
