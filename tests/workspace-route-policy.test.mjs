@@ -296,3 +296,18 @@ test("security incident records, history and lifecycle are restricted to adminis
     assert.equal(authorizeWorkspaceRoute(method, path, "viewer").reason, "administrator_required");
   }
 });
+
+
+test("Security incident assignment, notes and response history remain administrator-only", async () => {
+  const { authorizeWorkspaceRoute } = await load();
+  for (const [method, path] of [
+    ["POST", "/api/security/incidents/incident-1/assign"],
+    ["POST", "/api/security/incidents/incident-1/notes"],
+    ["GET", "/api/security/incidents/incident-1/events"]
+  ]) {
+    assert.equal(authorizeWorkspaceRoute(method, path, "owner").allowed, true);
+    assert.equal(authorizeWorkspaceRoute(method, path, "administrator").allowed, true);
+    assert.equal(authorizeWorkspaceRoute(method, path, "operator").reason, "administrator_required");
+    assert.equal(authorizeWorkspaceRoute(method, path, "viewer").reason, "administrator_required");
+  }
+});
