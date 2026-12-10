@@ -254,3 +254,41 @@ test("disabled automation notification preference suppresses recipient lookup an
   assert.equal(calls.length, 1);
   assert.equal(batches.length, 0);
 });
+
+
+test("security event notifications honor the security preference and reach other active Owners and Administrators", async () => {
+  const { createSecurityEventNotifications } = await loadService();
+  const { env, calls, batches } = makeEnv({ batchChanges: [1, 1, 0, 0] });
+  const created = await createSecurityEventNotifications(env, {
+    ownerId: "workspace-1", actorSubject: "owner-a",
+    eventKey: "provider-health:connection-1:credential_invalid:2026-12-10",
+    eventType: "security.provider_connection.health_check_failed",
+    targetType: "provider_connection", targetId: "connection-1",
+    title: "Provider connection check failed", message: "Review the connection and credential status."
+  });
+  assert.equal(created, 1);
+  assert.match(calls[0].sql, /in_app_security/);
+  assert.match(calls[1].sql, /role IN \('owner','administrator'\)/);
+  assert.match(calls[1].sql, /m\.status = 'active'/);
+  assert.match(calls[1].sql, /o\.status = 'active'/);
+  assert.match(calls[1].sql, /m\.subject_id <> \?/);
+  assert.deepEqual(calls[1].values, ["workspace-1", "owner-a"]);
+  assert.match(batches[0][0].sql, /'security'/);
+  assert.match(batches[0][0].sql, /INSERT OR IGNORE INTO in_app_notifications/);
+  assert.match(batches[0][1].sql, /WHERE changes\(\) = 1/);
+});
+
+test("disabled security notifications suppress recipient lookup and writes", async () => {
+  const { createSecurityEventNotifications } = await loadService();
+  const { env, calls, batches } = makeEnv({ preferences: 0 });
+  const created = await createSecurityEventNotifications(env, {
+    ownerId: "workspace-1", actorSubject: "owner-a",
+    eventKey: "provider-health:connection-1:credential_invalid:2026-12-10",
+    eventType: "security.provider_connection.health_check_failed",
+    targetType: "provider_connection", targetId: "connection-1",
+    title: "Provider connection check failed", message: "Review the connection."
+  });
+  assert.equal(created, 0);
+  assert.equal(calls.length, 1);
+  assert.equal(batches.length, 0);
+});
