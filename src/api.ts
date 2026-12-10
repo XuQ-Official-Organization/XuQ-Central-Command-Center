@@ -3249,11 +3249,12 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
 
   if (request.method === "PATCH" && path === "/api/admin/notifications") {
     const body = await readSmallJson(request);
-    if (!body || [body.tasks, body.approvals, body.security, body.automation].some((value) => typeof value !== "boolean")) return json({ error: "All in-app notification settings must be boolean values." }, 400);
+    if (!body || [body.tasks, body.approvals, body.security, body.automation, body.announcements].some((value) => typeof value !== "boolean")) return json({ error: "All in-app notification settings must be boolean values." }, 400);
     try {
       const notifications = await updateAdminNotifications(env, ownerId, actorSubject, {
         tasks: body.tasks === true, approvals: body.approvals === true,
-        security: body.security === true, automation: body.automation === true
+        security: body.security === true, automation: body.automation === true,
+        announcements: body.announcements === true
       });
       return json({ notifications });
     } catch { return json({ error: "Notification preferences could not be saved." }, 400); }
