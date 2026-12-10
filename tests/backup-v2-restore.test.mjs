@@ -137,6 +137,7 @@ test("restores valid records in one atomic owner-scoped batch with fresh ID rema
   assert.match(env.lastBatch[0].sql, /UPDATE action_approvals SET status = 'consumed'/);
   assert.match(env.lastBatch[0].sql, /EXISTS \(SELECT 1 FROM organization_memberships/);
   assert.match(env.lastBatch[1].sql, /INSERT INTO backup_restore_receipts .* SELECT/);
+  assert.match(env.lastBatch[1].sql, /WHERE changes\(\) = 1 AND EXISTS/);
   assert.match(env.lastBatch.at(-1).sql, /INSERT INTO admin_audit_events/);
 
   const projectStatement = env.lastBatch.find((statement) => /INSERT INTO projects/.test(statement.sql));
