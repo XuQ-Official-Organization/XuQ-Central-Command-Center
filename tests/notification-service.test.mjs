@@ -200,7 +200,7 @@ test("task events notify other active workspace members with event-level dedupli
   assert.match(calls[1].sql, /m\.subject_id <> \?/);
   assert.deepEqual(calls[1].values, ["workspace-1", "operator-a"]);
   assert.match(batches[0][0].sql, /'tasks'/);
-  assert.equal(batches[0][0].values[9], "task-event:task-event-1");
+  assert.equal(batches[0][0].values[7], "task-event:task-event-1");
   assert.equal(batches[0][0].values[3], "task.created");
 });
 
