@@ -46,7 +46,7 @@ import type { ConversationContextType, ConversationStatus } from "./operations/m
 import { createMCPServer, listMCPRegistry, previewMCPTool, registerMCPToolMetadata, revokeMCPServerCredential, revokeMCPServer, storeMCPServerCredential, updateMCPServerReview } from "./operations/mcp-registry-service";
 import type { MCPServerStatus, MCPToolRisk, MCPTransport, MCPTrustLevel } from "./operations/mcp-registry-service";
 import { getAdminControlPlane, updateAdminNotifications, updateAdminPreferences, updateAdminProfile } from "./operations/admin-service";
-import { createApprovalNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
+import { createApprovalNotifications, createMonitoringIncidentNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
 import { enforceApiRateLimit } from "./security/rate-limit";
 import { buildBackupV2Envelope } from "./operations/backup-v2-export";
@@ -769,6 +769,13 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
   if (request.method === "POST" && path === "/api/monitoring/evaluate") {
     try {
       const result = await evaluateMonitoringIncidents(env, ownerId, actorSubject);
+      try {
+        await createMonitoringIncidentNotifications(env, {
+          ownerId, actorSubject, incidents: result.incidents
+        });
+      } catch {
+        // Monitoring evaluation must remain available if notification storage is unavailable.
+      }
       return json(result);
     } catch {
       return json({ error: "Monitoring evaluation could not be recorded. Confirm migration 0013 is available." }, 503);
