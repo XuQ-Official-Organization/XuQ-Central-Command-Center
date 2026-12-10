@@ -19,6 +19,16 @@ test("new and reused approval requests attempt best-effort notification delivery
   assert.match(approvalRoute, /must never block approval creation/);
 });
 
+test("monitoring evaluation emits best-effort notifications without blocking incident recording", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const route = api.slice(api.indexOf('if (request.method === "POST" && path === "/api/monitoring/evaluate")'),
+    api.indexOf("const monitoringIncidentEventsMatch"));
+  assert.match(route, /createMonitoringIncidentNotifications\(env/);
+  assert.match(route, /incidents: result\.incidents/);
+  assert.match(route, /notification storage is unavailable/);
+  assert.match(route, /return json\(result\)/);
+});
+
 test("notification service emits alerts only to active Owners other than the requester", async () => {
   const service = await readFile(new URL("../src/operations/notification-service.ts", import.meta.url), "utf8");
   assert.match(service, /m\.role = 'owner'/);
