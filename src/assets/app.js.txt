@@ -3361,7 +3361,7 @@ $("#announcement-form").addEventListener("submit", async (event) => {
     });
     form.reset();
     state.editingAnnouncementId = null;
-    $("#announcement-submit").textContent = "Save announcement draft";
+    $("#announcement-form").querySelector('button[type="submit"]').textContent = "Save announcement draft";
     $("#announcement-cancel-edit").hidden = true;
     $("#admin-notice").textContent = editingId ? "Announcement draft updated." : "Announcement draft saved. Publish it when ready.";
     await loadAnnouncements();
@@ -3385,7 +3385,7 @@ const handleAnnouncementAction = async (event) => {
     form.elements.title.value = item.title;
     form.elements.body.value = item.body;
     state.editingAnnouncementId = item.id;
-    $("#announcement-submit").textContent = "Update announcement draft";
+    $("#announcement-form").querySelector('button[type="submit"]').textContent = "Update announcement draft";
     $("#announcement-cancel-edit").hidden = false;
     form.scrollIntoView({ behavior: "smooth", block: "center" });
     form.elements.title.focus();
@@ -3408,7 +3408,7 @@ $("#announcement-cancel-edit").addEventListener("click", () => {
   const form = $("#announcement-form");
   form.reset();
   state.editingAnnouncementId = null;
-  $("#announcement-submit").textContent = "Save announcement draft";
+  $("#announcement-form").querySelector('button[type="submit"]').textContent = "Save announcement draft";
   $("#announcement-cancel-edit").hidden = true;
 });
 $("#admin-announcements-list").addEventListener("click", handleAnnouncementAction);
