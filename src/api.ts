@@ -23,6 +23,7 @@ import { createAgentRecoveryCase, createAgentTrustAssessment, createAgentVersion
 import type { AgentPermissionKey, AgentPermissionStatus, AgentRecoveryStatus } from "./operations/agent-governance-service";
 import type { AgentOperatingMode, AgentType, AgentStatus, AssignmentStatus } from "./operations/agent-service";
 import { serializeAuditEventsCsv } from "./operations/audit-export";
+import { listCorrelatedSecurityEvents } from "./operations/security-event-correlation-service";
 import { backfillKnowledgeSearchIndex, createKnowledgeDocument, getKnowledgeDocument, getKnowledgeFreshnessReport, getKnowledgeSearchIndexStatus, listKnowledgeDocuments, listKnowledgeEvents, listKnowledgeVersions, restoreKnowledgeVersion, updateKnowledgeDocument, verifyKnowledgeSearchIndex } from "./operations/knowledge-service";
 import { getAnalyticsOverview, getProjectAnalytics } from "./operations/analytics-service";
 import { captureAnalyticsSnapshot, listAnalyticsSnapshots } from "./operations/analytics-snapshot-service";
@@ -2989,6 +2990,21 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       "SELECT id, actor_id, action, target_type, target_id, provider_key, result, correlation_id, created_at FROM audit_events WHERE owner_id = ? ORDER BY created_at DESC, id DESC LIMIT 50"
     ).bind(ownerId).all<Record<string, unknown>>();
     return json({ events: result.results });
+  }
+
+  if (request.method === "GET" && path === "/api/security/events") {
+    const requestedHours = Number(url.searchParams.get("window_hours") ?? 24);
+    const requestedMinimum = Number(url.searchParams.get("minimum_events") ?? 3);
+    if (!Number.isSafeInteger(requestedHours) || requestedHours < 1 || requestedHours > 168 ||
+        !Number.isSafeInteger(requestedMinimum) || requestedMinimum < 2 || requestedMinimum > 20) {
+      return json({ error: "Choose a correlation window from 1 to 168 hours and a minimum event count from 2 to 20." }, 400);
+    }
+    try {
+      const events = await listCorrelatedSecurityEvents(env, ownerId, requestedHours, requestedMinimum);
+      return json({ events, window_hours: requestedHours, minimum_events: requestedMinimum });
+    } catch {
+      return json({ error: "Correlated security events are unavailable until the audit schema is ready." }, 503);
+    }
   }
 
   if (request.method === "GET" && path === "/api/security/credential-vault-status") {
