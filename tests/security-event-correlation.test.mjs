@@ -77,3 +77,17 @@ test("Security UI can open and update incidents without executing containment", 
   assert.match(html, /id="security-incidents"/);
   assert.match(html, /they do not execute containment actions/i);
 });
+
+
+test("Security incident API revalidates correlated evidence and uses owner-scoped append-only incident records", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const route = api.slice(api.indexOf('path === "/api/security/incidents"'), api.indexOf('path === "/api/security/credential-vault-status"'));
+  assert.match(route, /isSameOriginJson\(request, url\)/);
+  assert.match(route, /createSecurityIncidentFromCorrelatedEvent\(env, ownerId, actorSubject/);
+  assert.match(route, /return json\(\{ incident \}, 201\)/);
+  assert.match(route, /securityIncidentMatch/);
+  assert.match(route, /WHERE id = \? AND owner_id = \? AND issue_code LIKE 'security:%'/);
+  assert.match(route, /updateMonitoringIncident\(env, ownerId, actorSubject/);
+  assert.match(route, /listMonitoringIncidentEvents\(env, ownerId/);
+  assert.match(route, /Incident and append-only evidence remain authoritative/);
+});
