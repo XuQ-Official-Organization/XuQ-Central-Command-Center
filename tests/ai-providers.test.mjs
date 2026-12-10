@@ -110,6 +110,9 @@ test("AI Providers workspace keeps secret entry password-only and clearly disabl
   assert.ok(html.includes("Paid AI disabled · Model execution disabled · Budget $0"));
   assert.ok(html.includes('type="password"'));
   assert.ok(app.includes("loadAIProviders"));
+  assert.ok(app.includes("data-verify-ai-provider-credential"));
+  assert.ok(app.includes("ai_provider.connection.verify"));
+  assert.ok(app.includes("metadata only"));
   assert.ok(app.includes("Credential encrypted and stored"));
   assert.ok(app.includes("model execution remain disabled"));
   assert.ok(app.includes("configuration_ready"));
