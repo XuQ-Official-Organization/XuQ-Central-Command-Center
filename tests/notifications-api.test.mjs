@@ -52,3 +52,20 @@ test("task create and update emit best-effort recipient notifications after task
   assert.match(createRoute, /Task creation must remain available/);
   assert.match(updateRoute, /Task updates must remain committed/);
 });
+
+
+test("automation workflow, trigger, run planning, and cancellation attempt best-effort notifications", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  assert.match(api, /createAutomationNotifications/);
+  for (const eventType of [
+    "automation.workflow.created",
+    "automation.workflow.status.changed",
+    "automation.trigger.created",
+    "automation.run.planned",
+    "automation.run.cancelled"
+  ]) assert.ok(api.includes(eventType), "Missing automation notification event: " + eventType);
+  assert.match(api, /Workflow creation must remain committed if optional notification delivery fails/);
+  assert.match(api, /Workflow status changes must remain committed if optional notification delivery fails/);
+  assert.match(api, /Dry-run planning must remain committed if optional notification delivery fails/);
+  assert.match(api, /Run cancellation must remain committed if optional notification delivery fails/);
+});
