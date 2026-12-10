@@ -1,0 +1,31 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+test("notification API scopes inbox and read mutations to the authenticated actor", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  assert.match(api, /listInAppNotifications\(env, ownerId, actorSubject\)/);
+  assert.match(api, /markAllInAppNotificationsRead\(env, ownerId, actorSubject\)/);
+  assert.match(api, /markInAppNotificationRead\(env, ownerId, actorSubject, notificationReadMatch\[1\]!\)/);
+  assert.match(api, /path\.match\(\/\^\\\/api\\\/notifications\\\/\(\[\\w-\]\+\)\\\/read\$\//);
+});
+
+test("new and reused approval requests attempt best-effort notification delivery to other Owners", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const approvalRoute = api.slice(api.indexOf('if (request.method === "POST" && path === "/api/approvals")'),
+    api.indexOf("const approvalDecisionMatch"));
+  assert.equal((approvalRoute.match(/createApprovalNotifications\(env/g) || []).length, 2);
+  assert.match(approvalRoute, /requesterSubject: actorSubject/);
+  assert.match(approvalRoute, /catch \{/);
+  assert.match(approvalRoute, /must never block approval creation/);
+});
+
+test("notification service emits alerts only to active Owners other than the requester", async () => {
+  const service = await readFile(new URL("../src/operations/notification-service.ts", import.meta.url), "utf8");
+  assert.match(service, /m\.role = 'owner'/);
+  assert.match(service, /m\.status = 'active'/);
+  assert.match(service, /o\.status = 'active'/);
+  assert.match(service, /m\.subject_id <> \?/);
+  assert.match(service, /in_app_approvals/);
+  assert.match(service, /approval:\" \+ input\.approvalId/);
+});
