@@ -2404,6 +2404,7 @@ const loadAdmin = async () => {
     notificationForm.elements.approvals.checked = Number(notifications.in_app_approvals) === 1;
     notificationForm.elements.security.checked = Number(notifications.in_app_security) === 1;
     notificationForm.elements.automation.checked = Number(notifications.in_app_automation) === 1;
+    notificationForm.elements.announcements.checked = Number(notifications.in_app_announcements) === 1;
     $("#admin-roles").innerHTML = (result.roles || []).reduce((groups, item) => {
       const existing = groups.find((group) => group.role === item.role);
       if (existing) existing.permissions.push(item.permission_key);
@@ -3395,10 +3396,11 @@ $("#admin-notifications-form").addEventListener("submit", async (event) => {
   try {
     const data = {
       tasks: form.elements.tasks.checked, approvals: form.elements.approvals.checked,
-      security: form.elements.security.checked, automation: form.elements.automation.checked
+      security: form.elements.security.checked, automation: form.elements.automation.checked,
+      announcements: form.elements.announcements.checked
     };
     await api("/api/admin/notifications", { method: "PATCH", body: JSON.stringify(data) });
-    $("#admin-notice").textContent = "In-app notification preferences saved. No email or push delivery was configured.";
+    $("#admin-notice").textContent = "Workspace notification preferences saved. No email or push delivery was configured.";
     await loadAdmin();
   } catch (error) { $("#admin-notice").textContent = error.message; }
   finally { button.disabled = false; }
