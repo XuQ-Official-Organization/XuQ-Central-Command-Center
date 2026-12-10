@@ -135,7 +135,25 @@ test("workspace deletion is blocked while child workspaces exist", async () => {
   const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
   const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
   assert.match(api, /Move or delete child workspaces before deleting this workspace/);
+  assert.match(api, /authorizeDestructiveWorkspaceAction\("project\.delete", "project", id\)/);
+  assert.match(api, /X-Action-Approval-Id/);
+  assert.match(api, /INSERT INTO admin_audit_events/);
+  assert.match(api, /FROM resource_inventory WHERE owner_id = \? AND workspace_id = \?/);
+  assert.match(api, /FROM tasks WHERE owner_id = \? AND workspace_id = \?/);
   assert.match(app, /direct child workspace/);
+  assert.match(app, /approvalHeadersFor\(\s*"project\.delete"/);
+  assert.match(app, /riskLevel: "destructive"/);
+  assert.match(app, /headers:approvalHeaders/);
+  assert.match(app, /No project data was deleted/);
+});
+
+test("project deletion is guarded by SQLite against concurrent linked-record creation", async () => {
+  const migration = await readFile(new URL("../migrations/0034_project_delete_relationship_guards.sql", import.meta.url), "utf8");
+  assert.match(migration, /BEFORE DELETE ON projects/);
+  for (const table of ["projects child", "shortcuts shortcut", "project_dependencies dependency", "resource_inventory resource", "tasks task"]) {
+    assert.ok(migration.includes(table), "delete guard is missing " + table);
+  }
+  assert.match(migration, /RAISE\(ABORT, 'project_delete_relationships_present'\)/);
 });
 
 test("workspace parent picker excludes descendants to prevent invalid hierarchy edits", async () => {
@@ -152,14 +170,13 @@ test("workspace filters do not expose resources belonging to excluded ancestor w
 
 
 
-test("new owner starter portfolio is collision-safe and hierarchically seeded", async () => {
+test("project registry remains database-driven and never reseeds a fixed starter portfolio", async () => {
   const db = await readFile(new URL("../src/db.ts", import.meta.url), "utf8");
-  assert.match(db, /ownerScopedSeedId/);
-  assert.match(db, /crypto\.subtle\.digest\("SHA-256"/);
-  assert.match(db, /INSERT OR IGNORE INTO projects/);
-  assert.match(db, /"checkmaitrex".*"CheckmaîtréX".*"business".*"xuq"/);
-  assert.match(db, /"auxqent".*"aûXQént".*"system".*"xuq"/);
-  assert.match(db, /parentKey \? ids\.get\(parentKey\) : null/);
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  assert.match(db, /FROM projects WHERE owner_id = \?/);
+  assert.doesNotMatch(db, /ownerScopedSeedId|DEFAULT_PROJECTS|ensureOwnerData/);
+  assert.doesNotMatch(api, /ensureOwnerData\s*\(/);
+  assert.doesNotMatch(db, /CheckmaîtréX|aûXQént/);
 });
 
 test("resource registry stores and filters environment and provider metadata", async () => {
