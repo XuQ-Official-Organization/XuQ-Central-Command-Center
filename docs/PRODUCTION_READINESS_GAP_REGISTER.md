@@ -8,12 +8,12 @@ Production migrations 0032 and 0033 are applied and verified. Worker version 17 
 
 # XûQ Central Command Center — Production Readiness Gap Register
 
-> **Count reconciliation — 2026-12-09:** The canonical matrix currently has 224 capability rows: 167 Partial, 57 Unverified, 0 Verified. Older audit narratives elsewhere in this document may contain dated runtime findings; do not use their old counts or commit baselines as current without revalidation. The live main HEAD at this handoff is `dcaf08bae624789daab5c3df2deba7794ecfd7d8`.
+ > **Current candidate reconciliation — 2026-12-10:** The feature matrix still contains 224 capabilities: 169 Partial, 55 Unverified, 0 Verified. This candidate is `feat/in-app-notification-center` at `95969094b74df5788939d98fd293a1669d544904`, stacked on PR #149; it is not merged or deployed. Current `main` baseline for PR #149 is `aa12c4859aede844c8c513d609ae3bd5c3c00805`. Production runtime evidence has not been refreshed by these repository changes. Historical audit counts below remain dated snapshots and must not be treated as current.
 
 
 **Purpose:** Consolidated, evidence-based register of the remaining work required to bring the complete XûQ Central Command Center to production readiness.  
 **Repository:** `XuQ-Official-Organization/XuQ-Central-Command-Center`  
-**Baseline branch reviewed:** `main` at `dcaf08bae624789daab5c3df2deba7794ecfd7d8` (handoff snapshot 2026-12-09)  
+**Baseline branch reviewed:** `main` at `aa12c4859aede844c8c513d609ae3bd5c3c00805` (2026-12-10 candidate base)  
 **Source of truth:** [Master Feature Catalog](MASTER_FEATURE_CATALOG.md) and [Feature Implementation Matrix](FEATURE_IMPLEMENTATION_MATRIX.md).  
 **Status:** Open work register — this document does not certify production readiness.
 
@@ -24,8 +24,8 @@ Production migrations 0032 and 0033 are applied and verified. Worker version 17 
 | Measure | Snapshot |
 |---|---:|
 | Baseline capabilities | 224 |
-| Partial | 167 |
-| Unverified | 57 |
+| Partial | 169 |
+| Unverified | 55 |
 | Verified in source matrix | 0 |
 | Domains | 20 |
 
