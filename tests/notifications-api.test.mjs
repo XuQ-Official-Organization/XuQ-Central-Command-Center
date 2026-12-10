@@ -81,3 +81,13 @@ test("failed provider health checks create best-effort security notifications af
   assert.match(route, /Security notification delivery is best-effort/);
   assert.match(route, /message_code/);
 });
+
+
+test("monitoring incident acknowledgement and resolution attempt best-effort notifications", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const route = api.slice(api.indexOf("const monitoringIncidentMatch"), api.indexOf('if (request.method === "GET" && path === "/api/monitoring/overview")'));
+  assert.match(route, /SELECT id, issue_code, severity, status, summary FROM monitoring_incidents/);
+  assert.match(route, /incident\.status !== previous\.status/);
+  assert.match(route, /createMonitoringIncidentStatusNotifications\(env/);
+  assert.match(route, /Incident state and its append-only event remain authoritative/);
+});
