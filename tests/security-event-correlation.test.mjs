@@ -50,3 +50,30 @@ test("security event correlation API validates parameters and returns owner-scop
   assert.match(route, /requestedHours < 1/);
   assert.match(route, /requestedMinimum < 2/);
 });
+
+
+test("security incidents are promoted only from a currently correlated owner-scoped audit group", async () => {
+  const service = await readFile(new URL("../src/operations/monitoring-incident-service.ts", import.meta.url), "utf8");
+  assert.match(service, /listCorrelatedSecurityEvents\(env, ownerId, input\.window_hours, input\.minimum_events\)/);
+  assert.match(service, /event\.action === input\.action/);
+  assert.match(service, /event\.target_type === input\.target_type/);
+  assert.match(service, /event\.target_id === input\.target_id/);
+  assert.match(service, /event\.provider_key === input\.provider_key/);
+  assert.match(service, /event\.result === input\.result/);
+  assert.match(service, /security_incident_source_not_correlated/);
+  assert.match(service, /ON CONFLICT\(owner_id, issue_code\) WHERE status IN \('open','acknowledged'\)/);
+  assert.match(service, /env\.DB\.batch\(\[/);
+  assert.match(service, /security\.incident\.correlated/);
+  assert.match(service, /FROM monitoring_incidents WHERE owner_id = \? AND issue_code LIKE 'security:%'/);
+});
+
+test("Security UI can open and update incidents without executing containment", async () => {
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  assert.match(app, /api\("\/api\/security\/incidents"/);
+  assert.match(app, /data-security-create-incident/);
+  assert.match(app, /data-security-incident-status/);
+  assert.match(app, /method: "PATCH", body: JSON\.stringify\(\{ status: button\.dataset\.securityIncidentStatus \}\)/);
+  assert.match(html, /id="security-incidents"/);
+  assert.match(html, /they do not execute containment actions/i);
+});
