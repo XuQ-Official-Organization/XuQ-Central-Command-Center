@@ -8,6 +8,7 @@ const loadService = async (path) => {
   let source = await readFile(new URL("../" + path, import.meta.url), "utf8");
   source = source.replace('import { ownsProject } from "../db";', "const ownsProject = async () => true;");
   source = source.replace('import { getMonitoringOverview } from "./monitoring-service";', "const getMonitoringOverview = async () => ({ status: \"healthy\", issues: [] });");
+  source = source.replace('import { listCorrelatedSecurityEvents } from "./security-event-correlation-service";', "const listCorrelatedSecurityEvents = async () => [];");
   source = source.replace('import { decryptMCPServerCredential, encryptMCPServerCredential } from "../integrations/credential-vault";', "const decryptMCPServerCredential = async () => null; const encryptMCPServerCredential = async () => ({ ciphertext_b64: \"\", iv_b64: \"\", algorithm: \"test\", key_version: 1 });");
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }

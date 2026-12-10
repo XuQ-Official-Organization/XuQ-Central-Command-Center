@@ -1,9 +1,12 @@
 import { authenticate } from "./auth";
+import { acceptOrganizationInvitation } from "./operations/organization-invitation-service";
+import { verifyCloudflareAccountMembership } from "./cloudflare-account-membership";
 import {
   authenticateGitHubSession,
   handleGitHubOAuthCallback,
   handleGitHubOAuthStart,
-  resolveCloudflareAccessWorkspaceIdentity
+  resolveCloudflareAccessWorkspaceIdentity,
+  linkCloudflareAccessWorkspaceIdentity
 } from "./github-oauth";
 import {
   authenticateCloudflareAccessSession,
@@ -11,9 +14,12 @@ import {
   handleWorkspaceLogout
 } from "./cloudflare-access-session";
 import { handleApi } from "./api";
+import { captureScheduledAnalyticsSnapshots } from "./operations/analytics-snapshot-service";
 import type { Env } from "./types";
 import { authorizeWorkspaceRoute } from "./security/workspace-route-policy";
 import indexHtml from "../public/index.html";
+import invitationHtml from "../public/invitation.html";
+import invitationJs from "./assets/invitation.js.txt";
 import appJs from "./assets/app.js.txt";
 import stylesCss from "./assets/styles.css.txt";
 import serviceWorker from "./assets/sw.js.txt";
@@ -50,6 +56,12 @@ const secure = (response: Response): Response => {
 };
 
 const staticAsset = (pathname: string): Response => {
+  if (pathname === "/invite" || pathname === "/invite.html") {
+    return new Response(invitationHtml, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+  }
+  if (pathname === "/invitation.js") {
+    return new Response(invitationJs, { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" } });
+  }
   if (pathname === "/" || pathname === "/index.html") {
     return new Response(indexHtml, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=300" } });
   }
@@ -72,6 +84,21 @@ const staticAsset = (pathname: string): Response => {
 };
 
 export default {
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil((async () => {
+      const result = await captureScheduledAnalyticsSnapshots(env, controller.scheduledTime);
+      console.log(JSON.stringify({
+        event: "analytics_snapshot_schedule",
+        scheduled_at: new Date(controller.scheduledTime).toISOString(),
+        ...result
+      }));
+    })().catch((error: unknown) => {
+      console.error(JSON.stringify({
+        event: "analytics_snapshot_schedule_failed",
+        error: error instanceof Error ? error.message : "unknown_error"
+      }));
+    }));
+  },
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/auth/github/start") {
@@ -83,8 +110,61 @@ export default {
     if (url.pathname === "/cloudflare-auth/session") {
       const accessIdentity = await authenticate(request, env);
       if (!accessIdentity) return secure(Response.json({ error: "Cloudflare Access authentication required." }, { status: 401, headers: { "Cache-Control": "no-store" } }));
-      const workspaceIdentity = await resolveCloudflareAccessWorkspaceIdentity(env, accessIdentity);
-      if (!workspaceIdentity) return secure(Response.json({ error: "This Cloudflare account identity is not authorized for the workspace." }, { status: 403, headers: { "Cache-Control": "no-store" } }));
+      if (!["GET", "POST"].includes(request.method)) return secure(Response.json({ error: "Method not allowed." }, { status: 405, headers: { "Cache-Control": "no-store" } }));
+      let invitationToken = "";
+      if (request.method === "POST") {
+        if (request.headers.get("Origin") !== url.origin || (request.headers.get("Content-Type") ?? "").toLowerCase().split(";")[0]?.trim() !== "application/json") {
+          return secure(Response.json({ error: "Same-origin JSON is required." }, { status: 403, headers: { "Cache-Control": "no-store" } }));
+        }
+        const declaredLength = Number(request.headers.get("Content-Length") ?? 0);
+        if (declaredLength > 8192) return secure(Response.json({ error: "The invitation request is too large." }, { status: 413, headers: { "Cache-Control": "no-store" } }));
+        try {
+          const raw = await request.text();
+          if (!raw || new TextEncoder().encode(raw).byteLength > 8192) throw new Error("invalid_body");
+          const body = JSON.parse(raw) as { invitation_token?: unknown };
+          invitationToken = typeof body.invitation_token === "string" ? body.invitation_token.trim() : "";
+        } catch {
+          return secure(Response.json({ error: "A valid invitation token is required." }, { status: 400, headers: { "Cache-Control": "no-store" } }));
+        }
+      }
+      const githubIdentity = await authenticateGitHubSession(request, env);
+      let workspaceIdentity = githubIdentity
+        ? await resolveCloudflareAccessWorkspaceIdentity(env, accessIdentity)
+        : null;
+      if (githubIdentity && (!workspaceIdentity || workspaceIdentity.role !== "owner")) {
+        workspaceIdentity = await linkCloudflareAccessWorkspaceIdentity(env, accessIdentity, githubIdentity);
+      }
+      if (!workspaceIdentity && request.method === "POST" && invitationToken) {
+        if (!accessIdentity.email) return secure(Response.json({ error: "The signed-in identity has no verified email claim." }, { status: 403, headers: { "Cache-Control": "no-store" } }));
+        const cloudflareMembership = await verifyCloudflareAccountMembership(env, accessIdentity.email);
+        if (cloudflareMembership.status !== "active") {
+          return secure(Response.json({
+            error: cloudflareMembership.status === "not_member"
+              ? "This identity is not an accepted member of the configured XûQ Cloudflare account."
+              : "Cloudflare account membership verification is temporarily unavailable. Access is blocked until it can be verified.",
+            code: cloudflareMembership.status === "not_member" ? "cloudflare_account_membership_required" : "cloudflare_membership_verification_unavailable"
+          }, { status: cloudflareMembership.status === "not_member" ? 403 : 503, headers: { "Cache-Control": "no-store" } }));
+        }
+        try {
+          await acceptOrganizationInvitation(env, {
+            token: invitationToken,
+            authenticatedSubject: accessIdentity.sub,
+            authenticatedEmail: accessIdentity.email,
+            identityProvider: "cloudflare_access",
+            providerSubjectId: accessIdentity.sub
+          });
+        } catch {
+          return secure(Response.json({ error: "The invitation is invalid, expired, already used, or does not match this signed-in identity." }, { status: 403, headers: { "Cache-Control": "no-store" } }));
+        }
+        workspaceIdentity = await resolveCloudflareAccessWorkspaceIdentity(env, accessIdentity);
+      }
+      if (!workspaceIdentity) workspaceIdentity = await resolveCloudflareAccessWorkspaceIdentity(env, accessIdentity);
+      if (!workspaceIdentity && request.method === "GET") {
+        return secure(new Response(null, { status: 302, headers: { Location: "/invite", "Cache-Control": "no-store" } }));
+      }
+      if (!workspaceIdentity) return secure(Response.json({
+        error: "This identity has no active workspace membership. Use a valid invitation or link this Access identity while signed in as a verified GitHub Organization Owner."
+      }, { status: 403, headers: { "Cache-Control": "no-store" } }));
       return secure(await createCloudflareAccessSession(env, workspaceIdentity));
     }
     if (url.pathname === "/auth/logout") {
