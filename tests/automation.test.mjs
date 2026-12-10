@@ -163,3 +163,79 @@ test("Automation workflow, trigger, status, and cancellation changes commit audi
     assert.ok(body.includes("automation_events"), `${name} must write its audit event in the batch`);
   }
 });
+
+
+test("Automation schedule definitions are strict, UTC-only, and bounded to unambiguous calendar recurrences", async () => {
+  const service = await loadService();
+  assert.deepEqual(service.normalizeAutomationScheduleConfig({ frequency: "daily", time_utc: "09:05" }), {
+    frequency: "daily", time_utc: "09:05"
+  });
+  assert.deepEqual(service.normalizeAutomationScheduleConfig({ frequency: "weekly", time_utc: "09:05", day_of_week: 1 }), {
+    frequency: "weekly", time_utc: "09:05", day_of_week: 1
+  });
+  assert.deepEqual(service.normalizeAutomationScheduleConfig({ frequency: "monthly", time_utc: "09:05", day_of_month: 28 }), {
+    frequency: "monthly", time_utc: "09:05", day_of_month: 28
+  });
+  for (const invalid of [
+    {}, { frequency: "daily", time_utc: "24:00" }, { frequency: "daily", time_utc: "9:05" },
+    { frequency: "weekly", time_utc: "09:00", day_of_week: 7 },
+    { frequency: "monthly", time_utc: "09:00", day_of_month: 29 },
+    { frequency: "daily", time_utc: "09:00", timezone: "Asia/Manila" },
+    { frequency: "daily", time_utc: "09:00", day_of_week: 1 }
+  ]) assert.throws(() => service.normalizeAutomationScheduleConfig(invalid), /automation_schedule_config_invalid/);
+});
+
+test("Automation schedule conflict analysis detects exact recurrence collisions and ignores non-overlapping schedules", async () => {
+  const service = await loadService();
+  const result = service.findAutomationScheduleConflicts([
+    { id: "trigger-a", workflow_id: "workflow-a", workflow_name: "Daily reports", config_json: JSON.stringify({ frequency: "daily", time_utc: "09:00" }) },
+    { id: "trigger-b", workflow_id: "workflow-b", workflow_name: "Morning digest", config_json: JSON.stringify({ frequency: "daily", time_utc: "09:00" }) },
+    { id: "trigger-c", workflow_id: "workflow-c", workflow_name: "Evening digest", config_json: JSON.stringify({ frequency: "daily", time_utc: "18:00" }) },
+    { id: "trigger-d", workflow_id: "workflow-d", workflow_name: "Monday check", config_json: JSON.stringify({ frequency: "weekly", time_utc: "09:00", day_of_week: 1 }) },
+    { id: "trigger-invalid", workflow_id: "workflow-x", workflow_name: "Legacy schedule", config_json: "{}" }
+  ]);
+  assert.equal(result.conflicts.length, 1);
+  assert.equal(result.conflicts[0].trigger_a.workflow_id, "workflow-a");
+  assert.equal(result.conflicts[0].trigger_b.workflow_id, "workflow-b");
+  assert.equal(result.invalid_schedule_count, 1);
+});
+
+test("Automation schedule conflict API analysis remains owner-scoped and reports only conflicts involving the requested workflow", async () => {
+  const service = await loadService();
+  const rows = [
+    { id: "a", workflow_id: "workflow-a", workflow_name: "A", config_json: '{"frequency":"daily","time_utc":"08:00"}' },
+    { id: "b", workflow_id: "workflow-b", workflow_name: "B", config_json: '{"frequency":"daily","time_utc":"08:00"}' },
+    { id: "c", workflow_id: "workflow-c", workflow_name: "C", config_json: '{"frequency":"daily","time_utc":"08:00"}' }
+  ];
+  const queries = [];
+  const env = { DB: { prepare(sql) {
+    return { bind(...values) { queries.push({ sql, values }); return this; },
+      async first() { return { id: "workflow-a" }; },
+      async all() { return { results: rows }; } };
+  } } };
+  const result = await service.getAutomationScheduleConflicts(env, "owner-1", "workflow-a");
+  assert.equal(result.conflicts.length, 2);
+  assert.ok(queries.every((query) => query.values[0] === "owner-1"));
+  assert.ok(queries.some((query) => query.sql.includes("t.owner_id = ?")));
+  assert.equal(result.invalid_schedule_count, 0);
+});
+
+test("Automation schedule trigger creation rejects malformed recurrence definitions before database writes", async () => {
+  const service = await loadService();
+  const env = { DB: { prepare() { throw new Error("database_should_not_be_called"); } } };
+  await assert.rejects(
+    service.createAutomationTrigger(env, "owner-1", "actor-1", "workflow-1", "schedule", { frequency: "daily", time_utc: "25:00" }),
+    /automation_schedule_config_invalid/
+  );
+});
+
+test("Automation schedule conflict endpoint and UI control are wired without enabling scheduled execution", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.ok(api.includes("/schedule-conflicts"));
+  assert.ok(api.includes("getAutomationScheduleConflicts"));
+  assert.ok(app.includes("data-check-automation-schedules"));
+  assert.ok(app.includes("/schedule-conflicts"));
+  assert.ok(app.includes("Triggers remain disabled."));
+  assert.ok(app.includes("Scheduling and event execution remain off."));
+});
