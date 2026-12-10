@@ -5,7 +5,7 @@ This section supersedes the older Worker v31 snapshot below for repository-candi
 - **Product / repository:** XûQ Central Command Center — `XuQ-Official-Organization/XuQ-Central-Command-Center`.
 - **Current main:** `aa12c4859aede844c8c513d609ae3bd5c3c00805` (read from the GitHub `main` ref).
 - **Consolidated candidate:** [PR #150](https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/150), branch `feat/in-app-notification-center`; open, draft, unmerged.
-- **Code verification:** commit `8fa52a8e84b5d26088b9301120a336f3d8804c71` passed TypeScript, **625/625 tests**, browser JavaScript syntax, formatting/whitespace, dependency audit, full-history secret scan, and Worker/static build artifact generation. The build did not deploy. The verified candidate includes Security event correlation, security incident creation/acknowledgement/resolution, owner/admin route restrictions and canonical asset synchronization.
+- **Code verification:** commit `48d88d0612ec55b32be1c572fad13c46bbd84439` passed TypeScript, **629/629 tests**, browser JavaScript syntax, formatting/whitespace, dependency audit, full-history secret scan, and Worker/static build artifact generation. The build did not deploy. The verified candidate includes Security event correlation, security incident creation/acknowledgement/resolution, owner/admin route restrictions and canonical asset synchronization.
 - **Capability matrix:** 173 Partial, 51 Unverified, and 0 Verified rows (224 total).
 - **Repository inventory:** 80 test files; 38 sequential migrations; 20 capability domains; 224 baseline capabilities. The canonical matrix currently reports **173 Partial, 51 Unverified, 0 Verified**. The 224 are not a scope ceiling; the catalog permits additional stable-ID capabilities.
 - **Automation notification increment:** best-effort recipient-scoped alerts now cover workflow creation/status, disabled trigger registration, dry-run planning and dry-run cancellation. Existing workspace-level `in_app_automation` preference is respected; notification failure does not roll back the originating operation. Automation execution and triggers remain disabled.
@@ -14,7 +14,7 @@ This section supersedes the older Worker v31 snapshot below for repository-candi
 
 ## Immediate continuation gates
 
-- [ ] Complete incident response depth: assignment, investigation notes/evidence, response playbooks, approval-gated containment and full communication history; no automated containment.
+- [ ] Complete incident response depth: evidence attachments, response playbooks, approval-gated containment and full communication history; no automated containment.
 
 - [ ] Extend security correlation into a full incident-response workflow with triage, assignment, evidence, containment approvals, resolution and audit history; do not enable automated containment.
 
