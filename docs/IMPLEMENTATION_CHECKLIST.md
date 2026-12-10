@@ -1,39 +1,33 @@
 # Current verified continuation — 2026-12-10
 
-This section supersedes the older Worker v31 snapshot below for repository-candidate status. Historical production evidence is retained for traceability and is not a fresh production verification.
+This section supersedes older dated status blocks below for repository-candidate status. Historical production snapshots are retained for traceability and are not fresh production verification.
 
 - **Product / repository:** XûQ Central Command Center — `XuQ-Official-Organization/XuQ-Central-Command-Center`.
-- **Current main:** `aa12c4859aede844c8c513d609ae3bd5c3c00805` (read from the GitHub `main` ref).
-- **Consolidated candidate:** [PR #150](https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/150), branch `feat/in-app-notification-center`; open, draft, unmerged.
-- **Code verification:** commit `d2b4266c6c7fbc248d4e2a86e6a32ee4ce7e1b63` passed TypeScript, **631/631 tests**, browser JavaScript syntax, formatting/whitespace, dependency audit, full-history secret scan, and Worker/static build artifact generation. The build did not deploy. The verified candidate includes Security event correlation, incident creation/assignment, append-only investigation notes/history, acknowledgement/resolution, owner/admin route restrictions, canonical asset synchronization, and clarified Organization tenant-management UI.
-- **Capability matrix:** 173 Partial, 51 Unverified, and 0 Verified rows (224 total).
-- **Repository inventory:** 80 test files; 38 sequential migrations; 20 capability domains; 224 baseline capabilities. The canonical matrix currently reports **173 Partial, 51 Unverified, 0 Verified**. The 224 are not a scope ceiling; the catalog permits additional stable-ID capabilities.
-- **Automation notification increment:** best-effort recipient-scoped alerts now cover workflow creation/status, disabled trigger registration, dry-run planning and dry-run cancellation. Existing workspace-level `in_app_automation` preference is respected; notification failure does not roll back the originating operation. Automation execution and triggers remain disabled.
-- **Production state:** the last recorded production evidence in the historical section below refers to Worker v31. The current Worker version, account, traffic allocation, D1 state, Access role mapping and authenticated runtime have **not** been re-verified in this continuation.
-- **Release decision:** **Full Production Release remains incomplete.** No merge, production deployment, production/staging database write, Worker settings/secrets change, paid AI activation or external MCP execution was performed.
+- **PR #150:** open, draft, unmerged; branch `feat/in-app-notification-center`.
+- **Identity/RBAC follow-up:** [PR #154](https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/154), branch `security/shared-tenant-identity-rbac`, based on PR #150; open, draft, unmerged. Latest verified CI head at the time of this checklist update: `a39388b14216d6d164d5cdd76005d7d094327217`.
+- **Code verification:** PR #154 head passed TypeScript; **643/643 tests**; browser JavaScript syntax for `public/app.js` and `public/invitation.js`; Worker/static-asset production build artifact (dry-run only); dependency audit; and full-history secret scan. Subsequent route-policy and documentation-only changes still require a fresh exact-head CI run before the PR can be considered ready.
+- **Identity/RBAC candidate:** Cloudflare Access JWTs are checked against the accepted Cloudflare account-member directory; newly discovered members receive Viewer; membership is rechecked every 60 seconds; removal revokes stale sessions and creates audit evidence; GitHub Owner linking requires active GitHub Organization Owner status and a verified primary email matching the Access email. Invitation acceptance has a pre-session flow. Sensitive approval queues, exports and legacy migration previews are Owner-only; credential/governance metadata is Administrator-only; unknown mutations fail closed.
+- **Cloudflare runtime prerequisite:** `CLOUDFLARE_ACCOUNT_ID` Worker variable and `CLOUDFLARE_MEMBERSHIP_API_TOKEN` Worker secret with **Account Settings Read** are not configured. Agent Lee must confirm account scope and credential lifecycle; no secret or setting was changed. The candidate intentionally fails closed without them.
+- **Capability matrix:** 173 Partial, 51 Unverified, and 0 Verified rows (224 total). These 224 baseline rows are not a scope ceiling.
+- **Production state:** current Worker version, traffic allocation, D1 state, Access role mapping and authenticated runtime were not re-verified during this code-only continuation.
+- **Release decision:** **Full Production Release remains incomplete.** No PR merge, production deployment, staging/production database write, Worker setting/secret change, paid AI activation or external MCP execution was performed.
 
 ## Immediate continuation gates
 
-- [ ] Complete incident response depth: evidence attachments, response playbooks, approval-gated containment and full communication history; no automated containment.
-
-- [ ] Extend security correlation into a full incident-response workflow with triage, assignment, evidence, containment approvals, resolution and audit history; do not enable automated containment.
-
-- [ ] Obtain a fresh Cloudflare Access sign-in after Worker v31; verify the new session resolves to workspace Owner and authenticated APIs load.
-- [ ] Reconcile every route and HTTP method against the role-policy registry and service/SQL authorization.
-- [ ] Add adversarial two-workspace tests for foreign IDs, nested resources, pagination, imports/exports and concurrent role revocation.
-- [ ] Verify all 224 baseline capabilities plus approved additions against frontend, backend, database/integration, authorization/audit, tests, accessibility/responsive behavior, documentation and runtime/release evidence.
+- [ ] Agent Lee confirms the authoritative Cloudflare account and that the account-member API token can use **Account Settings Read** only.
+- [ ] Obtain separate explicit approval before setting `CLOUDFLARE_ACCOUNT_ID` or adding `CLOUDFLARE_MEMBERSHIP_API_TOKEN` as a Worker secret. Never paste the token into chat or repository files.
+- [ ] After credential approval/configuration, run a read-only membership sync and verify both Owner identities by active Cloudflare membership, active GitHub Organization Owner membership, and matching verified primary email.
+- [ ] Obtain explicit approval for any staging write needed to validate membership lifecycle; do not apply production migrations or deploy.
+- [ ] Complete authenticated Owner, Administrator, Operator and Viewer acceptance on Android and desktop, including invitation acceptance, role changes, member removal/re-addition and session revocation.
+- [ ] Complete adversarial cross-tenant tests for foreign IDs, nested resources, pagination, imports/exports and concurrent role revocation.
+- [ ] Verify all 224 baseline capabilities plus approved additions across frontend, backend, database/integrations, authorization/audit, testing, accessibility/responsive behavior, documentation and runtime/release evidence.
 - [ ] Complete provider lifecycle and failure-recovery acceptance without enabling paid AI or external MCP execution.
+- [ ] Complete backup restore drill, independent security review and Android/desktop end-to-end acceptance.
 - [x] Add best-effort recipient-scoped in-app notifications for Automation workflow creation/status, disabled trigger registration, dry-run planning, and dry-run cancellation; delivery failures do not roll back the originating operation.
-- [x] Route failed provider health-check security alerts to other active Owners/Administrators, honoring the workspace security-notification preference; keep audit records authoritative if notification delivery fails.
-- [x] Connect bounded, owner-scoped failed/denied audit-event correlation to the Security browser view with selectable time window and minimum count; restrict access to Owners/Administrators.
-- [x] Promote currently correlated failed/denied event groups into the existing append-only incident lifecycle; add Owner/Administrator-only incident listing, acknowledge/resolve controls, active-member assignment, append-only investigation notes/history, source revalidation and best-effort responder notifications without creating a duplicate incident schema.
-- [x] Clarify Organization UI's legacy read-only membership summary versus the canonical tenant membership, role, invitation and audit workflows; update capability evidence and UI regression tests.
-- [x] Notify other active responders when warning/critical monitoring incidents are manually acknowledged or resolved; enforce workspace security preference, actor exclusion, recipient scoping and deduplication.
-- [ ] Complete remaining notifications and communications delivery, including security-event routing, per-user preferences, external channels, retries, and runtime acceptance.
-- [ ] Complete backup restore drill and disaster-recovery acceptance.
-- [ ] Complete independent security review and Android/desktop end-to-end acceptance.
+- [x] Route failed provider health-check security alerts to other active Owners/Administrators, honoring the workspace security-notification preference.
+- [x] Add bounded owner-scoped failed/denied audit-event correlation and Security incident promotion, assignment, notes/history, acknowledgement and resolution with audit history.
+- [x] Clarify Organization UI's legacy read-only membership summary versus canonical tenant membership, role, invitation and audit workflows.
 - [ ] Obtain separate explicit approval before any PR merge, production deployment, production D1/settings/secrets change, staging write, paid AI activation or external MCP execution.
-
 ---
 
 # Implementation checklist
