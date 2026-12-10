@@ -83,32 +83,47 @@ export async function revokeOrganizationInvitation(
  */
 export async function acceptOrganizationInvitation(
   env: Env,
-  input: { token: string; authenticatedSubject: string; authenticatedEmail: string }
+  input: { token: string; authenticatedSubject: string; authenticatedEmail: string; identityProvider?: "cloudflare_access"; providerSubjectId?: string }
 ): Promise<{ organizationId: string; role: OrganizationInviteRole }> {
   if (!/^[a-f0-9]{64}$/.test(input.token) || !input.authenticatedSubject || input.authenticatedSubject.length > 255) {
     throw new Error("organization_invitation_invalid");
   }
+  if (input.identityProvider && (input.identityProvider !== "cloudflare_access" ||
+      !input.providerSubjectId || input.providerSubjectId !== input.authenticatedSubject || input.providerSubjectId.length > 255)) {
+    throw new Error("organization_invitation_identity_invalid");
+  }
   const email = normalizeEmail(input.authenticatedEmail);
   if (!validEmail(email)) throw new Error("organization_invitation_email_mismatch");
+  if (input.identityProvider === "cloudflare_access") {
+    const mapped = await env.DB.prepare(
+      "SELECT subject_id FROM organization_external_identities WHERE provider = 'cloudflare_access' AND provider_subject_id = ? LIMIT 1"
+    ).bind(input.providerSubjectId).first<{ subject_id: string }>();
+    if (mapped && mapped.subject_id !== input.authenticatedSubject) throw new Error("organization_invitation_identity_conflict");
+  }
   const [tokenHash, emailHash] = await Promise.all([sha256Hex(input.token), sha256Hex(email)]);
   const invitation = await env.DB.prepare(
     "SELECT i.id, i.organization_id, i.role FROM organization_invitations i JOIN organizations o ON o.id = i.organization_id AND o.status = 'active' WHERE i.token_sha256 = ? AND i.invitee_email_sha256 = ? AND i.status = 'pending' AND julianday(i.expires_at) > julianday('now') LIMIT 1"
   ).bind(tokenHash, emailHash).first<{ id: string; organization_id: string; role: OrganizationInviteRole }>();
   if (!invitation) throw new Error("organization_invitation_invalid_or_expired");
-
   const acceptedAt = new Date().toISOString();
-  const results = await env.DB.batch([
-    env.DB.prepare(
-      "UPDATE organization_invitations SET status = 'accepted', accepted_by_subject = ?, accepted_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND token_sha256 = ? AND invitee_email_sha256 = ? AND status = 'pending' AND julianday(expires_at) > julianday('now') AND EXISTS (SELECT 1 FROM organizations WHERE id = organization_invitations.organization_id AND status = 'active')"
-    ).bind(input.authenticatedSubject, acceptedAt, invitation.id, tokenHash, emailHash),
-    env.DB.prepare(
-      "WITH accepted_invitation AS (SELECT i.organization_id, i.role, i.invited_by_subject FROM organization_invitations i JOIN organizations o ON o.id = i.organization_id AND o.status = 'active' WHERE i.id = ? AND i.status = 'accepted' AND i.accepted_by_subject = ? AND i.accepted_at = ?) INSERT INTO organization_memberships (organization_id, subject_id, role, status, invited_by_subject, joined_at) SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM organization_memberships existing WHERE existing.organization_id = accepted_invitation.organization_id AND existing.subject_id = ? AND (existing.status <> 'active' OR existing.role = 'owner')) THEN accepted_invitation.organization_id ELSE NULL END, ?, accepted_invitation.role, 'active', accepted_invitation.invited_by_subject, ? FROM accepted_invitation WHERE 1 = 1 ON CONFLICT(organization_id, subject_id) DO UPDATE SET role = excluded.role, invited_by_subject = excluded.invited_by_subject, updated_at = CURRENT_TIMESTAMP WHERE organization_memberships.status = 'active' AND organization_memberships.role <> 'owner'"
-    ).bind(invitation.id, input.authenticatedSubject, acceptedAt, input.authenticatedSubject, input.authenticatedSubject, acceptedAt),
-    env.DB.prepare(
-      "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, details_json) SELECT ?, CASE WHEN EXISTS (SELECT 1 FROM organization_memberships m WHERE m.organization_id = ? AND m.subject_id = ? AND m.status = 'active' AND m.role = ?) THEN ? ELSE NULL END, ?, 'organization.invitation.accepted', ? WHERE EXISTS (SELECT 1 FROM organization_invitations i WHERE i.id = ? AND i.status = 'accepted' AND i.accepted_by_subject = ? AND i.accepted_at = ?)"
-    ).bind(crypto.randomUUID(), invitation.organization_id, input.authenticatedSubject, invitation.role, invitation.organization_id, input.authenticatedSubject, JSON.stringify({ invitation_id: invitation.id, role: invitation.role }), invitation.id, input.authenticatedSubject, acceptedAt)
-  ]);
-  if (Number(results[0]?.meta?.changes ?? 0) !== 1 || Number(results[1]?.meta?.changes ?? 0) !== 1 || Number(results[2]?.meta?.changes ?? 0) !== 1) {
+  const statements = [
+    env.DB.prepare("UPDATE organization_invitations SET status = 'accepted', accepted_by_subject = ?, accepted_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND token_sha256 = ? AND invitee_email_sha256 = ? AND status = 'pending' AND julianday(expires_at) > julianday('now') AND EXISTS (SELECT 1 FROM organizations WHERE id = organization_invitations.organization_id AND status = 'active')")
+      .bind(input.authenticatedSubject, acceptedAt, invitation.id, tokenHash, emailHash),
+    env.DB.prepare("WITH accepted_invitation AS (SELECT i.organization_id, i.role, i.invited_by_subject FROM organization_invitations i JOIN organizations o ON o.id = i.organization_id AND o.status = 'active' WHERE i.id = ? AND i.status = 'accepted' AND i.accepted_by_subject = ? AND i.accepted_at = ?) INSERT INTO organization_memberships (organization_id, subject_id, role, status, invited_by_subject, joined_at) SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM organization_memberships existing WHERE existing.organization_id = accepted_invitation.organization_id AND existing.subject_id = ? AND (existing.status <> 'active' OR existing.role = 'owner')) THEN accepted_invitation.organization_id ELSE NULL END, ?, accepted_invitation.role, 'active', accepted_invitation.invited_by_subject, ? FROM accepted_invitation WHERE 1 = 1 ON CONFLICT(organization_id, subject_id) DO UPDATE SET role = excluded.role, invited_by_subject = excluded.invited_by_subject, updated_at = CURRENT_TIMESTAMP WHERE organization_memberships.status = 'active' AND organization_memberships.role <> 'owner'")
+      .bind(invitation.id, input.authenticatedSubject, acceptedAt, input.authenticatedSubject, input.authenticatedSubject, acceptedAt)
+  ];
+  if (input.identityProvider === "cloudflare_access") {
+    statements.push(env.DB.prepare("INSERT INTO organization_external_identities (organization_id, provider, provider_subject_id, subject_id, status, verified_at) SELECT ?, 'cloudflare_access', ?, ?, 'active', CURRENT_TIMESTAMP WHERE EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id = ? AND subject_id = ? AND status = 'active') ON CONFLICT(provider, provider_subject_id) DO UPDATE SET status = 'active', verified_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE organization_external_identities.organization_id = excluded.organization_id AND organization_external_identities.subject_id = excluded.subject_id")
+      .bind(invitation.organization_id, input.providerSubjectId, input.authenticatedSubject, invitation.organization_id, input.authenticatedSubject));
+  }
+  statements.push(env.DB.prepare("INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, details_json) SELECT ?, CASE WHEN EXISTS (SELECT 1 FROM organization_memberships m WHERE m.organization_id = ? AND m.subject_id = ? AND m.status = 'active' AND m.role = ?) THEN ? ELSE NULL END, ?, 'organization.invitation.accepted', ? WHERE EXISTS (SELECT 1 FROM organization_invitations i WHERE i.id = ? AND i.status = 'accepted' AND i.accepted_by_subject = ? AND i.accepted_at = ?)")
+    .bind(crypto.randomUUID(), invitation.organization_id, input.authenticatedSubject, invitation.role, invitation.organization_id, input.authenticatedSubject, JSON.stringify({ invitation_id: invitation.id, role: invitation.role }), invitation.id, input.authenticatedSubject, acceptedAt));
+  const results = await env.DB.batch(statements);
+  const expected = input.identityProvider === "cloudflare_access" ? 4 : 3;
+  if (results.length !== expected || Number(results[0]?.meta?.changes ?? 0) !== 1 ||
+      Number(results[1]?.meta?.changes ?? 0) !== 1 ||
+      (input.identityProvider === "cloudflare_access" && Number(results[2]?.meta?.changes ?? 0) !== 1) ||
+      Number(results[expected - 1]?.meta?.changes ?? 0) !== 1) {
     throw new Error("organization_invitation_invalid_or_already_used");
   }
   return { organizationId: invitation.organization_id, role: invitation.role };
