@@ -301,11 +301,11 @@ test("Cloudflare Owner linking requires a verified GitHub Organization Owner ses
         async first() {
           calls.push({ sql: this.sql, values: this.values });
           if (this.sql.includes("FROM organizations")) return { id: "xuq-central-command-center", status: "active" };
+          if (this.sql.includes("JOIN organization_memberships")) return { subject_id: "cf-subject-1", identity_status: "active", role: "owner", membership_status: "active" };
           if (this.sql.includes("organization_external_identities") && this.sql.includes("SELECT subject_id")) return null;
           if (this.sql.includes("organization_memberships") && this.sql.includes("SELECT role, status")) {
             return this.values[1] === "github:12345" ? { role: "owner", status: "active" } : null;
           }
-          if (this.sql.includes("JOIN organization_memberships")) return { subject_id: "cf-subject-1", identity_status: "active", role: "owner", membership_status: "active" };
           return null;
         }
       };
