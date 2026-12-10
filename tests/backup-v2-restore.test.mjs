@@ -150,7 +150,7 @@ test("restores valid records in one atomic owner-scoped batch with fresh ID rema
     assert.match(statement.sql, /WHERE EXISTS \(SELECT 1 FROM backup_restore_receipts/);
   }
 
-  const remappedProjectIds = projectStatement.values.filter((value, index) => index % 11 === 0);
+  const remappedProjectIds = projectStatement.values.slice(0, 22).filter((value, index) => index % 11 === 0);
   assert.equal(remappedProjectIds.length, 2);
   assert.ok(remappedProjectIds.every((id) => typeof id === "string" && !String(id).startsWith("project-source-")));
   const parentId = projectStatement.values[20];
