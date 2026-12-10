@@ -46,7 +46,7 @@ import type { ConversationContextType, ConversationStatus } from "./operations/m
 import { createMCPServer, listMCPRegistry, previewMCPTool, registerMCPToolMetadata, revokeMCPServerCredential, revokeMCPServer, storeMCPServerCredential, updateMCPServerReview } from "./operations/mcp-registry-service";
 import type { MCPServerStatus, MCPToolRisk, MCPTransport, MCPTrustLevel } from "./operations/mcp-registry-service";
 import { getAdminControlPlane, updateAdminNotifications, updateAdminPreferences, updateAdminProfile } from "./operations/admin-service";
-import { createApprovalNotifications, createAnnouncementNotifications, createMonitoringIncidentNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
+import { createApprovalNotifications, createAnnouncementNotifications, createMonitoringIncidentNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
 import { enforceApiRateLimit } from "./security/rate-limit";
@@ -538,6 +538,19 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         workspaceId,
         dueAt
       });
+      try {
+        const event = await env.DB.prepare(
+          "SELECT id, event_type FROM task_events WHERE owner_id = ? AND task_id = ? AND actor_id = ? ORDER BY created_at DESC, id DESC LIMIT 1"
+        ).bind(ownerId, task.id, actorSubject).first<{ id: string; event_type: string }>();
+        if (event && (event.event_type === "task.created" || event.event_type === "task.updated")) {
+          await createTaskNotifications(env, {
+            ownerId, actorSubject, taskId: task.id, taskEventId: event.id,
+            eventType: event.event_type, title: task.title, status: task.status, priority: task.priority
+          });
+        }
+      } catch {
+        // Task creation must remain available if optional in-app notification delivery fails.
+      }
       return json({ task }, 201);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -742,6 +755,21 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     }
     try {
       const task = await updateTask(env, ownerId, actorSubject, taskMatch[1], input);
+      if (task) {
+        try {
+          const event = await env.DB.prepare(
+            "SELECT id, event_type FROM task_events WHERE owner_id = ? AND task_id = ? AND actor_id = ? ORDER BY created_at DESC, id DESC LIMIT 1"
+          ).bind(ownerId, task.id, actorSubject).first<{ id: string; event_type: string }>();
+          if (event && event.event_type === "task.updated") {
+            await createTaskNotifications(env, {
+              ownerId, actorSubject, taskId: task.id, taskEventId: event.id,
+              eventType: "task.updated", title: task.title, status: task.status, priority: task.priority
+            });
+          }
+        } catch {
+          // Task updates must remain committed if optional in-app notification delivery fails.
+        }
+      }
       return task ? json({ task }) : json({ error: "Task not found." }, 404);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
