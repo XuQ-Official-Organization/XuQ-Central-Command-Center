@@ -93,6 +93,24 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
     );
     database.prepare("UPDATE organizations SET status = 'active' WHERE id = ?").run("xuq-central-command-center");
 
+    database.prepare("INSERT INTO organizations (id, display_name, created_by_subject) VALUES (?, ?, ?)")
+      .run("xuq-second-workspace", "Second workspace", "owner-c");
+    database.prepare("INSERT INTO organization_memberships (organization_id, subject_id, role, status, joined_at) VALUES (?, ?, ?, 'active', CURRENT_TIMESTAMP)")
+      .run("xuq-second-workspace", "owner-c", "owner");
+    assert.throws(
+      () => database.prepare("UPDATE monitoring_incidents SET owner_id = ? WHERE id = ?")
+        .run("xuq-second-workspace", "security-incident-assigned"),
+      /security incident assignee must be an active workspace member/
+    );
+
+    database.prepare("INSERT INTO monitoring_incidents (id, owner_id, issue_code, severity, status, summary, assigned_to_subject) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run("incident-promoted-to-security", "xuq-central-command-center", "monitoring:general", "warning", "open", "General incident", "owner-b");
+    assert.throws(
+      () => database.prepare("UPDATE monitoring_incidents SET issue_code = ? WHERE id = ?")
+        .run("security:promoted", "incident-promoted-to-security"),
+      /security incident assignee must be an active workspace member/
+    );
+
     database.prepare("INSERT INTO in_app_notifications (id, owner_id, recipient_subject, category, event_type, title, message, dedupe_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
       .run("notification-a", "xuq-central-command-center", "owner-b", "approvals", "approval.requested", "Approval requested", "Review a request", "approval:test-a");
     database.prepare("INSERT INTO in_app_notification_events (id, owner_id, notification_id, actor_subject, event_type) VALUES (?, ?, ?, ?, ?)")
