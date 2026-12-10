@@ -93,13 +93,13 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
     );
     database.prepare("UPDATE organizations SET status = 'active' WHERE id = ?").run("xuq-central-command-center");
 
-    // The shared-workspace schema permits only one active organization. Attempt
-    // a cross-tenant owner_id reassignment to an external workspace identity
-    // without manufacturing a second active organization in the fixture.
+    // The shared-workspace schema permits only one active organization. A cross-tenant
+    // owner_id reassignment also makes the existing assignee invalid in the target
+    // workspace, so the new assignee guard rejects it before the immutable-identity guard.
     assert.throws(
       () => database.prepare("UPDATE monitoring_incidents SET owner_id = ? WHERE id = ?")
         .run("xuq-second-workspace", "security-incident-assigned"),
-      /monitoring incident identity is immutable/
+      /security incident assignee must be an active workspace member/
     );
 
     database.prepare("INSERT INTO monitoring_incidents (id, owner_id, issue_code, severity, status, summary, assigned_to_subject) VALUES (?, ?, ?, ?, ?, ?, ?)")
