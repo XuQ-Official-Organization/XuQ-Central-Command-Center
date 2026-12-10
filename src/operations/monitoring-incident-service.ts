@@ -104,3 +104,72 @@ export async function listMonitoringIncidentEvents(
     return { ...row, details };
   });
 }
+
+
+export async function listSecurityIncidents(env: Env, ownerId: string): Promise<MonitoringIncident[]> {
+  const result = await env.DB.prepare(
+    "SELECT id, issue_code, severity, status, occurrence_count, summary, first_seen_at, last_seen_at, acknowledged_at, resolved_at, created_at, updated_at FROM monitoring_incidents WHERE owner_id = ? AND issue_code LIKE 'security:%' ORDER BY CASE status WHEN 'open' THEN 0 WHEN 'acknowledged' THEN 1 ELSE 2 END, last_seen_at DESC LIMIT 100"
+  ).bind(ownerId).all<MonitoringIncident>();
+  return result.results;
+}
+
+export async function createSecurityIncidentFromCorrelatedEvent(
+  env: Env,
+  ownerId: string,
+  actorId: string,
+  input: {
+    action: string;
+    target_type: string;
+    target_id: string | null;
+    provider_key: string | null;
+    result: "failed" | "denied";
+    window_hours: number;
+    minimum_events: number;
+  }
+): Promise<MonitoringIncident> {
+  if (!Number.isSafeInteger(input.window_hours) || input.window_hours < 1 || input.window_hours > 168 ||
+      !Number.isSafeInteger(input.minimum_events) || input.minimum_events < 2 || input.minimum_events > 20) {
+    throw new Error("security_incident_correlation_bounds_invalid");
+  }
+  const correlated = await (await import("./security-event-correlation-service")).listCorrelatedSecurityEvents(
+    env, ownerId, input.window_hours, input.minimum_events
+  );
+  const match = correlated.find((event) =>
+    event.action === input.action &&
+    event.target_type === input.target_type &&
+    event.target_id === input.target_id &&
+    event.provider_key === input.provider_key &&
+    event.result === input.result
+  );
+  if (!match) throw new Error("security_incident_source_not_correlated");
+
+  const digestInput = [ownerId, match.action, match.target_type, match.target_id ?? "", match.provider_key ?? "", match.result].join("|");
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(digestInput));
+  const issueCode = "security:" + Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("").slice(0, 64);
+  const severity = match.event_count >= 10 ? "critical" : "warning";
+  const summary = ("Repeated " + match.result + " audit event: " + match.action + " (" + match.event_count + " events)").slice(0, 500);
+  await env.DB.prepare(
+    "INSERT INTO monitoring_incidents (id, owner_id, issue_code, severity, status, occurrence_count, summary, first_seen_at, last_seen_at) " +
+    "VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?) " +
+    "ON CONFLICT(owner_id, issue_code) WHERE status IN ('open','acknowledged') DO UPDATE SET " +
+    "severity = excluded.severity, occurrence_count = excluded.occurrence_count, summary = excluded.summary, " +
+    "last_seen_at = excluded.last_seen_at, updated_at = CURRENT_TIMESTAMP"
+  ).bind(
+    crypto.randomUUID(), ownerId, issueCode, severity, match.event_count, summary,
+    match.first_seen_at, match.last_seen_at
+  ).run();
+  const incident = await env.DB.prepare(
+    "SELECT id, issue_code, severity, status, occurrence_count, summary, first_seen_at, last_seen_at, acknowledged_at, resolved_at, created_at, updated_at FROM monitoring_incidents WHERE owner_id = ? AND issue_code = ? AND status IN ('open','acknowledged')"
+  ).bind(ownerId, issueCode).first<MonitoringIncident>();
+  if (!incident) throw new Error("security_incident_create_failed");
+  await env.DB.prepare(
+    "INSERT INTO monitoring_incident_events (id, owner_id, incident_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, 'security.incident.correlated', ?)"
+  ).bind(crypto.randomUUID(), ownerId, incident.id, actorId, JSON.stringify({
+    action: match.action, target_type: match.target_type, target_id: match.target_id,
+    provider_key: match.provider_key, result: match.result, event_count: match.event_count,
+    actor_count: match.actor_count, window_hours: input.window_hours,
+    minimum_events: input.minimum_events, first_seen_at: match.first_seen_at,
+    last_seen_at: match.last_seen_at
+  })).run();
+  return incident;
+}
