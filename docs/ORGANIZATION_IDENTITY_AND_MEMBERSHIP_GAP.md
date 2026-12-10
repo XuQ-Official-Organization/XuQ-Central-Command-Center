@@ -1,5 +1,20 @@
 # Organization identity and membership architecture gap
 
+> **Historical baseline below:** the original findings describe the state before the PR #154 candidate. The candidate update below is the current repository status.
+
+## Candidate update — 2026-12-10 (PR #154, draft)
+
+- PR #154 adds a live Cloudflare account-member verifier for `GET /accounts/{account_id}/members`; only accepted account-member records are admitted. The Cloudflare API schema permits **Account Settings Read**, which is the intended least-privilege permission.
+- Newly discovered accepted account members receive the least-privilege **Viewer** role. Existing active application roles are preserved; suspended/revoked application memberships are not silently reactivated.
+- Cloudflare account membership is rechecked every 60 seconds. If the account member is removed, the stale Cloudflare session is revoked and an append-only organization audit event is written. API outages fail closed without destructive membership changes.
+- Owner linking requires a live GitHub Organization Owner session, active organization Owner membership, and a verified primary GitHub email matching the signed Cloudflare Access email. Email equality alone never grants Owner.
+- Invitation acceptance can establish the Cloudflare external-identity mapping atomically; a responsive pre-session invitation page is included.
+- The implementation reuses the existing external-identity `verified_at` timestamp; no new database migration is introduced.
+- Exact code head `a39388b14216d6d164d5cdd76005d7d094327217` passed TypeScript, **643/643 tests**, browser JavaScript syntax, Worker/static build artifact generation, dependency audit and full-history secret scanning. The build was dry-run only. Later route-policy hardening and documentation updates require a fresh exact-head CI run.
+- **Runtime blocker:** `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_MEMBERSHIP_API_TOKEN` are not configured in the Worker. Agent Lee must confirm account scope and credential lifecycle; the token must have Account Settings Read only. No secret, setting, database or production deployment was changed.
+- **Status remains Partial:** do not merge or deploy until the least-privilege credential is explicitly approved/configured and both Owner accounts, multi-user roles, invitation flows, account-member removal/re-addition and Android/desktop behavior pass authenticated runtime acceptance.
+
+
 ## Verified current behavior
 
 - `src/auth.ts` validates the Cloudflare Access JWT signature, issuer, audience, expiration and not-before claim.
