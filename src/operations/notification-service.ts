@@ -1,0 +1,126 @@
+import type { Env } from "../types";
+
+export interface InAppNotification {
+  id: string;
+  category: string;
+  event_type: string;
+  title: string;
+  message: string;
+  target_type: string | null;
+  target_id: string | null;
+  created_at: string;
+  read_at: string | null;
+}
+
+export async function createApprovalNotifications(
+  env: Env,
+  input: {
+    ownerId: string;
+    requesterSubject: string;
+    approvalId: string;
+    action: string;
+    targetType: string;
+    targetId: string;
+  }
+): Promise<number> {
+  const preferences = await env.DB.prepare(
+    "SELECT in_app_approvals FROM admin_notification_preferences WHERE owner_id = ?"
+  ).bind(input.ownerId).first<{ in_app_approvals: number }>();
+  if (Number(preferences?.in_app_approvals ?? 1) !== 1) return 0;
+
+  const recipients = await env.DB.prepare(
+    "SELECT m.subject_id FROM organization_memberships m " +
+    "JOIN organizations o ON o.id = m.organization_id " +
+    "WHERE m.organization_id = ? AND m.role = 'owner' AND m.status = 'active' " +
+    "AND o.status = 'active' AND m.subject_id <> ? ORDER BY m.subject_id LIMIT 50"
+  ).bind(input.ownerId, input.requesterSubject).all<{ subject_id: string }>();
+
+  const statements = recipients.results.flatMap((recipient) => {
+    const notificationId = crypto.randomUUID();
+    const eventId = crypto.randomUUID();
+    const dedupeKey = "approval:" + input.approvalId;
+    const details = JSON.stringify({
+      approval_id: input.approvalId,
+      action: input.action,
+      target_type: input.targetType,
+      target_id: input.targetId
+    });
+    return [
+      env.DB.prepare(
+        "INSERT OR IGNORE INTO in_app_notifications " +
+        "(id, owner_id, recipient_subject, category, event_type, title, message, target_type, target_id, dedupe_key) " +
+        "VALUES (?, ?, ?, 'approvals', 'approval.requested', 'Owner approval requested', ?, 'approval', ?, ?)"
+      ).bind(
+        notificationId, input.ownerId, recipient.subject_id,
+        input.action + " · " + input.targetType + ": " + input.targetId,
+        input.approvalId, dedupeKey
+      ),
+      env.DB.prepare(
+        "INSERT INTO in_app_notification_events (id, owner_id, notification_id, actor_subject, event_type, details_json) " +
+        "SELECT ?, ?, ?, ?, 'created', ? WHERE changes() = 1"
+      ).bind(eventId, input.ownerId, notificationId, input.requesterSubject, details)
+    ];
+  });
+  if (!statements.length) return 0;
+  const results = await env.DB.batch(statements);
+  return results.reduce((count, result, index) =>
+    index % 2 === 0 ? count + Number(result.meta?.changes ?? 0) : count, 0);
+}
+
+export async function listInAppNotifications(
+  env: Env,
+  ownerId: string,
+  recipientSubject: string
+): Promise<{ notifications: InAppNotification[]; unread_count: number }> {
+  const [rows, unread] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, category, event_type, title, message, target_type, target_id, created_at, read_at " +
+      "FROM in_app_notifications WHERE owner_id = ? AND recipient_subject = ? AND archived_at IS NULL " +
+      "ORDER BY created_at DESC, id DESC LIMIT 100"
+    ).bind(ownerId, recipientSubject).all<InAppNotification>(),
+    env.DB.prepare(
+      "SELECT COUNT(*) AS total FROM in_app_notifications " +
+      "WHERE owner_id = ? AND recipient_subject = ? AND archived_at IS NULL AND read_at IS NULL"
+    ).bind(ownerId, recipientSubject).first<{ total: number }>()
+  ]);
+  return { notifications: rows.results, unread_count: Number(unread?.total ?? 0) };
+}
+
+export async function markInAppNotificationRead(
+  env: Env,
+  ownerId: string,
+  recipientSubject: string,
+  notificationId: string
+): Promise<boolean> {
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE in_app_notifications SET read_at = CURRENT_TIMESTAMP " +
+      "WHERE id = ? AND owner_id = ? AND recipient_subject = ? AND archived_at IS NULL AND read_at IS NULL"
+    ).bind(notificationId, ownerId, recipientSubject),
+    env.DB.prepare(
+      "INSERT INTO in_app_notification_events (id, owner_id, notification_id, actor_subject, event_type, details_json) " +
+      "SELECT ?, ?, id, ?, 'read', '{}' FROM in_app_notifications WHERE id = ? AND owner_id = ? " +
+      "AND recipient_subject = ? AND read_at IS NOT NULL AND changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, recipientSubject, notificationId, ownerId, recipientSubject)
+  ]);
+  return Number(results[0]?.meta?.changes ?? 0) === 1;
+}
+
+export async function markAllInAppNotificationsRead(
+  env: Env,
+  ownerId: string,
+  recipientSubject: string
+): Promise<number> {
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO in_app_notification_events (id, owner_id, notification_id, actor_subject, event_type, details_json) " +
+      "SELECT lower(hex(randomblob(16))), owner_id, id, ?, 'read_all', '{}' FROM in_app_notifications " +
+      "WHERE owner_id = ? AND recipient_subject = ? AND archived_at IS NULL AND read_at IS NULL"
+    ).bind(recipientSubject, ownerId, recipientSubject),
+    env.DB.prepare(
+      "UPDATE in_app_notifications SET read_at = CURRENT_TIMESTAMP " +
+      "WHERE owner_id = ? AND recipient_subject = ? AND archived_at IS NULL AND read_at IS NULL"
+    ).bind(ownerId, recipientSubject)
+  ]);
+  return Number(results[1]?.meta?.changes ?? 0);
+}
