@@ -239,3 +239,59 @@ export async function createAnnouncementNotifications(
   return results.reduce((count, result, index) =>
     index % 2 === 0 ? count + Number(result.meta?.changes ?? 0) : count, 0);
 }
+
+
+export async function createTaskNotifications(
+  env: Env,
+  input: {
+    ownerId: string;
+    actorSubject: string;
+    taskId: string;
+    taskEventId: string;
+    eventType: "task.created" | "task.updated";
+    title: string;
+    status: string;
+    priority: string;
+  }
+): Promise<number> {
+  const preferences = await env.DB.prepare(
+    "SELECT in_app_tasks FROM admin_notification_preferences WHERE owner_id = ?"
+  ).bind(input.ownerId).first<{ in_app_tasks: number }>();
+  if (Number(preferences?.in_app_tasks ?? 1) !== 1) return 0;
+
+  const recipients = await env.DB.prepare(
+    "SELECT m.subject_id FROM organization_memberships m " +
+    "JOIN organizations o ON o.id = m.organization_id " +
+    "WHERE m.organization_id = ? AND m.status = 'active' AND o.status = 'active' " +
+    "AND m.subject_id <> ? ORDER BY m.subject_id LIMIT 200"
+  ).bind(input.ownerId, input.actorSubject).all<{ subject_id: string }>();
+
+  const statements = recipients.results.flatMap((recipient) => {
+    const notificationId = crypto.randomUUID();
+    const eventId = crypto.randomUUID();
+    const dedupeKey = "task-event:" + input.taskEventId;
+    const details = JSON.stringify({
+      task_id: input.taskId, task_event_id: input.taskEventId, event_type: input.eventType
+    });
+    return [
+      env.DB.prepare(
+        "INSERT OR IGNORE INTO in_app_notifications " +
+        "(id, owner_id, recipient_subject, category, event_type, title, message, target_type, target_id, dedupe_key) " +
+        "VALUES (?, ?, ?, 'tasks', ?, ?, ?, 'task', ?, ?)"
+      ).bind(
+        notificationId, input.ownerId, recipient.subject_id, input.eventType,
+        input.eventType === "task.created" ? "Task created" : "Task updated",
+        (input.title + " · " + input.status + " · " + input.priority).slice(0, 1000),
+        input.taskId, dedupeKey
+      ),
+      env.DB.prepare(
+        "INSERT INTO in_app_notification_events (id, owner_id, notification_id, actor_subject, event_type, details_json) " +
+        "SELECT ?, ?, ?, ?, 'created', ? WHERE changes() = 1"
+      ).bind(eventId, input.ownerId, notificationId, input.actorSubject, details)
+    ];
+  });
+  if (!statements.length) return 0;
+  const results = await env.DB.batch(statements);
+  return results.reduce((count, result, index) =>
+    index % 2 === 0 ? count + Number(result.meta?.changes ?? 0) : count, 0);
+}
