@@ -67,7 +67,7 @@ const makeDb = ({ organization = null, membership = null, identity = null, sessi
           }
           if (this.sql.includes("SELECT id, status FROM organizations")) return store.organization;
           if (this.sql.includes("SELECT role, status FROM organization_memberships")) return store.membership;
-          if (this.sql.includes("SELECT subject_id FROM organization_external_identities")) return store.identity;
+          if (this.sql.includes("SELECT subject_id") && this.sql.includes("organization_external_identities")) return store.identity;
           if (this.sql.includes("SELECT e.subject_id AS identity_subject")) {
             return store.identity && store.membership && store.identity.subject_id === this.values[2] ? {
               identity_subject: store.identity.subject_id,
@@ -251,66 +251,75 @@ test("GitHub OAuth fails closed when an existing provider subject is mapped to a
   }
 });
 
-test("Cloudflare Access identities join an existing workspace as operators and cannot bootstrap it", async () => {
+test("Cloudflare Access identities are not auto-enrolled based on a valid JWT or email address", async () => {
   const service = await load();
-  const uninitialized = makeDb();
-  assert.equal(await service.resolveCloudflareAccessWorkspaceIdentity(uninitialized.env, {
-    sub: "first-cloudflare-member"
-  }), null);
-  assert.equal(uninitialized.store.organization, null);
-  assert.equal(uninitialized.store.membership, null);
-
-  const fresh = makeDb({ organization: { id: "xuq-central-command-center", status: "active" } });
-  const identity = await service.resolveCloudflareAccessWorkspaceIdentity(fresh.env, {
-    sub: "cloudflare-subject-1", email: "member@example.invalid", name: "Cloudflare Member"
-  });
-  assert.equal(identity.workspaceId, "xuq-central-command-center");
-  assert.equal(identity.actorSubject, "cloudflare-subject-1");
-  assert.equal(identity.role, "operator");
-  assert.equal(fresh.store.membership.subject_id, "cloudflare-subject-1");
-
-  const conflictingIdentity = makeDb({
-    organization: { id: "xuq-central-command-center", status: "active" },
-    identity: { status: "active", provider_subject_id: "cloudflare-subject-3", subject_id: "different-actor" }
-  });
-  assert.equal(await service.resolveCloudflareAccessWorkspaceIdentity(conflictingIdentity.env, {
-    sub: "cloudflare-subject-3"
-  }), null);
-  assert.equal(conflictingIdentity.store.membership, null);
-
-  const suspended = makeDb({
-    organization: { id: "xuq-central-command-center", status: "active" },
-    membership: { role: "operator", status: "suspended", subject_id: "cloudflare-subject-2" }
-  });
-  assert.equal(await service.resolveCloudflareAccessWorkspaceIdentity(suspended.env, {
-    sub: "cloudflare-subject-2"
-  }), null);
-});
-
-
-test("the two verified Cloudflare account owners receive workspace Owner role", async () => {
-  const service = await load();
-  for (const email of ["elianssotero11@gmail.com", "xuq.official@gmail.com"]) {
+  for (const email of ["elianssotero11@gmail.com", "xuq.official@gmail.com", "member@example.invalid"]) {
     const fresh = makeDb({ organization: { id: "xuq-central-command-center", status: "active" } });
-    const identity = await service.resolveCloudflareAccessWorkspaceIdentity(fresh.env, {
-      sub: "cloudflare-" + email,
-      email: "  " + email.toUpperCase() + "  "
-    });
-    assert.equal(identity.role, "owner");
-    assert.equal(fresh.store.membership.role, "owner");
-    assert.ok(fresh.calls.some(({ sql, values }) =>
-      sql.includes("INSERT INTO organization_memberships") && values[2] === "owner" && values[3] === 1
-    ));
+    const identity = await service.resolveCloudflareAccessWorkspaceIdentity(fresh.env, { sub: "cloudflare-" + email, email });
+    assert.equal(identity, null);
+    assert.equal(fresh.store.membership, null);
+    assert.equal(fresh.store.identity, null);
+    assert.equal(fresh.calls.some(({ sql }) => /INSERT INTO organization_memberships|INSERT INTO organization_external_identities/.test(sql)), false);
   }
 });
 
-test("ordinary Cloudflare Access members remain operators", async () => {
+test("Cloudflare Access role is resolved from an existing active identity mapping and membership", async () => {
   const service = await load();
-  const fresh = makeDb({ organization: { id: "xuq-central-command-center", status: "active" } });
-  const identity = await service.resolveCloudflareAccessWorkspaceIdentity(fresh.env, {
-    sub: "cloudflare-ordinary-member",
-    email: "member@example.com"
+  const fresh = makeDb({
+    organization: { id: "xuq-central-command-center", status: "active" },
+    identity: { status: "active", provider_subject_id: "cloudflare-subject-1", subject_id: "cloudflare-subject-1" },
+    membership: { role: "viewer", status: "active", subject_id: "cloudflare-subject-1" }
   });
-  assert.equal(identity.role, "operator");
-  assert.equal(fresh.store.membership.role, "operator");
+  const identity = await service.resolveCloudflareAccessWorkspaceIdentity(fresh.env, { sub: "cloudflare-subject-1", email: "member@example.invalid" });
+  assert.equal(identity.actorSubject, "cloudflare-subject-1");
+  assert.equal(identity.role, "viewer");
+  assert.equal(fresh.calls.some(({ sql }) => /INSERT INTO organization_memberships|INSERT INTO organization_external_identities/.test(sql)), false);
+});
+
+test("Cloudflare Access rejects suspended memberships and conflicting identity mappings", async () => {
+  const service = await load();
+  const suspended = makeDb({
+    organization: { id: "xuq-central-command-center", status: "active" },
+    identity: { status: "active", provider_subject_id: "cloudflare-subject-2", subject_id: "cloudflare-subject-2" },
+    membership: { role: "operator", status: "suspended", subject_id: "cloudflare-subject-2" }
+  });
+  assert.equal(await service.resolveCloudflareAccessWorkspaceIdentity(suspended.env, { sub: "cloudflare-subject-2" }), null);
+  const conflict = makeDb({
+    organization: { id: "xuq-central-command-center", status: "active" },
+    identity: { status: "active", provider_subject_id: "cloudflare-subject-3", subject_id: "different-actor" }
+  });
+  assert.equal(await service.resolveCloudflareAccessWorkspaceIdentity(conflict.env, { sub: "cloudflare-subject-3" }), null);
+});
+
+test("Cloudflare Owner linking requires a verified GitHub Organization Owner session", async () => {
+  const service = await load();
+  const calls = [];
+  let batches = 0;
+  const DB = {
+    prepare(sql) {
+      return { sql, values: [], bind(...values) { this.values = values; return this; },
+        async first() {
+          calls.push({ sql: this.sql, values: this.values });
+          if (this.sql.includes("FROM organizations")) return { id: "xuq-central-command-center", status: "active" };
+          if (this.sql.includes("organization_external_identities") && this.sql.includes("SELECT subject_id")) return null;
+          if (this.sql.includes("organization_memberships") && this.sql.includes("SELECT role, status")) {
+            return this.values[1] === "github:12345" ? { role: "owner", status: "active" } : null;
+          }
+          if (this.sql.includes("JOIN organization_memberships")) return { subject_id: "cf-subject-1", identity_status: "active", role: "owner", membership_status: "active" };
+          return null;
+        }
+      };
+    },
+    async batch(statements) { batches += 1; calls.push(...statements.map(s => ({ sql: s.sql, values: s.values }))); return statements.map(() => ({ meta: { changes: 1 } })); }
+  };
+  const access = { sub: "cf-subject-1", email: "owner@example.invalid" };
+  const github = { workspaceId: "xuq-central-command-center", actorSubject: "github:12345", provider: "github", role: "owner" };
+  const linked = await service.linkCloudflareAccessWorkspaceIdentity({ DB }, access, github);
+  assert.equal(linked.role, "owner");
+  assert.equal(linked.actorSubject, "cf-subject-1");
+  assert.equal(batches, 1);
+  assert.ok(calls.some(({ sql }) => sql.includes("organization.identity.cloudflare_owner_linked")));
+  const denied = await service.linkCloudflareAccessWorkspaceIdentity({ DB }, access, { ...github, role: "administrator" });
+  assert.equal(denied, null);
+  assert.equal(batches, 1);
 });
