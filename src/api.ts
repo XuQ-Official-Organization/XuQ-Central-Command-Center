@@ -2693,8 +2693,8 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
   if (checkConnectionMatch && request.method === "POST") {
     if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
     const connection = await env.DB.prepare(
-      "SELECT id, provider_key, external_account_id, credential_ref FROM provider_connections WHERE id = ? AND owner_id = ?"
-    ).bind(checkConnectionMatch[1], ownerId).first<{ id: string; provider_key: string; external_account_id: string; credential_ref: string | null }>();
+      "SELECT id, provider_key, display_name, external_account_id, credential_ref FROM provider_connections WHERE id = ? AND owner_id = ?"
+    ).bind(checkConnectionMatch[1], ownerId).first<{ id: string; provider_key: string; display_name: string; external_account_id: string; credential_ref: string | null }>();
     if (!connection) return json({ error: "Provider connection not found." }, 404);
     const context = {
       ownerId, connectionId: connection.id, providerKey: connection.provider_key,
