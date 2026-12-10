@@ -27,6 +27,7 @@ const isOwnerOnlyOperation = (method: string, path: string): boolean => {
   if (path === "/api/ai-provider-connections" && !isReadMethod(verb)) return true;
   if (path === "/api/ai-providers" && !isReadMethod(verb)) return true;
   if (/^\/api\/ai-provider-connections\/[^/]+\/credential$/.test(path)) return true;
+  if (/^\/api\/ai-provider-connections\/[\w-]+\/verify$/.test(path) && verb !== "GET") return true;
   if (path === "/api/ai-model-profiles" && !isReadMethod(verb)) return true;
   if (path === "/api/ai-routing-profiles" && !isReadMethod(verb)) return true;
   if (path.startsWith("/api/mcp") && !isReadMethod(verb)) return true;
