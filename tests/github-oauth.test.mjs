@@ -414,8 +414,8 @@ test("Cloudflare Owner linking requires the same verified primary email across G
     assert.equal(linked.actorSubject, "cf-subject-1");
     assert.equal(batches, 1);
     const accessMembershipInsert = calls.find(({ sql }) => sql.includes("INSERT INTO organization_memberships"));
-    assert.match(accessMembershipInsert.sql, /'viewer'/);
-    assert.doesNotMatch(accessMembershipInsert.sql, /'owner'/);
+    assert.match(accessMembershipInsert.sql, /VALUES \(\?, \?, 'viewer', 'active'/);
+    assert.doesNotMatch(accessMembershipInsert.sql, /VALUES \(\?, \?, 'owner', 'active'/);
     assert.equal(emailRequests[0].url, "https://api.github.com/user/emails");
     assert.equal(emailRequests[0].authorization, "Bearer " + fixtureToken);
 
