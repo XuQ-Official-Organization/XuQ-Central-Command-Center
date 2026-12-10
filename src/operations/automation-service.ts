@@ -304,7 +304,14 @@ export const findAutomationScheduleConflicts = (
 };
 export async function getAutomationScheduleConflicts(
   env: Env, ownerId: string, workflowId: string
-): Promise<{ conflicts: AutomationScheduleConflict[]; invalid_schedule_count: number }> {
+): Promise<{
+  conflicts: AutomationScheduleConflict[];
+  conflict_count: number;
+  conflicts_truncated: boolean;
+  analysis_truncated: boolean;
+  scanned_schedule_count: number;
+  invalid_schedule_count: number;
+}> {
   const workflow = await env.DB.prepare("SELECT id FROM automation_workflows WHERE id = ? AND owner_id = ?")
     .bind(workflowId, ownerId).first<{ id: string }>();
   if (!workflow) throw new Error("automation_workflow_not_found");
