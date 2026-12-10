@@ -111,16 +111,6 @@ export default {
       const accessIdentity = await authenticate(request, env);
       if (!accessIdentity) return secure(Response.json({ error: "Cloudflare Access authentication required." }, { status: 401, headers: { "Cache-Control": "no-store" } }));
       if (!["GET", "POST"].includes(request.method)) return secure(Response.json({ error: "Method not allowed." }, { status: 405, headers: { "Cache-Control": "no-store" } }));
-      if (!accessIdentity.email) return secure(Response.json({ error: "A verified Cloudflare Access email is required for account membership verification." }, { status: 403, headers: { "Cache-Control": "no-store" } }));
-      const cloudflareMembership = await verifyCloudflareAccountMembership(env, accessIdentity.email);
-      if (cloudflareMembership.status !== "active") {
-        return secure(Response.json({
-          error: cloudflareMembership.status === "not_member"
-            ? "This identity is not an accepted member of the configured XûQ Cloudflare account."
-            : "Cloudflare account membership verification is temporarily unavailable. Access is blocked until it can be verified.",
-          code: cloudflareMembership.status === "not_member" ? "cloudflare_account_membership_required" : "cloudflare_membership_verification_unavailable"
-        }, { status: cloudflareMembership.status === "not_member" ? 403 : 503, headers: { "Cache-Control": "no-store" } }));
-      }
       let invitationToken = "";
       if (request.method === "POST") {
         if (request.headers.get("Origin") !== url.origin || (request.headers.get("Content-Type") ?? "").toLowerCase().split(";")[0]?.trim() !== "application/json") {
@@ -138,12 +128,23 @@ export default {
         }
       }
       const githubIdentity = await authenticateGitHubSession(request, env);
-      let workspaceIdentity = await resolveCloudflareAccessWorkspaceIdentity(env, accessIdentity);
+      let workspaceIdentity = githubIdentity
+        ? await resolveCloudflareAccessWorkspaceIdentity(env, accessIdentity)
+        : null;
       if (githubIdentity && (!workspaceIdentity || workspaceIdentity.role !== "owner")) {
         workspaceIdentity = await linkCloudflareAccessWorkspaceIdentity(env, accessIdentity, githubIdentity);
       }
       if (!workspaceIdentity && request.method === "POST" && invitationToken) {
         if (!accessIdentity.email) return secure(Response.json({ error: "The signed-in identity has no verified email claim." }, { status: 403, headers: { "Cache-Control": "no-store" } }));
+        const cloudflareMembership = await verifyCloudflareAccountMembership(env, accessIdentity.email);
+        if (cloudflareMembership.status !== "active") {
+          return secure(Response.json({
+            error: cloudflareMembership.status === "not_member"
+              ? "This identity is not an accepted member of the configured XûQ Cloudflare account."
+              : "Cloudflare account membership verification is temporarily unavailable. Access is blocked until it can be verified.",
+            code: cloudflareMembership.status === "not_member" ? "cloudflare_account_membership_required" : "cloudflare_membership_verification_unavailable"
+          }, { status: cloudflareMembership.status === "not_member" ? 403 : 503, headers: { "Cache-Control": "no-store" } }));
+        }
         try {
           await acceptOrganizationInvitation(env, {
             token: invitationToken,
@@ -157,6 +158,7 @@ export default {
         }
         workspaceIdentity = await resolveCloudflareAccessWorkspaceIdentity(env, accessIdentity);
       }
+      if (!workspaceIdentity) workspaceIdentity = await resolveCloudflareAccessWorkspaceIdentity(env, accessIdentity);
       if (!workspaceIdentity && request.method === "GET") {
         return secure(new Response(null, { status: 302, headers: { Location: "/invite", "Cache-Control": "no-store" } }));
       }
