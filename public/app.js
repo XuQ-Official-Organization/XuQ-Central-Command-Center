@@ -170,7 +170,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, mcpRegistry: null, adminData: null, agents: [], agentAssignments: [], agentEvents: [], agentEventOffset: 0, agentEventsHasMore: false, orchestrationPlans: [], analytics: null, analyticsSnapshots: [], monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, notifications: [], notificationUnreadCount: 0, announcements: [], canManageAnnouncements: false, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare", commandOverview: null, globalSearchIndex: null, globalSearchPromise: null, globalSearchFetchedAt: 0, pendingBackupV2Restore: null, githubPullRequests: null };
+const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, mcpRegistry: null, adminData: null, agents: [], agentAssignments: [], agentEvents: [], agentEventOffset: 0, agentEventsHasMore: false, orchestrationPlans: [], analytics: null, analyticsSnapshots: [], monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, notifications: [], notificationUnreadCount: 0, announcements: [], canManageAnnouncements: false, editingAnnouncementId: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare", commandOverview: null, globalSearchIndex: null, globalSearchPromise: null, globalSearchFetchedAt: 0, pendingBackupV2Restore: null, githubPullRequests: null };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -2327,7 +2327,7 @@ const renderAnnouncements = () => {
   const listHtml = state.announcements.length ? state.announcements.map((item) => {
     const status = String(item.status || "published").toUpperCase();
     const actions = state.canManageAnnouncements
-      ? '<div class="announcement-actions">'+(item.status === "draft" ? '<button class="secondary-button" type="button" data-announcement-action="publish" data-announcement-id="'+escapeHtml(item.id)+'">Publish</button>' : '')+(item.status !== "archived" ? '<button class="secondary-button" type="button" data-announcement-action="archive" data-announcement-id="'+escapeHtml(item.id)+'">Archive</button>' : '')+'</div>'
+      ? '<div class="announcement-actions">'+(item.status === "draft" ? '<button class="secondary-button" type="button" data-announcement-action="edit" data-announcement-id="'+escapeHtml(item.id)+'">Edit</button><button class="secondary-button" type="button" data-announcement-action="publish" data-announcement-id="'+escapeHtml(item.id)+'">Publish</button>' : '')+(item.status !== "archived" ? '<button class="secondary-button" type="button" data-announcement-action="archive" data-announcement-id="'+escapeHtml(item.id)+'">Archive</button>' : '')+'</div>'
       : '<span class="integration-state state-active">'+escapeHtml(status)+'</span>';
     return '<article class="notification-row announcement-row"><div class="notification-copy"><span class="notification-category">'+escapeHtml(status)+'</span><strong>'+escapeHtml(item.title)+'</strong><p>'+escapeHtml(item.body || "")+'</p><small>'+escapeHtml(item.published_at || item.updated_at || item.created_at || "")+'</small></div>'+actions+'</article>';
   }).join("") : '<div class="integration-empty">'+(state.canManageAnnouncements ? "No announcements yet. Create a draft in Administration." : "No workspace announcements have been published.")+'</div>';
@@ -3353,12 +3353,16 @@ $("#announcement-form").addEventListener("submit", async (event) => {
   const button = form.querySelector('button[type="submit"]');
   button.disabled = true;
   try {
-    await api("/api/announcements", {
-      method: "POST",
+    const editingId = form.elements.announcement_id.value;
+    await api(editingId ? "/api/announcements/"+encodeURIComponent(editingId) : "/api/announcements", {
+      method: editingId ? "PATCH" : "POST",
       body: JSON.stringify({ title: form.elements.title.value, body: form.elements.body.value })
     });
     form.reset();
-    $("#admin-notice").textContent = "Announcement draft saved. Publish it when ready.";
+    state.editingAnnouncementId = null;
+    $("#announcement-submit").textContent = "Save announcement draft";
+    $("#announcement-cancel-edit").hidden = true;
+    $("#admin-notice").textContent = editingId ? "Announcement draft updated." : "Announcement draft saved. Publish it when ready.";
     await loadAnnouncements();
   } catch (error) {
     $("#admin-notice").textContent = error.message;
@@ -3372,6 +3376,20 @@ const handleAnnouncementAction = async (event) => {
   if (!button) return;
   const action = button.dataset.announcementAction;
   const id = button.dataset.announcementId;
+  if (action === "edit") {
+    const item = state.announcements.find((announcement) => announcement.id === id);
+    if (!item) return;
+    const form = $("#announcement-form");
+    form.elements.announcement_id.value = item.id;
+    form.elements.title.value = item.title;
+    form.elements.body.value = item.body;
+    state.editingAnnouncementId = item.id;
+    $("#announcement-submit").textContent = "Update announcement draft";
+    $("#announcement-cancel-edit").hidden = false;
+    form.scrollIntoView({ behavior: "smooth", block: "center" });
+    form.elements.title.focus();
+    return;
+  }
   button.disabled = true;
   try {
     await api("/api/announcements/"+encodeURIComponent(id)+"/"+action, {
@@ -3385,6 +3403,13 @@ const handleAnnouncementAction = async (event) => {
     button.disabled = false;
   }
 };
+$("#announcement-cancel-edit").addEventListener("click", () => {
+  const form = $("#announcement-form");
+  form.reset();
+  state.editingAnnouncementId = null;
+  $("#announcement-submit").textContent = "Save announcement draft";
+  $("#announcement-cancel-edit").hidden = true;
+});
 $("#admin-announcements-list").addEventListener("click", handleAnnouncementAction);
 $("#announcements-list").addEventListener("click", handleAnnouncementAction);
 
