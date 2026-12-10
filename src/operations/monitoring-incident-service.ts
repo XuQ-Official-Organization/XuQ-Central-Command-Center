@@ -194,7 +194,7 @@ export async function assignSecurityIncident(
   }
   if (assigneeSubject) {
     const membership = await env.DB.prepare(
-      "SELECT subject_id FROM organization_memberships WHERE organization_id = ? AND subject_id = ? AND status = 'active'"
+      "SELECT m.subject_id FROM organization_memberships m JOIN organizations o ON o.id = m.organization_id AND o.status = 'active' WHERE m.organization_id = ? AND m.subject_id = ? AND m.status = 'active'"
     ).bind(ownerId, assigneeSubject).first<{ subject_id: string }>();
     if (!membership) throw new Error("security_incident_assignee_not_active");
   }
