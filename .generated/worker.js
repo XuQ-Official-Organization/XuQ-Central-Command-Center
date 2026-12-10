@@ -542,35 +542,6 @@ async function handleWorkspaceLogout(request4, env) {
 __name(handleWorkspaceLogout, "handleWorkspaceLogout");
 
 // src/db.ts
-var DEFAULT_PROJECTS = [
-  ["xuq", "X\xFBQ", "Parent ecosystem and organization", "\u25C8", "#8b7cf6", "business", null],
-  ["auxqent", "a\xFBXQ\xE9nt", "AI operations workspace", "\u2726", "#6d9eff", "system", "xuq"],
-  ["checkmaitrex", "Checkma\xEEtr\xE9X", "Chess products, services, and community", "\u265F", "#d6a64f", "business", "xuq"],
-  ["check-app", "Checkma\xEEtr\xE9X App", "Chess platform and player experience", "\u265F", "#d6a64f", "project", "checkmaitrex"],
-  ["check-academy", "Checkma\xEEtr\xE9X Chess Academy", "Chess learning and training", "\u2318", "#42b7a5", "project", "checkmaitrex"],
-  ["check-club", "Checkma\xEEtr\xE9X Chess Club", "Chess club operations", "\u265C", "#42b7a5", "project", "checkmaitrex"],
-  ["check-media", "Checkma\xEEtr\xE9X Media", "Chess media and publishing", "\u25B6", "#42b7a5", "project", "checkmaitrex"],
-  ["check-store", "Checkma\xEEtr\xE9X Official Store", "Official products and storefront", "\u25C7", "#42b7a5", "project", "checkmaitrex"],
-  ["stickx", "StickX", "StickX project", "\u2733", "#d28ad8", "business", "xuq"]
-];
-var ownerScopedSeedId = /* @__PURE__ */ __name(async (ownerId, key) => {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ownerId + ":" + key));
-  const hex = Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, "0")).join("").slice(0, 32);
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
-}, "ownerScopedSeedId");
-async function ensureOwnerData(env, ownerId) {
-  const count2 = await env.DB.prepare("SELECT COUNT(*) AS total FROM projects WHERE owner_id = ?").bind(ownerId).first();
-  if ((count2?.total ?? 0) > 0) return;
-  const ids = /* @__PURE__ */ new Map();
-  for (const [key] of DEFAULT_PROJECTS) ids.set(key, await ownerScopedSeedId(ownerId, key));
-  const statements = DEFAULT_PROJECTS.map(
-    ([key, name, description, icon, color, kind, parentKey], index) => env.DB.prepare(
-      "INSERT OR IGNORE INTO projects (id, owner_id, name, description, icon, color, kind, parent_id, status, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)"
-    ).bind(ids.get(key), ownerId, name, description, icon, color, kind, parentKey ? ids.get(parentKey) : null, index)
-  );
-  await env.DB.batch(statements);
-}
-__name(ensureOwnerData, "ensureOwnerData");
 async function listProjects(env, ownerId) {
   const projects = await env.DB.prepare(
     "SELECT id, name, description, notes, icon, color, kind, parent_id, status, sort_order, created_at, updated_at FROM projects WHERE owner_id = ? ORDER BY sort_order, name"
@@ -4151,17 +4122,35 @@ function isAnalyticsOverview(value) {
   });
 }
 __name(isAnalyticsOverview, "isAnalyticsOverview");
-async function captureAnalyticsSnapshot(env, ownerId) {
+async function captureAnalyticsSnapshot(env, ownerId, source = "manual", scheduledAt) {
   const metrics = await getAnalyticsOverview(env, ownerId);
   const serialized = JSON.stringify(metrics);
   if (new TextEncoder().encode(serialized).byteLength > 65536) {
     throw new Error("analytics_snapshot_too_large");
   }
   const id = crypto.randomUUID();
+  const capturedAt = source === "scheduled" ? new Date(scheduledAt ?? Date.now()).toISOString() : null;
+  if (source === "scheduled" && !Number.isFinite(Date.parse(capturedAt ?? ""))) {
+    throw new Error("analytics_snapshot_schedule_time_invalid");
+  }
   const result = await env.DB.prepare(
-    "INSERT INTO analytics_snapshots (id, owner_id, metrics_json) VALUES (?, ?, ?)"
-  ).bind(id, ownerId, serialized).run();
-  if ((result.meta?.changes ?? 0) !== 1) throw new Error("analytics_snapshot_failed");
+    "INSERT OR IGNORE INTO analytics_snapshots (id, owner_id, captured_at, metrics_json, capture_source) VALUES (?, ?, COALESCE(?, CURRENT_TIMESTAMP), ?, ?)"
+  ).bind(id, ownerId, capturedAt, serialized, source).run();
+  if ((result.meta?.changes ?? 0) !== 1) {
+    if (source !== "scheduled" || !capturedAt) throw new Error("analytics_snapshot_failed");
+    const existing = await env.DB.prepare(
+      "SELECT id, captured_at, metrics_json FROM analytics_snapshots WHERE owner_id = ? AND capture_source = 'scheduled' AND date(captured_at) = date(?) ORDER BY captured_at DESC LIMIT 1"
+    ).bind(ownerId, capturedAt).first();
+    if (!existing) throw new Error("analytics_snapshot_failed");
+    let existingMetrics;
+    try {
+      existingMetrics = JSON.parse(existing.metrics_json);
+    } catch {
+      throw new Error("analytics_snapshot_invalid");
+    }
+    if (!isAnalyticsOverview(existingMetrics)) throw new Error("analytics_snapshot_invalid");
+    return { id: existing.id, captured_at: existing.captured_at, metrics: existingMetrics };
+  }
   const row = await env.DB.prepare(
     "SELECT captured_at FROM analytics_snapshots WHERE id = ? AND owner_id = ?"
   ).bind(id, ownerId).first();
@@ -4184,6 +4173,25 @@ async function listAnalyticsSnapshots(env, ownerId) {
   });
 }
 __name(listAnalyticsSnapshots, "listAnalyticsSnapshots");
+async function captureScheduledAnalyticsSnapshots(env, scheduledTime) {
+  const scheduledAt = new Date(scheduledTime);
+  if (!Number.isFinite(scheduledAt.getTime())) throw new Error("analytics_snapshot_schedule_time_invalid");
+  const organizations = await env.DB.prepare(
+    "SELECT id FROM organizations WHERE status = 'active' ORDER BY id LIMIT 100"
+  ).all();
+  let captured = 0;
+  let failed = 0;
+  for (const organization of organizations.results) {
+    try {
+      await captureAnalyticsSnapshot(env, organization.id, "scheduled", scheduledAt.getTime());
+      captured += 1;
+    } catch {
+      failed += 1;
+    }
+  }
+  return { organizations: organizations.results.length, captured, failed };
+}
+__name(captureScheduledAnalyticsSnapshots, "captureScheduledAnalyticsSnapshots");
 
 // src/operations/monitoring-service.ts
 async function getMonitoringOverview(env, ownerId) {
@@ -7317,6 +7325,49 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
       return json({ error: "The approval service is unavailable; the credential change was blocked." }, 503);
     }
   }, "authorizeCredentialChange");
+  const authorizeDestructiveWorkspaceAction = /* @__PURE__ */ __name(async (action, targetType, targetId) => {
+    if (actorRole !== "owner" || !actorSubject) {
+      return json({ error: "Only an active workspace owner may request this destructive action.", code: "workspace_owner_required" }, 403);
+    }
+    try {
+      const decision = await authorizeActionExecution({
+        ownerId,
+        actorId: actorSubject,
+        connectionOwnerId: ownerId,
+        connectionStatus: "connected",
+        grantedCapabilities: ["workspace:project_delete"],
+        requiredCapability: "workspace:project_delete",
+        action,
+        targetType,
+        targetId,
+        risk: "destructive",
+        environment: "other",
+        approvalId: request4.headers.get("X-Action-Approval-Id"),
+        flags: {
+          stagingWritesEnabled: false,
+          productionWritesEnabled: false,
+          externalExecutionEnabled: false,
+          paidAiEnabled: false
+        }
+      }, {
+        evaluate: evaluateActionPolicy,
+        getApproval: /* @__PURE__ */ __name((approvalInput) => getUsableActionApproval(env, approvalInput), "getApproval"),
+        consumeApproval: /* @__PURE__ */ __name((approvalInput) => consumeActionApproval(env, approvalInput), "consumeApproval")
+      });
+      if (decision.allowed) return null;
+      const messages = {
+        explicit_approval_required: "A separate active Owner must approve this exact project deletion before it can proceed.",
+        approval_mismatch: "The approval does not match this requester, project, action, or destructive-risk classification.",
+        approval_expired: "The project deletion approval has expired. Request a new approval.",
+        approval_already_consumed: "This project deletion approval has already been consumed and cannot be replayed.",
+        owner_mismatch: "The approval belongs to a different workspace.",
+        capability_not_granted: "The required project deletion capability is not granted."
+      };
+      return json({ error: messages[decision.reasonCode] ?? "The project deletion was blocked by the approval policy.", code: decision.reasonCode }, 403);
+    } catch {
+      return json({ error: "The destructive-action approval service is unavailable. The project was not deleted." }, 503);
+    }
+  }, "authorizeDestructiveWorkspaceAction");
   if (!["GET", "HEAD", "OPTIONS"].includes(request4.method)) {
     if (!isSameOriginJson(request4, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
     const bodyLimit = path === "/api/import/preview" ? 5 * 1024 * 1024 : path === "/api/import/restore" ? 6 * 1024 * 1024 : 1048576;
@@ -7576,7 +7627,6 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
       return json({ error: denied ? "Organization administrator permission is required." : "Organization audit events could not be loaded." }, denied ? 403 : 503);
     }
   }
-  await ensureOwnerData(env, ownerId);
   if (path === "/api/tasks" && request4.method === "GET") {
     try {
       const status = url.searchParams.get("status");
@@ -9920,11 +9970,46 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
   }
   if (projectMatch && request4.method === "DELETE") {
     const id = projectMatch[1];
-    if (!await ownsProject(env, ownerId, id)) return json({ error: "Project not found." }, 404);
-    const children = await env.DB.prepare("SELECT COUNT(*) AS total FROM projects WHERE parent_id = ? AND owner_id = ?").bind(id, ownerId).first();
-    if ((children?.total ?? 0) > 0) return json({ error: "Move or delete child workspaces before deleting this workspace." }, 409);
-    await env.DB.prepare("DELETE FROM projects WHERE id = ? AND owner_id = ?").bind(id, ownerId).run();
-    return json({ ok: true });
+    const project = await env.DB.prepare(
+      "SELECT id, name, kind, status FROM projects WHERE id = ? AND owner_id = ?"
+    ).bind(id, ownerId).first();
+    if (!project) return json({ error: "Project not found." }, 404);
+    const [children, shortcuts, dependencies, linkedResources, linkedTasks] = await Promise.all([
+      env.DB.prepare("SELECT COUNT(*) AS total FROM projects WHERE parent_id = ? AND owner_id = ?").bind(id, ownerId).first(),
+      env.DB.prepare("SELECT COUNT(*) AS total FROM shortcuts WHERE project_id = ?").bind(id).first(),
+      env.DB.prepare("SELECT COUNT(*) AS total FROM project_dependencies WHERE owner_id = ? AND (project_id = ? OR depends_on_project_id = ?)").bind(ownerId, id, id).first(),
+      env.DB.prepare("SELECT COUNT(*) AS total FROM resource_inventory WHERE owner_id = ? AND workspace_id = ?").bind(ownerId, id).first(),
+      env.DB.prepare("SELECT COUNT(*) AS total FROM tasks WHERE owner_id = ? AND workspace_id = ?").bind(ownerId, id).first()
+    ]);
+    if ((children?.total ?? 0) > 0) {
+      return json({ error: "Move or delete child workspaces before deleting this workspace.", code: "project_has_children" }, 409);
+    }
+    if ((shortcuts?.total ?? 0) > 0 || (dependencies?.total ?? 0) > 0 || (linkedResources?.total ?? 0) > 0 || (linkedTasks?.total ?? 0) > 0) {
+      return json({
+        error: "Unlink this project's shortcuts, dependencies, provider resources, and tasks before deleting it. No related records or associations were removed.",
+        code: "project_has_associations",
+        shortcuts: shortcuts?.total ?? 0,
+        dependencies: dependencies?.total ?? 0,
+        linked_resources: linkedResources?.total ?? 0,
+        linked_tasks: linkedTasks?.total ?? 0
+      }, 409);
+    }
+    const blocked = await authorizeDestructiveWorkspaceAction("project.delete", "project", id);
+    if (blocked) return blocked;
+    try {
+      const results = await env.DB.batch([
+        env.DB.prepare(
+          "INSERT INTO admin_audit_events (id, owner_id, actor_id, event_type, target_type, target_id, details_json) SELECT ?, ?, ?, 'project.deleted', 'project', p.id, json_object('project_name', p.name, 'project_kind', p.kind, 'project_status', p.status, 'approval_id', ?) FROM projects p WHERE p.id = ? AND p.owner_id = ?"
+        ).bind(crypto.randomUUID(), ownerId, actorSubject, request4.headers.get("X-Action-Approval-Id"), id, ownerId),
+        env.DB.prepare("DELETE FROM projects WHERE id = ? AND owner_id = ?").bind(id, ownerId)
+      ]);
+      if ((results[1]?.meta.changes ?? 0) !== 1) {
+        return json({ error: "Project not found or already deleted. No deletion was performed by this request." }, 404);
+      }
+      return json({ ok: true, deleted: true, audit_recorded: (results[0]?.meta.changes ?? 0) === 1 });
+    } catch {
+      return json({ error: "Project deletion was blocked by a database relationship or audit safeguard. No partial deletion was committed." }, 409);
+    }
   }
   if (request4.method === "POST" && path === "/api/shortcuts") {
     const body = await request4.json();
@@ -10150,6 +10235,7 @@ var isOwnerOnlyOperation = /* @__PURE__ */ __name((method, path) => {
   if (path === "/api/github/installations/start" || path === "/api/github/installations/callback") return true;
   if (path === "/api/organization/bootstrap") return true;
   if (path === "/api/organization/legacy-data-migration/apply") return true;
+  if (verb === "DELETE" && /^\/api\/projects\/[\w-]+$/.test(path)) return true;
   if (path === "/api/import" && verb !== "GET") return true;
   if (path.startsWith("/api/import/restore")) return true;
   if (/^\/api\/approvals\/[^/]+\/decision$/.test(path)) return true;
@@ -10258,7 +10344,7 @@ __name(authorizeWorkspaceRoute, "authorizeWorkspaceRoute");
 
 // src/index.ts
 import indexHtml from "./335b263a2e6431d13427b39677bbffb0b92c3480-index.html";
-import appJs from "./6a30d713e54c4bb5466132c8eb18e0aa90ba557d-app.js.txt";
+import appJs from "./85eaf4ee7bb18cc8b5c2022e0bf082843f091ffc-app.js.txt";
 import stylesCss from "./bfe3cf8ef581227059517bec1d13f30da7aac614-styles.css.txt";
 import serviceWorker from "./329f05688b0504943f63baa16a24a5ad6fd93a2c-sw.js.txt";
 var securityHeaders = {
@@ -10310,6 +10396,21 @@ var staticAsset = /* @__PURE__ */ __name((pathname) => {
   return new Response("Not found.", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
 }, "staticAsset");
 var index_default = {
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil((async () => {
+      const result = await captureScheduledAnalyticsSnapshots(env, controller.scheduledTime);
+      console.log(JSON.stringify({
+        event: "analytics_snapshot_schedule",
+        scheduled_at: new Date(controller.scheduledTime).toISOString(),
+        ...result
+      }));
+    })().catch((error) => {
+      console.error(JSON.stringify({
+        event: "analytics_snapshot_schedule_failed",
+        error: error instanceof Error ? error.message : "unknown_error"
+      }));
+    }));
+  },
   async fetch(request4, env) {
     const url = new URL(request4.url);
     if (url.pathname === "/auth/github/start") {
