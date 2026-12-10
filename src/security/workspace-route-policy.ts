@@ -11,7 +11,7 @@ const isReadMethod = (method: string): boolean =>
 const isOwnerOnlyOperation = (method: string, path: string): boolean => {
   const verb = method.toUpperCase();
   if (path === "/api/github/installations/start" || path === "/api/github/installations/callback") return true;
-  if (path === "/api/approvals" || path === "/api/approval-events") return true;
+  if ((path === "/api/approvals" || path === "/api/approval-events") && isReadMethod(verb)) return true;
   if (path === "/api/organization/bootstrap") return true;
   if (path === "/api/organization/legacy-data-migration/preview" || path === "/api/organization/legacy-data-migration/apply") return true;
   if (path === "/api/export") return true;
