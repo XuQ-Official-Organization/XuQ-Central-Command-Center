@@ -2513,7 +2513,13 @@ const loadSecurity = async () => {
   activity.innerHTML=activityRows.length?activityRows.slice(0,8).map((item)=>'<div class="command-activity-row"><span class="command-activity-dot"></span><div><strong>'+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.detail||item.created_at||"Security event")+'</small></div><span class="command-activity-kind">'+escapeHtml(item.kind)+'</span></div>').join(""):'<div class="command-empty">No security audit events have been recorded yet.</div>';
   const securityIncidents = securityIncidentsResult.status === "fulfilled" ? securityIncidentsResult.value.incidents || [] : [];
   const incidentsContainer = $("#security-incidents");
-  if (incidentsContainer) incidentsContainer.innerHTML = securityIncidents.length ? securityIncidents.map((incident) => '<div class="command-activity-row"><span class="command-activity-dot '+(incident.severity === "critical" ? "critical" : "attention")+'"></span><div><strong>'+escapeHtml(incident.summary)+'</strong><small>'+escapeHtml([incident.status.toUpperCase(),incident.severity.toUpperCase(),incident.occurrence_count+" events",incident.issue_code].join(" · "))+'</small></div><span class="command-activity-kind">'+escapeHtml(incident.last_seen_at)+'</span>'+(incident.status === "open" ? '<button class="mini-button" type="button" data-security-incident-status="acknowledged" data-incident-id="'+escapeHtml(incident.id)+'">Acknowledge</button>' : '')+(incident.status !== "resolved" ? '<button class="mini-button" type="button" data-security-incident-status="resolved" data-incident-id="'+escapeHtml(incident.id)+'">Resolve</button>' : '')+'</div>').join("") : '<div class="command-empty">No security incidents have been opened from correlated audit events.</div>';
+  const activeSecurityMembers = (admin?.members || []).filter((member) => member.status === "active");
+  if (incidentsContainer) incidentsContainer.innerHTML = securityIncidents.length ? securityIncidents.map((incident) => {
+    const memberOptions = '<option value="">Unassigned</option>' + activeSecurityMembers.map((member) =>
+      '<option value="'+escapeHtml(member.subject_id)+'" '+(member.subject_id === incident.assigned_to_subject ? "selected" : "")+'>'+escapeHtml(member.subject_id+' · '+member.role)+'</option>'
+    ).join("");
+    return '<article class="security-control-card"><div><strong>'+escapeHtml(incident.summary)+'</strong><small>'+escapeHtml([incident.status.toUpperCase(),incident.severity.toUpperCase(),incident.occurrence_count+" events",incident.issue_code].join(" · "))+'</small><small>Assigned: '+escapeHtml(incident.assigned_to_subject || "Unassigned")+' · Last seen: '+escapeHtml(incident.last_seen_at)+'</small><div class="security-incident-response-controls"><select data-security-assignee data-incident-id="'+escapeHtml(incident.id)+'" aria-label="Assign security incident">'+memberOptions+'</select><button class="mini-button" type="button" data-security-assign data-incident-id="'+escapeHtml(incident.id)+'">Assign</button><input type="text" maxlength="2000" data-security-note-input data-incident-id="'+escapeHtml(incident.id)+'" aria-label="Investigation note" placeholder="Add investigation note"><button class="mini-button" type="button" data-security-add-note data-incident-id="'+escapeHtml(incident.id)+'">Add note</button></div></div><span class="security-state '+(incident.severity === "critical" ? "attention" : "unknown")+'">'+escapeHtml(incident.status.toUpperCase())+'</span><div class="security-incident-actions">'+(incident.status === "open" ? '<button class="mini-button" type="button" data-security-incident-status="acknowledged" data-incident-id="'+escapeHtml(incident.id)+'">Acknowledge</button>' : '')+(incident.status !== "resolved" ? '<button class="mini-button" type="button" data-security-incident-status="resolved" data-incident-id="'+escapeHtml(incident.id)+'">Resolve</button>' : '')+'<button class="mini-button" type="button" data-security-incident-history data-incident-id="'+escapeHtml(incident.id)+'">History</button></div><div id="security-incident-history-'+escapeHtml(incident.id)+'" class="command-recent-activity" hidden></div></article>';
+  }).join("") : '<div class="command-empty">No security incidents have been opened from correlated audit events.</div>';
   const failures=[operationsResult,adminResult,approvalsResult,connectionsResult,mcpResult,monitoringResult,auditResult,approvalEventsResult,securityIncidentsResult].filter((item)=>item.status==="rejected").length;
   notice.textContent=failures?failures+" security data source(s) unavailable. This is a partial view, not a security certification.":"Read-only security overview refreshed. This view is operational visibility, not an independent security certification.";
 };
@@ -2914,6 +2920,55 @@ $("#security-correlated-events").addEventListener("click", async (event) => {
   }
 });
 $("#security-incidents").addEventListener("click", async (event) => {
+  const assignButton = event.target.closest("[data-security-assign]");
+  const noteButton = event.target.closest("[data-security-add-note]");
+  const historyButton = event.target.closest("[data-security-incident-history]");
+  if (assignButton) {
+    const id = assignButton.dataset.incidentId;
+    const select = $("#security-incidents [data-security-assignee][data-incident-id=\""+id+"\"]");
+    assignButton.disabled = true;
+    try {
+      await api("/api/security/incidents/" + encodeURIComponent(id) + "/assign", {
+        method: "POST", body: JSON.stringify({ assigned_to_subject: select?.value || null })
+      });
+      await loadSecurity();
+    } catch (error) {
+      showNotice("security-notice", error.message, "error");
+      assignButton.disabled = false;
+    }
+    return;
+  }
+  if (noteButton) {
+    const id = noteButton.dataset.incidentId;
+    const input = $("#security-incidents [data-security-note-input][data-incident-id=\""+id+"\"]");
+    noteButton.disabled = true;
+    try {
+      await api("/api/security/incidents/" + encodeURIComponent(id) + "/notes", {
+        method: "POST", body: JSON.stringify({ note: input?.value || "" })
+      });
+      await loadSecurity();
+    } catch (error) {
+      showNotice("security-notice", error.message, "error");
+      noteButton.disabled = false;
+    }
+    return;
+  }
+  if (historyButton) {
+    const id = historyButton.dataset.incidentId;
+    const container = $("#security-incident-history-" + id);
+    historyButton.disabled = true;
+    try {
+      const response = await api("/api/security/incidents/" + encodeURIComponent(id) + "/events");
+      container.hidden = false;
+      container.innerHTML = (response.events || []).map((item) => '<div class="command-activity-row"><div><strong>'+escapeHtml(item.event_type)+'</strong><small>'+escapeHtml(item.details?.note || JSON.stringify(item.details || {}))+'</small><small>'+escapeHtml(item.actor_id || "")+' · '+escapeHtml(item.created_at || "")+'</small></div></div>').join("") || '<div class="command-empty">No response history recorded.</div>';
+    } catch (error) {
+      showNotice("security-notice", error.message, "error");
+    } finally {
+      historyButton.disabled = false;
+    }
+    return;
+  }
+
   const button = event.target.closest("[data-security-incident-status]");
   if (!button) return;
   button.disabled = true;
