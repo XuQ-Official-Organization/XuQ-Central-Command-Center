@@ -21,8 +21,8 @@ test("the canonical capability matrix has contiguous IDs and a complete status c
   }
   assert.equal(Object.values(counts).reduce((sum, count) => sum + count, 0), rows.length);
   assert.deepEqual(counts, {
-    Partial: 170,
-    Unverified: 54,
+    Partial: 171,
+    Unverified: 53,
     Blocked: 0,
     Verified: 0,
     "Not applicable": 0
@@ -30,7 +30,7 @@ test("the canonical capability matrix has contiguous IDs and a complete status c
 
   const checklist = await readFile(checklistUrl, "utf8");
   assert.ok(
-    checklist.includes("170 Partial, 54 Unverified, and 0 Verified rows (224 total)"),
+    checklist.includes("171 Partial, 53 Unverified, and 0 Verified rows (224 total)"),
     "the implementation checklist must report the same counts as the canonical matrix"
   );
 });
