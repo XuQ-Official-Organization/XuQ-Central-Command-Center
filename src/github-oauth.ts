@@ -32,6 +32,12 @@ interface GitHubMembership {
   role?: string;
 }
 
+interface GitHubEmail {
+  email: string;
+  primary: boolean;
+  verified: boolean;
+}
+
 interface OAuthTokenResponse {
   access_token?: string;
   token_type?: string;
@@ -261,7 +267,7 @@ export async function handleGitHubOAuthStart(request: Request, env: Env): Promis
     const authorization = new URL("https://github.com/login/oauth/authorize");
     authorization.searchParams.set("client_id", config.clientId);
     authorization.searchParams.set("redirect_uri", CALLBACK_URI);
-    authorization.searchParams.set("scope", "read:org");
+    authorization.searchParams.set("scope", "read:org user:email");
     authorization.searchParams.set("state", state);
     authorization.searchParams.set("code_challenge", challenge);
     authorization.searchParams.set("code_challenge_method", "S256");
@@ -497,6 +503,21 @@ export async function linkCloudflareAccessWorkspaceIdentity(
     const current = await env.DB.prepare("SELECT role, status FROM organization_memberships WHERE organization_id = ? AND subject_id = ? LIMIT 1")
       .bind(WORKSPACE_ID, subject).first<{ role: string; status: string }>();
     if (current && current.status !== "active") return null;
+
+    // Confirm the GitHub Owner and Cloudflare Access proofs identify the same
+    // person; a privileged GitHub session must not elevate another browser user.
+    const githubSession = await env.DB.prepare(
+      "SELECT s.access_token_ciphertext, s.access_token_iv FROM organization_sessions s JOIN organization_memberships m ON m.organization_id = s.organization_id AND m.subject_id = s.actor_subject JOIN organizations o ON o.id = s.organization_id WHERE s.organization_id = ? AND s.provider = 'github' AND s.actor_subject = ? AND s.revoked_at IS NULL AND s.expires_at > CURRENT_TIMESTAMP AND m.role = 'owner' AND m.status = 'active' AND o.status = 'active' LIMIT 1"
+    ).bind(WORKSPACE_ID, verifiedGithubIdentity.actorSubject).first<{ access_token_ciphertext: string; access_token_iv: string }>();
+    const config = getOAuthConfig(env);
+    if (!githubSession || !config) return null;
+    const githubToken = await decryptAccessToken(githubSession.access_token_ciphertext, githubSession.access_token_iv, config.clientSecret);
+    const githubEmails = await requestGitHubJson<GitHubEmail[]>("https://api.github.com/user/emails", githubToken);
+    const verifiedPrimaryEmail = Array.isArray(githubEmails)
+      ? githubEmails.find((entry) => entry.primary === true && entry.verified === true && typeof entry.email === "string")
+      : undefined;
+    if (!verifiedPrimaryEmail || verifiedPrimaryEmail.email.trim().toLowerCase() !== email) return null;
+
     if (!mapped || !hasFreshCloudflareMembershipVerification(mapped.verified_at)) {
       const verification = await verifyCloudflareAccountMembership(env, email);
       if (verification.status !== "active") return null;
