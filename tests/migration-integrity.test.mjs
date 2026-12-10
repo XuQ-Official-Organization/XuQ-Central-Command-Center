@@ -9,7 +9,7 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
     .filter((name) => /^\d{4}_[a-z0-9_]+\.sql$/.test(name))
     .sort();
 
-  assert.equal(names.length, 35, "migration sequence should include all 35 checked-in migrations");
+  assert.equal(names.length, 36, "migration sequence should include all 36 checked-in migrations");
   assert.deepEqual(names, names.map((name, index) => {
     const expected = String(index + 1).padStart(4, "0");
     assert.equal(name.slice(0, 4), expected, "migration numbering must be contiguous");
@@ -49,6 +49,8 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
     assert.ok(migrationTables.includes("organization_memberships"));
     assert.ok(migrationTables.includes("organization_invitations"));
     assert.ok(migrationTables.includes("organization_audit_events"));
+    assert.ok(migrationTables.includes("in_app_notifications"));
+    assert.ok(migrationTables.includes("in_app_notification_events"));
     assert.ok(database.prepare("PRAGMA table_info(cloudflare_access_sessions)").all().some((column) => column.name === "authenticated_email"));
     assert.ok(database.prepare("PRAGMA table_info(analytics_snapshots)").all().some((column) => column.name === "capture_source"));
 
@@ -62,6 +64,26 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
     database.prepare("INSERT INTO analytics_snapshots (id, owner_id, captured_at, metrics_json, capture_source) VALUES (?, ?, ?, ?, ?)")
       .run("snapshot-manual-a", "owner-a", "2026-12-09T12:18:00.000Z", "{}", "manual");
 
+    database.prepare("INSERT INTO organizations (id, display_name, created_by_subject) VALUES (?, ?, ?)")
+      .run("xuq-central-command-center", "XûQ", "owner-a");
+    database.prepare("INSERT INTO organization_memberships (organization_id, subject_id, role, status, joined_at) VALUES (?, ?, ?, 'active', CURRENT_TIMESTAMP)")
+      .run("xuq-central-command-center", "owner-b", "owner");
+    database.prepare("INSERT INTO in_app_notifications (id, owner_id, recipient_subject, category, event_type, title, message, dedupe_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .run("notification-a", "xuq-central-command-center", "owner-b", "approvals", "approval.requested", "Approval requested", "Review a request", "approval:test-a");
+    database.prepare("INSERT INTO in_app_notification_events (id, owner_id, notification_id, actor_subject, event_type) VALUES (?, ?, ?, ?, ?)")
+      .run("notification-event-a", "xuq-central-command-center", "notification-a", "owner-a", "created");
+    assert.throws(
+      () => database.prepare("UPDATE in_app_notifications SET title = ? WHERE id = ?").run("Changed", "notification-a"),
+      /notification content and identity are immutable/
+    );
+    assert.throws(
+      () => database.prepare("DELETE FROM in_app_notifications WHERE id = ?").run("notification-a"),
+      /in-app notifications cannot be deleted/
+    );
+    assert.throws(
+      () => database.prepare("UPDATE in_app_notification_events SET event_type = ? WHERE id = ?").run("read", "notification-event-a"),
+      /notification events are append-only/
+    );
     database.prepare("INSERT INTO projects (id, owner_id, name) VALUES (?, ?, ?)").run("project-a", "owner-a", "Project A");
     database.prepare("INSERT INTO projects (id, owner_id, name) VALUES (?, ?, ?)").run("project-b", "owner-a", "Project B");
     database.prepare("INSERT INTO projects (id, owner_id, name) VALUES (?, ?, ?)").run("project-foreign", "owner-b", "Foreign Project");
