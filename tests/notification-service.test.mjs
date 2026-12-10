@@ -312,7 +312,7 @@ test("monitoring incident acknowledgement and resolution notify other active res
   assert.match(calls[1].sql, /o\.status = 'active'/);
   assert.match(calls[1].sql, /m\.subject_id <> \?/);
   assert.deepEqual(calls[1].values, ["workspace-1", "operator-a"]);
-  assert.match(batches[0][0].sql, /monitoring\.incident\.resolved/);
+  assert.equal(batches[0][0].values[3], "monitoring.incident.resolved");
   assert.match(batches[0][0].sql, /INSERT OR IGNORE INTO in_app_notifications/);
   assert.match(batches[0][1].sql, /WHERE changes\(\) = 1/);
 });
