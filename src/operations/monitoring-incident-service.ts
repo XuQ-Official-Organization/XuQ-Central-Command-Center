@@ -16,6 +16,7 @@ export interface MonitoringIncident {
   resolved_at: string | null;
   created_at: string;
   updated_at: string;
+  assigned_to_subject?: string | null;
 }
 const NEXT: Record<MonitoringIncidentStatus, readonly MonitoringIncidentStatus[]> = {
   open: ["acknowledged", "resolved"],
@@ -109,7 +110,7 @@ export async function listMonitoringIncidentEvents(
 
 export async function listSecurityIncidents(env: Env, ownerId: string): Promise<MonitoringIncident[]> {
   const result = await env.DB.prepare(
-    "SELECT id, issue_code, severity, status, occurrence_count, summary, first_seen_at, last_seen_at, acknowledged_at, resolved_at, created_at, updated_at FROM monitoring_incidents WHERE owner_id = ? AND issue_code LIKE 'security:%' ORDER BY CASE status WHEN 'open' THEN 0 WHEN 'acknowledged' THEN 1 ELSE 2 END, last_seen_at DESC LIMIT 100"
+    "SELECT id, issue_code, severity, status, occurrence_count, summary, first_seen_at, last_seen_at, acknowledged_at, resolved_at, created_at, updated_at, assigned_to_subject FROM monitoring_incidents WHERE owner_id = ? AND issue_code LIKE 'security:%' ORDER BY CASE status WHEN 'open' THEN 0 WHEN 'acknowledged' THEN 1 ELSE 2 END, last_seen_at DESC LIMIT 100"
   ).bind(ownerId).all<MonitoringIncident>();
   return result.results;
 }
@@ -174,4 +175,63 @@ export async function createSecurityIncidentFromCorrelatedEvent(
   ).bind(ownerId, issueCode).first<MonitoringIncident>();
   if (!incident) throw new Error("security_incident_create_failed");
   return incident;
+}
+
+
+export async function assignSecurityIncident(
+  env: Env,
+  ownerId: string,
+  actorId: string,
+  incidentId: string,
+  assigneeSubject: string | null
+): Promise<MonitoringIncident | null> {
+  const current = await env.DB.prepare(
+    "SELECT id, status, assigned_to_subject FROM monitoring_incidents WHERE id = ? AND owner_id = ? AND issue_code LIKE 'security:%'"
+  ).bind(incidentId, ownerId).first<{ id: string; status: string; assigned_to_subject: string | null }>();
+  if (!current) return null;
+  if (current.status === "resolved" && current.assigned_to_subject !== assigneeSubject) {
+    throw new Error("security_incident_assignment_closed");
+  }
+  if (assigneeSubject) {
+    const membership = await env.DB.prepare(
+      "SELECT subject_id FROM organization_memberships WHERE organization_id = ? AND subject_id = ? AND status = 'active'"
+    ).bind(ownerId, assigneeSubject).first<{ subject_id: string }>();
+    if (!membership) throw new Error("security_incident_assignee_not_active");
+  }
+  if (current.assigned_to_subject !== assigneeSubject) {
+    const result = await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE monitoring_incidents SET assigned_to_subject = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND issue_code LIKE 'security:%' AND status IN ('open','acknowledged')"
+      ).bind(assigneeSubject, incidentId, ownerId),
+      env.DB.prepare(
+        "INSERT INTO monitoring_incident_events (id, owner_id, incident_id, actor_id, event_type, details_json) " +
+        "SELECT ?, ?, id, ?, 'security.incident.assigned', ? FROM monitoring_incidents WHERE id = ? AND owner_id = ? AND issue_code LIKE 'security:%' AND changes() = 1"
+      ).bind(crypto.randomUUID(), ownerId, actorId, JSON.stringify({
+        from: current.assigned_to_subject, to: assigneeSubject
+      }), incidentId, ownerId)
+    ]);
+    if (Number(result[0]?.meta?.changes ?? 0) !== 1) throw new Error("security_incident_assignment_conflict");
+  }
+  return await env.DB.prepare(
+    "SELECT id, issue_code, severity, status, occurrence_count, summary, first_seen_at, last_seen_at, acknowledged_at, resolved_at, created_at, updated_at, assigned_to_subject FROM monitoring_incidents WHERE id = ? AND owner_id = ? AND issue_code LIKE 'security:%'"
+  ).bind(incidentId, ownerId).first<MonitoringIncident>();
+}
+
+export async function addSecurityIncidentNote(
+  env: Env,
+  ownerId: string,
+  actorId: string,
+  incidentId: string,
+  note: string
+): Promise<Record<string, unknown> | null> {
+  const cleanNote = note.trim();
+  if (!cleanNote || cleanNote.length > 2000) throw new Error("security_incident_note_invalid");
+  const result = await env.DB.prepare(
+    "INSERT INTO monitoring_incident_events (id, owner_id, incident_id, actor_id, event_type, details_json) " +
+    "SELECT ?, ?, id, ?, 'security.incident.note.added', ? FROM monitoring_incidents " +
+    "WHERE id = ? AND owner_id = ? AND issue_code LIKE 'security:%'"
+  ).bind(crypto.randomUUID(), ownerId, actorId, JSON.stringify({ note: cleanNote }), incidentId, ownerId).run();
+  if (Number(result.meta?.changes ?? 0) !== 1) return null;
+  const events = await listMonitoringIncidentEvents(env, ownerId, incidentId);
+  return events[0] ?? null;
 }
