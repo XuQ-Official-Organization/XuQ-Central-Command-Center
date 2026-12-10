@@ -28,6 +28,7 @@ const routeCases = [
   ["POST", "/api/ai-provider-connections", "owner"],
   ["PUT", "/api/ai-provider-connections/connection-1/credential", "owner"],
   ["DELETE", "/api/ai-provider-connections/connection-1/credential", "owner"],
+  ["POST", "/api/ai-provider-connections/connection-1/verify", "owner"],
   ["POST", "/api/ai-model-profiles", "owner"],
   ["POST", "/api/ai-routing-profiles", "owner"],
   ["POST", "/api/mcp/servers", "owner"],
