@@ -1222,7 +1222,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     }
   }
 
-  const automationDependencyAnalysisMatch = path.match(/^\\/api\\/automations\\/([\\w-]+)\\/dependency-analysis$/);
+  const automationDependencyAnalysisMatch = path.match(/^\/api\/automations\/([\w-]+)\/dependency-analysis$/);
   if (automationDependencyAnalysisMatch && request.method === "GET") {
     try { return json(await getAutomationDependencyAnalysis(env, ownerId, automationDependencyAnalysisMatch[1])); }
     catch (error) {
