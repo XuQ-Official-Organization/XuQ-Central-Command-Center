@@ -308,3 +308,9 @@ test("Automation dependency analysis validates references, rejects cycles, and c
   assert.equal(blocked.steps[0].status, "blocked");
   assert.equal(blocked.steps[1].status, "blocked");
 });
+
+test("Automation dependency migration preserves existing run-step rows and constrains dependency JSON", async () => {
+  const migration = await readFile(new URL("../migrations/0039_automation_dependencies.sql", import.meta.url), "utf8");
+  assert.match(migration, /ALTER TABLE automation_run_steps ADD COLUMN dependency_json TEXT NOT NULL DEFAULT '\[\]' CHECK\(json_valid\(dependency_json\)\)/);
+  assert.match(migration, /DEFAULT '\[\]'/);
+});
