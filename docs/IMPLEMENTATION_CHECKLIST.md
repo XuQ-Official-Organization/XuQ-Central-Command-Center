@@ -4,7 +4,7 @@ This section supersedes the older Worker v31 snapshot below for repository-candi
 
 - **Product / repository:** XûQ Central Command Center — `XuQ-Official-Organization/XuQ-Central-Command-Center`.
 - **Current main:** `aa12c4859aede844c8c513d609ae3bd5c3c00805` (read from the GitHub `main` ref).
-- **Consolidated candidate:** [PR #150](https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/150), branch `feat/in-app-notification-center`; open, draft, unmerged. Latest PR #150 head: `c79eef1e04b08e7af1dd139e06bd8844178152eb`.
+- **Consolidated candidate:** [PR #150](https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/150), branch `feat/in-app-notification-center`; open, draft, unmerged.
 - **Code verification:** commit `c79eef1e04b08e7af1dd139e06bd8844178152eb` passed TypeScript, **614/614 tests**, browser JavaScript syntax, formatting/whitespace, dependency audit, full-history secret scan, and Worker/static build artifact generation. The build did not deploy. Subsequent commits on the candidate branch update documentation only.
 - **Repository inventory:** 80 test files; 37 sequential migrations; 20 capability domains; 224 baseline capabilities. The canonical matrix currently reports **171 Partial, 53 Unverified, 0 Verified**. The 224 are not a scope ceiling; the catalog permits additional stable-ID capabilities.
 - **Automation notification increment:** best-effort recipient-scoped alerts now cover workflow creation/status, disabled trigger registration, dry-run planning and dry-run cancellation. Existing workspace-level `in_app_automation` preference is respected; notification failure does not roll back the originating operation. Automation execution and triggers remain disabled.
