@@ -418,7 +418,7 @@
           <button id="refresh-ai-providers" class="secondary-button" type="button">↻ Refresh</button>
         </div>
         <div id="ai-providers-notice" class="notice" role="status" aria-live="polite"></div>
-        <div class="workforce-boundary"><strong>Paid AI disabled · Model execution disabled · Budget $0</strong><span>Credentials are encrypted at rest. Connections remain unverified until an approved health-check workflow exists. Model profiles and routing rules are configuration only; no inference, fallback, or paid provider request is performed.</span></div>
+        <div class="workforce-boundary"><strong>Paid AI disabled · Model execution disabled · Budget $0</strong><span>Credentials are encrypted at rest. Connections remain unverified until an Owner explicitly approves a metadata-only credential check. Verification never runs inference, model execution, fallback, or paid generation.</span></div>
         <div id="ai-providers-summary" class="integration-summary">
           <div class="integration-summary-card"><span>PROVIDERS</span><strong>—</strong></div>
           <div class="integration-summary-card"><span>CONNECTIONS</span><strong>—</strong></div>
@@ -430,7 +430,7 @@
           <div id="ai-provider-catalog" class="ai-provider-catalog"><div class="loading">Loading provider catalog…</div></div>
         </section>
         <section class="integration-block" aria-labelledby="ai-provider-connect-title">
-          <div class="integration-block-heading"><div><h3 id="ai-provider-connect-title">Add provider connection</h3><p>Connection metadata only. No external verification or model call is performed.</p></div></div>
+          <div class="integration-block-heading"><div><h3 id="ai-provider-connect-title">Add provider connection</h3><p>Connection metadata only. Provider verification is a separate, explicitly approved metadata-only action.</p></div></div>
           <form id="ai-provider-connection-form" class="ai-provider-form">
             <label>Provider<select name="provider_key"><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option><option value="google">Google AI</option><option value="cloudflare_workers_ai">Cloudflare Workers AI</option></select></label>
             <label>Connection name<input name="display_name" maxlength="120" required placeholder="e.g. Primary AI account"></label>
@@ -457,7 +457,7 @@
             <label>Search configured models<input id="ai-model-search" type="search" maxlength="120" placeholder="Search model, provider, or capability"></label>
             <label>Provider<select id="ai-model-provider-filter"><option value="">All configured providers</option></select></label>
             <label>Capability<select id="ai-model-capability-filter"><option value="">All capabilities</option><option value="text">Text</option><option value="structured_output">Structured output</option><option value="tool_use">Tool use</option><option value="vision">Vision</option><option value="embeddings">Embeddings</option><option value="audio">Audio</option><option value="image_generation">Image generation</option></select></label>
-            <span class="field-help">Configured profiles only. Live provider model discovery is unavailable while external provider requests remain disabled.</span>
+            <span class="field-help">Configured profiles only. Live model discovery remains disabled; credential verification checks only the provider metadata endpoint.</span>
           </div>
           <div id="ai-model-profiles" class="ai-model-profiles"><div class="loading">Loading model profiles…</div></div>
         </section>
