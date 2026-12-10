@@ -170,7 +170,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, mcpRegistry: null, adminData: null, agents: [], agentAssignments: [], agentEvents: [], agentEventOffset: 0, agentEventsHasMore: false, orchestrationPlans: [], analytics: null, analyticsSnapshots: [], monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare", commandOverview: null, globalSearchIndex: null, globalSearchPromise: null, globalSearchFetchedAt: 0, pendingBackupV2Restore: null, githubPullRequests: null };
+const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, mcpRegistry: null, adminData: null, agents: [], agentAssignments: [], agentEvents: [], agentEventOffset: 0, agentEventsHasMore: false, orchestrationPlans: [], analytics: null, analyticsSnapshots: [], monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, notifications: [], notificationUnreadCount: 0, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare", commandOverview: null, globalSearchIndex: null, globalSearchPromise: null, globalSearchFetchedAt: 0, pendingBackupV2Restore: null, githubPullRequests: null };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -680,6 +680,7 @@ const load = async () => {
   try {
     const data = await api("/api/projects");
     state.projects = Array.isArray(data.projects) ? data.projects : [];
+    void loadNotifications();
     render();
     if (["all","favorites","recent"].includes(state.view)) void loadCommandOverview();
     return true;
@@ -2321,6 +2322,38 @@ const loadOrganizationMembers = async () => {
     audit.textContent = "Organization audit events are unavailable until tenant access is authorized.";
   }
 };
+const renderNotifications = () => {
+  const unread = Number(state.notificationUnreadCount || 0);
+  for (const selector of ["#notifications-count", "#nav-notification-count"]) {
+    const badge = $(selector);
+    badge.textContent = unread > 99 ? "99+" : String(unread);
+    badge.hidden = unread === 0;
+  }
+  $("#notifications-unread-summary").textContent = String(unread);
+  $("#notifications-total-summary").textContent = String(state.notifications.length);
+  const list = $("#notifications-list");
+  list.innerHTML = state.notifications.length ? state.notifications.map((item) => {
+    const unreadItem = !item.read_at;
+    return '<article class="notification-row '+(unreadItem ? "notification-unread" : "")+'"><div class="notification-copy"><span class="notification-category">'+escapeHtml(String(item.category || "system").toUpperCase())+'</span><strong>'+escapeHtml(item.title)+'</strong><p>'+escapeHtml(item.message || "")+'</p><small>'+escapeHtml(item.created_at || "")+'</small></div>'+(unreadItem ? '<button class="secondary-button" type="button" data-notification-read="'+escapeHtml(item.id)+'">Mark read</button>' : '<span class="integration-state state-active">READ</span>')+'</article>';
+  }).join("") : '<div class="integration-empty">No notifications yet. New approval requests from other active Owners will appear here.</div>';
+};
+
+const loadNotifications = async () => {
+  const notice = $("#notifications-notice");
+  try {
+    const result = await api("/api/notifications");
+    state.notifications = Array.isArray(result.notifications) ? result.notifications : [];
+    state.notificationUnreadCount = Number(result.unread_count || 0);
+    notice.textContent = "";
+    renderNotifications();
+  } catch (error) {
+    state.notifications = [];
+    state.notificationUnreadCount = 0;
+    renderNotifications();
+    notice.textContent = error.message || "Notifications are unavailable.";
+  }
+};
+
 const loadAdmin = async () => {
   const notice = $("#admin-notice");
   try {
@@ -2470,6 +2503,7 @@ const setView = (view) => {
   const github = view === "github";
   const integrations = view === "integrations";
   const approvals = view === "approvals";
+  const notifications = view === "notifications";
   const tasks = view === "tasks";
   const workforce = view === "workforce";
   const orchestrator = view === "orchestrator";
@@ -2495,6 +2529,7 @@ const setView = (view) => {
   $("#github-section").hidden = !github;
   $("#integrations-section").hidden = !integrations;
   $("#approvals-section").hidden = !approvals;
+  $("#notifications-section").hidden = !notifications;
   $("#task-section").hidden = !tasks;
   $("#workforce-section").hidden = !workforce;
   $("#orchestrator-section").hidden = !orchestrator;
@@ -2510,7 +2545,7 @@ const setView = (view) => {
   $("#mcp-section").hidden = !mcp;
   $("#admin-section").hidden = !admin;
   $("#security-section").hidden = !security;
-  $("#add-project").hidden = organization || github || integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || emergency || knowledge || centralAgent || aiOffices || messenger || automation || aiProviders || mcp || admin || security;
+  $("#add-project").hidden = organization || github || integrations || approvals || notifications || tasks || workforce || orchestrator || analytics || monitoring || emergency || knowledge || centralAgent || aiOffices || messenger || automation || aiProviders || mcp || admin || security;
   $("#add-task").hidden = !tasks;
   $("#add-agent").hidden = !workforce;
   $("#add-orchestration-plan").hidden = !orchestrator;
@@ -2525,6 +2560,7 @@ const setView = (view) => {
   if (github) { loadGitHubWorkspace(); return; }
   if (integrations) { loadIntegrations(); return; }
   if (approvals) { loadApprovals(); return; }
+  if (notifications) { loadNotifications(); return; }
   if (tasks) { loadTasks(); return; }
   if (workforce) { loadWorkforce(); return; }
   if (orchestrator) { loadOrchestrator(); return; }
@@ -2618,7 +2654,7 @@ const render = () => {
 window.__xuqLoadView = (view) => {
   const loaders = {
     organization: loadOrganization, github: loadGitHubWorkspace, integrations: loadIntegrations,
-    approvals: loadApprovals, tasks: loadTasks, workforce: loadWorkforce, orchestrator: loadOrchestrator,
+    approvals: loadApprovals, notifications: loadNotifications, tasks: loadTasks, workforce: loadWorkforce, orchestrator: loadOrchestrator,
     analytics: loadAnalytics, monitoring: loadMonitoring, emergency: loadEmergencyOperations, knowledge: loadKnowledge,
     "central-agent": loadCentralAgent, "ai-offices": loadAIOffices, messenger: loadMessenger,
     automation: loadAutomation, "ai-providers": loadAIProviders, mcp: loadMCPRegistry,
@@ -2759,6 +2795,32 @@ $("#organization-invitation-accept-form").addEventListener("submit", async (even
   } catch (error) {
     $("#organization-invitation-accept-notice").textContent = error.message;
   } finally { button.disabled = false; }
+});
+$("#notifications-button").addEventListener("click", () => setView("notifications"));
+$("#refresh-notifications").addEventListener("click", () => { void loadNotifications(); });
+$("#mark-all-notifications-read").addEventListener("click", async () => {
+  const button = $("#mark-all-notifications-read");
+  button.disabled = true;
+  try {
+    await api("/api/notifications/read-all", { method: "POST", body: JSON.stringify({}) });
+    await loadNotifications();
+  } catch (error) {
+    $("#notifications-notice").textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+$("#notifications-list").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-notification-read]");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    await api("/api/notifications/"+encodeURIComponent(button.dataset.notificationRead)+"/read", { method: "POST", body: JSON.stringify({}) });
+    await loadNotifications();
+  } catch (error) {
+    $("#notifications-notice").textContent = error.message;
+    button.disabled = false;
+  }
 });
 $("#refresh-admin").addEventListener("click", loadAdmin);
 $("#export-audit-events").addEventListener("click", async (event) => {
