@@ -2114,7 +2114,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     }
   }
 
-  const notificationReadMatch = path.match(/^\\/api\\/notifications\\/([\\w-]+)\\/read$/);
+  const notificationReadMatch = path.match(/^\/api\/notifications\/([\w-]+)\/read$/);
   if (notificationReadMatch && request.method === "POST") {
     try {
       const changed = await markInAppNotificationRead(env, ownerId, actorSubject, notificationReadMatch[1]!);
