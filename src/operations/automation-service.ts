@@ -67,7 +67,7 @@ export function analyzeAutomationDependencies(steps: Array<{ depends_on?: number
   const analysisSteps = order.map((number) => {
     const deps = incoming[number - 1];
     const blockedDependency = deps.find((dep) => blocked.has(dep) || (byNumber.get(dep)?.risk_level ?? "read") !== "read");
-    const status = blockedDependency ? "blocked" as const : "ready" as const;
+    const status = blockedDependency || (byNumber.get(number)?.risk_level ?? "read") !== "read" ? "blocked" as const : "ready" as const;
     if (status === "blocked") blocked.add(number);
     return { step_number: number, depends_on: deps, status, reason: blockedDependency ? "Depends on a step requiring approval or blocked by a prerequisite." : null };
   });
@@ -93,7 +93,7 @@ const normalizeSteps = (input: AutomationStepInput[]): NormalizedStep[] => {
       condition,
       timeout_ms: timeout,
       retry_limit: retries,
-      depends_on: Array.isArray(step.depends_on) ? step.depends_on : []
+      depends_on: step.depends_on === undefined ? [] : Array.isArray(step.depends_on) ? step.depends_on : (() => { throw new Error("automation_dependencies_invalid"); })()
     };
   });
   analyzeAutomationDependencies(normalized);
