@@ -279,3 +279,20 @@ test("security event correlation is restricted to administrators and Owners", as
   assert.equal(authorizeWorkspaceRoute("GET", "/api/security/events", "operator").reason, "administrator_required");
   assert.equal(authorizeWorkspaceRoute("GET", "/api/security/events", "viewer").reason, "administrator_required");
 });
+
+
+test("security incident records, history and lifecycle are restricted to administrators and Owners", async () => {
+  const { authorizeWorkspaceRoute } = await load();
+  const routes = [
+    ["GET", "/api/security/incidents"],
+    ["POST", "/api/security/incidents"],
+    ["PATCH", "/api/security/incidents/incident-1"],
+    ["GET", "/api/security/incidents/incident-1/events"]
+  ];
+  for (const [method, path] of routes) {
+    assert.equal(authorizeWorkspaceRoute(method, path, "owner").allowed, true);
+    assert.equal(authorizeWorkspaceRoute(method, path, "administrator").allowed, true);
+    assert.equal(authorizeWorkspaceRoute(method, path, "operator").reason, "administrator_required");
+    assert.equal(authorizeWorkspaceRoute(method, path, "viewer").reason, "administrator_required");
+  }
+});
