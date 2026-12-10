@@ -21,7 +21,7 @@ const controlSource = (await compile("src/operations/control-plane-authorization
   .replace(/from ["']\.\/action-policy["']/, "from " + JSON.stringify(policyUrl));
 const { authorizeControlPlaneChange } = await import(dataUrl(controlSource));
 
-const NOW = Date.parse("2026-12-10T12:00:00.000Z");
+const NOW = Date.now();
 const makeFixture = ({ approverId = "owner-2", activeOwners = ["owner-1", "owner-2"] } = {}) => {
   const approval = {
     id: "approval-verify-1",
