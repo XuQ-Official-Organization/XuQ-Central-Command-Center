@@ -4,26 +4,27 @@
 
 - `src/auth.ts` validates the Cloudflare Access JWT signature, issuer, audience, expiration and not-before claim.
 - `src/index.ts` passes the authenticated Access subject (`identity.sub`) to the API as the current owner scope.
-- `src/operations/admin-service.ts` seeds one `admin_memberships` record for that owner subject with role `owner`.
-- The administration API returns `membership_management_enabled: false` and the reason `additional_members_require_an_explicit_identity_invitation_flow`.
-- Current account profile and preferences are owner-scoped. There is no verified organization-wide tenant identifier or member-to-tenant mapping in the application identity contract.
-- A Cloudflare Access policy that permits Cloudflare account members to reach the Worker does not itself provide the application with a safe organization member directory, invitation workflow, or shared-tenant authorization model.
+- `src/operations/admin-service.ts` still exposes a legacy owner-scoped profile/membership summary; its `membership_management_enabled: false` flag applies only to that legacy summary and does not disable the canonical Organization APIs.
+- Migration `0027_organization_tenant_identity.sql` adds stable `organizations`, `organization_memberships`, `organization_invitations`, and append-only `organization_audit_events` records.
+- Tenant discovery and selection use only the verified Cloudflare Access subject (`GET /api/organization-memberships`, `GET /api/organization-context`); multiple active tenants require explicit selection.
+- Owner/Administrator member management, role/status changes, last-active-Owner protection, single-use expiring invitations, signed-email-bound acceptance, invitation revocation and organization audit history are implemented in the Organization view and API.
+- Invitation delivery is manual: the API returns the one-time token for the administrator to deliver out of band. Raw tokens and invitee email addresses are not stored in plaintext.
+- The application does not yet automatically reconcile its active organization memberships with the Cloudflare account-member directory. A Cloudflare Access policy alone does not create application membership; every subject still requires a valid tenant membership.
 
 ## Consequence
 
-The current application identity model is per Access subject, not a proven shared organization tenant. Do not combine users' owner-scoped records or treat a matching email domain as proof of organization membership. Do not add a fixed email allowlist as a substitute for dynamic Cloudflare account membership.
+The canonical tenant and membership model now exists, but membership is not yet dynamically synchronized from the authoritative Cloudflare account directory. Do not combine legacy owner-scoped records or treat a matching email domain as proof of organization membership. Do not add a fixed email allowlist as a substitute for dynamic Cloudflare account membership.
 
-The dedicated Organization view now exposes the owner-scoped profile, current membership records, role catalog and explicit membership-management availability state on desktop and mobile. It is a read-only foundation only; the Organization module is still not complete.
+The Organization view exposes both the legacy owner-scoped summary and the canonical tenant membership workflow on desktop and mobile. The legacy summary remains read-only; use the active organization selector for canonical member, role, invitation and audit management. The module remains Partial pending trusted dynamic member sync and authenticated multi-user acceptance.
 
 ## Required implementation before Organization can be verified
 
-1. Establish a stable organization/tenant identifier independent of an individual Access subject.
-2. Define a trusted server-side mapping from authenticated Access subjects to that tenant.
-3. Integrate a least-privilege Cloudflare account/Access membership source for dynamic membership discovery and lifecycle reconciliation. Agent Lee must confirm the correct Cloudflare account and permissions; credentials must remain in Worker secrets and never be exposed to browser code.
-4. Implement invitations, acceptance, suspension, removal, member status, and role assignment with explicit authorization and audit events.
-5. Enforce tenant membership and role permissions in every organization-scoped API query and mutation; do not rely on hidden UI controls.
-6. Add migrations, backfill/rollback strategy, cross-tenant isolation tests, invitation lifecycle tests, audit tests, and authenticated multi-user runtime acceptance.
-7. Preserve existing owner-scoped records until a reviewed migration explicitly maps them to the correct tenant. Never infer or bulk-move ownership.
+1. Provision and verify the canonical XûQ tenant in the intended Cloudflare account; confirm the actual Access subjects and active memberships for the two Owner identities. Do not infer identities from email text alone.
+2. Integrate a least-privilege server-side Cloudflare account-member source for dynamic membership discovery and lifecycle reconciliation. Keep credentials in Worker secrets and never expose them to browser code.
+3. Complete a route-by-route authorization matrix for every tenant-scoped API and HTTP method, including cross-tenant IDs, invitation races, role revocation and last-owner edge cases.
+4. Decide and implement the approved invitation delivery channel. Until then, clearly label the one-time token as manually delivered and never log or persist it in plaintext.
+5. Add authenticated multi-user runtime acceptance for Owner, Administrator, Operator and Viewer, including Android and desktop workflows.
+6. Preserve legacy owner-scoped records until a reviewed migration explicitly maps each record to the correct tenant. Never infer or bulk-move ownership.
 
 ## Owner / Agent Lee handoff — defer until implementation is ready
 
@@ -33,7 +34,7 @@ The dedicated Organization view now exposes the owner-scoped profile, current me
 
 ## Current status
 
-Blocked for full implementation by the missing shared-tenant identity contract and Cloudflare member-directory integration. No production settings, secrets, database, or Access policy were changed while documenting this gap.
+**Partial — not verified.** The shared-tenant schema, invitation flow and role/status management are implemented in the repository candidate. Trusted Cloudflare member-directory synchronization, production identity verification, route-wide RBAC certification and authenticated multi-user runtime acceptance remain open. No production settings, secrets, database, or Access policy were changed while documenting this gap.
 
 ## Additional read-only Cloudflare membership discovery — 2026-12-07
 
