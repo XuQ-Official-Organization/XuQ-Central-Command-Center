@@ -1,5 +1,5 @@
 import type { Env } from "../types";
-import { consumeActionApproval, getUsableActionApproval } from "./approval-service";
+import { getUsableActionApproval } from "./approval-service";
 import {
   BACKUP_V2_MAX_RESTORE_RECORDS,
   BACKUP_V2_RESTORE_INSERT_CHUNK_SIZE,
@@ -38,14 +38,18 @@ function appendInsertStatements(
   columns: string[],
   rows: Row[],
   valuesForRow: (row: Row) => SqlValue[],
+  restoreGate: { ownerId: string; idempotencyKey: string; sourceSha256: string },
   ignoreConflicts = false
 ): void {
   for (let offset = 0; offset < rows.length; offset += BACKUP_V2_RESTORE_INSERT_CHUNK_SIZE) {
     const chunk = rows.slice(offset, offset + BACKUP_V2_RESTORE_INSERT_CHUNK_SIZE);
-    const rowPlaceholder = "(" + columns.map(() => "?").join(", ") + ")";
-    const placeholders = chunk.map(() => rowPlaceholder).join(", ");
-    const sql = `INSERT ${ignoreConflicts ? "OR IGNORE " : ""}INTO ${table} (${columns.join(", ")}) VALUES ${placeholders}`;
-    statements.push(env.DB.prepare(sql).bind(...chunk.flatMap(valuesForRow)));
+    const rowSelects = chunk.map(() =>
+      "SELECT " + columns.map((column) => "? AS " + column).join(", ")
+    ).join(" UNION ALL ");
+    const sql = `INSERT ${ignoreConflicts ? "OR IGNORE " : ""}INTO ${table} (${columns.join(", ")}) SELECT ${columns.join(", ")} FROM (${rowSelects}) WHERE EXISTS (SELECT 1 FROM backup_restore_receipts WHERE owner_id = ? AND idempotency_key = ? AND source_sha256 = ?)`;
+    statements.push(env.DB.prepare(sql).bind(
+      ...chunk.flatMap(valuesForRow), restoreGate.ownerId, restoreGate.idempotencyKey, restoreGate.sourceSha256
+    ));
   }
 }
 
@@ -73,9 +77,23 @@ function buildRestoreStatements(
   sourceSha256: string,
   datasets: Record<string, Row[]>,
   idMaps: Record<string, Map<string, string>>,
-  result: BackupV2RestoreResult
+  result: BackupV2RestoreResult,
+  approval: { id: string; approverId: string; nowIso: string }
 ): D1PreparedStatement[] {
   const statements: D1PreparedStatement[] = [];
+  const restoreGate = { ownerId, idempotencyKey, sourceSha256 };
+  statements.push(env.DB.prepare(
+    "UPDATE action_approvals SET status = 'consumed', consumed_at = ?, consumed_by = ? WHERE id = ? AND owner_id = ? AND requester_id = ? AND approver_id = ? AND action = 'backup.restore' AND target_type = 'backup' AND target_id = ? AND risk_level = 'production' AND environment = 'production' AND status = 'approved' AND consumed_at IS NULL AND expires_at > ? AND EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id = ? AND subject_id = ? AND role = 'owner' AND status = 'active')"
+  ).bind(
+    approval.nowIso, actorId, approval.id, ownerId, actorId, approval.approverId,
+    sourceSha256, approval.nowIso, ownerId, approval.approverId
+  ));
+  statements.push(env.DB.prepare(
+    "INSERT INTO backup_restore_receipts (id, owner_id, idempotency_key, source_sha256, result_json) SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM action_approvals WHERE id = ? AND owner_id = ? AND requester_id = ? AND approver_id = ? AND action = 'backup.restore' AND target_type = 'backup' AND target_id = ? AND risk_level = 'production' AND environment = 'production' AND status = 'consumed' AND consumed_by = ? AND consumed_at = ?)"
+  ).bind(
+    crypto.randomUUID(), ownerId, idempotencyKey, sourceSha256, JSON.stringify({ ...result, replayed: false }),
+    approval.id, ownerId, actorId, approval.approverId, sourceSha256, actorId, approval.nowIso
+  ));
   const projects = idMaps.projects!;
   const shortcuts = idMaps.shortcuts!;
   const tasks = idMaps.tasks!;
@@ -93,7 +111,7 @@ function buildRestoreStatements(
       numberValue(row, "sort_order"), stringValue(row, "kind", "project"),
       row.parent_id === null || row.parent_id === undefined ? null : remapRequired(projects, row.parent_id, "projects.parent_id"),
       stringValue(row, "status", "active")
-    ]);
+    ], restoreGate);
 
   appendInsertStatements(env, statements, "shortcuts",
     ["id", "project_id", "title", "url", "category", "description", "favorite", "sort_order", "environment", "provider"],
@@ -104,7 +122,7 @@ function buildRestoreStatements(
       stringValue(row, "title"), stringValue(row, "url"), stringValue(row, "category", "Other"),
       stringValue(row, "description"), numberValue(row, "favorite"), numberValue(row, "sort_order"),
       stringValue(row, "environment", "other"), stringValue(row, "provider")
-    ]);
+    ], restoreGate);
 
   appendInsertStatements(env, statements, "tasks",
     ["id", "owner_id", "workspace_id", "title", "description", "status", "priority", "due_at", "sort_order"],
@@ -114,7 +132,7 @@ function buildRestoreStatements(
       row.workspace_id === null || row.workspace_id === undefined ? null : remapRequired(projects, row.workspace_id, "tasks.workspace_id"),
       stringValue(row, "title"), stringValue(row, "description"), "inbox",
       stringValue(row, "priority", "normal"), nullableStringValue(row, "due_at"), numberValue(row, "sort_order")
-    ]);
+    ], restoreGate);
 
   appendInsertStatements(env, statements, "agent_profiles",
     ["id", "owner_id", "display_name", "role", "description", "agent_type", "status", "provider_key", "model_key", "capabilities_json", "operating_mode"],
@@ -124,7 +142,7 @@ function buildRestoreStatements(
       stringValue(row, "display_name"), stringValue(row, "role"), stringValue(row, "description"),
       stringValue(row, "agent_type", "ai"), "draft", nullableStringValue(row, "provider_key"),
       nullableStringValue(row, "model_key"), stringValue(row, "capabilities_json", "[]"), "manual_only"
-    ]);
+    ], restoreGate);
 
   appendInsertStatements(env, statements, "knowledge_documents",
     ["id", "owner_id", "title", "description", "content", "source_type", "source_url", "status", "tags_json", "current_version"],
@@ -134,7 +152,7 @@ function buildRestoreStatements(
       stringValue(row, "title"), stringValue(row, "description"), stringValue(row, "content"),
       stringValue(row, "source_type", "note"), nullableStringValue(row, "source_url"),
       "draft", stringValue(row, "tags_json", "[]"), 1
-    ]);
+    ], restoreGate);
 
   appendInsertStatements(env, statements, "task_templates",
     ["id", "owner_id", "title", "description", "priority", "due_offset_days", "created_from_task_id"],
@@ -143,20 +161,18 @@ function buildRestoreStatements(
       remapRequired(templates, row.id, "task_templates.id"), ownerId,
       stringValue(row, "title"), stringValue(row, "description"), stringValue(row, "priority", "normal"),
       typeof row.due_offset_days === "number" ? row.due_offset_days : null, null
-    ]);
+    ], restoreGate);
 
   appendInsertStatements(env, statements, "admin_account_profiles",
     ["owner_id", "organization_display_name", "contact_label", "timezone"],
     rowsFor(datasets, "admin_account_profiles"),
     (row) => [ownerId, stringValue(row, "organization_display_name"), stringValue(row, "contact_label"), stringValue(row, "timezone")],
-    true);
-
+    restoreGate, true);
   appendInsertStatements(env, statements, "admin_preferences",
     ["owner_id", "theme", "density", "date_format", "default_landing_view"],
     rowsFor(datasets, "admin_preferences"),
     (row) => [ownerId, stringValue(row, "theme"), stringValue(row, "density"), stringValue(row, "date_format"), stringValue(row, "default_landing_view")],
-    true);
-
+    restoreGate, true);
   appendInsertStatements(env, statements, "admin_notification_preferences",
     ["owner_id", "in_app_tasks", "in_app_approvals", "in_app_security", "in_app_automation"],
     rowsFor(datasets, "admin_notification_preferences"),
@@ -164,31 +180,19 @@ function buildRestoreStatements(
       ownerId, numberValue(row, "in_app_tasks"), numberValue(row, "in_app_approvals"),
       numberValue(row, "in_app_security"), numberValue(row, "in_app_automation")
     ],
-    true);
-
-  const receipt = {
-    id: crypto.randomUUID(),
-    owner_id: ownerId,
-    idempotency_key: idempotencyKey,
-    source_sha256: sourceSha256,
-    result_json: JSON.stringify({ ...result, replayed: false })
-  };
-  statements.unshift(env.DB.prepare(
-    "INSERT INTO backup_restore_receipts (id, owner_id, idempotency_key, source_sha256, result_json) VALUES (?, ?, ?, ?, ?)"
-  ).bind(receipt.id, receipt.owner_id, receipt.idempotency_key, receipt.source_sha256, receipt.result_json));
+    restoreGate, true);
+  statements.push(env.DB.prepare(
+    "INSERT OR IGNORE INTO admin_memberships (owner_id, subject_id, role, status, created_by) SELECT ?, ?, 'owner', 'active', ? WHERE EXISTS (SELECT 1 FROM backup_restore_receipts WHERE owner_id = ? AND idempotency_key = ? AND source_sha256 = ?)"
+  ).bind(ownerId, actorId, actorId, ownerId, idempotencyKey, sourceSha256));
 
   statements.push(env.DB.prepare(
-    "INSERT OR IGNORE INTO admin_memberships (owner_id, subject_id, role, status, created_by) VALUES (?, ?, 'owner', 'active', ?)"
-  ).bind(ownerId, actorId, actorId));
-
-  statements.push(env.DB.prepare(
-    "INSERT INTO admin_audit_events (id, owner_id, actor_id, event_type, target_type, target_id, details_json) VALUES (?, ?, ?, 'backup.v2.restored', 'backup', ?, ?)"
+    "INSERT INTO admin_audit_events (id, owner_id, actor_id, event_type, target_type, target_id, details_json) SELECT ?, ?, ?, 'backup.v2.restored', 'backup', ?, ? WHERE EXISTS (SELECT 1 FROM backup_restore_receipts WHERE owner_id = ? AND idempotency_key = ? AND source_sha256 = ?)"
   ).bind(crypto.randomUUID(), ownerId, actorId, sourceSha256, JSON.stringify({
     idempotency_key: idempotencyKey,
     total_records: result.total_records,
     restored: result.restored,
     new_ids_generated: result.new_ids_generated
-  })));
+  }), ownerId, idempotencyKey, sourceSha256));
 
   return statements;
 }
@@ -252,8 +256,7 @@ export async function restoreBackupV2(
   };
   const approval = await getUsableActionApproval(env, approvalInput);
   if (!approval) throw new Error("backup_restore_approval_required");
-  const consumed = await consumeActionApproval(env, { ...approvalInput, approverId: approval.approverId });
-  if (!consumed) throw new Error("backup_restore_approval_consumed");
+  const approvalNowIso = new Date().toISOString();
 
   const datasets = envelope.datasets;
   const idMaps = makeIdMaps(datasets);
@@ -275,11 +278,16 @@ export async function restoreBackupV2(
     replayed: false
   };
 
-  const statements = buildRestoreStatements(env, ownerId, actorId, idempotencyKey, sourceSha256, datasets, idMaps, result);
+  const statements = buildRestoreStatements(env, ownerId, actorId, idempotencyKey, sourceSha256, datasets, idMaps, result, {
+    id: approvalId, approverId: approval.approverId, nowIso: approvalNowIso
+  });
   if (statements.length > 100) throw new Error("backup_restore_statement_limit_exceeded");
 
   try {
     await env.DB.batch(statements);
+    const committedReceipt = await findReceipt(env, ownerId, idempotencyKey);
+    if (!committedReceipt) throw new Error("backup_restore_approval_consumed");
+    if (committedReceipt.source_sha256 !== sourceSha256) throw new Error("backup_idempotency_conflict");
     return result;
   } catch (error) {
     // Concurrent requests with the same key serialize on the unique receipt.
