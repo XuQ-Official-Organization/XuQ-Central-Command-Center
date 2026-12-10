@@ -376,13 +376,15 @@ test("Cloudflare Owner linking requires the same verified primary email across G
           }
           if (this.sql.includes("FROM organizations")) return { id: "xuq-central-command-center", status: "active" };
           if (this.sql.includes("SELECT role, status FROM organization_memberships")) {
-            return this.values[1] === "github:12345" ? { role: "owner", status: "active" } : null;
+            return this.values[1] === "github:12345"
+              ? { role: "owner", status: "active" }
+              : { role: "viewer", status: "active" };
           }
           if (this.sql.includes("SELECT subject_id, status, verified_at")) {
             return { subject_id: "cf-subject-1", status: "active", verified_at: new Date().toISOString() };
           }
           if (this.sql.includes("SELECT e.subject_id, e.status AS identity_status")) {
-            return { subject_id: "cf-subject-1", identity_status: "active", role: "owner", membership_status: "active" };
+            return { subject_id: "cf-subject-1", identity_status: "active", role: "viewer", membership_status: "active" };
           }
           return null;
         }
@@ -408,9 +410,12 @@ test("Cloudflare Owner linking requires the same verified primary email across G
   try {
     const env = { DB, GITHUB_OAUTH_CLIENT_ID: "test-client-id", GITHUB_OAUTH_CLIENT_SECRET: "test-secret-not-real" };
     const linked = await service.linkCloudflareAccessWorkspaceIdentity(env, access, github);
-    assert.equal(linked.role, "owner");
+    assert.equal(linked.role, "viewer", "a GitHub Owner session must not elevate the linked Cloudflare Access identity");
     assert.equal(linked.actorSubject, "cf-subject-1");
     assert.equal(batches, 1);
+    const accessMembershipInsert = calls.find(({ sql }) => sql.includes("INSERT INTO organization_memberships"));
+    assert.match(accessMembershipInsert.sql, /'viewer'/);
+    assert.doesNotMatch(accessMembershipInsert.sql, /'owner'/);
     assert.equal(emailRequests[0].url, "https://api.github.com/user/emails");
     assert.equal(emailRequests[0].authorization, "Bearer " + fixtureToken);
 
