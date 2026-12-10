@@ -136,7 +136,7 @@ test("metadata verification approval cannot be replayed after successful consump
     allowed: false,
     reasonCode: "explicit_approval_required"
   });
-  assert.equal(f.calls.filter((call) => call.kind === "run").length, 2);
+  assert.equal(f.calls.filter((call) => call.kind === "run").length, 1);
 });
 
 test("concurrent metadata verification requests consume one approval at most once", async () => {
