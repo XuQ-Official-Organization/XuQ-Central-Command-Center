@@ -3085,7 +3085,9 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
   if (securityIncidentNoteMatch && request.method === "POST") {
     if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
     const body = await readSmallJson(request);
-    const note = body ? cleanText(body.note, 2000) : "";
+    const rawNote = body && typeof body.note === "string" ? body.note.trim() : "";
+    if (rawNote.length > 2000) return json({ error: "Investigation notes must be 2,000 characters or fewer." }, 400);
+    const note = rawNote ? cleanText(rawNote, 2000) : "";
     if (!note) return json({ error: "Enter an investigation note of up to 2,000 characters." }, 400);
     try {
       const event = await addSecurityIncidentNote(env, ownerId, actorSubject, securityIncidentNoteMatch[1], note);
