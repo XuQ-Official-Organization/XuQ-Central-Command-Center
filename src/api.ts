@@ -2164,7 +2164,16 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         "SELECT id FROM action_approvals WHERE owner_id = ? AND requester_id = ? AND action = ? AND target_type = ? AND target_id = ? AND provider_key IS ? AND risk_level = ? AND environment = ? AND status = 'pending' AND expires_at > ? ORDER BY requested_at DESC LIMIT 1"
       ).bind(ownerId, actorSubject, action, targetType, targetId, providerKey, riskLevel, environment, nowIso)
         .first<{ id: string }>();
-      if (existingPending) return json({ id: existingPending.id, status: "pending", reused: true });
+      if (existingPending) {
+        try {
+          await createApprovalNotifications(env, {
+            ownerId, requesterSubject: actorSubject, approvalId: existingPending.id, action, targetType, targetId
+          });
+        } catch {
+          // Retry notification delivery without changing the pending approval.
+        }
+        return json({ id: existingPending.id, status: "pending", reused: true });
+      }
 
       const providerConnectionApproval =
         action === "provider.connection.create" &&
