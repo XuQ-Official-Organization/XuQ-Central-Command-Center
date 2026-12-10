@@ -18,7 +18,8 @@ This section supersedes the older Worker v31 snapshot below for repository-candi
 - [ ] Add adversarial two-workspace tests for foreign IDs, nested resources, pagination, imports/exports and concurrent role revocation.
 - [ ] Verify all 224 baseline capabilities plus approved additions against frontend, backend, database/integration, authorization/audit, tests, accessibility/responsive behavior, documentation and runtime/release evidence.
 - [ ] Complete provider lifecycle and failure-recovery acceptance without enabling paid AI or external MCP execution.
-- [x] Add best-effort recipient-scoped in-app notifications for Automation workflow creation/status, disabled trigger registration, dry-run planning, and dry-run cancellation; delivery failures do not roll back the originating operation.\n- [ ] Complete remaining notifications and communications delivery, including security-event routing, per-user preferences, external channels, retries, and runtime acceptance.
+- [x] Add best-effort recipient-scoped in-app notifications for Automation workflow creation/status, disabled trigger registration, dry-run planning, and dry-run cancellation; delivery failures do not roll back the originating operation.
+- [ ] Complete remaining notifications and communications delivery, including security-event routing, per-user preferences, external channels, retries, and runtime acceptance.
 - [ ] Complete backup restore drill and disaster-recovery acceptance.
 - [ ] Complete independent security review and Android/desktop end-to-end acceptance.
 - [ ] Obtain separate explicit approval before any PR merge, production deployment, production D1/settings/secrets change, staging write, paid AI activation or external MCP execution.
