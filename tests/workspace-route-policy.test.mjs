@@ -249,7 +249,7 @@ test("every literal API route in the handler denies Viewer mutations unless expl
     [...apiSource.matchAll(/\bpath\s*(?:===|\.startsWith\()\s*["'](\/api\/[^"']+)["']/g)]
       .map((match) => match[1])
   )];
-  assert.ok(routePaths.length >= 60, \`API route inventory unexpectedly shrank: \${routePaths.length}\`);
+  assert.ok(routePaths.length >= 60, `API route inventory unexpectedly shrank: ${routePaths.length}`);
 
   const viewerMutationAllowlist = new Set([
     "POST /api/import/preview",
@@ -263,7 +263,7 @@ test("every literal API route in the handler denies Viewer mutations unless expl
       assert.equal(
         decision.allowed,
         viewerMutationAllowlist.has(key),
-        \`\${key} must be denied to Viewer unless explicitly listed as a safe exception; reason=\${decision.reason}\`
+        `${key} must be denied to Viewer unless explicitly listed as a safe exception; reason=${decision.reason}`
       );
     }
     assert.equal(authorizeWorkspaceRoute("GET", path, "owner").allowed, true);
