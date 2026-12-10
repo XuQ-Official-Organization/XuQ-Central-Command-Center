@@ -270,3 +270,12 @@ test("admin control-plane overview is restricted to administrators and owners", 
     assert.equal(authorizeWorkspaceRoute("GET", path, "viewer").reason, "administrator_required");
   }
 });
+
+
+test("security event correlation is restricted to administrators and Owners", async () => {
+  const { authorizeWorkspaceRoute } = await load();
+  assert.equal(authorizeWorkspaceRoute("GET", "/api/security/events", "owner").allowed, true);
+  assert.equal(authorizeWorkspaceRoute("GET", "/api/security/events", "administrator").allowed, true);
+  assert.equal(authorizeWorkspaceRoute("GET", "/api/security/events", "operator").reason, "administrator_required");
+  assert.equal(authorizeWorkspaceRoute("GET", "/api/security/events", "viewer").reason, "administrator_required");
+});
