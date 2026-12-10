@@ -105,7 +105,7 @@ export async function storeAIProviderCredential(
       "INSERT INTO ai_provider_credentials (id, owner_id, connection_id, ciphertext_b64, iv_b64, algorithm, key_version) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(owner_id, connection_id) DO UPDATE SET ciphertext_b64 = excluded.ciphertext_b64, iv_b64 = excluded.iv_b64, algorithm = excluded.algorithm, key_version = excluded.key_version, updated_at = CURRENT_TIMESTAMP"
     ).bind(credentialId, ownerId, connectionId, encrypted.ciphertext_b64, encrypted.iv_b64, encrypted.algorithm, encrypted.key_version),
     env.DB.prepare(
-      "UPDATE ai_provider_connections SET credential_ref = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
+      "UPDATE ai_provider_connections SET credential_ref = ?, status = 'unverified', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
     ).bind(credentialId, connectionId, ownerId),
     aiProviderEventStatement(env, ownerId, actorId, existing ? "ai_provider.credential.rotated" : "ai_provider.credential.stored", connectionId, {
       algorithm: encrypted.algorithm, key_version: encrypted.key_version
@@ -137,10 +137,79 @@ export async function revokeAIProviderCredential(
     env.DB.prepare(
       "DELETE FROM ai_provider_credentials WHERE owner_id = ? AND connection_id = ?"
     ).bind(ownerId, connectionId),
+    env.DB.prepare(
+      "UPDATE ai_provider_connections SET status = 'disconnected', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
+    ).bind(connectionId, ownerId),
     aiProviderEventStatement(env, ownerId, actorId, "ai_provider.credential.revoked", connectionId, {
       credential_removed: true, execution_enabled: false
     })
   ]);
+}
+
+
+export async function verifyAIProviderConnection(
+  env: Env, ownerId: string, actorId: string, connectionId: string,
+  fetcher: typeof fetch = fetch
+): Promise<Record<string, unknown>> {
+  const connection = await env.DB.prepare(
+    "SELECT id, provider_key, base_url FROM ai_provider_connections WHERE id = ? AND owner_id = ?"
+  ).bind(connectionId, ownerId).first<{ id: string; provider_key: AIProviderKey; base_url: string | null }>();
+  if (!connection) throw new Error("ai_provider_connection_not_found");
+  if (connection.provider_key === "cloudflare_workers_ai") throw new Error("ai_provider_verification_unsupported");
+  if (connection.base_url) throw new Error("ai_provider_custom_endpoint_verification_unsupported");
+  const credential = await loadAIProviderCredential(env, ownerId, connectionId);
+  if (!credential) {
+    await env.DB.batch([
+      env.DB.prepare("UPDATE ai_provider_connections SET status = 'disconnected', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?").bind(connectionId, ownerId),
+      aiProviderEventStatement(env, ownerId, actorId, "ai_provider.connection.verification.failed", connectionId, {
+        provider_key: connection.provider_key, reason: "credential_missing"
+      })
+    ]);
+    return { verified: false, status: "disconnected", reason: "credential_missing", execution_enabled: false };
+  }
+  const token = credential.trim();
+  if (!token || token.length > 16_384 || /[\u0000-\u001f\u007f]/.test(token)) throw new Error("ai_provider_credential_invalid");
+  const endpoints: Record<string, { url: string; headers: Record<string, string>; collection: string }> = {
+    openai: { url: "https://api.openai.com/v1/models", headers: { Authorization: "Bearer " + token }, collection: "data" },
+    anthropic: { url: "https://api.anthropic.com/v1/models?limit=1", headers: { "x-api-key": token, "anthropic-version": "2023-06-01" }, collection: "data" },
+    google: { url: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", headers: { "x-goog-api-key": token }, collection: "models" }
+  };
+  const provider = endpoints[connection.provider_key];
+  if (!provider) throw new Error("ai_provider_verification_unsupported");
+  let status = "degraded", verified = false, httpStatus: number | null = null, modelCount: number | null = null;
+  let failureReason = "provider_unavailable";
+  try {
+    const response = await fetcher(provider.url, {
+      method: "GET", headers: { ...provider.headers, Accept: "application/json" },
+      redirect: "manual", signal: AbortSignal.timeout(5000)
+    });
+    httpStatus = response.status;
+    if (response.status >= 300 && response.status < 400) failureReason = "redirect_rejected";
+    else if (response.status === 401 || response.status === 403) {
+      status = "disconnected"; failureReason = "provider_rejected_credential";
+    } else if (response.ok) {
+      const bodyText = await response.text();
+      if (bodyText.length <= 16_384) {
+        let body: unknown;
+        try { body = JSON.parse(bodyText); } catch { body = null; }
+        if (body && typeof body === "object" && !Array.isArray(body)) {
+          const collection = (body as Record<string, unknown>)[provider.collection];
+          if (Array.isArray(collection)) {
+            verified = true; status = "connected"; modelCount = collection.length; failureReason = "";
+          } else failureReason = "provider_response_invalid";
+        } else failureReason = "provider_response_invalid";
+      } else failureReason = "provider_response_too_large";
+    }
+  } catch { failureReason = "provider_unavailable"; }
+  await env.DB.batch([
+    env.DB.prepare("UPDATE ai_provider_connections SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?").bind(status, connectionId, ownerId),
+    aiProviderEventStatement(env, ownerId, actorId,
+      verified ? "ai_provider.connection.verification.succeeded" : "ai_provider.connection.verification.failed",
+      connectionId, { provider_key: connection.provider_key, verification: verified ? "succeeded" : "failed",
+        http_status: httpStatus, model_count: modelCount, reason: verified ? null : failureReason, execution_enabled: false })
+  ]);
+  return { verified, status, http_status: httpStatus, model_count: modelCount,
+    reason: verified ? null : failureReason, execution_enabled: false };
 }
 
 export async function createAIModelProfile(
