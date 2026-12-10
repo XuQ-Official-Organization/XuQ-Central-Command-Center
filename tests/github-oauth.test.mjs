@@ -78,6 +78,14 @@ const makeDb = ({ organization = null, membership = null, identity = null, sessi
               membership_status: store.membership.status
             } : null;
           }
+          if (this.sql.includes("SELECT e.subject_id, e.status AS identity_status")) {
+            return store.identity && store.membership && store.identity.subject_id === this.values[1] ? {
+              subject_id: store.identity.subject_id,
+              identity_status: store.identity.status,
+              role: store.membership.role,
+              membership_status: store.membership.status
+            } : null;
+          }
           if (this.sql.includes("SELECT s.organization_id")) return store.session;
           return null;
         }
@@ -304,7 +312,7 @@ test("Cloudflare Owner linking requires a verified GitHub Organization Owner ses
           calls.push({ sql: this.sql, values: this.values });
           if (this.sql.includes("FROM organizations")) return { id: "xuq-central-command-center", status: "active" };
           if (this.sql.includes("JOIN organization_memberships")) return { subject_id: "cf-subject-1", identity_status: "active", role: "owner", membership_status: "active" };
-          if (this.sql.includes("organization_external_identities") && this.sql.includes("SELECT subject_id")) return null;
+          if (this.sql.includes("organization_external_identities") && this.sql.includes("SELECT subject_id")) return { subject_id: "cf-subject-1", status: "active", verified_at: new Date().toISOString() };
           if (this.sql.includes("organization_memberships") && this.sql.includes("SELECT role, status")) {
             return this.values[1] === "github:12345" ? { role: "owner", status: "active" } : null;
           }
