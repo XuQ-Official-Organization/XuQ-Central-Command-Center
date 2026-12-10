@@ -28,6 +28,7 @@ const routeCases = [
   ["POST", "/api/ai-provider-connections", "owner"],
   ["PUT", "/api/ai-provider-connections/connection-1/credential", "owner"],
   ["DELETE", "/api/ai-provider-connections/connection-1/credential", "owner"],
+  ["POST", "/api/ai-provider-connections/connection-1/verify", "owner"],
   ["POST", "/api/ai-model-profiles", "owner"],
   ["POST", "/api/ai-routing-profiles", "owner"],
   ["POST", "/api/mcp/servers", "owner"],
@@ -346,5 +347,14 @@ test("Security incident assignment, notes and response history remain administra
     assert.equal(authorizeWorkspaceRoute(method, path, "administrator").allowed, true);
     assert.equal(authorizeWorkspaceRoute(method, path, "operator").reason, "administrator_required");
     assert.equal(authorizeWorkspaceRoute(method, path, "viewer").reason, "administrator_required");
+  }
+});
+
+test("AI provider credential verification is Owner-only", async () => {
+  const { authorizeWorkspaceRoute } = await load();
+  const path = "/api/ai-provider-connections/connection-1/verify";
+  assert.equal(authorizeWorkspaceRoute("POST", path, "owner").allowed, true);
+  for (const role of ["administrator", "operator", "viewer"]) {
+    assert.equal(authorizeWorkspaceRoute("POST", path, role).reason, "owner_required");
   }
 });

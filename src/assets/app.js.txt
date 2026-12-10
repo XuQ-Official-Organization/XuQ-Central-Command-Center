@@ -2023,7 +2023,7 @@ const loadAIProviders = async () => {
       const provider = (result.catalog || []).find((item)=>item.key===connection.provider_key);
       const credential = connection.provider_key === "cloudflare_workers_ai" ? '<div class="field-help">Uses a Worker binding; no API key is accepted.</div>' :
         '<form class="ai-provider-credential-form" data-ai-provider-credential="'+escapeHtml(connection.id)+'"><label>API credential<input name="credential" type="password" autocomplete="new-password" maxlength="16384" required placeholder="Enter credential to store encrypted"></label><button class="mini-button" type="submit">'+(connection.credential_ref?"Rotate encrypted credential":"Store encrypted credential")+'</button></form>';
-      return '<article class="ai-provider-connection-card"><div class="ai-provider-card-heading"><div><strong>'+escapeHtml(connection.display_name)+'</strong><small>'+escapeHtml(provider?.name || connection.provider_key)+' · '+escapeHtml(connection.account_label || "No account label")+'</small></div><span class="integration-state state-'+escapeHtml(connection.status)+'">'+escapeHtml(connection.status.toUpperCase())+'</span></div><div class="ai-provider-card-meta"><span>Credential: '+(connection.credential_ref?"Encrypted and stored":"Not stored")+'</span><span>Execution: DISABLED</span></div>'+credential+(connection.credential_ref?'<button class="mini-button" type="button" data-revoke-ai-provider-credential="'+escapeHtml(connection.id)+'">Revoke credential</button>':'')+'</article>';
+      return '<article class="ai-provider-connection-card"><div class="ai-provider-card-heading"><div><strong>'+escapeHtml(connection.display_name)+'</strong><small>'+escapeHtml(provider?.name || connection.provider_key)+' · '+escapeHtml(connection.account_label || "No account label")+'</small></div><span class="integration-state state-'+escapeHtml(connection.status)+'">'+escapeHtml(connection.status.toUpperCase())+'</span></div><div class="ai-provider-card-meta"><span>Credential: '+(connection.credential_ref?"Encrypted and stored":"Not stored")+'</span><span>Execution: DISABLED</span></div>'+credential+(connection.credential_ref && connection.provider_key !== "cloudflare_workers_ai" && !connection.base_url?'<button class="mini-button" type="button" data-verify-ai-provider-credential="'+escapeHtml(connection.id)+'">Verify credential · metadata only</button>':'')+(connection.credential_ref?'<button class="mini-button" type="button" data-revoke-ai-provider-credential="'+escapeHtml(connection.id)+'">Revoke credential</button>':'')+'</article>';
     }).join("") : '<div class="integration-empty">No AI provider connections configured.</div>';
     const connectionOptions = connections.map((item)=>'<option value="'+escapeHtml(item.id)+'">'+escapeHtml(item.display_name)+' · '+escapeHtml(item.provider_key)+'</option>').join("");
     $("#ai-model-profile-form").elements.connection_id.innerHTML = '<option value="">Choose a connection</option>'+connectionOptions;
@@ -3580,6 +3580,38 @@ $("#ai-provider-connections").addEventListener("click", async (event) => {
   try {
     await api("/api/ai-provider-connections/"+encodeURIComponent(button.dataset.revokeAiProviderCredential)+"/credential", { method: "DELETE", headers: await approvalHeadersFor("ai_provider.credential.revoke", "ai_provider_connection", button.dataset.revokeAiProviderCredential) });
     $("#ai-providers-notice").textContent = "Encrypted credential revoked. Model execution remains disabled.";
+    await loadAIProviders();
+  } catch (error) { $("#ai-providers-notice").textContent = error.message; }
+  finally { button.disabled = false; }
+});
+
+$("#ai-provider-connections").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-verify-ai-provider-credential]");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    const approvalHeaders = await approvalHeadersFor(
+      "ai_provider.connection.verify",
+      "ai_provider_connection",
+      button.dataset.verifyAiProviderCredential,
+      {
+        createIfMissing: true,
+        justification: "Verify the stored provider credential using its official metadata catalog only; no inference, model execution, or paid generation."
+      }
+    );
+    if (!approvalHeaders) {
+      $("#ai-providers-notice").textContent = "Owner approval requested or already pending. A different active Owner must approve this exact metadata-only verification before the provider is contacted.";
+      await loadApprovals();
+      return;
+    }
+    const result = await api("/api/ai-provider-connections/"+encodeURIComponent(button.dataset.verifyAiProviderCredential)+"/verify", {
+      method: "POST",
+      headers: approvalHeaders
+    });
+    const verification = result.verification || {};
+    $("#ai-providers-notice").textContent = verification.verified
+      ? "Provider credential verified through its metadata catalog. No model inference or execution was performed."
+      : "Provider verification did not succeed: "+(verification.reason || "provider unavailable")+". Model execution remains disabled.";
     await loadAIProviders();
   } catch (error) { $("#ai-providers-notice").textContent = error.message; }
   finally { button.disabled = false; }
