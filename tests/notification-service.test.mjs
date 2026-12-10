@@ -24,6 +24,7 @@ const makeEnv = ({ preferences = 1, recipients = [{ subject_id: "owner-b" }, { s
           async first() {
             calls.push({ kind: "first", sql: this.sql, values: this.values });
             if (this.sql.includes("in_app_tasks")) return preferences === null ? null : { in_app_tasks: preferences };
+            if (this.sql.includes("in_app_automation")) return preferences === null ? null : { in_app_automation: preferences };
             if (this.sql.includes("in_app_announcements")) return preferences === null ? null : { in_app_announcements: preferences };
             if (this.sql.includes("in_app_security")) return preferences === null ? null : { in_app_security: preferences };
             if (this.sql.includes("admin_notification_preferences")) return preferences === null ? null : { in_app_approvals: preferences };
@@ -211,6 +212,43 @@ test("disabled task notification preference suppresses task event delivery", asy
     ownerId: "workspace-1", actorSubject: "operator-a", taskId: "task-1",
     taskEventId: "task-event-2", eventType: "task.updated",
     title: "Prepare release", status: "in_progress", priority: "high"
+  });
+  assert.equal(created, 0);
+  assert.equal(calls.length, 1);
+  assert.equal(batches.length, 0);
+});
+
+
+test("automation notifications honor the workspace preference and target other active members", async () => {
+  const { createAutomationNotifications } = await loadService();
+  const { env, calls, batches } = makeEnv({ batchChanges: [1, 1, 0, 0] });
+  const created = await createAutomationNotifications(env, {
+    ownerId: "workspace-1", actorSubject: "owner-a",
+    eventKey: "run:run-1:planned", eventType: "automation.run.planned",
+    targetType: "automation_run", targetId: "run-1",
+    title: "Automation dry-run planned", message: "No steps were executed."
+  });
+  assert.equal(created, 1);
+  assert.match(calls[0].sql, /in_app_automation/);
+  assert.deepEqual(calls[0].values, ["workspace-1"]);
+  assert.match(calls[1].sql, /m.status = 'active'/);
+  assert.match(calls[1].sql, /o.status = 'active'/);
+  assert.match(calls[1].sql, /m.subject_id <> \?/);
+  assert.deepEqual(calls[1].values, ["workspace-1", "owner-a"]);
+  assert.equal(batches[0].length, 4);
+  assert.match(batches[0][0].sql, /'automation'/);
+  assert.match(batches[0][0].sql, /INSERT OR IGNORE INTO in_app_notifications/);
+  assert.match(batches[0][1].sql, /WHERE changes\(\) = 1/);
+});
+
+test("disabled automation notification preference suppresses recipient lookup and writes", async () => {
+  const { createAutomationNotifications } = await loadService();
+  const { env, calls, batches } = makeEnv({ preferences: 0 });
+  const created = await createAutomationNotifications(env, {
+    ownerId: "workspace-1", actorSubject: "owner-a",
+    eventKey: "workflow:wf-1:created", eventType: "automation.workflow.created",
+    targetType: "automation_workflow", targetId: "wf-1",
+    title: "Workflow created", message: "Workflow created."
   });
   assert.equal(created, 0);
   assert.equal(calls.length, 1);
