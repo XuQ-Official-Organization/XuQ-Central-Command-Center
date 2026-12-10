@@ -28,7 +28,7 @@ import { backfillKnowledgeSearchIndex, createKnowledgeDocument, getKnowledgeDocu
 import { getAnalyticsOverview, getProjectAnalytics } from "./operations/analytics-service";
 import { captureAnalyticsSnapshot, listAnalyticsSnapshots } from "./operations/analytics-snapshot-service";
 import { getMonitoringOverview } from "./operations/monitoring-service";
-import { evaluateMonitoringIncidents, listMonitoringIncidents, listMonitoringIncidentEvents, updateMonitoringIncident } from "./operations/monitoring-incident-service";
+import { createSecurityIncidentFromCorrelatedEvent, evaluateMonitoringIncidents, listMonitoringIncidents, listSecurityIncidents, listMonitoringIncidentEvents, updateMonitoringIncident } from "./operations/monitoring-incident-service";
 import type { MonitoringIncidentStatus } from "./operations/monitoring-incident-service";
 import { createOrchestrationPlan, listOrchestrationEvents, listOrchestrationPlans, simulateOrchestrationPlan, updateOrchestrationPlanStatus } from "./operations/orchestration-service";
 import type { OrchestrationStatus } from "./operations/orchestration-service";
@@ -3004,6 +3004,87 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       return json({ events, window_hours: requestedHours, minimum_events: requestedMinimum });
     } catch {
       return json({ error: "Correlated security events are unavailable until the audit schema is ready." }, 503);
+    }
+  }
+
+  if (request.method === "GET" && path === "/api/security/incidents") {
+    try {
+      return json({ incidents: await listSecurityIncidents(env, ownerId) });
+    } catch {
+      return json({ error: "Security incident records are unavailable. Confirm monitoring incident migration 0013 is applied." }, 503);
+    }
+  }
+
+  if (request.method === "POST" && path === "/api/security/incidents") {
+    if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A correlated security event is required to open an incident." }, 400);
+    const result = body.result === "failed" || body.result === "denied" ? body.result : "";
+    const action = cleanText(body.action, 120);
+    const targetType = cleanText(body.target_type, 100);
+    const targetId = body.target_id === null || body.target_id === undefined ? null : cleanText(body.target_id, 240);
+    const providerKey = body.provider_key === null || body.provider_key === undefined ? null : cleanText(body.provider_key, 64);
+    const windowHours = Number(body.window_hours ?? 24);
+    const minimumEvents = Number(body.minimum_events ?? 3);
+    if (!result || !action || !targetType) return json({ error: "The source event action, target type and failed/denied result are required." }, 400);
+    try {
+      const incident = await createSecurityIncidentFromCorrelatedEvent(env, ownerId, actorSubject, {
+        action, target_type: targetType, target_id: targetId, provider_key: providerKey,
+        result, window_hours: windowHours, minimum_events: minimumEvents
+      });
+      try {
+        await createMonitoringIncidentNotifications(env, { ownerId, actorSubject, incidents: [incident] });
+      } catch {
+        // Incident and append-only evidence remain authoritative if optional notification delivery fails.
+      }
+      return json({ incident }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        security_incident_correlation_bounds_invalid: "Choose a correlation window from 1 to 168 hours and a minimum event count from 2 to 20.",
+        security_incident_source_not_correlated: "This event group no longer meets the selected correlation threshold. Refresh the Security view and retry.",
+        security_incident_create_failed: "The security incident could not be recorded."
+      };
+      return json({ error: messages[code] ?? "The security incident could not be created." }, code === "security_incident_source_not_correlated" ? 409 : 400);
+    }
+  }
+
+  const securityIncidentEventsMatch = path.match(/^\\/api\\/security\\/incidents\\/([\\w-]+)\\/events$/);
+  if (securityIncidentEventsMatch && request.method === "GET") {
+    const incident = await env.DB.prepare("SELECT id FROM monitoring_incidents WHERE id = ? AND owner_id = ? AND issue_code LIKE 'security:%'")
+      .bind(securityIncidentEventsMatch[1], ownerId).first<{ id: string }>();
+    if (!incident) return json({ error: "Security incident not found." }, 404);
+    return json({ events: await listMonitoringIncidentEvents(env, ownerId, incident.id) });
+  }
+
+  const securityIncidentMatch = path.match(/^\\/api\\/security\\/incidents\\/([\\w-]+)$/);
+  if (securityIncidentMatch && request.method === "PATCH") {
+    if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request);
+    if (!body || !["acknowledged", "resolved"].includes(String(body.status))) {
+      return json({ error: "Choose acknowledged or resolved for the security incident." }, 400);
+    }
+    const previous = await env.DB.prepare(
+      "SELECT id, issue_code, severity, status, summary FROM monitoring_incidents WHERE id = ? AND owner_id = ? AND issue_code LIKE 'security:%'"
+    ).bind(securityIncidentMatch[1], ownerId).first<{ id: string; issue_code: string; severity: string; status: string; summary: string }>();
+    if (!previous) return json({ error: "Security incident not found." }, 404);
+    try {
+      const incident = await updateMonitoringIncident(env, ownerId, actorSubject, securityIncidentMatch[1], body.status as MonitoringIncidentStatus);
+      if (incident && incident.status !== previous.status) {
+        try {
+          await createMonitoringIncidentStatusNotifications(env, { ownerId, actorSubject, incident, previousStatus: previous.status });
+        } catch {
+          // Security incident state and event history remain authoritative if notification delivery fails.
+        }
+      }
+      return incident ? json({ incident }) : json({ error: "Security incident not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        monitoring_incident_transition_invalid: "That security incident status transition is not allowed.",
+        monitoring_incident_status_conflict: "The security incident changed in another request. Refresh and retry."
+      };
+      return json({ error: messages[code] ?? "The security incident could not be updated." }, 409);
     }
   }
 
