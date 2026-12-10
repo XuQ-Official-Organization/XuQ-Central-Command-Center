@@ -3590,9 +3590,23 @@ $("#ai-provider-connections").addEventListener("click", async (event) => {
   if (!button) return;
   button.disabled = true;
   try {
+    const approvalHeaders = await approvalHeadersFor(
+      "ai_provider.connection.verify",
+      "ai_provider_connection",
+      button.dataset.verifyAiProviderCredential,
+      {
+        createIfMissing: true,
+        justification: "Verify the stored provider credential using its official metadata catalog only; no inference, model execution, or paid generation."
+      }
+    );
+    if (!approvalHeaders) {
+      $("#ai-providers-notice").textContent = "Owner approval requested or already pending. A different active Owner must approve this exact metadata-only verification before the provider is contacted.";
+      await loadApprovals();
+      return;
+    }
     const result = await api("/api/ai-provider-connections/"+encodeURIComponent(button.dataset.verifyAiProviderCredential)+"/verify", {
       method: "POST",
-      headers: await approvalHeadersFor("ai_provider.connection.verify", "ai_provider_connection", button.dataset.verifyAiProviderCredential)
+      headers: approvalHeaders
     });
     const verification = result.verification || {};
     $("#ai-providers-notice").textContent = verification.verified
