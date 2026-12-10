@@ -38,3 +38,17 @@ test("notification service emits alerts only to active Owners other than the req
   assert.match(service, /in_app_approvals/);
   assert.match(service, /approval:\" \+ input\.approvalId/);
 });
+
+test("task create and update emit best-effort recipient notifications after task events are recorded", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const createRoute = api.slice(api.indexOf('if (path === "/api/tasks" && request.method === "POST")'),
+    api.indexOf('if (path === "/api/task-templates" && request.method === "GET")'));
+  const updateRoute = api.slice(api.indexOf('const taskMatch = path.match'),
+    api.indexOf('const taskDependencyMatch'));
+  assert.match(createRoute, /createTaskNotifications\(env/);
+  assert.match(createRoute, /task\.created/);
+  assert.match(updateRoute, /createTaskNotifications\(env/);
+  assert.match(updateRoute, /task\.updated/);
+  assert.match(createRoute, /Task creation must remain available/);
+  assert.match(updateRoute, /Task updates must remain committed/);
+});
