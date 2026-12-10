@@ -100,6 +100,6 @@ export async function updateAdminNotifications(
       tasks: input.tasks, approvals: input.approvals, security: input.security, automation: input.automation, announcements: input.announcements
     })
   ]);
-  return await env.DB.prepare("SELECT in_app_tasks, in_app_approvals, in_app_security, in_app_automation, updated_at FROM admin_notification_preferences WHERE owner_id = ?")
+  return await env.DB.prepare("SELECT in_app_tasks, in_app_approvals, in_app_security, in_app_automation, in_app_announcements, updated_at FROM admin_notification_preferences WHERE owner_id = ?")
     .bind(ownerId).first<Record<string, unknown>>() ?? {};
 }
