@@ -83,6 +83,16 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
       /security incident assignee must be an active workspace member/
     );
 
+    database.prepare("INSERT INTO monitoring_incidents (id, owner_id, issue_code, severity, status, summary) VALUES (?, ?, ?, ?, ?, ?)")
+      .run("security-incident-inactive-org", "xuq-central-command-center", "security:test-inactive-org", "warning", "open", "Incident in a workspace that becomes suspended");
+    database.prepare("UPDATE organizations SET status = 'suspended' WHERE id = ?").run("xuq-central-command-center");
+    assert.throws(
+      () => database.prepare("UPDATE monitoring_incidents SET assigned_to_subject = ? WHERE id = ?")
+        .run("owner-b", "security-incident-inactive-org"),
+      /security incident assignee must be an active workspace member/
+    );
+    database.prepare("UPDATE organizations SET status = 'active' WHERE id = ?").run("xuq-central-command-center");
+
     database.prepare("INSERT INTO in_app_notifications (id, owner_id, recipient_subject, category, event_type, title, message, dedupe_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
       .run("notification-a", "xuq-central-command-center", "owner-b", "approvals", "approval.requested", "Approval requested", "Review a request", "approval:test-a");
     database.prepare("INSERT INTO in_app_notification_events (id, owner_id, notification_id, actor_subject, event_type) VALUES (?, ?, ?, ?, ?)")
