@@ -142,7 +142,7 @@ const makeSqliteInvitationDb = (existingMembership = null) => {
     );
     CREATE TABLE organization_external_identities (
       organization_id TEXT NOT NULL, provider TEXT NOT NULL, provider_subject_id TEXT NOT NULL,
-      subject_id TEXT NOT NULL, status TEXT NOT NULL, verified_at TEXT NOT NULL,
+      subject_id TEXT NOT NULL, status TEXT NOT NULL, verified_at TEXT NOT NULL, updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (provider, provider_subject_id), UNIQUE (organization_id, subject_id),
       FOREIGN KEY (organization_id, subject_id) REFERENCES organization_memberships(organization_id, subject_id)
     );
