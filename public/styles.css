@@ -1312,3 +1312,46 @@ input::placeholder,textarea::placeholder{color:#71819b}
 .agent-governance-results>section{min-width:0}
 .agent-governance-results .integration-row>div:last-child{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 
+
+
+/* In-app notification center */
+.notification-button { position: relative; }
+.notification-count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent);
+  color: #10130b;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+}
+.notification-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 15px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.notification-row:last-child { border-bottom: 0; }
+.notification-unread {
+  border-left: 3px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+.notification-copy { min-width: 0; display: grid; gap: 5px; }
+.notification-copy strong { color: var(--text); font-size: 14px; }
+.notification-copy p { margin: 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.notification-copy small { color: var(--muted); font-size: 11px; }
+.notification-category { color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: .09em; }
+@media (max-width: 640px) {
+  .notification-row { align-items: flex-start; flex-direction: column; }
+  .notification-row > button { align-self: flex-start; }
+}
