@@ -56,7 +56,7 @@ test("accepted Cloudflare account members are provisioned with least-privilege V
     assert.match(statements[0].sql, /'viewer', 'active'/);
     assert.doesNotMatch(statements[0].sql, /'operator'/);
     assert.match(statements[2].sql, /organization\.membership\.cloudflare_account_member_verified/);
-    assert.match(statements[2].values[5], /account_member_id/);
+    assert.match(statements[2].values[4], /account_member_id/);
   } finally {
     delete globalThis.__cloudflareMembershipVerification;
   }
