@@ -285,3 +285,25 @@ test("Automation schedule conflict count is scoped to the selected workflow", as
   assert.equal(selected.conflicts.length, 3);
   assert.ok(selected.conflicts.every((item) => item.trigger_a.workflow_id === "target" || item.trigger_b.workflow_id === "target"));
 });
+
+test("Automation dependency analysis validates references, rejects cycles, and computes deterministic order", async () => {
+  const service = await loadService();
+  const result = service.analyzeAutomationDependencies([
+    { risk_level: "read", depends_on: [] },
+    { risk_level: "read", depends_on: [1] },
+    { risk_level: "read", depends_on: [] },
+    { risk_level: "read", depends_on: [2, 3] }
+  ]);
+  assert.deepEqual(result.execution_order, [1, 3, 2, 4]);
+  assert.deepEqual(result.steps.map((step) => step.step_number), [1, 3, 2, 4]);
+  assert.ok(result.steps.every((step) => step.status === "ready"));
+  assert.throws(() => service.analyzeAutomationDependencies([{ depends_on: [2] }, { depends_on: [1] }]), /automation_dependency_cycle/);
+  assert.throws(() => service.analyzeAutomationDependencies([{ depends_on: [1] }]), /automation_dependencies_invalid/);
+  assert.throws(() => service.analyzeAutomationDependencies([{ depends_on: [3] }]), /automation_dependencies_invalid/);
+  const blocked = service.analyzeAutomationDependencies([
+    { risk_level: "provider_write", depends_on: [] },
+    { risk_level: "read", depends_on: [1] }
+  ]);
+  assert.equal(blocked.steps[0].status, "ready");
+  assert.equal(blocked.steps[1].status, "blocked");
+});
