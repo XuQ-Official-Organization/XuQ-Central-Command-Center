@@ -292,3 +292,47 @@ test("disabled security notifications suppress recipient lookup and writes", asy
   assert.equal(calls.length, 1);
   assert.equal(batches.length, 0);
 });
+
+
+test("monitoring incident acknowledgement and resolution notify other active responders", async () => {
+  const { createMonitoringIncidentStatusNotifications } = await loadService();
+  const { env, calls, batches } = makeEnv({ batchChanges: [1, 1, 0, 0] });
+  const created = await createMonitoringIncidentStatusNotifications(env, {
+    ownerId: "workspace-1", actorSubject: "operator-a",
+    incident: {
+      id: "incident-1", issue_code: "provider_unavailable", severity: "critical",
+      status: "resolved", summary: "Provider unavailable", updated_at: "2026-12-10T00:00:00Z"
+    },
+    previousStatus: "acknowledged"
+  });
+  assert.equal(created, 1);
+  assert.match(calls[0].sql, /in_app_security/);
+  assert.match(calls[1].sql, /role IN \('owner','administrator','operator'\)/);
+  assert.match(calls[1].sql, /m\.status = 'active'/);
+  assert.match(calls[1].sql, /o\.status = 'active'/);
+  assert.match(calls[1].sql, /m\.subject_id <> \?/);
+  assert.deepEqual(calls[1].values, ["workspace-1", "operator-a"]);
+  assert.match(batches[0][0].sql, /monitoring\.incident\.resolved/);
+  assert.match(batches[0][0].sql, /INSERT OR IGNORE INTO in_app_notifications/);
+  assert.match(batches[0][1].sql, /WHERE changes\(\) = 1/);
+});
+
+test("monitoring incident notification publisher ignores unchanged and low-severity incidents", async () => {
+  const { createMonitoringIncidentStatusNotifications } = await loadService();
+  const unchanged = makeEnv();
+  const result = await createMonitoringIncidentStatusNotifications(unchanged.env, {
+    ownerId: "workspace-1", actorSubject: "operator-a",
+    incident: { id: "incident-1", issue_code: "x", severity: "critical", status: "resolved", summary: "Done" },
+    previousStatus: "resolved"
+  });
+  assert.equal(result, 0);
+  assert.equal(unchanged.calls.length, 0);
+  const low = makeEnv();
+  const lowResult = await createMonitoringIncidentStatusNotifications(low.env, {
+    ownerId: "workspace-1", actorSubject: "operator-a",
+    incident: { id: "incident-2", issue_code: "x", severity: "info", status: "resolved", summary: "Done" },
+    previousStatus: "open"
+  });
+  assert.equal(lowResult, 0);
+  assert.equal(low.calls.length, 0);
+});
