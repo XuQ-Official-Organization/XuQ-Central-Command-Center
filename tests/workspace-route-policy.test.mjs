@@ -57,6 +57,7 @@ const routeCases = [
   // Sensitive approval queues are visible only to workspace Owners.
   ["GET", "/api/export", "owner"],
   ["GET", "/api/organization/legacy-data-migration/preview", "owner"],
+  ["GET", "/api/organization/legacy-data-migration/preview", "owner"],
   ["GET", "/api/approvals", "owner"],
   ["GET", "/api/approval-events", "owner"],
   // Operational credential and governance metadata is administrator-only.
@@ -281,6 +282,14 @@ test("admin control-plane overview is restricted to administrators and owners", 
   }
 });
 
+
+test("legacy workspace migration preview is Owner-only", async () => {
+  const { authorizeWorkspaceRoute } = await load();
+  for (const role of ["viewer", "operator", "administrator"]) {
+    assert.equal(authorizeWorkspaceRoute("GET", "/api/organization/legacy-data-migration/preview", role).reason, "owner_required");
+  }
+  assert.equal(authorizeWorkspaceRoute("GET", "/api/organization/legacy-data-migration/preview", "owner").allowed, true);
+});
 
 test("sensitive approval and credential governance reads require elevated roles", async () => {
   const { authorizeWorkspaceRoute } = await load();
