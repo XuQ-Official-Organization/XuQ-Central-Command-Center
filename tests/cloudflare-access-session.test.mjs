@@ -19,7 +19,7 @@ const parseCookie = (header, name) => {
   return match?.[1] ?? "";
 };
 const makeDb = () => {
-  const store = { cloudflareSession: null, githubRevoked: false, cloudflareRevoked: false };
+  const store = { cloudflareSession: null, githubRevoked: false, cloudflareRevoked: false, auditEvents: [] };
   const DB = {
     prepare(sql) {
       const statement = {
@@ -58,6 +58,13 @@ const makeDb = () => {
         }
       };
       return statement;
+    },
+    async batch(statements) {
+      for (const statement of statements) {
+        if (statement.sql.includes("UPDATE cloudflare_access_sessions")) store.cloudflareRevoked = true;
+        if (statement.sql.includes("INSERT INTO organization_audit_events")) store.auditEvents.push(statement.values);
+      }
+      return statements.map(() => ({ meta: { changes: 1 } }));
     }
   };
   return { env: { DB }, store };
@@ -129,19 +136,22 @@ test("Cloudflare session rejects a provider-subject mapping that points to anoth
   assert.equal(await service.authenticateCloudflareAccessSession(request, env), null);
 });
 
-test("Cloudflare account-member removal or unavailable verification invalidates a stale session", async () => {
-  const { env, store } = makeDb();
-  const created = await (await load()).createCloudflareAccessSession(env, {
-    workspaceId: "xuq-central-command-center", actorSubject: "cloudflare-subject-1",
-    provider: "cloudflare_access", role: "viewer", email: "member@example.com"
-  });
-  const sessionId = parseCookie(created.headers.get("Set-Cookie"), "xuq_cloudflare_session");
-  const request = new Request(APP_ORIGIN + "/api/projects", { headers: { Cookie: "xuq_cloudflare_session=" + sessionId } });
-  store.cloudflareSession.identity_verified_at = new Date(Date.now() - 120_000).toISOString();
+test("Cloudflare account-member removal revokes stale sessions and writes an audit event; outages fail closed without revocation", async () => {
   for (const status of ["not_member", "unavailable"]) {
+    const { env, store } = makeDb();
+    const service = await load();
+    const created = await service.createCloudflareAccessSession(env, {
+      workspaceId: "xuq-central-command-center", actorSubject: "cloudflare-subject-1",
+      provider: "cloudflare_access", role: "viewer", email: "member@example.com"
+    });
+    const sessionId = parseCookie(created.headers.get("Set-Cookie"), "xuq_cloudflare_session");
+    const request = new Request(APP_ORIGIN + "/api/projects", { headers: { Cookie: "xuq_cloudflare_session=" + sessionId } });
+    store.cloudflareSession.identity_verified_at = new Date(Date.now() - 120_000).toISOString();
     globalThis.__cloudflareMembershipVerification = { status };
     try {
-      assert.equal(await (await load()).authenticateCloudflareAccessSession(request, env), null);
+      assert.equal(await service.authenticateCloudflareAccessSession(request, env), null);
+      assert.equal(store.cloudflareRevoked, status === "not_member");
+      assert.equal(store.auditEvents.length, status === "not_member" ? 1 : 0);
     } finally {
       delete globalThis.__cloudflareMembershipVerification;
     }
