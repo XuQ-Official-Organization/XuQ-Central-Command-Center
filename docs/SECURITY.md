@@ -87,8 +87,9 @@ The current Vercel adapter accepts a Vercel access token only through the protec
 - Approval-request notifications are sent only to other active workspace Owners, never to the requester. Monitoring alerts for new open warning/critical incidents are sent to other active Owners, Administrators and Operators. The workspace approval/security notification preferences are checked before recipient discovery.
 - Notification creation is deduplicated by workspace, recipient, and event key. Notification content and identity are immutable; read actions are recorded in a separate append-only event table.
 - Workspace announcements can be drafted, edited while draft, published or archived only by Owners/Administrators. Active membership is checked in SQLite for authors and publishers; published content is immutable, event history is append-only, and announcement notifications are sent only to other active workspace members.
+- Task creation and update alerts are deduplicated by the immutable task-event ID and sent only to other active workspace members when the workspace task-notification preference is enabled.
 - Notification read and read-all routes are self-service operations. They cannot read, mark, or mutate another member's notifications.
-- The current implementation delivers in-app approval-request, open warning/critical monitoring-incident, and published-announcement alerts. Task, automation, security-event, incident-resolution/escalation routing, per-user preferences, email, and push delivery are not enabled.
+- The current implementation delivers in-app task create/update, approval-request, open warning/critical monitoring-incident, and published-announcement alerts. Task, automation, security-event, incident-resolution/escalation routing, per-user preferences, email, and push delivery are not enabled.
 
 ## Task Engine execution boundary
 
