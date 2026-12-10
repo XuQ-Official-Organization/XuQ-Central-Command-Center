@@ -1,3 +1,25 @@
+# Candidate implementation update — 2026-12-10
+
+This section records code-only work on the draft Automation schedule-conflict PR. It does not supersede or refresh production runtime evidence below.
+
+- **PR #159:** [Add owner-scoped automation schedule conflict detection](https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/159), stacked on PR #154's shared-tenant/RBAC branch. Code-validation head: `2604fa47e0805ace34af147afa367b0b7491c3e0`.
+- **Exact-head CI:** TypeScript typecheck passed; **652/652 tests passed**; browser JavaScript syntax and whitespace checks passed.
+- **Security:** full-history secret scanning and dependency audit passed.
+- **Production build artifact:** Worker/static-asset build and artifact upload passed; this is a dry run and did not deploy.
+- **Implemented capability #106 — Schedule Conflict Detection:** strict UTC recurrence definitions for daily, weekly and monthly schedules; exact recurrence collision detection across owner-scoped schedule triggers; read-only API and per-workflow UI check; malformed legacy definitions are counted and ignored. No schema migration was needed.
+- **Explicit limits:** this detects exact UTC recurrence collisions, not arbitrary timezone/DST or duration-window overlap. No scheduler, trigger activation, event dispatch or workflow execution was enabled. Authenticated runtime acceptance remains outstanding.
+- **Candidate matrix on this branch:** 224 total; **168 Partial, 56 Unverified, 0 Verified**. Only capability #106 moved from Unverified to Partial based on the code and exact-head CI evidence; no capability is marked Verified.
+- **PR #159 remains draft/open/unmerged.** No staging or production writes, Worker settings/secrets changes, merge, deployment, paid AI activation or external MCP execution occurred.
+
+## Next release gates
+
+- [ ] Expand schedule conflict analysis to explicitly model duration windows and timezone/DST semantics before claiming those forms of conflict detection.
+- [ ] Complete authenticated multi-role Android/desktop acceptance and route-to-SQL authorization review.
+- [ ] Continue implementation of the remaining Unverified capabilities; do not convert code-only tests into runtime verification.
+- [ ] Keep all automation triggers disabled until execution safety, approvals, recovery, monitoring and explicit owner approval are complete.
+
+---
+
 # Current verified continuation — 2026-12-09 (Worker v31)
 
 This entry supersedes the older v26 snapshot below. Historical evidence is retained for traceability; use this section for current release state.
