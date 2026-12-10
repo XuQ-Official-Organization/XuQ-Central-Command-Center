@@ -19,6 +19,7 @@ This section supersedes the older Worker v31 snapshot below for repository-candi
 - [ ] Verify all 224 baseline capabilities plus approved additions against frontend, backend, database/integration, authorization/audit, tests, accessibility/responsive behavior, documentation and runtime/release evidence.
 - [ ] Complete provider lifecycle and failure-recovery acceptance without enabling paid AI or external MCP execution.
 - [x] Add best-effort recipient-scoped in-app notifications for Automation workflow creation/status, disabled trigger registration, dry-run planning, and dry-run cancellation; delivery failures do not roll back the originating operation.
+- [x] Route failed provider health-check security alerts to other active Owners/Administrators, honoring the workspace security-notification preference; keep audit records authoritative if notification delivery fails.
 - [ ] Complete remaining notifications and communications delivery, including security-event routing, per-user preferences, external channels, retries, and runtime acceptance.
 - [ ] Complete backup restore drill and disaster-recovery acceptance.
 - [ ] Complete independent security review and Android/desktop end-to-end acceptance.
