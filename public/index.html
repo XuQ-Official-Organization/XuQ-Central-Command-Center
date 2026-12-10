@@ -874,6 +874,10 @@
           <div class="integration-block-heading"><div><h3>Recent notifications</h3><p>Each notification is private to its intended active workspace member.</p></div></div>
           <div id="notifications-list" class="integration-list"><div class="loading">Loading notifications…</div></div>
         </section>
+        <section class="integration-block" aria-labelledby="announcements-title">
+          <div class="integration-block-heading"><div><h3 id="announcements-title">Workspace announcements</h3><p>Published updates from the XûQ workspace.</p></div></div>
+          <div id="announcements-list" class="integration-list"><div class="loading">Loading announcements…</div></div>
+        </section>
       </section>
 
       <dialog id="approval-request-dialog" aria-labelledby="approval-request-title">
@@ -974,6 +978,15 @@
               <label class="admin-toggle"><input name="automation" type="checkbox"> Automation status</label>
               <button class="primary-button" type="submit">Save notification preferences</button>
             </form>
+          </section>
+          <section class="integration-block admin-card" aria-labelledby="admin-announcements-title">
+            <div class="integration-block-heading"><div><h3 id="admin-announcements-title">Workspace announcements</h3><p>Create drafts, publish updates to active members, and archive old notices. Publishing sends in-app alerts when enabled.</p></div></div>
+            <form id="announcement-form" class="admin-form">
+              <label>Announcement title<input name="title" maxlength="160" required placeholder="e.g. Workspace maintenance notice"></label>
+              <label>Announcement message<textarea name="body" maxlength="4000" rows="4" required placeholder="Write the update for workspace members."></textarea></label>
+              <button class="primary-button" type="submit">Save announcement draft</button>
+            </form>
+            <div id="admin-announcements-list" class="integration-list"><div class="loading">Loading announcement drafts…</div></div>
           </section>
           <section class="integration-block admin-card" aria-labelledby="admin-roles-title">
             <div class="integration-block-heading"><div><h3 id="admin-roles-title">Roles & permissions</h3><p>Reference model only. No additional members can sign in through this control plane yet.</p></div></div>
