@@ -1,0 +1,14 @@
+# Narrow, evidence-based false-positive allowlist for generated test material and parser syntax.
+# Each fingerprint was inspected at its originating historical commit:
+# - OAuth fixture: public OAuth client identifier plus an explicitly fake test secret.
+# - GitHub App tests: PEM envelope is assembled from a freshly generated ephemeral key at runtime.
+# - Auth parser and generated bundle: PEM BEGIN marker appears only as a regular-expression delimiter.
+# No credential value or complete private key is allowlisted.
+[allowlist]
+description = "Reviewed non-secret OAuth test identifier and PEM syntax/runtime-generated test key markers"
+fingerprints = [
+  "6e973c21b225b4a5b120880d75dbf342edd1ab42:tests/github-oauth.test.mjs:generic-api-key:81",
+  "1918662b6c79078571fd47a5a9a56f0798f85198:tests/github-app-auth.test.mjs:private-key:26",
+  "341429c1b86c86a54dc99899a65b87c69b198971:src/integrations/github-app-auth.ts:private-key:41",
+  "6e22be63193cf9df727f4187c486d945f24df96e:.generated/worker.js:private-key:583"
+]
