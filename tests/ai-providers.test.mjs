@@ -63,15 +63,24 @@ test("AI Provider service encrypts credentials, scopes profiles by owner, and ne
   assert.match(routingPreview, /execution_allowed: false/);
   assert.match(routingPreview, /ai_model_execution_disabled/);
   assert.match(source, /cloudflare_workers_ai/);
-  assert.doesNotMatch(source, /fetch\(|invokeModel|runInference|generateText|chatCompletion/);
+  assert.match(source, /verifyAIProviderConnection/);
+  assert.match(source, /redirect: "manual"/);
+  assert.match(source, /AbortSignal\.timeout\(5000\)/);
+  assert.match(source, /api\.openai\.com\/v1\/models/);
+  assert.match(source, /api\.anthropic\.com\/v1\/models/);
+  assert.match(source, /generativelanguage\.googleapis\.com\/v1beta\/models/);
+  assert.match(source, /ai_provider\.connection\.verification\.succeeded/);
+  assert.match(source, /execution_enabled: false/);
+  assert.doesNotMatch(source, /invokeModel|runInference|generateText|chatCompletion/);
 });
 
 test("AI Provider APIs expose encrypted credential lifecycle and configuration-only routing", async () => {
   const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
-  for (const route of ["/api/ai-providers", "/api/ai-provider-connections", "aiProviderCredentialMatch", "/api/ai-model-profiles", "/api/ai-routing-profiles"]) {
+  for (const route of ["/api/ai-providers", "/api/ai-provider-connections", "aiProviderCredentialMatch", "aiProviderVerifyMatch", "/verify", "/api/ai-model-profiles", "/api/ai-routing-profiles"]) {
     assert.ok(api.includes(route), "Missing AI Provider API contract: " + route);
   }
   assert.ok(api.includes("storeAIProviderCredential(env, ownerId, actorSubject"));
+  assert.ok(api.includes("verifyAIProviderConnection(env, ownerId, actorSubject"));
   assert.ok(api.includes("revokeAIProviderCredential(env, ownerId, actorSubject"));
   assert.ok(api.includes("createAIModelProfile(env, ownerId, actorSubject"));
   assert.ok(api.includes("createAIRoutingProfile(env, ownerId, actorSubject"));
