@@ -236,6 +236,7 @@ test("invitation acceptance upgrades an existing active Cloudflare member and co
   }
 });
 
+// Verify the accepted membership and its Access identity mapping commit together in SQLite.
 test("Cloudflare Access invitation acceptance atomically creates the external identity mapping", async () => {
   const { acceptOrganizationInvitation } = await loadService();
   const fixture = makeSqliteInvitationDb();
