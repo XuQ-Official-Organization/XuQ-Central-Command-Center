@@ -55,6 +55,8 @@ const routeCases = [
   ["PATCH", "/api/agent-recovery-cases/case-1", "owner"],
 
   // Sensitive approval queues are visible only to workspace Owners.
+  ["GET", "/api/export", "owner"],
+  ["GET", "/api/organization/legacy-data-migration/preview", "owner"],
   ["GET", "/api/approvals", "owner"],
   ["GET", "/api/approval-events", "owner"],
   // Operational credential and governance metadata is administrator-only.
