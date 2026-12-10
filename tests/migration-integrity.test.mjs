@@ -95,7 +95,7 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
 
     // The shared-workspace schema permits only one active organization. A cross-tenant
     // owner_id reassignment also makes the existing assignee invalid in the target
-    // workspace, so the new assignee guard rejects it before the immutable-identity guard.
+    // workspace, but the existing immutable-identity guard rejects the tenant change first.
     assert.throws(
       () => database.prepare("UPDATE monitoring_incidents SET owner_id = ? WHERE id = ?")
         .run("xuq-second-workspace", "security-incident-assigned"),
