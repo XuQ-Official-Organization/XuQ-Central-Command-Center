@@ -1,14 +1,14 @@
 
-## Latest production release status — 2026-12-09
+## Historical production release snapshot — 2026-12-09 (not a current verification)
 
 Production migrations 0032 and 0033 are applied and verified. Worker version 17 (81f63c65-e7b4-480d-be01-e3af58630ff5) is deployed at 100% traffic (f92f9d29-223e-4768-a392-add43435927d) from main SHA 50c1994270b21727c11d0831dff972e38c891c6e. D1 ledger is at 0033; governance tables and single-workspace unique index are present; foreign-key check returned no violations. Existing Worker bindings and secrets were preserved. External authenticated runtime smoke tests remain pending because the connector environment cannot access the workers.dev hostname; owner must complete browser login and core acceptance checks. Do not describe the entire 224-capability product as complete. Paid AI, agent execution, automation dispatch, and external MCP remain disabled. Full evidence is in docs/PRODUCTION_RELEASE_PREFLIGHT_2026-12-09.md.
-> **LATEST LIVE RELEASE PREFLIGHT — 2026-12-09:** Current `main` HEAD is `50c1994270b21727c11d0831dff972e38c891c6e`. PRs #91, #111, #112, and #113 are merged; PRs #97 and #69 remain open and must not be merged wholesale. Exact-main CI/build/security runs `48107331923`, `48107331601`, and `48107331587` all succeeded. The current production Worker is version 16 at 100% traffic and does not contain the latest main default-deny route policy; its exact source SHA is unproven. Production D1 has 79 tables and migrations 0001–0031 applied; 0032 and 0033 are pending. Read-only checks show one organization, two active memberships, 17 projects, zero agent profiles, no foreign-key violations; full `integrity_check` was blocked by `SQLITE_AUTH`. Backup/restore verification, migrations, deployment, GitHub-owner edge reachability, and authenticated runtime acceptance remain open. See [Production Release Preflight](PRODUCTION_RELEASE_PREFLIGHT_2026-12-09.md) for exact evidence and gates. No production changes were made.
+> **HISTORICAL LIVE RELEASE PREFLIGHT — 2026-12-09 (superseded; reverify before release):** Current `main` HEAD is `50c1994270b21727c11d0831dff972e38c891c6e`. PRs #91, #111, #112, and #113 are merged; PRs #97 and #69 remain open and must not be merged wholesale. Exact-main CI/build/security runs `48107331923`, `48107331601`, and `48107331587` all succeeded. The current production Worker is version 16 at 100% traffic and does not contain the latest main default-deny route policy; its exact source SHA is unproven. Production D1 has 79 tables and migrations 0001–0031 applied; 0032 and 0033 are pending. Read-only checks show one organization, two active memberships, 17 projects, zero agent profiles, no foreign-key violations; full `integrity_check` was blocked by `SQLITE_AUTH`. Backup/restore verification, migrations, deployment, GitHub-owner edge reachability, and authenticated runtime acceptance remain open. See [Production Release Preflight](PRODUCTION_RELEASE_PREFLIGHT_2026-12-09.md) for exact evidence and gates. No production changes were made.
 
 ---
 
 # XûQ Central Command Center — Production Readiness Gap Register
 
- > **Current combined candidate reconciliation — 2026-12-10:** The feature matrix contains 224 capabilities: 173 Partial, 51 Unverified, 0 Verified. Combined draft PR #150 on `feat/in-app-notification-center` includes PR #149's dynamic-project, deletion-guard and scheduled-analytics work plus recipient-scoped task, approval, monitoring incident, announcement and Automation lifecycle notifications; a read-only Security correlation browser workflow and incident promotion, active-member assignment, append-only investigation notes/history, acknowledgement and resolution using the existing monitoring incident tables. The Organization capability register and gap document now reflect the implemented tenant membership, role/status and invitation APIs; the legacy summary is explicitly labeled read-only. It is not merged or deployed. Current `main` base is `aa12c4859aede844c8c513d609ae3bd5c3c00805`. Production runtime evidence has not been refreshed by these repository changes. Historical audit counts below remain dated snapshots and must not be treated as current.
+ > **Current combined candidate reconciliation — 2026-12-10:** The feature matrix contains 224 capabilities: 173 Partial, 51 Unverified, 0 Verified. Draft PR #150 on `feat/in-app-notification-center` contains the notification, security correlation/incident and scheduled analytics candidate work. Draft PR #154 is a stacked follow-up against `main` containing PR #150 plus the shared-tenant identity, Cloudflare account-member verification, invitation onboarding, separate GitHub Owner/Cloudflare Viewer sessions, and stricter role-route policy. Neither PR is merged or deployed; PR #154 must not be merged before PR #150. Current production Worker/D1 status has not been reverified in this candidate work; Agent Lee must complete a read-only preflight before release actions. Production runtime evidence must not be inferred from candidate CI.
 
 
 **Purpose:** Consolidated, evidence-based register of the remaining work required to bring the complete XûQ Central Command Center to production readiness.  
@@ -24,8 +24,8 @@ Production migrations 0032 and 0033 are applied and verified. Worker version 17 
 | Measure | Snapshot |
 |---|---:|
 | Baseline capabilities | 224 |
-| Partial | 171 |
-| Unverified | 53 |
+| Partial | 173 |
+| Unverified | 51 |
 | Verified in source matrix | 0 |
 | Domains | 20 |
 
@@ -39,7 +39,8 @@ The 224 capabilities are the committed initial baseline, not a scope ceiling. No
 - [ ] Correct the UI auth-state inconsistency where Sign in and Sign out controls appear simultaneously.
 - [ ] Resolve Cloudflare Access coverage so the intended dynamic GitHub Organization Owner authorization path is reachable; the recorded policy protected the Worker hostname and checked Cloudflare account membership.
 - [ ] Review the two Access applications associated with the Worker; determine canonical coverage and remove conflicting/overlapping policy behavior only after approval.
-- [ ] Implement and verify dynamic GitHub Organization Owner authorization, organization membership lifecycle, tenant identity, tenant isolation, and route-wide RBAC.
+- [x] Stage the shared-tenant identity candidate in draft PR #154: GitHub Organization Owner verification, Cloudflare account-member checks, pre-session invitation acceptance, separate GitHub Owner and Cloudflare Viewer role boundaries, and central route-policy enforcement.
+- [ ] Configure the least-privilege Cloudflare account-member credential only after Agent Lee confirms account scope and permission; then verify both Owner accounts, multi-user Android/desktop flows, revocation, and cross-tenant isolation.
 - [ ] Verify MFA requirements and least-privilege administrative access. The audit recorded a privileged-access/MFA concern; no settings were changed.
 - [ ] Test expiry, revocation, CSRF, unauthorized access, privilege escalation, and multi-user isolation.
 
