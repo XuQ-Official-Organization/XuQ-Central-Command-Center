@@ -2,7 +2,7 @@
 
 This entry records the current PR #159 candidate work on top of the shared-tenant/RBAC branch. Production runtime claims below are historical snapshots and were not reverified by this code-only work.
 
-- **PR #159:** [Add owner-scoped automation schedule conflict detection](https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/159), stacked on PR #154. Initial feature-validation head: `2604fa47e0805ace34af147afa367b0b7491c3e0`; latest hardening head: `7ce53f383b40f3cc6de5eab4f6d7a01b4329d7ae`.
+- **PR #159:** [Add owner-scoped automation schedule conflict detection](https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/159), stacked on PR #154. Initial feature-validation head: `2604fa47e0805ace34af147afa367b0b7491c3e0`; latest code-hardening head: `7ce53f383b40f3cc6de5eab4f6d7a01b4329d7ae`; latest branch/documentation head: `9a0d303cc53a04af73d9f962f74363d67dc01f4b`.
 - **Exact-head CI:** TypeScript typecheck passed; **652/652 tests passed**; browser JavaScript syntax and whitespace checks passed.
 - **Security:** full-history secret scanning and dependency audit passed.
 - **Production build artifact:** Worker/static-asset build and artifact upload passed; this was a dry run and did not deploy.
