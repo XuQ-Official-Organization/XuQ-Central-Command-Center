@@ -195,9 +195,18 @@ test("Automation schedule conflict analysis detects exact recurrence collisions 
     { id: "trigger-invalid", workflow_id: "workflow-x", workflow_name: "Legacy schedule", config_json: "{}" }
   ]);
   assert.equal(result.conflicts.length, 1);
+  assert.equal(result.conflict_count, 1);
+  assert.equal(result.conflicts_truncated, false);
   assert.equal(result.conflicts[0].trigger_a.workflow_id, "workflow-a");
   assert.equal(result.conflicts[0].trigger_b.workflow_id, "workflow-b");
   assert.equal(result.invalid_schedule_count, 1);
+  const large = service.findAutomationScheduleConflicts(Array.from({ length: 40 }, (_, index) => ({
+    id: "bulk-" + String(index).padStart(3, "0"), workflow_id: "workflow-" + index, workflow_name: "Workflow " + index,
+    config_json: JSON.stringify({ frequency: "daily", time_utc: "09:00" })
+  })));
+  assert.equal(large.conflict_count, 780);
+  assert.equal(large.conflicts.length, 100);
+  assert.equal(large.conflicts_truncated, true);
 });
 
 test("Automation schedule conflict API analysis remains owner-scoped and reports only conflicts involving the requested workflow", async () => {
@@ -215,8 +224,11 @@ test("Automation schedule conflict API analysis remains owner-scoped and reports
   } } };
   const result = await service.getAutomationScheduleConflicts(env, "owner-1", "workflow-a");
   assert.equal(result.conflicts.length, 2);
+  assert.equal(result.conflict_count, 3);
+  assert.equal(result.analysis_truncated, false);
+  assert.equal(result.scanned_schedule_count, 3);
   assert.ok(queries.every((query) => query.values.includes("owner-1")));
-  assert.ok(queries.some((query) => query.sql.includes("t.owner_id = ?")));
+  assert.ok(queries.some((query) => query.sql.includes("t.owner_id = ?") && query.sql.includes("LIMIT 1001")));
   assert.equal(result.invalid_schedule_count, 0);
 });
 
@@ -238,4 +250,21 @@ test("Automation schedule conflict endpoint and UI control are wired without ena
   assert.ok(app.includes("/schedule-conflicts"));
   assert.ok(app.includes("Triggers remain disabled."));
   assert.ok(app.includes("Scheduling and event execution remain off."));
+});
+
+test("Automation schedule conflict analysis bounds workspace scans and discloses truncation", async () => {
+  const service = await loadService();
+  const rows = Array.from({ length: 1001 }, (_, index) => ({
+    id: "trigger-" + String(index).padStart(4, "0"), workflow_id: index === 0 ? "workflow-target" : "workflow-other",
+    workflow_name: "Workflow " + index, config_json: JSON.stringify({ frequency: "daily", time_utc: "09:00" })
+  }));
+  const env = { DB: { prepare(sql) {
+    return { bind() { return this; }, async first() { return { id: "workflow-target" }; }, async all() { return { results: rows }; } };
+  } } };
+  const result = await service.getAutomationScheduleConflicts(env, "owner-1", "workflow-target");
+  assert.equal(result.analysis_truncated, true);
+  assert.equal(result.scanned_schedule_count, 1000);
+  assert.equal(result.conflicts_truncated, true);
+  assert.equal(result.conflicts.length, 100);
+  assert.equal(result.conflict_count, 499500);
 });
