@@ -36,3 +36,24 @@ test("announcement event history is owner-scoped", async () => {
   assert.match(route, /WHERE id = \? AND owner_id = \?/);
   assert.match(route, /listAnnouncementEvents\(env, ownerId/);
 });
+
+test("announcement API publishes, archives, and emits notifications without crossing workspace scope", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  assert.match(api, /listAnnouncements\(env, ownerId, canManage\)/);
+  assert.match(api, /createAnnouncement\(\s*env, ownerId, actorSubject/);
+  assert.match(api, /updateAnnouncement\(\s*env, ownerId, actorSubject/);
+  assert.match(api, /publishAnnouncement\(env, ownerId, actorSubject/);
+  assert.match(api, /archiveAnnouncement\(env, ownerId, actorSubject/);
+  assert.match(api, /createAnnouncementNotifications\(env/);
+  assert.match(api, /Publishing remains committed/);
+});
+
+test("announcement notifications respect workspace preference and target active members only", async () => {
+  const service = await readFile(new URL("../src/operations/notification-service.ts", import.meta.url), "utf8");
+  assert.match(service, /in_app_announcements/);
+  assert.match(service, /m\.status = 'active'/);
+  assert.match(service, /o\.status = 'active'/);
+  assert.match(service, /m\.subject_id <> \?/);
+  assert.match(service, /'announcements', 'announcement\.published'/);
+  assert.match(service, /announcement:/);
+});
