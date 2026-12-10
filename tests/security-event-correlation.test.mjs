@@ -91,3 +91,29 @@ test("Security incident API revalidates correlated evidence and uses owner-scope
   assert.match(route, /listMonitoringIncidentEvents\(env, ownerId/);
   assert.match(route, /Incident and append-only evidence remain authoritative/);
 });
+
+
+test("security incident assignment validates active workspace membership and records immutable history", async () => {
+  const service = await readFile(new URL("../src/operations/monitoring-incident-service.ts", import.meta.url), "utf8");
+  const migration = await readFile(new URL("../migrations/0038_security_incident_assignment.sql", import.meta.url), "utf8");
+  assert.match(service, /JOIN organizations o ON o\.id = m\.organization_id AND o\.status = 'active'/);
+  assert.match(service, /security_incident_assignee_not_active/);
+  assert.match(service, /UPDATE monitoring_incidents SET assigned_to_subject = \?/);
+  assert.match(service, /security\.incident\.assigned/);
+  assert.match(service, /security\.incident\.note\.added/);
+  assert.match(service, /security_incident_note_invalid/);
+  assert.match(migration, /security_incident_assignee_active_insert/);
+  assert.match(migration, /security_incident_assignee_active_update/);
+  assert.match(migration, /organization_memberships/);
+});
+
+test("Security incident UI supports assignment, append-only investigation notes and history", async () => {
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  assert.match(app, /\/assign/);
+  assert.match(app, /\/notes/);
+  assert.match(app, /data-security-assignee/);
+  assert.match(app, /data-security-add-note/);
+  assert.match(app, /data-security-incident-history/);
+  assert.match(html, /Assignments require active workspace membership/);
+});
