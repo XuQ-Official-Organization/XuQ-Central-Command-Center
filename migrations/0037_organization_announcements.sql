@@ -122,3 +122,22 @@ BEFORE DELETE ON organization_announcement_events
 BEGIN
   SELECT RAISE(ABORT, 'announcement events are append-only');
 END;
+
+CREATE TRIGGER IF NOT EXISTS organization_announcements_publisher_guard
+BEFORE UPDATE OF status, published_by, published_at ON organization_announcements
+WHEN NEW.status = 'published'
+  AND (
+    NEW.published_by IS NULL
+    OR NEW.published_at IS NULL
+    OR NOT EXISTS (
+      SELECT 1 FROM organization_memberships m
+      JOIN organizations o ON o.id = m.organization_id
+      WHERE m.organization_id = NEW.owner_id
+        AND m.subject_id = NEW.published_by
+        AND m.status = 'active'
+        AND o.status = 'active'
+    )
+  )
+BEGIN
+  SELECT RAISE(ABORT, 'announcement publisher must be an active workspace member');
+END;
