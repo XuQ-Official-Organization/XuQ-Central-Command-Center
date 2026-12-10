@@ -483,7 +483,7 @@ export async function linkCloudflareAccessWorkspaceIdentity(
   const email = typeof accessIdentity.email === "string" ? accessIdentity.email.trim().toLowerCase() : "";
   if (!subject || subject.length > 255 || !email || verifiedGithubIdentity.provider !== "github" ||
       verifiedGithubIdentity.workspaceId !== WORKSPACE_ID || verifiedGithubIdentity.role !== "owner" ||
-      !/^github:\\d{1,20}$/.test(verifiedGithubIdentity.actorSubject)) return null;
+      !/^github:\d{1,20}$/.test(verifiedGithubIdentity.actorSubject)) return null;
   try {
     const organization = await env.DB.prepare("SELECT id, status FROM organizations WHERE id = ? LIMIT 1")
       .bind(WORKSPACE_ID).first<{ id: string; status: string }>();
