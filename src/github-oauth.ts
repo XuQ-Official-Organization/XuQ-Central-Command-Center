@@ -334,7 +334,7 @@ export async function handleGitHubOAuthCallback(request: Request, env: Env): Pro
       "INSERT INTO organization_sessions (session_hash, organization_id, provider, provider_subject_id, actor_subject, access_token_ciphertext, access_token_iv, expires_at, last_verified_at) VALUES (?, ?, 'github', ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)"
     ).bind(sessionHash, WORKSPACE_ID, String(user.id), actorSubject, encrypted.ciphertext, encrypted.iv, expiresAt).run();
 
-    return redirect("/", [
+    return redirect("/cloudflare-auth/session", [
       clearStateCookie(),
       setSessionCookie(sessionId, tokenTtl)
     ]);

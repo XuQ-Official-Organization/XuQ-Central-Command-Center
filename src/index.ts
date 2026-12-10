@@ -17,6 +17,8 @@ import { captureScheduledAnalyticsSnapshots } from "./operations/analytics-snaps
 import type { Env } from "./types";
 import { authorizeWorkspaceRoute } from "./security/workspace-route-policy";
 import indexHtml from "../public/index.html";
+import invitationHtml from "../public/invitation.html";
+import invitationJs from "./assets/invitation.js.txt";
 import appJs from "./assets/app.js.txt";
 import stylesCss from "./assets/styles.css.txt";
 import serviceWorker from "./assets/sw.js.txt";
@@ -53,6 +55,12 @@ const secure = (response: Response): Response => {
 };
 
 const staticAsset = (pathname: string): Response => {
+  if (pathname === "/invite" || pathname === "/invite.html") {
+    return new Response(invitationHtml, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+  }
+  if (pathname === "/invitation.js") {
+    return new Response(invitationJs, { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" } });
+  }
   if (pathname === "/" || pathname === "/index.html") {
     return new Response(indexHtml, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=300" } });
   }
@@ -137,6 +145,9 @@ export default {
           return secure(Response.json({ error: "The invitation is invalid, expired, already used, or does not match this signed-in identity." }, { status: 403, headers: { "Cache-Control": "no-store" } }));
         }
         workspaceIdentity = await resolveCloudflareAccessWorkspaceIdentity(env, accessIdentity);
+      }
+      if (!workspaceIdentity && request.method === "GET") {
+        return secure(new Response(null, { status: 302, headers: { Location: "/invite", "Cache-Control": "no-store" } }));
       }
       if (!workspaceIdentity) return secure(Response.json({
         error: "This identity has no active workspace membership. Use a valid invitation or link this Access identity while signed in as a verified GitHub Organization Owner."

@@ -138,7 +138,7 @@ test("GitHub callback grants a session only to an active organization Owner and 
     });
     const response = await service.handleGitHubOAuthCallback(callback, env);
     assert.equal(response.status, 303);
-    assert.equal(response.headers.get("Location"), APP_ORIGIN + "/");
+    assert.equal(response.headers.get("Location"), APP_ORIGIN + "/cloudflare-auth/session");
     assert.equal(store.organization.id, "xuq-central-command-center");
     assert.equal(store.membership.subject_id, "github:12345");
     assert.equal(store.membership.role, "owner");
