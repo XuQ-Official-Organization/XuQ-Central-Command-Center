@@ -224,7 +224,7 @@ test("Automation schedule conflict API analysis remains owner-scoped and reports
   } } };
   const result = await service.getAutomationScheduleConflicts(env, "owner-1", "workflow-a");
   assert.equal(result.conflicts.length, 2);
-  assert.equal(result.conflict_count, 3);
+  assert.equal(result.conflict_count, 2);
   assert.equal(result.analysis_truncated, false);
   assert.equal(result.scanned_schedule_count, 3);
   assert.ok(queries.every((query) => query.values.includes("owner-1")));
@@ -266,5 +266,21 @@ test("Automation schedule conflict analysis bounds workspace scans and discloses
   assert.equal(result.scanned_schedule_count, 1000);
   assert.equal(result.conflicts_truncated, true);
   assert.equal(result.conflicts.length, 100);
-  assert.equal(result.conflict_count, 499500);
+  assert.equal(result.conflict_count, 999);
+});
+
+test("Automation schedule conflict count is scoped to the selected workflow", async () => {
+  const service = await loadService();
+  const schedules = [
+    { id: "a1", workflow_id: "target", workflow_name: "Target", config_json: '{"frequency":"daily","time_utc":"09:00"}' },
+    { id: "a2", workflow_id: "target", workflow_name: "Target", config_json: '{"frequency":"daily","time_utc":"09:00"}' },
+    { id: "b1", workflow_id: "other-a", workflow_name: "Other A", config_json: '{"frequency":"daily","time_utc":"09:00"}' },
+    { id: "c1", workflow_id: "other-b", workflow_name: "Other B", config_json: '{"frequency":"daily","time_utc":"09:00"}' }
+  ];
+  const all = service.findAutomationScheduleConflicts(schedules);
+  const selected = service.findAutomationScheduleConflicts(schedules, "target");
+  assert.equal(all.conflict_count, 6);
+  assert.equal(selected.conflict_count, 3);
+  assert.equal(selected.conflicts.length, 3);
+  assert.ok(selected.conflicts.every((item) => item.trigger_a.workflow_id === "target" || item.trigger_b.workflow_id === "target"));
 });
