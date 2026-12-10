@@ -240,3 +240,32 @@ test("admin control-plane overview is restricted to administrators and owners", 
     assert.equal(authorizeWorkspaceRoute("GET", path, "viewer").reason, "administrator_required");
   }
 });
+
+
+test("every literal API route in the handler denies Viewer mutations unless explicitly public-safe", async () => {
+  const { authorizeWorkspaceRoute } = await load();
+  const apiSource = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const routePaths = [...new Set(
+    [...apiSource.matchAll(/\bpath\s*(?:===|\.startsWith\()\s*["'](\/api\/[^"']+)["']/g)]
+      .map((match) => match[1])
+  )];
+  assert.ok(routePaths.length >= 60, \`API route inventory unexpectedly shrank: \${routePaths.length}\`);
+
+  const viewerMutationAllowlist = new Set([
+    "POST /api/import/preview",
+    "POST /api/organization-invitations/accept"
+  ]);
+
+  for (const path of routePaths) {
+    for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+      const decision = authorizeWorkspaceRoute(method, path, "viewer");
+      const key = method + " " + path;
+      assert.equal(
+        decision.allowed,
+        viewerMutationAllowlist.has(key),
+        \`\${key} must be denied to Viewer unless explicitly listed as a safe exception; reason=\${decision.reason}\`
+      );
+    }
+    assert.equal(authorizeWorkspaceRoute("GET", path, "owner").allowed, true);
+  }
+});
