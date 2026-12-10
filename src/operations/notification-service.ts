@@ -352,3 +352,61 @@ export async function createAutomationNotifications(
   return results.reduce((count, result, index) =>
     index % 2 === 0 ? count + Number(result.meta?.changes ?? 0) : count, 0);
 }
+
+
+export async function createSecurityEventNotifications(
+  env: Env,
+  input: {
+    ownerId: string;
+    actorSubject: string;
+    eventKey: string;
+    eventType: string;
+    targetType: string;
+    targetId: string;
+    title: string;
+    message: string;
+  }
+): Promise<number> {
+  const preferences = await env.DB.prepare(
+    "SELECT in_app_security FROM admin_notification_preferences WHERE owner_id = ?"
+  ).bind(input.ownerId).first<{ in_app_security: number }>();
+  if (Number(preferences?.in_app_security ?? 1) !== 1) return 0;
+
+  const recipients = await env.DB.prepare(
+    "SELECT m.subject_id FROM organization_memberships m " +
+    "JOIN organizations o ON o.id = m.organization_id " +
+    "WHERE m.organization_id = ? AND m.role IN ('owner','administrator') " +
+    "AND m.status = 'active' AND o.status = 'active' AND m.subject_id <> ? " +
+    "ORDER BY CASE m.role WHEN 'owner' THEN 0 ELSE 1 END, m.subject_id LIMIT 50"
+  ).bind(input.ownerId, input.actorSubject).all<{ subject_id: string }>();
+
+  const statements = recipients.results.flatMap((recipient) => {
+    const notificationId = crypto.randomUUID();
+    const eventId = crypto.randomUUID();
+    const dedupeKey = "security:" + input.eventKey;
+    const details = JSON.stringify({
+      event_type: input.eventType,
+      target_type: input.targetType,
+      target_id: input.targetId
+    });
+    return [
+      env.DB.prepare(
+        "INSERT OR IGNORE INTO in_app_notifications " +
+        "(id, owner_id, recipient_subject, category, event_type, title, message, target_type, target_id, dedupe_key) " +
+        "VALUES (?, ?, ?, 'security', ?, ?, ?, ?, ?, ?)"
+      ).bind(
+        notificationId, input.ownerId, recipient.subject_id, input.eventType,
+        input.title.slice(0, 160), input.message.slice(0, 1000),
+        input.targetType, input.targetId, dedupeKey
+      ),
+      env.DB.prepare(
+        "INSERT INTO in_app_notification_events (id, owner_id, notification_id, actor_subject, event_type, details_json) " +
+        "SELECT ?, ?, ?, ?, 'created', ? WHERE changes() = 1"
+      ).bind(eventId, input.ownerId, notificationId, input.actorSubject, details)
+    ];
+  });
+  if (!statements.length) return 0;
+  const results = await env.DB.batch(statements);
+  return results.reduce((count, result, index) =>
+    index % 2 === 0 ? count + Number(result.meta?.changes ?? 0) : count, 0);
+}
