@@ -237,6 +237,9 @@ test("notification read actions are self-service for every active workspace role
     assert.equal(authorizeWorkspaceRoute("GET", "/api/notifications", role).allowed, true);
     assert.equal(authorizeWorkspaceRoute("POST", "/api/notifications/read-all", role).allowed, true);
     assert.equal(authorizeWorkspaceRoute("POST", "/api/notifications/notification-1/read", role).allowed, true);
+  }
+  assert.equal(authorizeWorkspaceRoute("POST", "/api/notifications/notification-1/archive", "owner").allowed, true);
+  for (const role of ["administrator", "operator", "viewer"]) {
     assert.equal(authorizeWorkspaceRoute("POST", "/api/notifications/notification-1/archive", role).allowed, false);
   }
 });
