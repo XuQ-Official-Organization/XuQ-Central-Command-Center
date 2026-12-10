@@ -232,7 +232,7 @@ export const normalizeAutomationScheduleConfig = (value: unknown): AutomationSch
   const allowed = ["frequency", "time_utc", "day_of_week", "day_of_month"];
   if (Object.keys(config).some((key) => !allowed.includes(key))) throw new Error("automation_schedule_config_invalid");
   if (!["daily", "weekly", "monthly"].includes(String(config.frequency))) throw new Error("automation_schedule_config_invalid");
-  if (typeof config.time_utc !== "string" || !/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(config.time_utc)) {
+  if (typeof config.time_utc !== "string" || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(config.time_utc)) {
     throw new Error("automation_schedule_config_invalid");
   }
   const normalized: AutomationScheduleConfig = {
