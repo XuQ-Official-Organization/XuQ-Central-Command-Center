@@ -57,6 +57,7 @@ const isAdministratorOperation = (method: string, path: string): boolean => {
   if (/^\/api\/organizations\/[^/]+\/members\/[^/]+$/.test(path)) return true;
   if (path === "/api/knowledge/index/backfill" || path === "/api/knowledge/index/verify") return true;
   if (path === "/api/audit-events/export" || path === "/api/audit-events") return true;
+  if (path === "/api/security/events") return true;
   if (/^\/api\/organizations\/[^/]+\/audit-events$/.test(path)) return true;
   return false;
 };
