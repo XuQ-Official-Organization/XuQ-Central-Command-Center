@@ -46,7 +46,7 @@ import type { ConversationContextType, ConversationStatus } from "./operations/m
 import { createMCPServer, listMCPRegistry, previewMCPTool, registerMCPToolMetadata, revokeMCPServerCredential, revokeMCPServer, storeMCPServerCredential, updateMCPServerReview } from "./operations/mcp-registry-service";
 import type { MCPServerStatus, MCPToolRisk, MCPTransport, MCPTrustLevel } from "./operations/mcp-registry-service";
 import { getAdminControlPlane, updateAdminNotifications, updateAdminPreferences, updateAdminProfile } from "./operations/admin-service";
-import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
+import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
 import { enforceApiRateLimit } from "./security/rate-limit";
@@ -824,8 +824,20 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid incident status is required." }, 400);
     try {
+      const previous = await env.DB.prepare(
+        "SELECT id, issue_code, severity, status, summary FROM monitoring_incidents WHERE id = ? AND owner_id = ?"
+      ).bind(monitoringIncidentMatch[1], ownerId).first<{ id: string; issue_code: string; severity: string; status: string; summary: string }>();
       const incident = await updateMonitoringIncident(env, ownerId, actorSubject,
         monitoringIncidentMatch[1], cleanText(body.status, 20) as MonitoringIncidentStatus);
+      if (incident && previous && incident.status !== previous.status) {
+        try {
+          await createMonitoringIncidentStatusNotifications(env, {
+            ownerId, actorSubject, incident, previousStatus: previous.status
+          });
+        } catch {
+          // Incident state and its append-only event remain authoritative if optional notifications fail.
+        }
+      }
       return incident ? json({ incident }) : json({ error: "Monitoring incident not found." }, 404);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
