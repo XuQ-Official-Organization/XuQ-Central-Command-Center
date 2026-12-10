@@ -54,6 +54,14 @@ const routeCases = [
   ["POST", "/api/agents/agent-1/recovery-cases", "owner"],
   ["PATCH", "/api/agent-recovery-cases/case-1", "owner"],
 
+  // Sensitive approval queues are visible only to workspace Owners.
+  ["GET", "/api/approvals", "owner"],
+  ["GET", "/api/approval-events", "owner"],
+  // Operational credential and governance metadata is administrator-only.
+  ["GET", "/api/agent-governance", "administrator"],
+  ["GET", "/api/security/credential-vault-status", "administrator"],
+  ["GET", "/api/provider-sync-state", "administrator"],
+
   // Administrator-only organization membership and administrative settings.
   ["GET", "/api/organizations/1234567890abcdef/invitations", "administrator"],
   ["POST", "/api/organizations/1234567890abcdef/invitations", "administrator"],
@@ -271,6 +279,24 @@ test("admin control-plane overview is restricted to administrators and owners", 
   }
 });
 
+
+test("sensitive approval and credential governance reads require elevated roles", async () => {
+  const { authorizeWorkspaceRoute } = await load();
+  for (const path of ["/api/approvals", "/api/approval-events"]) {
+    for (const role of ["viewer", "operator", "administrator"]) {
+      assert.equal(authorizeWorkspaceRoute("GET", path, role).reason, "owner_required");
+    }
+    assert.equal(authorizeWorkspaceRoute("GET", path, "owner").allowed, true);
+  }
+  for (const path of ["/api/agent-governance", "/api/security/credential-vault-status", "/api/provider-sync-state"]) {
+    for (const role of ["viewer", "operator"]) {
+      assert.equal(authorizeWorkspaceRoute("GET", path, role).reason, "administrator_required");
+    }
+    assert.equal(authorizeWorkspaceRoute("GET", path, "administrator").allowed, true);
+    assert.equal(authorizeWorkspaceRoute("GET", path, "owner").allowed, true);
+  }
+  assert.equal(authorizeWorkspaceRoute("GET", "/api/projects", "viewer").allowed, true);
+});
 
 test("security event correlation is restricted to administrators and Owners", async () => {
   const { authorizeWorkspaceRoute } = await load();
