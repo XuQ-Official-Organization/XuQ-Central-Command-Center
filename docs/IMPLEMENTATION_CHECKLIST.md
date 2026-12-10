@@ -23,7 +23,7 @@ This entry supersedes the older v26 snapshot below. Historical evidence is retai
 - [ ] Add adversarial two-workspace tests for foreign IDs, nested resources, pagination, imports/exports and concurrent role revocation.
 - [ ] Verify all 224 baseline capabilities plus approved additions against frontend, backend, database/integration, authorization/audit, tests, accessibility/responsive behavior, documentation and runtime/release evidence.
 - [ ] Complete provider lifecycle and failure-recovery acceptance without enabling paid AI or external MCP execution.
-- [ ] Complete notifications and communications delivery design/implementation or record an explicit product-owner-approved dependency boundary.
+- [x] Add best-effort recipient-scoped in-app notifications for Automation workflow creation/status, disabled trigger registration, dry-run planning, and dry-run cancellation; delivery failures do not roll back the originating operation.\n- [ ] Complete remaining notifications and communications delivery, including security-event routing, per-user preferences, external channels, retries, and runtime acceptance.
 - [ ] Complete backup restore drill and disaster-recovery acceptance.
 - [ ] Complete independent security review and Android/desktop end-to-end acceptance.
 - [ ] Obtain separate explicit approval before any PR merge, production deployment, production D1/settings/secrets change, staging write, paid AI activation or external MCP execution.
@@ -274,7 +274,7 @@ The following source inventory was checked against the active PR branch. The inv
 - [x] Task comment threads support bounded owner-scoped append-only comments and activity events; cascade cleanup remains safe when a parent task is deleted.
 - [x] Task Engine UI exposes template save/create/delete and comment add/read controls with responsive layouts and source-asset regression tests.
 - [x] Task Engine supports combined status, priority, due-date (overdue/upcoming/none), assignment, workspace, and search filters with responsive Android controls and source-sync regression tests.
-- [ ] Cross-module notifications and additional context links remain incomplete.
+- [ ] Cross-module notifications remain incomplete for security events, incident resolution/escalation, additional context links, and external delivery channels.
 - [x] Agent assignment is integrated with the AI Workforce registry; Task Engine cards can propose and update owner-scoped assignments.
 - [x] Manual task-run records, status transitions, idempotency, and append-only run events are implemented; this records manual work only and does not execute agents or automations.
 - [x] Manual task-run status updates now verify `execution_mode = manual` before any transition; agent and automation run records are rejected by the manual endpoint with an explicit disabled-execution response and regression coverage.
