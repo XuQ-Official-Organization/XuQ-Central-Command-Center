@@ -255,6 +255,32 @@ test("Cloudflare Access invitation acceptance atomically creates the external id
   } finally { fixture.database.close(); }
 });
 
+test("Cloudflare Access invitation cannot reactivate a revoked external identity mapping", async () => {
+  const { acceptOrganizationInvitation } = await loadService();
+  const fixture = makeSqliteInvitationDb({ role: "viewer", status: "active" });
+  try {
+    fixture.database.prepare(
+      "INSERT INTO organization_external_identities (organization_id, provider, provider_subject_id, subject_id, status, verified_at) VALUES (?, 'cloudflare_access', ?, ?, 'revoked', CURRENT_TIMESTAMP)"
+    ).run("org-xuq-central-001", "access-member-sub", "access-member-sub");
+    await assert.rejects(() => acceptOrganizationInvitation(fixture, {
+      token: fixture.token,
+      authenticatedSubject: "access-member-sub",
+      authenticatedEmail: "member@example.com",
+      identityProvider: "cloudflare_access",
+      providerSubjectId: "access-member-sub"
+    }), /organization_invitation_identity_conflict/);
+    assert.equal(
+      fixture.database.prepare("SELECT status FROM organization_invitations WHERE id = ?").get("invite-sqlite-1").status,
+      "pending"
+    );
+    assert.equal(
+      fixture.database.prepare("SELECT status FROM organization_external_identities WHERE provider_subject_id = ?").get("access-member-sub").status,
+      "revoked"
+    );
+    assert.equal(fixture.database.prepare("SELECT COUNT(*) AS count FROM organization_audit_events").get().count, 0);
+  } finally { fixture.database.close(); }
+});
+
 test("invitation acceptance cannot demote an owner or reactivate a suspended member and rolls back atomically", async () => {
   const { acceptOrganizationInvitation } = await loadService();
   for (const existing of [
