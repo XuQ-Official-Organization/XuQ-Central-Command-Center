@@ -191,6 +191,51 @@ test("GitHub callback grants a session only to an active organization Owner and 
   }
 });
 
+test("GitHub Owner sign-in cannot reactivate a suspended workspace membership or revoked identity", async () => {
+  const service = await load();
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url === "https://github.com/login/oauth/access_token") return new Response(JSON.stringify({ access_token: "mock-token", token_type: "bearer" }), { status: 200 });
+    if (url === "https://api.github.com/user") return new Response(JSON.stringify({ id: 12345, login: "verified-owner" }), { status: 200 });
+    if (url.endsWith("/user/memberships/orgs/XuQ-Official-Organization")) return new Response(JSON.stringify({ state: "active", role: "admin" }), { status: 200 });
+    throw new Error("unexpected_fetch_url");
+  };
+  try {
+    const scenarios = [
+      {
+        name: "suspended membership",
+        membership: { role: "owner", status: "suspended", subject_id: "github:12345" },
+        identity: { subject_id: "github:12345", status: "active", provider_subject_id: "12345" }
+      },
+      {
+        name: "revoked identity mapping",
+        membership: { role: "owner", status: "active", subject_id: "github:12345" },
+        identity: { subject_id: "github:12345", status: "revoked", provider_subject_id: "12345" }
+      }
+    ];
+    for (const scenario of scenarios) {
+      const { env, store } = makeDb({
+        organization: { id: "xuq-central-command-center", status: "active" },
+        membership: scenario.membership,
+        identity: scenario.identity
+      });
+      const start = await service.handleGitHubOAuthStart(new Request(APP_ORIGIN + "/auth/github/start"), env);
+      const state = new URL(start.headers.get("Location")).searchParams.get("state");
+      const response = await service.handleGitHubOAuthCallback(new Request(APP_ORIGIN + "/auth/github/callback?code=x&state=" + state, {
+        headers: { Cookie: STATE_COOKIE + "=" + state }
+      }), env);
+      assert.equal(response.headers.get("Location"), APP_ORIGIN + "/?auth=denied", scenario.name);
+      assert.equal(store.session, null, scenario.name + " must not receive a session");
+      assert.equal(store.membership.status, scenario.membership.status, scenario.name + " status must be preserved");
+      assert.equal(store.identity.status, scenario.identity.status, scenario.name + " identity status must be preserved");
+      assert.equal(store.auditEvents.length, 0, scenario.name + " must not write an owner-verification event");
+    }
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
 test("GitHub callback denies active organization members who are not Owners", async () => {
   const service = await load();
   const { env, store } = makeDb();
