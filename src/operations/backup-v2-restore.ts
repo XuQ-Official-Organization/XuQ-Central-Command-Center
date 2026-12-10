@@ -285,10 +285,6 @@ export async function restoreBackupV2(
 
   try {
     await env.DB.batch(statements);
-    const committedReceipt = await findReceipt(env, ownerId, idempotencyKey);
-    if (!committedReceipt) throw new Error("backup_restore_approval_consumed");
-    if (committedReceipt.source_sha256 !== sourceSha256) throw new Error("backup_idempotency_conflict");
-    return result;
   } catch (error) {
     // Concurrent requests with the same key serialize on the unique receipt.
     // The losing batch is atomic and leaves no duplicate records behind.
@@ -296,4 +292,12 @@ export async function restoreBackupV2(
     if (racedReceipt) return replayResult(racedReceipt, sourceSha256);
     throw error;
   }
+
+  // Keep post-commit verification outside the batch-error handler: a missing
+  // receipt is an approval-consumption failure, not a batch race requiring
+  // another read.
+  const committedReceipt = await findReceipt(env, ownerId, idempotencyKey);
+  if (!committedReceipt) throw new Error("backup_restore_approval_consumed");
+  if (committedReceipt.source_sha256 !== sourceSha256) throw new Error("backup_idempotency_conflict");
+  return result;
 }
