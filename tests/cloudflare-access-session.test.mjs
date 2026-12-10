@@ -129,6 +129,25 @@ test("Cloudflare session rejects a provider-subject mapping that points to anoth
   assert.equal(await service.authenticateCloudflareAccessSession(request, env), null);
 });
 
+test("Cloudflare account-member removal or unavailable verification invalidates a stale session", async () => {
+  const { env, store } = makeDb();
+  const created = await (await load()).createCloudflareAccessSession(env, {
+    workspaceId: "xuq-central-command-center", actorSubject: "cloudflare-subject-1",
+    provider: "cloudflare_access", role: "viewer", email: "member@example.com"
+  });
+  const sessionId = parseCookie(created.headers.get("Set-Cookie"), "xuq_cloudflare_session");
+  const request = new Request(APP_ORIGIN + "/api/projects", { headers: { Cookie: "xuq_cloudflare_session=" + sessionId } });
+  store.cloudflareSession.identity_verified_at = new Date(Date.now() - 120_000).toISOString();
+  for (const status of ["not_member", "unavailable"]) {
+    globalThis.__cloudflareMembershipVerification = { status };
+    try {
+      assert.equal(await (await load()).authenticateCloudflareAccessSession(request, env), null);
+    } finally {
+      delete globalThis.__cloudflareMembershipVerification;
+    }
+  }
+});
+
 test("same-origin logout revokes both provider sessions and clears both cookies", async () => {
   const service = await load();
   const { env, store } = makeDb();
