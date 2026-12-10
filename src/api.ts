@@ -46,6 +46,7 @@ import type { ConversationContextType, ConversationStatus } from "./operations/m
 import { createMCPServer, listMCPRegistry, previewMCPTool, registerMCPToolMetadata, revokeMCPServerCredential, revokeMCPServer, storeMCPServerCredential, updateMCPServerReview } from "./operations/mcp-registry-service";
 import type { MCPServerStatus, MCPToolRisk, MCPTransport, MCPTrustLevel } from "./operations/mcp-registry-service";
 import { getAdminControlPlane, updateAdminNotifications, updateAdminPreferences, updateAdminProfile } from "./operations/admin-service";
+import { createApprovalNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
 import { enforceApiRateLimit } from "./security/rate-limit";
 import { buildBackupV2Envelope } from "./operations/backup-v2-export";
@@ -2096,6 +2097,33 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     return json({ providers: listProviderDefinitions() });
   }
 
+  if (request.method === "GET" && path === "/api/notifications") {
+    try {
+      return json(await listInAppNotifications(env, ownerId, actorSubject));
+    } catch {
+      return json({ error: "Notifications are unavailable until migration 0036 is applied." }, 503);
+    }
+  }
+
+  if (request.method === "POST" && path === "/api/notifications/read-all") {
+    try {
+      const updated = await markAllInAppNotificationsRead(env, ownerId, actorSubject);
+      return json({ ok: true, updated });
+    } catch {
+      return json({ error: "Notifications could not be marked as read." }, 503);
+    }
+  }
+
+  const notificationReadMatch = path.match(/^\\/api\\/notifications\\/([\\w-]+)\\/read$/);
+  if (notificationReadMatch && request.method === "POST") {
+    try {
+      const changed = await markInAppNotificationRead(env, ownerId, actorSubject, notificationReadMatch[1]!);
+      return json({ ok: true, changed });
+    } catch {
+      return json({ error: "Notification could not be marked as read." }, 503);
+    }
+  }
+
   if (request.method === "GET" && path === "/api/approvals") {
     const result = await env.DB.prepare(
       "SELECT id, requester_id, approver_id, action, target_type, target_id, provider_key, risk_level, environment, justification, status, requested_at, decided_at, expires_at, consumed_at, consumed_by, decision_reason FROM action_approvals WHERE owner_id = ? ORDER BY requested_at DESC LIMIT 100"
@@ -2155,6 +2183,13 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         justification: cleanText(body.justification, 500),
         ...(providerConnectionApproval ? { ttlMs: 30 * 60 * 1000 } : {})
       });
+      try {
+        await createApprovalNotifications(env, {
+          ownerId, requesterSubject: actorSubject, approvalId: id, action, targetType, targetId
+        });
+      } catch {
+        // Notification delivery is best-effort and must never block approval creation.
+      }
       return json({ id, status: "pending", reused: false }, 201);
     } catch (error) {
       return json({ error: error instanceof Error && error.message === "approval_request_invalid" ? "Complete the action and target details." : "The approval request could not be created." }, 400);
