@@ -2164,19 +2164,19 @@ const loadOrganization = async () => {
     $("#organization-summary").innerHTML = [
       ["MEMBERSHIP RECORDS", members.length],
       ["DEFINED ROLES", roles.length],
-      ["MEMBER MANAGEMENT", result.membership_management_enabled ? "ENABLED" : "NOT AVAILABLE"]
+      ["LEGACY MEMBERSHIP SUMMARY", result.membership_management_enabled ? "ENABLED" : "READ ONLY"]
     ].map(([label,value])=>'<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
     $("#organization-profile").innerHTML = '<article class="integration-row"><div><strong>'+escapeHtml(profile.organization_display_name || "Organization name not set")+'</strong><small>Timezone: '+escapeHtml(profile.timezone || "Not configured")+' · Contact: '+escapeHtml(profile.contact_label || "Not configured")+'</small></div><span class="integration-state state-catalog">OWNER SCOPE</span></article>';
     $("#organization-members").innerHTML = members.length ? members.map((member)=>
       '<article class="integration-row"><div><strong>'+(member.role === "owner" ? "Workspace owner" : "Workspace member")+'</strong><small>Membership created '+escapeHtml(member.created_at || "date unavailable")+'</small></div><span class="integration-state state-'+(member.status==="active"?"healthy":"attention")+'">'+escapeHtml(String(member.role).toUpperCase())+' · '+escapeHtml(String(member.status).toUpperCase())+'</span></article>'
     ).join("") : '<div class="integration-empty">No membership records are available.</div>';
     $("#organization-membership-status").textContent = result.membership_management_enabled
-      ? "Membership lifecycle controls are available."
-      : "The shared organization tenant and trusted dynamic member directory are still required. Invitation APIs remain unavailable until the canonical organization and owner membership are provisioned; delivery is manual and full tenant route authorization remains required.";
+      ? "Legacy membership lifecycle controls are available."
+      : "This panel is a read-only legacy owner-scoped summary. Use the active organization selector above to manage canonical tenant members, roles, invitations and audit history. Invitation delivery is manual.";
     $("#organization-roles").innerHTML = roles.length ? roles.map((group)=>
       '<article class="integration-row"><div><strong>'+escapeHtml(group.role.toUpperCase())+'</strong><small>'+escapeHtml(group.permissions.join(" · "))+'</small></div><span class="integration-state state-catalog">'+escapeHtml(group.permissions.length)+' PERMISSIONS</span></article>'
     ).join("") : '<div class="integration-empty">No role permissions are configured.</div>';
-    notice.textContent = "Organization profile and current owner-scoped membership loaded. This is not yet a shared multi-member organization.";
+    notice.textContent = "Legacy owner-scoped profile loaded. Select an active canonical organization above to manage tenant members, roles, invitations and audit history.";
   } catch (error) {
     notice.textContent = error.message + " Organization data could not be loaded.";
     $("#organization-profile").textContent = "Organization profile unavailable.";
