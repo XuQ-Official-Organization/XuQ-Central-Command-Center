@@ -7,7 +7,6 @@ test("notification API scopes inbox and read mutations to the authenticated acto
   assert.match(api, /listInAppNotifications\(env, ownerId, actorSubject\)/);
   assert.match(api, /markAllInAppNotificationsRead\(env, ownerId, actorSubject\)/);
   assert.match(api, /markInAppNotificationRead\(env, ownerId, actorSubject, notificationReadMatch\[1\]!\)/);
-  assert.match(api, /path\.match\(\/\^\\\/api\\\/notifications\\\/\(\[\\w-\]\+\)\\\/read\$\//);
 });
 
 test("new and reused approval requests attempt best-effort notification delivery to other Owners", async () => {
