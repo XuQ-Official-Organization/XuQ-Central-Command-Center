@@ -2,14 +2,14 @@
 
 This entry records the current PR #159 candidate work on top of the shared-tenant/RBAC branch. Production runtime claims below are historical snapshots and were not reverified by this code-only work.
 
-- **PR #159:** [Add owner-scoped automation schedule conflict detection](https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/159), stacked on PR #154. Code-validation head: `2604fa47e0805ace34af147afa367b0b7491c3e0`.
+- **PR #159:** [Add owner-scoped automation schedule conflict detection](https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/159), stacked on PR #154. Initial feature-validation head: `2604fa47e0805ace34af147afa367b0b7491c3e0`; latest hardening head: `7ce53f383b40f3cc6de5eab4f6d7a01b4329d7ae`.
 - **Exact-head CI:** TypeScript typecheck passed; **652/652 tests passed**; browser JavaScript syntax and whitespace checks passed.
 - **Security:** full-history secret scanning and dependency audit passed.
 - **Production build artifact:** Worker/static-asset build and artifact upload passed; this was a dry run and did not deploy.
-- **Capability #106 — Schedule Conflict Detection:** strict UTC recurrence definitions for daily, weekly and monthly schedules; exact recurrence collision detection across owner-scoped schedule triggers; read-only API and per-workflow UI check; malformed legacy definitions are counted and ignored. No schema migration was needed.
+- **Capability #106 — Schedule Conflict Detection:** strict UTC recurrence definitions for daily, weekly and monthly schedules; exact recurrence collision detection across owner-scoped schedule triggers; read-only API and per-workflow UI check; malformed legacy definitions are counted and ignored; selected workflow schedules are prioritized in a bounded scan; conflict pairs and scan truncation are disclosed; truncated totals are labeled as lower bounds. No schema migration was needed.
 - **Limits:** detects exact UTC recurrence collisions only; arbitrary timezone/DST and duration-window overlap are not implemented. No scheduler, trigger activation, event dispatch or workflow execution was enabled. Authenticated runtime acceptance remains outstanding.
-- **Candidate matrix on the PR #154 base:** 224 total; **174 Partial, 50 Unverified, 0 Verified**. Only capability #106 moved from Unverified to Partial based on code and exact-head CI evidence. No capability is marked Verified.
-- **PR #159 remains draft/open/unmerged.** No staging or production writes, Worker settings/secrets changes, merge, deployment, paid AI activation or external MCP execution occurred.
+- **Candidate matrix on the PR #154 base:** 224 total; **174 Partial, 50 Unverified, 0 Verified**. Only capability #106 moved from Unverified to Partial based on implementation and the initial feature commit's 652/652 CI evidence. Later hardening commits have no exact-head CI result yet. No capability is marked Verified.
+- **PR #159 remains draft/open/unmerged. Latest hardening head `7ce53f383b40f3cc6de5eab4f6d7a01b4329d7ae` has no reported push/pull-request workflow runs or combined status checks; do not treat the earlier 652/652 result as latest-head validation.** No staging or production writes, Worker settings/secrets changes, merge, deployment, paid AI activation or external MCP execution occurred.
 
 ## Next release gates
 
