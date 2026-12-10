@@ -69,3 +69,15 @@ test("automation workflow, trigger, run planning, and cancellation attempt best-
   assert.match(api, /Dry-run planning must remain committed if optional notification delivery fails/);
   assert.match(api, /Run cancellation must remain committed if optional notification delivery fails/);
 });
+
+
+test("failed provider health checks create best-effort security notifications after the audit event", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const route = api.slice(api.indexOf("const checkConnectionMatch"), api.indexOf("const discoverMatch"));
+  assert.match(route, /provider\.connection\.health_check/);
+  assert.match(route, /health\.status !== "connected"/);
+  assert.match(route, /createSecurityEventNotifications\(env/);
+  assert.match(route, /security\.provider_connection\.health_check_failed/);
+  assert.match(route, /Security notification delivery is best-effort/);
+  assert.match(route, /message_code/);
+});
