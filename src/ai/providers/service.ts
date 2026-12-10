@@ -147,6 +147,31 @@ export async function revokeAIProviderCredential(
 }
 
 
+const readProviderResponseBody = async (response: Response, maxBytes: number): Promise<string | null> => {
+  const declaredLength = Number(response.headers.get("Content-Length") ?? 0);
+  if (declaredLength > maxBytes) return null;
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let total = 0;
+  let output = "";
+  try {
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      total += chunk.value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      output += decoder.decode(chunk.value, { stream: true });
+    }
+    return output + decoder.decode();
+  } finally {
+    reader.releaseLock();
+  }
+};
+
 export async function verifyAIProviderConnection(
   env: Env, ownerId: string, actorId: string, connectionId: string,
   fetcher: typeof fetch = fetch
@@ -188,8 +213,8 @@ export async function verifyAIProviderConnection(
     else if (response.status === 401 || response.status === 403) {
       status = "disconnected"; failureReason = "provider_rejected_credential";
     } else if (response.ok) {
-      const bodyText = await response.text();
-      if (bodyText.length <= 16_384) {
+      const bodyText = await readProviderResponseBody(response, 16_384);
+      if (bodyText !== null) {
         let body: unknown;
         try { body = JSON.parse(bodyText); } catch { body = null; }
         if (body && typeof body === "object" && !Array.isArray(body)) {
