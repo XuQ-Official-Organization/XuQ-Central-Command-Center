@@ -1,9 +1,11 @@
 import { authenticate } from "./auth";
+import { acceptOrganizationInvitation } from "./operations/organization-invitation-service";
 import {
   authenticateGitHubSession,
   handleGitHubOAuthCallback,
   handleGitHubOAuthStart,
-  resolveCloudflareAccessWorkspaceIdentity
+  resolveCloudflareAccessWorkspaceIdentity,
+  linkCloudflareAccessWorkspaceIdentity
 } from "./github-oauth";
 import {
   authenticateCloudflareAccessSession,
@@ -99,8 +101,47 @@ export default {
     if (url.pathname === "/cloudflare-auth/session") {
       const accessIdentity = await authenticate(request, env);
       if (!accessIdentity) return secure(Response.json({ error: "Cloudflare Access authentication required." }, { status: 401, headers: { "Cache-Control": "no-store" } }));
-      const workspaceIdentity = await resolveCloudflareAccessWorkspaceIdentity(env, accessIdentity);
-      if (!workspaceIdentity) return secure(Response.json({ error: "This Cloudflare account identity is not authorized for the workspace." }, { status: 403, headers: { "Cache-Control": "no-store" } }));
+      if (!["GET", "POST"].includes(request.method)) return secure(Response.json({ error: "Method not allowed." }, { status: 405, headers: { "Cache-Control": "no-store" } }));
+      let invitationToken = "";
+      if (request.method === "POST") {
+        if (request.headers.get("Origin") !== url.origin || !(request.headers.get("Content-Type") ?? "").toLowerCase().startsWith("application/json")) {
+          return secure(Response.json({ error: "Same-origin JSON is required." }, { status: 403, headers: { "Cache-Control": "no-store" } }));
+        }
+        const declaredLength = Number(request.headers.get("Content-Length") ?? 0);
+        if (declaredLength > 8192) return secure(Response.json({ error: "The invitation request is too large." }, { status: 413, headers: { "Cache-Control": "no-store" } }));
+        try {
+          const raw = await request.text();
+          if (!raw || new TextEncoder().encode(raw).byteLength > 8192) throw new Error("invalid_body");
+          const body = JSON.parse(raw) as { invitation_token?: unknown };
+          invitationToken = typeof body.invitation_token === "string" ? body.invitation_token.trim() : "";
+        } catch {
+          return secure(Response.json({ error: "A valid invitation token is required." }, { status: 400, headers: { "Cache-Control": "no-store" } }));
+        }
+      }
+      const githubIdentity = await authenticateGitHubSession(request, env);
+      let workspaceIdentity = githubIdentity
+        ? await linkCloudflareAccessWorkspaceIdentity(env, accessIdentity, githubIdentity)
+        : null;
+      if (!workspaceIdentity && request.method === "POST" && invitationToken) {
+        if (!accessIdentity.email) return secure(Response.json({ error: "The signed-in identity has no verified email claim." }, { status: 403, headers: { "Cache-Control": "no-store" } }));
+        try {
+          await acceptOrganizationInvitation(env, {
+            token: invitationToken,
+            authenticatedSubject: accessIdentity.sub,
+            authenticatedEmail: accessIdentity.email,
+            identityProvider: "cloudflare_access",
+            providerSubjectId: accessIdentity.sub
+          });
+        } catch {
+          return secure(Response.json({ error: "The invitation is invalid, expired, already used, or does not match this signed-in identity." }, { status: 403, headers: { "Cache-Control": "no-store" } }));
+        }
+        workspaceIdentity = await resolveCloudflareAccessWorkspaceIdentity(env, accessIdentity);
+      } else if (!workspaceIdentity) {
+        workspaceIdentity = await resolveCloudflareAccessWorkspaceIdentity(env, accessIdentity);
+      }
+      if (!workspaceIdentity) return secure(Response.json({
+        error: "This identity has no active workspace membership. Use a valid invitation or link this Access identity while signed in as a verified GitHub Organization Owner."
+      }, { status: 403, headers: { "Cache-Control": "no-store" } }));
       return secure(await createCloudflareAccessSession(env, workspaceIdentity));
     }
     if (url.pathname === "/auth/logout") {
