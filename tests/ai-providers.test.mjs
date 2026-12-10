@@ -66,6 +66,8 @@ test("AI Provider service encrypts credentials, scopes profiles by owner, and ne
   assert.match(source, /verifyAIProviderConnection/);
   assert.match(source, /redirect: "manual"/);
   assert.match(source, /AbortSignal\.timeout\(5000\)/);
+  assert.match(source, /readProviderResponseBody/);
+  assert.match(source, /reader\.cancel/);
   assert.match(source, /api\.openai\.com\/v1\/models/);
   assert.match(source, /api\.anthropic\.com\/v1\/models/);
   assert.match(source, /generativelanguage\.googleapis\.com\/v1beta\/models/);
