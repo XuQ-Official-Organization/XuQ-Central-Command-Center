@@ -88,7 +88,17 @@ export async function authenticateCloudflareAccessSession(
     const verificationAge = Date.now() - verifiedAt;
     if (!Number.isFinite(verifiedAt) || verificationAge < 0 || verificationAge >= MEMBERSHIP_RECHECK_MS) {
       const membership = await verifyCloudflareAccountMembership(env, row.authenticated_email);
-      if (membership.status !== "active") return null;
+      if (membership.status !== "active") {
+        if (membership.status === "not_member") {
+          await env.DB.batch([
+            env.DB.prepare("UPDATE cloudflare_access_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE session_hash = ? AND revoked_at IS NULL")
+              .bind(sessionHash),
+            env.DB.prepare("INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, target_subject, details_json) SELECT ?, ?, ?, 'organization.membership.cloudflare_account_member_removed', ?, ? WHERE changes() = 1")
+              .bind(crypto.randomUUID(), row.organization_id, row.actor_subject, row.actor_subject, JSON.stringify({ provider: "cloudflare_access", reason: "account_membership_not_found" }))
+          ]);
+        }
+        return null;
+      }
       const refreshed = await env.DB.prepare("UPDATE organization_external_identities SET verified_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE organization_id = ? AND provider = 'cloudflare_access' AND provider_subject_id = ? AND subject_id = ? AND status = 'active'")
         .bind(row.organization_id, row.actor_subject, row.actor_subject).run();
       if (Number(refreshed.meta?.changes ?? 0) !== 1) return null;
