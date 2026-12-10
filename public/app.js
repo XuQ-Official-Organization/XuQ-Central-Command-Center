@@ -3448,11 +3448,14 @@ $("#automation-workflows").addEventListener("click", async (event) => {
     try {
       const result = await api("/api/automations/"+encodeURIComponent(scheduleCheck.dataset.checkAutomationSchedules)+"/schedule-conflicts");
       const conflicts = result.conflicts || [];
+      const total = Number(result.conflict_count ?? conflicts.length);
       const details = conflicts.map((item) => item.frequency+" at "+item.time_utc+" UTC: "+item.trigger_a.workflow_name+" ↔ "+item.trigger_b.workflow_name);
       const invalid = Number(result.invalid_schedule_count || 0);
-      $("#automation-notice").textContent = conflicts.length
-        ? conflicts.length+" schedule conflict(s) found. "+details.join("; ")+(invalid ? " "+invalid+" malformed schedule record(s) were ignored." : "")
-        : "No duplicate UTC recurrence schedules found."+(invalid ? " "+invalid+" malformed schedule record(s) were ignored." : "");
+      const truncated = result.conflicts_truncated ? " Only the first 100 conflict pairs are shown." : "";
+      const scanLimit = result.analysis_truncated ? " Analysis was limited to the first 1,000 schedule records; review the workspace in smaller groups." : "";
+      $("#automation-notice").textContent = total
+        ? total+" duplicate UTC recurrence conflict(s) found. "+details.join("; ")+(invalid ? " "+invalid+" malformed schedule record(s) were ignored." : "")+truncated+scanLimit
+        : "No duplicate UTC recurrence schedules found."+(invalid ? " "+invalid+" malformed schedule record(s) were ignored." : "")+scanLimit;
     } catch (error) { $("#automation-notice").textContent = error.message; }
     finally { scheduleCheck.disabled = false; }
     return;
