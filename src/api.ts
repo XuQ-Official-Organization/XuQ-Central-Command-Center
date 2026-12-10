@@ -46,7 +46,8 @@ import type { ConversationContextType, ConversationStatus } from "./operations/m
 import { createMCPServer, listMCPRegistry, previewMCPTool, registerMCPToolMetadata, revokeMCPServerCredential, revokeMCPServer, storeMCPServerCredential, updateMCPServerReview } from "./operations/mcp-registry-service";
 import type { MCPServerStatus, MCPToolRisk, MCPTransport, MCPTrustLevel } from "./operations/mcp-registry-service";
 import { getAdminControlPlane, updateAdminNotifications, updateAdminPreferences, updateAdminProfile } from "./operations/admin-service";
-import { createApprovalNotifications, createMonitoringIncidentNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
+import { createApprovalNotifications, createAnnouncementNotifications, createMonitoringIncidentNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
+import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
 import { enforceApiRateLimit } from "./security/rate-limit";
 import { buildBackupV2Envelope } from "./operations/backup-v2-export";
@@ -2102,6 +2103,80 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
 
   if (request.method === "GET" && path === "/api/providers") {
     return json({ providers: listProviderDefinitions() });
+  }
+
+  if (request.method === "GET" && path === "/api/announcements") {
+    const canManage = actorRole === "owner" || actorRole === "administrator";
+    try {
+      return json({ announcements: await listAnnouncements(env, ownerId, canManage), can_manage: canManage });
+    } catch {
+      return json({ error: "Announcements are unavailable until migration 0037 is applied." }, 503);
+    }
+  }
+
+  if (request.method === "POST" && path === "/api/announcements") {
+    if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request, 12000);
+    if (!body) return json({ error: "A valid announcement is required." }, 400);
+    try {
+      const announcement = await createAnnouncement(
+        env, ownerId, actorSubject, cleanText(body.title, 160), cleanText(body.body, 4000)
+      );
+      return json({ announcement }, 201);
+    } catch {
+      return json({ error: "The announcement draft could not be created." }, 400);
+    }
+  }
+
+  const announcementEventsMatch = path.match(/^\\/api\\/announcements\\/([\\w-]+)\\/events$/);
+  if (announcementEventsMatch && request.method === "GET") {
+    const announcement = await env.DB.prepare(
+      "SELECT id FROM organization_announcements WHERE id = ? AND owner_id = ?"
+    ).bind(announcementEventsMatch[1], ownerId).first<{ id: string }>();
+    if (!announcement) return json({ error: "Announcement not found." }, 404);
+    return json({ events: await listAnnouncementEvents(env, ownerId, announcement.id) });
+  }
+
+  const announcementActionMatch = path.match(/^\\/api\\/announcements\\/([\\w-]+)\\/(publish|archive)$/);
+  if (announcementActionMatch && request.method === "POST") {
+    if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    try {
+      const announcement = announcementActionMatch[2] === "publish"
+        ? await publishAnnouncement(env, ownerId, actorSubject, announcementActionMatch[1]!)
+        : await archiveAnnouncement(env, ownerId, actorSubject, announcementActionMatch[1]!);
+      if (!announcement) return json({ error: "The announcement is not in a state that allows this action." }, 409);
+      if (announcementActionMatch[2] === "publish") {
+        try {
+          await createAnnouncementNotifications(env, {
+            ownerId, actorSubject, announcementId: announcement.id,
+            title: announcement.title, body: announcement.body
+          });
+        } catch {
+          // Publishing remains committed if optional in-app delivery is unavailable.
+        }
+      }
+      return json({ announcement });
+    } catch {
+      return json({ error: "The announcement action could not be completed." }, 400);
+    }
+  }
+
+  const announcementMatch = path.match(/^\\/api\\/announcements\\/([\\w-]+)$/);
+  if (announcementMatch && request.method === "PATCH") {
+    if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request, 12000);
+    if (!body) return json({ error: "A valid announcement update is required." }, 400);
+    try {
+      const announcement = await updateAnnouncement(
+        env, ownerId, actorSubject, announcementMatch[1]!,
+        cleanText(body.title, 160), cleanText(body.body, 4000)
+      );
+      return announcement
+        ? json({ announcement })
+        : json({ error: "Only a draft announcement can be edited." }, 409);
+    } catch {
+      return json({ error: "The announcement draft could not be updated." }, 400);
+    }
   }
 
   if (request.method === "GET" && path === "/api/notifications") {
