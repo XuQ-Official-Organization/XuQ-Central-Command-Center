@@ -228,7 +228,7 @@ test("Automation schedule conflict API analysis remains owner-scoped and reports
   assert.equal(result.analysis_truncated, false);
   assert.equal(result.scanned_schedule_count, 3);
   assert.ok(queries.every((query) => query.values.includes("owner-1")));
-  assert.ok(queries.some((query) => query.sql.includes("t.owner_id = ?") && query.sql.includes("LIMIT 1001")));
+  assert.ok(queries.some((query) => query.sql.includes("t.owner_id = ?") && query.sql.includes("ORDER BY CASE WHEN t.workflow_id = ?") && query.sql.includes("LIMIT 1001")));
   assert.equal(result.invalid_schedule_count, 0);
 });
 
