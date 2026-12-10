@@ -2128,7 +2128,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     }
   }
 
-  const announcementEventsMatch = path.match(/^\\/api\\/announcements\\/([\\w-]+)\\/events$/);
+  const announcementEventsMatch = path.match(/^\/api\/announcements\/([\w-]+)\/events$/);
   if (announcementEventsMatch && request.method === "GET") {
     const announcement = await env.DB.prepare(
       "SELECT id FROM organization_announcements WHERE id = ? AND owner_id = ?"
@@ -2137,7 +2137,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     return json({ events: await listAnnouncementEvents(env, ownerId, announcement.id) });
   }
 
-  const announcementActionMatch = path.match(/^\\/api\\/announcements\\/([\\w-]+)\\/(publish|archive)$/);
+  const announcementActionMatch = path.match(/^\/api\/announcements\/([\w-]+)\/(publish|archive)$/);
   if (announcementActionMatch && request.method === "POST") {
     if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
     try {
@@ -2161,7 +2161,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     }
   }
 
-  const announcementMatch = path.match(/^\\/api\\/announcements\\/([\\w-]+)$/);
+  const announcementMatch = path.match(/^\/api\/announcements\/([\w-]+)$/);
   if (announcementMatch && request.method === "PATCH") {
     if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
     const body = await readSmallJson(request, 12000);
