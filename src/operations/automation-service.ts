@@ -207,12 +207,104 @@ export async function updateAutomationWorkflowStatus(
     .bind(workflowId, ownerId).first<Record<string, unknown>>();
 }
 
+export interface AutomationScheduleConfig {
+  frequency: "daily" | "weekly" | "monthly";
+  time_utc: string;
+  day_of_week?: number;
+  day_of_month?: number;
+}
+export interface AutomationScheduleTriggerRecord {
+  id: string;
+  workflow_id: string;
+  workflow_name: string;
+  config_json: string;
+}
+export interface AutomationScheduleConflict {
+  schedule_key: string;
+  frequency: AutomationScheduleConfig["frequency"];
+  time_utc: string;
+  trigger_a: { id: string; workflow_id: string; workflow_name: string };
+  trigger_b: { id: string; workflow_id: string; workflow_name: string };
+}
+export const normalizeAutomationScheduleConfig = (value: unknown): AutomationScheduleConfig => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("automation_schedule_config_invalid");
+  const config = value as Record<string, unknown>;
+  const allowed = ["frequency", "time_utc", "day_of_week", "day_of_month"];
+  if (Object.keys(config).some((key) => !allowed.includes(key))) throw new Error("automation_schedule_config_invalid");
+  if (!["daily", "weekly", "monthly"].includes(String(config.frequency))) throw new Error("automation_schedule_config_invalid");
+  if (typeof config.time_utc !== "string" || !/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(config.time_utc)) {
+    throw new Error("automation_schedule_config_invalid");
+  }
+  const normalized: AutomationScheduleConfig = {
+    frequency: config.frequency as AutomationScheduleConfig["frequency"],
+    time_utc: config.time_utc
+  };
+  if (normalized.frequency === "weekly") {
+    if (!Number.isInteger(config.day_of_week) || Number(config.day_of_week) < 0 || Number(config.day_of_week) > 6 ||
+      config.day_of_month !== undefined) throw new Error("automation_schedule_config_invalid");
+    normalized.day_of_week = Number(config.day_of_week);
+  } else if (normalized.frequency === "monthly") {
+    if (!Number.isInteger(config.day_of_month) || Number(config.day_of_month) < 1 || Number(config.day_of_month) > 28 ||
+      config.day_of_week !== undefined) throw new Error("automation_schedule_config_invalid");
+    normalized.day_of_month = Number(config.day_of_month);
+  } else if (config.day_of_week !== undefined || config.day_of_month !== undefined) {
+    throw new Error("automation_schedule_config_invalid");
+  }
+  return normalized;
+};
+const automationScheduleKey = (config: AutomationScheduleConfig): string =>
+  [config.frequency, config.time_utc,
+    config.frequency === "weekly" ? config.day_of_week : "",
+    config.frequency === "monthly" ? config.day_of_month : ""].join("|");
+export const findAutomationScheduleConflicts = (
+  triggers: AutomationScheduleTriggerRecord[]
+): { conflicts: AutomationScheduleConflict[]; invalid_schedule_count: number } => {
+  const normalized = triggers.flatMap((trigger) => {
+    try {
+      const config = normalizeAutomationScheduleConfig(JSON.parse(trigger.config_json));
+      return [{ trigger, config, key: automationScheduleKey(config) }];
+    } catch { return []; }
+  }).sort((a, b) => a.trigger.id.localeCompare(b.trigger.id));
+  const conflicts: AutomationScheduleConflict[] = [];
+  for (let i = 0; i < normalized.length; i += 1) {
+    for (let j = i + 1; j < normalized.length; j += 1) {
+      const a = normalized[i]!;
+      const b = normalized[j]!;
+      if (a.key !== b.key) continue;
+      conflicts.push({
+        schedule_key: a.key,
+        frequency: a.config.frequency,
+        time_utc: a.config.time_utc,
+        trigger_a: { id: a.trigger.id, workflow_id: a.trigger.workflow_id, workflow_name: a.trigger.workflow_name },
+        trigger_b: { id: b.trigger.id, workflow_id: b.trigger.workflow_id, workflow_name: b.trigger.workflow_name }
+      });
+    }
+  }
+  return { conflicts, invalid_schedule_count: triggers.length - normalized.length };
+};
+export async function getAutomationScheduleConflicts(
+  env: Env, ownerId: string, workflowId: string
+): Promise<{ conflicts: AutomationScheduleConflict[]; invalid_schedule_count: number }> {
+  const workflow = await env.DB.prepare("SELECT id FROM automation_workflows WHERE id = ? AND owner_id = ?")
+    .bind(workflowId, ownerId).first<{ id: string }>();
+  if (!workflow) throw new Error("automation_workflow_not_found");
+  const result = await env.DB.prepare(
+    "SELECT t.id, t.workflow_id, w.name AS workflow_name, t.config_json FROM automation_triggers t JOIN automation_workflows w ON w.id = t.workflow_id AND w.owner_id = t.owner_id WHERE t.owner_id = ? AND t.trigger_type = 'schedule' ORDER BY t.id"
+  ).bind(ownerId).all<AutomationScheduleTriggerRecord>();
+  const analysis = findAutomationScheduleConflicts(result.results ?? []);
+  return {
+    conflicts: analysis.conflicts.filter((item) =>
+      item.trigger_a.workflow_id === workflowId || item.trigger_b.workflow_id === workflowId),
+    invalid_schedule_count: analysis.invalid_schedule_count
+  };
+}
 export async function createAutomationTrigger(
   env: Env, ownerId: string, actorId: string, workflowId: string,
   triggerType: AutomationTriggerType, config: Record<string, unknown>
 ): Promise<Record<string, unknown>> {
   if (!["manual", "schedule", "event"].includes(triggerType)) throw new Error("automation_trigger_invalid");
   if (JSON.stringify(config).length > 2000) throw new Error("automation_trigger_config_invalid");
+  if (triggerType === "schedule") normalizeAutomationScheduleConfig(config);
   const workflow = await env.DB.prepare("SELECT id FROM automation_workflows WHERE id = ? AND owner_id = ?")
     .bind(workflowId, ownerId).first<{ id: string }>();
   if (!workflow) throw new Error("automation_workflow_not_found");
