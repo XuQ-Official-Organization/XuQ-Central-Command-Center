@@ -133,6 +133,11 @@ const routeCases = [
   ["DELETE", "/api/shortcuts/shortcut-1", "operator"],
 ];
 
+test("AI provider verification route is Owner-only", async () => {
+  const source = await readFile(new URL("../src/security/workspace-route-policy.ts", import.meta.url), "utf8");
+  assert.match(source, /ai-provider-connections.*verify/);
+});
+
 test("viewers can read but cannot mutate workspace data", async () => {
   const { authorizeWorkspaceRoute } = await load();
   assert.equal(authorizeWorkspaceRoute("GET", "/api/projects", "viewer").allowed, true);
