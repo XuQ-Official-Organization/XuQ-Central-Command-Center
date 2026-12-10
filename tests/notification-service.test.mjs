@@ -23,6 +23,7 @@ const makeEnv = ({ preferences = 1, recipients = [{ subject_id: "owner-b" }, { s
           bind(...values) { this.values = values; return this; },
           async first() {
             calls.push({ kind: "first", sql: this.sql, values: this.values });
+            if (this.sql.includes("in_app_announcements")) return preferences === null ? null : { in_app_announcements: preferences };
             if (this.sql.includes("in_app_security")) return preferences === null ? null : { in_app_security: preferences };
             if (this.sql.includes("admin_notification_preferences")) return preferences === null ? null : { in_app_approvals: preferences };
             if (this.sql.includes("COUNT(*)")) return { total: 3 };
@@ -149,6 +150,35 @@ test("disabled security notification preference suppresses monitoring incident a
     incidents: [
       { id: "incident-1", issue_code: "database_unavailable", severity: "critical", status: "open", summary: "Database unavailable" }
     ]
+  });
+  assert.equal(created, 0);
+  assert.equal(calls.length, 1);
+  assert.equal(batches.length, 0);
+});
+
+test("published announcements notify other active workspace members with deduplication", async () => {
+  const { createAnnouncementNotifications } = await loadService();
+  const { env, calls, batches } = makeEnv({ batchChanges: [1, 1, 0, 0] });
+  const created = await createAnnouncementNotifications(env, {
+    ownerId: "workspace-1", actorSubject: "owner-a", announcementId: "announcement-1",
+    title: "Release", body: "The workspace update is ready."
+  });
+  assert.equal(created, 1);
+  assert.equal(calls[0].values[0], "workspace-1");
+  assert.match(calls[1].sql, /m\.status = 'active'/);
+  assert.match(calls[1].sql, /m\.subject_id <> \?/);
+  assert.doesNotMatch(calls[1].sql, /m\.role =/);
+  assert.deepEqual(calls[1].values, ["workspace-1", "owner-a"]);
+  assert.match(batches[0][0].sql, /'announcements', 'announcement\.published'/);
+  assert.match(batches[0][0].sql, /announcement:/);
+});
+
+test("disabled announcement preference suppresses workspace announcement delivery", async () => {
+  const { createAnnouncementNotifications } = await loadService();
+  const { env, calls, batches } = makeEnv({ preferences: 0 });
+  const created = await createAnnouncementNotifications(env, {
+    ownerId: "workspace-1", actorSubject: "owner-a", announcementId: "announcement-2",
+    title: "Release", body: "The workspace update is ready."
   });
   assert.equal(created, 0);
   assert.equal(calls.length, 1);
