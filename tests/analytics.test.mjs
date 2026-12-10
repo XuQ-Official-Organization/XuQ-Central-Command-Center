@@ -122,3 +122,17 @@ test("Project Analytics API and responsive UI are connected to the canonical pro
   assert.ok(styles.includes(".project-analytics{"));
   assert.equal(styles, styleSource);
 });
+
+
+test("Scheduled analytics snapshots paginate every active organization without a fixed first-page cap", async () => {
+  const service = await readFile(new URL("../src/operations/analytics-snapshot-service.ts", import.meta.url), "utf8");
+  assert.match(service, /const pageSize = 100/);
+  assert.match(service, /id > \?/);
+  assert.match(service, /ORDER BY id LIMIT \?/);
+  assert.match(service, /\.bind\(afterId, pageSize\)/);
+  assert.match(service, /while \(true\)/);
+  assert.match(service, /afterId = nextAfterId/);
+  assert.match(service, /organizationCount \+= page\.results\.length/);
+  assert.match(service, /analytics_snapshot_pagination_cursor_invalid/);
+  assert.doesNotMatch(service, /ORDER BY id LIMIT 100/);
+});
