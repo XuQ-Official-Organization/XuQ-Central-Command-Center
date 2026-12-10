@@ -170,7 +170,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, mcpRegistry: null, adminData: null, agents: [], agentAssignments: [], agentEvents: [], agentEventOffset: 0, agentEventsHasMore: false, orchestrationPlans: [], analytics: null, analyticsSnapshots: [], monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, notifications: [], notificationUnreadCount: 0, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare", commandOverview: null, globalSearchIndex: null, globalSearchPromise: null, globalSearchFetchedAt: 0, pendingBackupV2Restore: null, githubPullRequests: null };
+const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, mcpRegistry: null, adminData: null, agents: [], agentAssignments: [], agentEvents: [], agentEventOffset: 0, agentEventsHasMore: false, orchestrationPlans: [], analytics: null, analyticsSnapshots: [], monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, notifications: [], notificationUnreadCount: 0, announcements: [], canManageAnnouncements: false, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare", commandOverview: null, globalSearchIndex: null, globalSearchPromise: null, globalSearchFetchedAt: 0, pendingBackupV2Restore: null, githubPullRequests: null };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -2152,6 +2152,7 @@ const loadOrganization = async () => {
   try {
     const result = await api("/api/admin");
     state.adminData = result;
+    void loadAnnouncements();
     const profile = result.profile || {};
     const members = result.members || [];
     const roles = (result.roles || []).reduce((groups, item) => {
@@ -2322,6 +2323,33 @@ const loadOrganizationMembers = async () => {
     audit.textContent = "Organization audit events are unavailable until tenant access is authorized.";
   }
 };
+const renderAnnouncements = () => {
+  const listHtml = state.announcements.length ? state.announcements.map((item) => {
+    const status = String(item.status || "published").toUpperCase();
+    const actions = state.canManageAnnouncements
+      ? '<div class="announcement-actions">'+(item.status === "draft" ? '<button class="secondary-button" type="button" data-announcement-action="publish" data-announcement-id="'+escapeHtml(item.id)+'">Publish</button>' : '')+(item.status !== "archived" ? '<button class="secondary-button" type="button" data-announcement-action="archive" data-announcement-id="'+escapeHtml(item.id)+'">Archive</button>' : '')+'</div>'
+      : '<span class="integration-state state-active">'+escapeHtml(status)+'</span>';
+    return '<article class="notification-row announcement-row"><div class="notification-copy"><span class="notification-category">'+escapeHtml(status)+'</span><strong>'+escapeHtml(item.title)+'</strong><p>'+escapeHtml(item.body || "")+'</p><small>'+escapeHtml(item.published_at || item.updated_at || item.created_at || "")+'</small></div>'+actions+'</article>';
+  }).join("") : '<div class="integration-empty">'+(state.canManageAnnouncements ? "No announcements yet. Create a draft in Administration." : "No workspace announcements have been published.")+'</div>';
+  $("#announcements-list").innerHTML = listHtml;
+  $("#admin-announcements-list").innerHTML = listHtml;
+};
+
+const loadAnnouncements = async () => {
+  try {
+    const result = await api("/api/announcements");
+    state.announcements = Array.isArray(result.announcements) ? result.announcements : [];
+    state.canManageAnnouncements = result.can_manage === true;
+    renderAnnouncements();
+  } catch (error) {
+    state.announcements = [];
+    state.canManageAnnouncements = false;
+    renderAnnouncements();
+    const target = state.view === "admin" ? $("#admin-notice") : $("#notifications-notice");
+    if (!target.textContent) target.textContent = error.message || "Announcements are unavailable.";
+  }
+};
+
 const renderNotifications = () => {
   const unread = Number(state.notificationUnreadCount || 0);
   for (const selector of ["#notifications-count", "#nav-notification-count"]) {
@@ -2346,6 +2374,7 @@ const loadNotifications = async () => {
     state.notificationUnreadCount = Number(result.unread_count || 0);
     notice.textContent = "";
     renderNotifications();
+    void loadAnnouncements();
   } catch (error) {
     state.notifications = [];
     state.notificationUnreadCount = 0;
@@ -3317,6 +3346,47 @@ $("#admin-preferences-form").addEventListener("submit", async (event) => {
   } catch (error) { $("#admin-notice").textContent = error.message; }
   finally { button.disabled = false; }
 });
+$("#announcement-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    await api("/api/announcements", {
+      method: "POST",
+      body: JSON.stringify({ title: form.elements.title.value, body: form.elements.body.value })
+    });
+    form.reset();
+    $("#admin-notice").textContent = "Announcement draft saved. Publish it when ready.";
+    await loadAnnouncements();
+  } catch (error) {
+    $("#admin-notice").textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+const handleAnnouncementAction = async (event) => {
+  const button = event.target.closest("[data-announcement-action]");
+  if (!button) return;
+  const action = button.dataset.announcementAction;
+  const id = button.dataset.announcementId;
+  button.disabled = true;
+  try {
+    await api("/api/announcements/"+encodeURIComponent(id)+"/"+action, {
+      method: "POST", body: JSON.stringify({})
+    });
+    $("#admin-notice").textContent = action === "publish" ? "Announcement published to active workspace members." : "Announcement archived.";
+    await loadAnnouncements();
+    await loadNotifications();
+  } catch (error) {
+    $("#admin-notice").textContent = error.message;
+    button.disabled = false;
+  }
+};
+$("#admin-announcements-list").addEventListener("click", handleAnnouncementAction);
+$("#announcements-list").addEventListener("click", handleAnnouncementAction);
+
 $("#admin-notifications-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
