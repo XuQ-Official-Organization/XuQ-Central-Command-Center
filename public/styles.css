@@ -1357,3 +1357,6 @@ input::placeholder,textarea::placeholder{color:#71819b}
 }
 
 .notification-count[hidden], .nav-count[hidden] { display: none !important; }
+
+.announcement-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.announcement-row { align-items: flex-start; }
