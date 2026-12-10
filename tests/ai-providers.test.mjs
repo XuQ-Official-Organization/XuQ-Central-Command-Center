@@ -112,6 +112,9 @@ test("AI Providers workspace keeps secret entry password-only and clearly disabl
   assert.ok(app.includes("loadAIProviders"));
   assert.ok(app.includes("data-verify-ai-provider-credential"));
   assert.ok(app.includes("ai_provider.connection.verify"));
+  assert.ok(app.includes("createIfMissing: true"));
+  assert.ok(app.includes("A different active Owner must approve"));
+  assert.ok(app.includes("official metadata catalog only"));
   assert.ok(app.includes("metadata only"));
   assert.ok(app.includes("Credential encrypted and stored"));
   assert.ok(app.includes("model execution remain disabled"));
