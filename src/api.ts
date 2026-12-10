@@ -1248,6 +1248,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       const messages: Record<string, string> = {
         automation_trigger_invalid: "Choose manual, schedule, or event trigger type.",
         automation_trigger_config_invalid: "Trigger configuration must be 2,000 characters or fewer.",
+        automation_schedule_config_invalid: "Schedule triggers require a valid daily, weekly, or monthly UTC recurrence definition.",
         automation_workflow_not_found: "Automation workflow not found."
       };
       return json({ error: messages[code] ?? "The disabled trigger could not be recorded." }, 400);
