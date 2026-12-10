@@ -11,7 +11,9 @@ let moduleCounter = 0;
 const load = async () => {
   const source = (await readFile(new URL("../src/github-oauth.ts", import.meta.url), "utf8"))
     .replace('import { bootstrapXuqOrganization } from "./operations/organization-bootstrap-service";',
-      'const bootstrapXuqOrganization = async () => ({ status: "not_authorized" });');
+      'const bootstrapXuqOrganization = async () => ({ status: "not_authorized" });')
+    .replace('import { verifyCloudflareAccountMembership } from "./cloudflare-account-membership";',
+      'const verifyCloudflareAccountMembership = async () => globalThis.__cloudflareMembershipVerification ?? ({ status: "unavailable" });');
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
   }).outputText;
@@ -267,7 +269,7 @@ test("Cloudflare Access role is resolved from an existing active identity mappin
   const service = await load();
   const fresh = makeDb({
     organization: { id: "xuq-central-command-center", status: "active" },
-    identity: { status: "active", provider_subject_id: "cloudflare-subject-1", subject_id: "cloudflare-subject-1" },
+    identity: { status: "active", provider_subject_id: "cloudflare-subject-1", subject_id: "cloudflare-subject-1", verified_at: new Date().toISOString() },
     membership: { role: "viewer", status: "active", subject_id: "cloudflare-subject-1" }
   });
   const identity = await service.resolveCloudflareAccessWorkspaceIdentity(fresh.env, { sub: "cloudflare-subject-1", email: "member@example.invalid" });
@@ -314,12 +316,20 @@ test("Cloudflare Owner linking requires a verified GitHub Organization Owner ses
   };
   const access = { sub: "cf-subject-1", email: "owner@example.invalid" };
   const github = { workspaceId: "xuq-central-command-center", actorSubject: "github:12345", provider: "github", role: "owner" };
-  const linked = await service.linkCloudflareAccessWorkspaceIdentity({ DB }, access, github);
-  assert.equal(linked.role, "owner");
-  assert.equal(linked.actorSubject, "cf-subject-1");
-  assert.equal(batches, 1);
-  assert.ok(calls.some(({ sql }) => sql.includes("organization.identity.cloudflare_owner_linked")));
-  const denied = await service.linkCloudflareAccessWorkspaceIdentity({ DB }, access, { ...github, role: "administrator" });
-  assert.equal(denied, null);
-  assert.equal(batches, 1);
+  globalThis.__cloudflareMembershipVerification = {
+    status: "active",
+    member: { membershipId: "a".repeat(32), userId: "b".repeat(32), email: "owner@example.invalid" }
+  };
+  try {
+    const linked = await service.linkCloudflareAccessWorkspaceIdentity({ DB }, access, github);
+    assert.equal(linked.role, "owner");
+    assert.equal(linked.actorSubject, "cf-subject-1");
+    assert.equal(batches, 1);
+    assert.ok(calls.some(({ sql }) => sql.includes("organization.identity.cloudflare_owner_linked")));
+    const denied = await service.linkCloudflareAccessWorkspaceIdentity({ DB }, access, { ...github, role: "administrator" });
+    assert.equal(denied, null);
+    assert.equal(batches, 1);
+  } finally {
+    delete globalThis.__cloudflareMembershipVerification;
+  }
 });
