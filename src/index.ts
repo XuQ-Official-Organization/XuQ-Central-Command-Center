@@ -104,7 +104,7 @@ export default {
       if (!["GET", "POST"].includes(request.method)) return secure(Response.json({ error: "Method not allowed." }, { status: 405, headers: { "Cache-Control": "no-store" } }));
       let invitationToken = "";
       if (request.method === "POST") {
-        if (request.headers.get("Origin") !== url.origin || !(request.headers.get("Content-Type") ?? "").toLowerCase().startsWith("application/json")) {
+        if (request.headers.get("Origin") !== url.origin || (request.headers.get("Content-Type") ?? "").toLowerCase().split(";")[0]?.trim() !== "application/json") {
           return secure(Response.json({ error: "Same-origin JSON is required." }, { status: 403, headers: { "Cache-Control": "no-store" } }));
         }
         const declaredLength = Number(request.headers.get("Content-Length") ?? 0);
@@ -119,9 +119,10 @@ export default {
         }
       }
       const githubIdentity = await authenticateGitHubSession(request, env);
-      let workspaceIdentity = githubIdentity
-        ? await linkCloudflareAccessWorkspaceIdentity(env, accessIdentity, githubIdentity)
-        : null;
+      let workspaceIdentity = await resolveCloudflareAccessWorkspaceIdentity(env, accessIdentity);
+      if (githubIdentity && (!workspaceIdentity || workspaceIdentity.role !== "owner")) {
+        workspaceIdentity = await linkCloudflareAccessWorkspaceIdentity(env, accessIdentity, githubIdentity);
+      }
       if (!workspaceIdentity && request.method === "POST" && invitationToken) {
         if (!accessIdentity.email) return secure(Response.json({ error: "The signed-in identity has no verified email claim." }, { status: 403, headers: { "Cache-Control": "no-store" } }));
         try {
@@ -135,8 +136,6 @@ export default {
         } catch {
           return secure(Response.json({ error: "The invitation is invalid, expired, already used, or does not match this signed-in identity." }, { status: 403, headers: { "Cache-Control": "no-store" } }));
         }
-        workspaceIdentity = await resolveCloudflareAccessWorkspaceIdentity(env, accessIdentity);
-      } else if (!workspaceIdentity) {
         workspaceIdentity = await resolveCloudflareAccessWorkspaceIdentity(env, accessIdentity);
       }
       if (!workspaceIdentity) return secure(Response.json({

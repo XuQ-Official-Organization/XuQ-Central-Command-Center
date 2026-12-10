@@ -140,6 +140,12 @@ const makeSqliteInvitationDb = (existingMembership = null) => {
       updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (organization_id, subject_id)
     );
+    CREATE TABLE organization_external_identities (
+      organization_id TEXT NOT NULL, provider TEXT NOT NULL, provider_subject_id TEXT NOT NULL,
+      subject_id TEXT NOT NULL, status TEXT NOT NULL, verified_at TEXT NOT NULL,
+      PRIMARY KEY (provider, provider_subject_id), UNIQUE (organization_id, subject_id),
+      FOREIGN KEY (organization_id, subject_id) REFERENCES organization_memberships(organization_id, subject_id)
+    );
     CREATE TABLE organization_invitations (
       id TEXT PRIMARY KEY,
       organization_id TEXT NOT NULL REFERENCES organizations(id),
@@ -230,6 +236,24 @@ test("invitation acceptance upgrades an existing active Cloudflare member and co
   }
 });
 
+test("Cloudflare Access invitation acceptance atomically creates the external identity mapping", async () => {
+  const { acceptOrganizationInvitation } = await loadService();
+  const fixture = makeSqliteInvitationDb();
+  try {
+    const result = await acceptOrganizationInvitation(fixture, {
+      token: fixture.token,
+      authenticatedSubject: "access-member-sub",
+      authenticatedEmail: "Member@Example.com",
+      identityProvider: "cloudflare_access",
+      providerSubjectId: "access-member-sub"
+    });
+    assert.deepEqual(result, { organizationId: "org-xuq-central-001", role: "viewer" });
+    const mapping = fixture.database.prepare("SELECT provider, provider_subject_id, subject_id, status FROM organization_external_identities").get();
+    assert.deepEqual({ ...mapping }, { provider: "cloudflare_access", provider_subject_id: "access-member-sub", subject_id: "access-member-sub", status: "active" });
+    assert.equal(fixture.database.prepare("SELECT COUNT(*) AS count FROM organization_audit_events").get().count, 1);
+  } finally { fixture.database.close(); }
+});
+
 test("invitation acceptance cannot demote an owner or reactivate a suspended member and rolls back atomically", async () => {
   const { acceptOrganizationInvitation } = await loadService();
   for (const existing of [
@@ -263,6 +287,8 @@ test("invitation API uses the verified Access email claim and never accepts a br
   ]);
   assert.match(api, /handleApi\(request: Request, env: Env, ownerId: string, authenticatedEmail\?: string, authenticatedActorSubject = ownerId, authenticatedRole: WorkspaceRole = "owner"\)/);
   assert.match(worker, /handleApi\(request, env, identity\.workspaceId, identity\.email, identity\.actorSubject, identity\.role\)/);
+  assert.match(worker, /identityProvider: "cloudflare_access"/);
+  assert.match(worker, /request\.method === "POST" && invitationToken/);
   assert.match(api, /authenticatedSubject: actorSubject/);
   assert.match(api, /authenticatedEmail/);
   assert.match(api, /token: typeof body\.token === "string" \? body\.token : ""/);
