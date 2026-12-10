@@ -133,11 +133,6 @@ const routeCases = [
   ["DELETE", "/api/shortcuts/shortcut-1", "operator"],
 ];
 
-test("AI provider verification route is Owner-only", async () => {
-  const source = await readFile(new URL("../src/security/workspace-route-policy.ts", import.meta.url), "utf8");
-  assert.match(source, /ai-provider-connections.*verify/);
-});
-
 test("viewers can read but cannot mutate workspace data", async () => {
   const { authorizeWorkspaceRoute } = await load();
   assert.equal(authorizeWorkspaceRoute("GET", "/api/projects", "viewer").allowed, true);
@@ -351,5 +346,14 @@ test("Security incident assignment, notes and response history remain administra
     assert.equal(authorizeWorkspaceRoute(method, path, "administrator").allowed, true);
     assert.equal(authorizeWorkspaceRoute(method, path, "operator").reason, "administrator_required");
     assert.equal(authorizeWorkspaceRoute(method, path, "viewer").reason, "administrator_required");
+  }
+});
+
+test("AI provider credential verification is Owner-only", async () => {
+  const { authorizeWorkspaceRoute } = await load();
+  const path = "/api/ai-provider-connections/connection-1/verify";
+  assert.equal(authorizeWorkspaceRoute("POST", path, "owner").allowed, true);
+  for (const role of ["administrator", "operator", "viewer"]) {
+    assert.equal(authorizeWorkspaceRoute("POST", path, role).reason, "owner_required");
   }
 });
