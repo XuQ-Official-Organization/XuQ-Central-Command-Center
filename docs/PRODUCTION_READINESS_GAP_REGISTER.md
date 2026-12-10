@@ -8,7 +8,7 @@ Production migrations 0032 and 0033 are applied and verified. Worker version 17 
 
 # XûQ Central Command Center — Production Readiness Gap Register
 
- > **Current combined candidate reconciliation — 2026-12-10:** The feature matrix contains 224 capabilities: 171 Partial, 53 Unverified, 0 Verified. Combined draft PR #150 on `feat/in-app-notification-center` includes PR #149's dynamic-project, deletion-guard and scheduled-analytics work plus recipient-scoped task, approval, monitoring incident and announcement notifications. It is not merged or deployed. Current `main` base is `aa12c4859aede844c8c513d609ae3bd5c3c00805`. Production runtime evidence has not been refreshed by these repository changes. Historical audit counts below remain dated snapshots and must not be treated as current.
+ > **Current combined candidate reconciliation — 2026-12-10:** The feature matrix contains 224 capabilities: 171 Partial, 53 Unverified, 0 Verified. Combined draft PR #150 on `feat/in-app-notification-center` includes PR #149's dynamic-project, deletion-guard and scheduled-analytics work plus recipient-scoped task, approval, monitoring incident, announcement and Automation lifecycle notifications. It is not merged or deployed. Current `main` base is `aa12c4859aede844c8c513d609ae3bd5c3c00805`. Production runtime evidence has not been refreshed by these repository changes. Historical audit counts below remain dated snapshots and must not be treated as current.
 
 
 **Purpose:** Consolidated, evidence-based register of the remaining work required to bring the complete XûQ Central Command Center to production readiness.  
@@ -197,8 +197,8 @@ The entries below reproduce the current matrix's per-capability status, evidence
 - **Database/integration:** Migration 0022 stores owner-scoped notification preferences; no delivery/outbox store established
 - **Security/audit:** Owner-scoped preference reads/writes; UI explicitly states email and push delivery are not configured
 - **Tests:** `tests/admin-control-plane.test.mjs` and `tests/administration.test.mjs` cover preference schema, validation, API and UI wiring
-- **Runtime/release evidence:** Preference persistence is source/test covered; no notification generation, inbox, delivery channels, retries, subscriptions or authenticated runtime acceptance.
-- **Blocker / next action:** Notification preferences exist only; global notification creation, delivery and inbox workflows remain unimplemented.
+- **Runtime/release evidence:** Preference persistence is source/test covered; task, approval, incident, announcement and Automation lifecycle notification generation plus recipient-scoped inbox are implemented; security-event routing, external delivery channels, retries, subscriptions and authenticated runtime acceptance remain incomplete.
+- **Blocker / next action:** Recipient-scoped in-app notification and inbox workflows now exist; complete event coverage, per-user preferences, external delivery and authenticated runtime acceptance remain incomplete.
 
 #### 12. Operational Timeline — Partial
 
@@ -1207,7 +1207,7 @@ The entries below reproduce the current matrix's per-capability status, evidence
 - **Runtime/release evidence:** No real-time transport, presence, push/email delivery or authenticated production acceptance.
 - **Blocker / next action:** Persistent internal conversation foundation exists; real-time delivery and live acceptance remain incomplete.
 
-#### 110. Internal Notifications — Unverified
+#### 110. Internal Notifications — Partial
 
 - **Frontend:** —
 - **Backend/API:** —
@@ -1277,7 +1277,7 @@ The entries below reproduce the current matrix's per-capability status, evidence
 - **Runtime/release evidence:** No export, retention controls, search across all messages or authenticated production acceptance.
 - **Blocker / next action:** Immutable conversation history exists; full communication archive, search and retention governance remain incomplete.
 
-#### 117. Notification Preferences — Unverified
+#### 117. Notification Preferences — Partial
 
 - **Frontend:** —
 - **Backend/API:** —
