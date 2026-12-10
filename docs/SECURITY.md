@@ -84,10 +84,10 @@ The current Vercel adapter accepts a Vercel access token only through the protec
 ## In-app notification security boundary
 
 - Notifications are stored per workspace and active recipient subject; inbox reads and read-state mutations are always filtered by the authenticated workspace and actor subject.
-- Approval-request notifications are sent only to other active workspace Owners, never to the requester. The approval notification preference is checked before recipient discovery.
+- Approval-request notifications are sent only to other active workspace Owners, never to the requester. Monitoring alerts for new open warning/critical incidents are sent to other active Owners, Administrators and Operators. The workspace approval/security notification preferences are checked before recipient discovery.
 - Notification creation is deduplicated by workspace, recipient, and event key. Notification content and identity are immutable; read actions are recorded in a separate append-only event table.
 - Notification read and read-all routes are self-service operations. They cannot read, mark, or mutate another member's notifications.
-- The current implementation delivers in-app approval-request alerts only. Task, security, automation, incident, and announcement event routing, per-user preferences, email, and push delivery are not enabled.
+- The current implementation delivers in-app approval-request and open warning/critical monitoring-incident alerts only. Task, automation, security-event, incident-resolution/escalation, and announcement routing, per-user preferences, email, and push delivery are not enabled.
 
 ## Task Engine execution boundary
 
