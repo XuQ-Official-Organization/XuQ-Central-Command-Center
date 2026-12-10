@@ -9,7 +9,7 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
     .filter((name) => /^\d{4}_[a-z0-9_]+\.sql$/.test(name))
     .sort();
 
-  assert.equal(names.length, 36, "migration sequence should include all 36 checked-in migrations");
+  assert.equal(names.length, 37, "migration sequence should include all 37 checked-in migrations");
   assert.deepEqual(names, names.map((name, index) => {
     const expected = String(index + 1).padStart(4, "0");
     assert.equal(name.slice(0, 4), expected, "migration numbering must be contiguous");
@@ -51,6 +51,9 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
     assert.ok(migrationTables.includes("organization_audit_events"));
     assert.ok(migrationTables.includes("in_app_notifications"));
     assert.ok(migrationTables.includes("in_app_notification_events"));
+    assert.ok(migrationTables.includes("organization_announcements"));
+    assert.ok(migrationTables.includes("organization_announcement_events"));
+    assert.ok(database.prepare("PRAGMA table_info(admin_notification_preferences)").all().some((column) => column.name === "in_app_announcements"));
     assert.ok(database.prepare("PRAGMA table_info(cloudflare_access_sessions)").all().some((column) => column.name === "authenticated_email"));
     assert.ok(database.prepare("PRAGMA table_info(analytics_snapshots)").all().some((column) => column.name === "capture_source"));
 
@@ -83,6 +86,33 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
     assert.throws(
       () => database.prepare("UPDATE in_app_notification_events SET event_type = ? WHERE id = ?").run("read", "notification-event-a"),
       /notification events are append-only/
+    );
+    database.prepare("INSERT INTO organization_announcements (id, owner_id, title, body, status, created_by) VALUES (?, ?, ?, ?, 'draft', ?)")
+      .run("announcement-a", "xuq-central-command-center", "Release notice", "The workspace update is ready.", "owner-a");
+    database.prepare("INSERT INTO organization_announcement_events (id, owner_id, announcement_id, actor_subject, event_type) VALUES (?, ?, ?, ?, ?)")
+      .run("announcement-event-a", "xuq-central-command-center", "announcement-a", "owner-a", "created");
+    assert.throws(
+      () => database.prepare("UPDATE organization_announcements SET status = 'published', published_by = ?, published_at = CURRENT_TIMESTAMP WHERE id = ?")
+        .run("unknown-member", "announcement-a"),
+      /announcement publisher must be an active workspace member/
+    );
+    database.prepare("UPDATE organization_announcements SET status = 'published', published_by = ?, published_at = CURRENT_TIMESTAMP WHERE id = ?")
+      .run("owner-a", "announcement-a");
+    assert.throws(
+      () => database.prepare("UPDATE organization_announcements SET title = ? WHERE id = ?").run("Changed title", "announcement-a"),
+      /published announcement content is immutable/
+    );
+    assert.throws(
+      () => database.prepare("UPDATE organization_announcements SET status = 'draft' WHERE id = ?").run("announcement-a"),
+      /announcement status transition is invalid/
+    );
+    assert.throws(
+      () => database.prepare("DELETE FROM organization_announcements WHERE id = ?").run("announcement-a"),
+      /announcements cannot be deleted/
+    );
+    assert.throws(
+      () => database.prepare("DELETE FROM organization_announcement_events WHERE id = ?").run("announcement-event-a"),
+      /announcement events are append-only/
     );
     database.prepare("INSERT INTO projects (id, owner_id, name) VALUES (?, ?, ?)").run("project-a", "owner-a", "Project A");
     database.prepare("INSERT INTO projects (id, owner_id, name) VALUES (?, ?, ?)").run("project-b", "owner-a", "Project B");
