@@ -310,7 +310,7 @@ test("GitHub OAuth fails closed when an existing provider subject is mapped to a
       APP_ORIGIN + "/auth/github/callback?code=mock-code&state=" + encodeURIComponent(state),
       { headers: { Cookie: STATE_COOKIE + "=" + state } }
     ), collision.env);
-    assert.equal(response.headers.get("Location"), APP_ORIGIN + "/?auth=unavailable");
+    assert.equal(response.headers.get("Location"), APP_ORIGIN + "/?auth=denied");
     assert.equal(collision.store.identity.subject_id, "github:99999");
     assert.equal(collision.store.membership, null);
     assert.equal(collision.store.session, null);
