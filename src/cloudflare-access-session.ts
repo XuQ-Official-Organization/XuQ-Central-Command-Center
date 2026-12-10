@@ -1,9 +1,11 @@
 import type { Env } from "./types";
 import type { WorkspaceIdentity } from "./github-oauth";
+import { verifyCloudflareAccountMembership } from "./cloudflare-account-membership";
 
 const APP_ORIGIN = "https://xuq-central-command-center.xuq-official.workers.dev";
 const COOKIE_NAME = "xuq_cloudflare_session";
 const SESSION_TTL_SECONDS = 30 * 60;
+const MEMBERSHIP_RECHECK_MS = 60 * 1000;
 const encoder = new TextEncoder();
 const validEmail = (value: string): boolean =>
   value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
@@ -62,7 +64,7 @@ export async function authenticateCloudflareAccessSession(
   try {
     const sessionHash = await sha256Hex(sessionId);
     const row = await env.DB.prepare(
-      "SELECT s.organization_id, s.actor_subject, s.authenticated_email, m.role, m.status AS membership_status, e.status AS identity_status, o.status AS organization_status FROM cloudflare_access_sessions s JOIN organization_memberships m ON m.organization_id = s.organization_id AND m.subject_id = s.actor_subject JOIN organization_external_identities e ON e.organization_id = s.organization_id AND e.provider = 'cloudflare_access' AND e.provider_subject_id = s.actor_subject AND e.subject_id = s.actor_subject JOIN organizations o ON o.id = s.organization_id WHERE s.session_hash = ? AND s.revoked_at IS NULL AND s.expires_at > CURRENT_TIMESTAMP LIMIT 1"
+      "SELECT s.organization_id, s.actor_subject, s.authenticated_email, m.role, m.status AS membership_status, e.status AS identity_status, e.verified_at AS identity_verified_at, o.status AS organization_status FROM cloudflare_access_sessions s JOIN organization_memberships m ON m.organization_id = s.organization_id AND m.subject_id = s.actor_subject JOIN organization_external_identities e ON e.organization_id = s.organization_id AND e.provider = 'cloudflare_access' AND e.provider_subject_id = s.actor_subject AND e.subject_id = s.actor_subject JOIN organizations o ON o.id = s.organization_id WHERE s.session_hash = ? AND s.revoked_at IS NULL AND s.expires_at > CURRENT_TIMESTAMP LIMIT 1"
     ).bind(sessionHash).first<{
       organization_id: string;
       actor_subject: string;
@@ -70,6 +72,7 @@ export async function authenticateCloudflareAccessSession(
       role: string;
       membership_status: string;
       identity_status: string;
+      identity_verified_at: string | null;
       organization_status: string;
     }>();
 
@@ -77,6 +80,19 @@ export async function authenticateCloudflareAccessSession(
         row.organization_status !== "active" || row.identity_status !== "active" ||
         row.membership_status !== "active" ||
         !["owner", "administrator", "operator", "viewer"].includes(row.role)) return null;
+
+    if (!row.authenticated_email || !validEmail(row.authenticated_email)) return null;
+    const verifiedAt = row.identity_verified_at
+      ? Date.parse(row.identity_verified_at.includes("T") ? row.identity_verified_at : row.identity_verified_at.replace(" ", "T") + "Z")
+      : Number.NaN;
+    const verificationAge = Date.now() - verifiedAt;
+    if (!Number.isFinite(verifiedAt) || verificationAge < 0 || verificationAge >= MEMBERSHIP_RECHECK_MS) {
+      const membership = await verifyCloudflareAccountMembership(env, row.authenticated_email);
+      if (membership.status !== "active") return null;
+      const refreshed = await env.DB.prepare("UPDATE organization_external_identities SET verified_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE organization_id = ? AND provider = 'cloudflare_access' AND provider_subject_id = ? AND subject_id = ? AND status = 'active'")
+        .bind(row.organization_id, row.actor_subject, row.actor_subject).run();
+      if (Number(refreshed.meta?.changes ?? 0) !== 1) return null;
+    }
 
     return {
       workspaceId: row.organization_id,

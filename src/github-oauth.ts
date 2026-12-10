@@ -1,4 +1,5 @@
 import type { Env, AccessIdentity, WorkspaceRole } from "./types";
+import { verifyCloudflareAccountMembership } from "./cloudflare-account-membership";
 
 const WORKSPACE_ID = "xuq-central-command-center";
 const APP_ORIGIN = "https://xuq-central-command-center.xuq-official.workers.dev";
@@ -421,36 +422,56 @@ export async function handleGitHubOAuthLogout(request: Request, env: Env): Promi
   return redirect("/", [clearSessionCookie()]);
 }
 
+const CLOUDFLARE_MEMBERSHIP_RECHECK_MS = 60 * 1000;
+const hasFreshCloudflareMembershipVerification = (value: string | null | undefined): boolean => {
+  if (!value) return false;
+  const timestamp = Date.parse(value.includes("T") ? value : value.replace(" ", "T") + "Z");
+  const age = Date.now() - timestamp;
+  return Number.isFinite(timestamp) && age >= 0 && age < CLOUDFLARE_MEMBERSHIP_RECHECK_MS;
+};
+
 export async function resolveCloudflareAccessWorkspaceIdentity(
-  env: Env,
-  identity: AccessIdentity
+  env: Env, identity: AccessIdentity
 ): Promise<WorkspaceIdentity | null> {
   const subject = identity.sub.trim();
-  if (!subject || subject.length > 255) return null;
+  const email = typeof identity.email === "string" ? identity.email.trim().toLowerCase() : "";
+  if (!subject || subject.length > 255 || !email) return null;
   try {
-    const organization = await env.DB.prepare(
-      "SELECT id, status FROM organizations WHERE id = ? LIMIT 1"
-    ).bind(WORKSPACE_ID).first<{ id: string; status: string }>();
+    const organization = await env.DB.prepare("SELECT id, status FROM organizations WHERE id = ? LIMIT 1")
+      .bind(WORKSPACE_ID).first<{ id: string; status: string }>();
     if (!organization || organization.status !== "active") return null;
-    // A valid Access JWT authenticates a subject; it does not grant app membership.
-    // Membership must come from an accepted invitation or verified Owner linking.
     const externalIdentity = await env.DB.prepare(
-      "SELECT subject_id, status FROM organization_external_identities WHERE organization_id = ? AND provider = 'cloudflare_access' AND provider_subject_id = ? LIMIT 1"
-    ).bind(WORKSPACE_ID, subject).first<{ subject_id: string; status: string }>();
-    if (!externalIdentity || externalIdentity.status !== "active") return null;
-    const membership = await env.DB.prepare(
+      "SELECT subject_id, status, verified_at FROM organization_external_identities WHERE organization_id = ? AND provider = 'cloudflare_access' AND provider_subject_id = ? LIMIT 1"
+    ).bind(WORKSPACE_ID, subject).first<{ subject_id: string; status: string; verified_at: string | null }>();
+    if (externalIdentity && (externalIdentity.subject_id !== subject || externalIdentity.status !== "active")) return null;
+    const currentMembership = await env.DB.prepare(
       "SELECT role, status FROM organization_memberships WHERE organization_id = ? AND subject_id = ? LIMIT 1"
-    ).bind(WORKSPACE_ID, externalIdentity.subject_id).first<{ role: string; status: string }>();
-    if (!membership || membership.status !== "active" ||
-        !["owner", "administrator", "operator", "viewer"].includes(membership.role)) return null;
-    return {
-      workspaceId: WORKSPACE_ID,
-      actorSubject: externalIdentity.subject_id,
-      provider: "cloudflare_access",
-      role: membership.role as WorkspaceIdentity["role"],
-      ...(identity.email ? { email: identity.email } : {}),
-      ...(identity.name ? { name: identity.name } : {})
-    };
+    ).bind(WORKSPACE_ID, subject).first<{ role: string; status: string }>();
+    if (currentMembership && currentMembership.status !== "active") return null;
+    if (!externalIdentity || !hasFreshCloudflareMembershipVerification(externalIdentity.verified_at)) {
+      const verification = await verifyCloudflareAccountMembership(env, email);
+      if (verification.status !== "active") return null;
+      if (!externalIdentity) {
+        await env.DB.batch([
+          env.DB.prepare("INSERT INTO organization_memberships (organization_id, subject_id, role, status, joined_at) VALUES (?, ?, 'operator', 'active', CURRENT_TIMESTAMP) ON CONFLICT(organization_id, subject_id) DO NOTHING")
+            .bind(WORKSPACE_ID, subject),
+          env.DB.prepare("INSERT INTO organization_external_identities (organization_id, provider, provider_subject_id, subject_id, status, verified_at) SELECT ?, 'cloudflare_access', ?, ?, 'active', CURRENT_TIMESTAMP WHERE EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id = ? AND subject_id = ? AND status = 'active') ON CONFLICT(provider, provider_subject_id) DO NOTHING")
+            .bind(WORKSPACE_ID, subject, subject, WORKSPACE_ID, subject),
+          env.DB.prepare("INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, target_subject, details_json) SELECT ?, ?, ?, 'organization.membership.cloudflare_account_member_verified', ?, ? WHERE EXISTS (SELECT 1 FROM organization_external_identities WHERE organization_id = ? AND provider = 'cloudflare_access' AND provider_subject_id = ? AND subject_id = ? AND status = 'active')")
+            .bind(crypto.randomUUID(), WORKSPACE_ID, subject, subject, JSON.stringify({ provider: "cloudflare_access", account_member_id: verification.member.membershipId, cloudflare_user_id: verification.member.userId }), WORKSPACE_ID, subject, subject)
+        ]);
+      } else {
+        const refreshed = await env.DB.prepare("UPDATE organization_external_identities SET verified_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE organization_id = ? AND provider = 'cloudflare_access' AND provider_subject_id = ? AND subject_id = ? AND status = 'active'")
+          .bind(WORKSPACE_ID, subject, subject).run();
+        if (Number(refreshed.meta?.changes ?? 0) !== 1) return null;
+      }
+    }
+    const linked = await env.DB.prepare("SELECT e.subject_id, e.status AS identity_status, m.role, m.status AS membership_status FROM organization_external_identities e JOIN organization_memberships m ON m.organization_id = e.organization_id AND m.subject_id = e.subject_id WHERE e.organization_id = ? AND e.provider = 'cloudflare_access' AND e.provider_subject_id = ? LIMIT 1")
+      .bind(WORKSPACE_ID, subject).first<{ subject_id: string; identity_status: string; role: string; membership_status: string }>();
+    if (!linked || linked.subject_id !== subject || linked.identity_status !== "active" || linked.membership_status !== "active" ||
+        !["owner", "administrator", "operator", "viewer"].includes(linked.role)) return null;
+    return { workspaceId: WORKSPACE_ID, actorSubject: subject, provider: "cloudflare_access",
+      role: linked.role as WorkspaceIdentity["role"], email, ...(identity.name ? { name: identity.name } : {}) };
   } catch { return null; }
 }
 
@@ -459,9 +480,10 @@ export async function linkCloudflareAccessWorkspaceIdentity(
   env: Env, accessIdentity: AccessIdentity, verifiedGithubIdentity: WorkspaceIdentity
 ): Promise<WorkspaceIdentity | null> {
   const subject = accessIdentity.sub.trim();
-  if (!subject || subject.length > 255 || verifiedGithubIdentity.provider !== "github" ||
+  const email = typeof accessIdentity.email === "string" ? accessIdentity.email.trim().toLowerCase() : "";
+  if (!subject || subject.length > 255 || !email || verifiedGithubIdentity.provider !== "github" ||
       verifiedGithubIdentity.workspaceId !== WORKSPACE_ID || verifiedGithubIdentity.role !== "owner" ||
-      !/^github:\d{1,20}$/.test(verifiedGithubIdentity.actorSubject)) return null;
+      !/^github:\\d{1,20}$/.test(verifiedGithubIdentity.actorSubject)) return null;
   try {
     const organization = await env.DB.prepare("SELECT id, status FROM organizations WHERE id = ? LIMIT 1")
       .bind(WORKSPACE_ID).first<{ id: string; status: string }>();
@@ -469,16 +491,20 @@ export async function linkCloudflareAccessWorkspaceIdentity(
     const owner = await env.DB.prepare("SELECT role, status FROM organization_memberships WHERE organization_id = ? AND subject_id = ? LIMIT 1")
       .bind(WORKSPACE_ID, verifiedGithubIdentity.actorSubject).first<{ role: string; status: string }>();
     if (!owner || owner.role !== "owner" || owner.status !== "active") return null;
-    const mapped = await env.DB.prepare("SELECT subject_id FROM organization_external_identities WHERE organization_id = ? AND provider = 'cloudflare_access' AND provider_subject_id = ? LIMIT 1")
-      .bind(WORKSPACE_ID, subject).first<{ subject_id: string }>();
-    if (mapped && mapped.subject_id !== subject) return null;
+    const mapped = await env.DB.prepare("SELECT subject_id, status, verified_at FROM organization_external_identities WHERE organization_id = ? AND provider = 'cloudflare_access' AND provider_subject_id = ? LIMIT 1")
+      .bind(WORKSPACE_ID, subject).first<{ subject_id: string; status: string; verified_at: string | null }>();
+    if (mapped && (mapped.subject_id !== subject || mapped.status !== "active")) return null;
     const current = await env.DB.prepare("SELECT role, status FROM organization_memberships WHERE organization_id = ? AND subject_id = ? LIMIT 1")
       .bind(WORKSPACE_ID, subject).first<{ role: string; status: string }>();
     if (current && current.status !== "active") return null;
+    if (!mapped || !hasFreshCloudflareMembershipVerification(mapped.verified_at)) {
+      const verification = await verifyCloudflareAccountMembership(env, email);
+      if (verification.status !== "active") return null;
+    }
     const results = await env.DB.batch([
       env.DB.prepare("INSERT INTO organization_memberships (organization_id, subject_id, role, status, joined_at) SELECT ?, ?, 'owner', 'active', CURRENT_TIMESTAMP WHERE EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id = ? AND subject_id = ? AND role = 'owner' AND status = 'active') ON CONFLICT(organization_id, subject_id) DO UPDATE SET role = 'owner', updated_at = CURRENT_TIMESTAMP WHERE organization_memberships.status = 'active'")
         .bind(WORKSPACE_ID, subject, WORKSPACE_ID, verifiedGithubIdentity.actorSubject),
-      env.DB.prepare("INSERT INTO organization_external_identities (organization_id, provider, provider_subject_id, subject_id, status, verified_at) SELECT ?, 'cloudflare_access', ?, ?, 'active', CURRENT_TIMESTAMP WHERE EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id = ? AND subject_id = ? AND role = 'owner' AND status = 'active') ON CONFLICT(provider, provider_subject_id) DO UPDATE SET status = 'active', verified_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE organization_external_identities.organization_id = excluded.organization_id AND organization_external_identities.subject_id = excluded.subject_id")
+      env.DB.prepare("INSERT INTO organization_external_identities (organization_id, provider, provider_subject_id, subject_id, status, verified_at) SELECT ?, 'cloudflare_access', ?, ?, 'active', CURRENT_TIMESTAMP WHERE EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id = ? AND subject_id = ? AND role = 'owner' AND status = 'active') ON CONFLICT(provider, provider_subject_id) DO UPDATE SET verified_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE organization_external_identities.organization_id = excluded.organization_id AND organization_external_identities.subject_id = excluded.subject_id AND organization_external_identities.status = 'active'")
         .bind(WORKSPACE_ID, subject, subject, WORKSPACE_ID, subject),
       env.DB.prepare("INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, target_subject, details_json) SELECT ?, ?, ?, 'organization.identity.cloudflare_owner_linked', ?, ? WHERE EXISTS (SELECT 1 FROM organization_external_identities WHERE organization_id = ? AND provider = 'cloudflare_access' AND provider_subject_id = ? AND subject_id = ? AND status = 'active')")
         .bind(crypto.randomUUID(), WORKSPACE_ID, verifiedGithubIdentity.actorSubject, subject, JSON.stringify({ provider: "cloudflare_access", verified_by: "github_organization_owner" }), WORKSPACE_ID, subject, subject)
@@ -487,7 +513,7 @@ export async function linkCloudflareAccessWorkspaceIdentity(
     const linked = await env.DB.prepare("SELECT e.subject_id, e.status AS identity_status, m.role, m.status AS membership_status FROM organization_external_identities e JOIN organization_memberships m ON m.organization_id = e.organization_id AND m.subject_id = e.subject_id WHERE e.organization_id = ? AND e.provider = 'cloudflare_access' AND e.provider_subject_id = ? LIMIT 1")
       .bind(WORKSPACE_ID, subject).first<{ subject_id: string; identity_status: string; role: string; membership_status: string }>();
     if (!linked || linked.subject_id !== subject || linked.identity_status !== "active" || linked.membership_status !== "active" || linked.role !== "owner") return null;
-    return { workspaceId: WORKSPACE_ID, actorSubject: subject, provider: "cloudflare_access", role: "owner",
-      ...(accessIdentity.email ? { email: accessIdentity.email } : {}), ...(accessIdentity.name ? { name: accessIdentity.name } : {}) };
+    return { workspaceId: WORKSPACE_ID, actorSubject: subject, provider: "cloudflare_access", role: "owner", email,
+      ...(accessIdentity.name ? { name: accessIdentity.name } : {}) };
   } catch { return null; }
 }
