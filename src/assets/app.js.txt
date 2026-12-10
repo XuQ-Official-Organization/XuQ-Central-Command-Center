@@ -2335,7 +2335,7 @@ const renderNotifications = () => {
   list.innerHTML = state.notifications.length ? state.notifications.map((item) => {
     const unreadItem = !item.read_at;
     return '<article class="notification-row '+(unreadItem ? "notification-unread" : "")+'"><div class="notification-copy"><span class="notification-category">'+escapeHtml(String(item.category || "system").toUpperCase())+'</span><strong>'+escapeHtml(item.title)+'</strong><p>'+escapeHtml(item.message || "")+'</p><small>'+escapeHtml(item.created_at || "")+'</small></div>'+(unreadItem ? '<button class="secondary-button" type="button" data-notification-read="'+escapeHtml(item.id)+'">Mark read</button>' : '<span class="integration-state state-active">READ</span>')+'</article>';
-  }).join("") : '<div class="integration-empty">No notifications yet. New approval requests from other active Owners will appear here.</div>';
+  }).join("") : '<div class="integration-empty">No notifications yet. New approval requests and warning/critical monitoring incidents will appear here.</div>';
 };
 
 const loadNotifications = async () => {
