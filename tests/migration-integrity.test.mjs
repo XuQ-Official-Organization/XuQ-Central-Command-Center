@@ -107,7 +107,7 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
     assert.throws(
       () => database.prepare("UPDATE monitoring_incidents SET issue_code = ? WHERE id = ?")
         .run("security:promoted", "incident-promoted-to-security"),
-      /security incident assignee must be an active workspace member/
+      /monitoring incident identity is immutable/
     );
 
     database.prepare("INSERT INTO in_app_notifications (id, owner_id, recipient_subject, category, event_type, title, message, dedupe_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
