@@ -99,3 +99,17 @@ test("ambiguous duplicate account membership records fail closed", async () => {
     assert.deepEqual(await service.verifyCloudflareAccountMembership(env, "member@example.com"), { status: "unavailable" });
   } finally { globalThis.fetch = previousFetch; }
 });
+test("conflicting Cloudflare membership and account-user email claims fail closed", async () => {
+  const service = await load();
+  const previousFetch = globalThis.fetch;
+  const row = member("member@example.com", "a");
+  row.user.email = "different@example.com";
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    success: true,
+    result: [row],
+    result_info: { total_count: 1, page: 1, per_page: 50 }
+  }), { status: 200 });
+  try {
+    assert.deepEqual(await service.verifyCloudflareAccountMembership(env, "member@example.com"), { status: "unavailable" });
+  } finally { globalThis.fetch = previousFetch; }
+});
