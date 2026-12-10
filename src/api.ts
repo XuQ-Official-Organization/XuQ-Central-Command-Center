@@ -28,7 +28,7 @@ import { backfillKnowledgeSearchIndex, createKnowledgeDocument, getKnowledgeDocu
 import { getAnalyticsOverview, getProjectAnalytics } from "./operations/analytics-service";
 import { captureAnalyticsSnapshot, listAnalyticsSnapshots } from "./operations/analytics-snapshot-service";
 import { getMonitoringOverview } from "./operations/monitoring-service";
-import { createSecurityIncidentFromCorrelatedEvent, evaluateMonitoringIncidents, listMonitoringIncidents, listSecurityIncidents, listMonitoringIncidentEvents, updateMonitoringIncident } from "./operations/monitoring-incident-service";
+import { addSecurityIncidentNote, assignSecurityIncident, createSecurityIncidentFromCorrelatedEvent, evaluateMonitoringIncidents, listMonitoringIncidents, listSecurityIncidents, listMonitoringIncidentEvents, updateMonitoringIncident } from "./operations/monitoring-incident-service";
 import type { MonitoringIncidentStatus } from "./operations/monitoring-incident-service";
 import { createOrchestrationPlan, listOrchestrationEvents, listOrchestrationPlans, simulateOrchestrationPlan, updateOrchestrationPlanStatus } from "./operations/orchestration-service";
 import type { OrchestrationStatus } from "./operations/orchestration-service";
@@ -3055,6 +3055,44 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       .bind(securityIncidentEventsMatch[1], ownerId).first<{ id: string }>();
     if (!incident) return json({ error: "Security incident not found." }, 404);
     return json({ events: await listMonitoringIncidentEvents(env, ownerId, incident.id) });
+  }
+
+  const securityIncidentAssignMatch = path.match(/^\/api\/security\/incidents\/([\w-]+)\/assign$/);
+  if (securityIncidentAssignMatch && request.method === "POST") {
+    if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request);
+    if (!body || !Object.prototype.hasOwnProperty.call(body, "assigned_to_subject")) {
+      return json({ error: "Choose an active workspace member or null to unassign." }, 400);
+    }
+    const assignee = body.assigned_to_subject === null || body.assigned_to_subject === ""
+      ? null : cleanText(body.assigned_to_subject, 256);
+    if (body.assigned_to_subject && !assignee) return json({ error: "The assignee identity is invalid." }, 400);
+    try {
+      const incident = await assignSecurityIncident(env, ownerId, actorSubject, securityIncidentAssignMatch[1], assignee);
+      return incident ? json({ incident }) : json({ error: "Security incident not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        security_incident_assignee_not_active: "The assignee must be an active member of this workspace.",
+        security_incident_assignment_closed: "Resolved security incidents cannot be reassigned.",
+        security_incident_assignment_conflict: "The incident changed in another request. Refresh and retry."
+      };
+      return json({ error: messages[code] ?? "The security incident assignment could not be updated." }, code === "security_incident_assignment_conflict" ? 409 : 400);
+    }
+  }
+
+  const securityIncidentNoteMatch = path.match(/^\/api\/security\/incidents\/([\w-]+)\/notes$/);
+  if (securityIncidentNoteMatch && request.method === "POST") {
+    if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request);
+    const note = body ? cleanText(body.note, 2000) : "";
+    if (!note) return json({ error: "Enter an investigation note of up to 2,000 characters." }, 400);
+    try {
+      const event = await addSecurityIncidentNote(env, ownerId, actorSubject, securityIncidentNoteMatch[1], note);
+      return event ? json({ event }, 201) : json({ error: "Security incident not found." }, 404);
+    } catch {
+      return json({ error: "The investigation note could not be recorded." }, 400);
+    }
   }
 
   const securityIncidentMatch = path.match(/^\/api\/security\/incidents\/([\w-]+)$/);
