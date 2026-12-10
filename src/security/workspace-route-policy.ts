@@ -37,7 +37,10 @@ const isOwnerOnlyOperation = (method: string, path: string): boolean => {
 
 const isViewerAllowedOperation = (method: string, path: string): boolean =>
   method.toUpperCase() === "POST" &&
-  (path === "/api/import/preview" || path === "/api/organization-invitations/accept");
+  (path === "/api/import/preview" ||
+    path === "/api/organization-invitations/accept" ||
+    path === "/api/notifications/read-all" ||
+    /^\/api\/notifications\/[\w-]+\/read$/.test(path));
 
 const isAdministratorOperation = (method: string, path: string): boolean => {
   const verb = method.toUpperCase();
