@@ -197,7 +197,7 @@ The entries below reproduce the current matrix's per-capability status, evidence
 - **Database/integration:** Migration 0022 stores owner-scoped notification preferences; no delivery/outbox store established
 - **Security/audit:** Owner-scoped preference reads/writes; UI explicitly states email and push delivery are not configured
 - **Tests:** `tests/admin-control-plane.test.mjs` and `tests/administration.test.mjs` cover preference schema, validation, API and UI wiring
-- **Runtime/release evidence:** Preference persistence is source/test covered; task, approval, incident, announcement and Automation lifecycle notification generation plus recipient-scoped inbox are implemented; security-event routing, external delivery channels, retries, subscriptions and authenticated runtime acceptance remain incomplete.
+- **Runtime/release evidence:** Preference persistence is source/test covered; task, approval, incident, announcement and Automation lifecycle notification generation plus recipient-scoped inbox are implemented; failed provider health checks now emit best-effort security alerts to other active Owners/Administrators. Broader security-event correlation, external delivery channels, retries, subscriptions and authenticated runtime acceptance remain incomplete.
 - **Blocker / next action:** Recipient-scoped in-app notification and inbox workflows now exist; complete event coverage, per-user preferences, external delivery and authenticated runtime acceptance remain incomplete.
 
 #### 12. Operational Timeline — Partial
