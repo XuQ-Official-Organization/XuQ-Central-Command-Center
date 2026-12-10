@@ -170,7 +170,7 @@ test("published announcements notify other active workspace members with dedupli
   assert.doesNotMatch(calls[1].sql, /m\.role =/);
   assert.deepEqual(calls[1].values, ["workspace-1", "owner-a"]);
   assert.match(batches[0][0].sql, /'announcements', 'announcement\.published'/);
-  assert.match(batches[0][0].sql, /announcement:/);
+  assert.equal(batches[0][0].values[5], "announcement:announcement-1:published");
 });
 
 test("disabled announcement preference suppresses workspace announcement delivery", async () => {
