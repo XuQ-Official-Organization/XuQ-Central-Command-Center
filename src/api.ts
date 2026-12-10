@@ -3049,7 +3049,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     }
   }
 
-  const securityIncidentEventsMatch = path.match(/^\\/api\\/security\\/incidents\\/([\\w-]+)\\/events$/);
+  const securityIncidentEventsMatch = path.match(/^\/api\/security\/incidents\/([\w-]+)\/events$/);
   if (securityIncidentEventsMatch && request.method === "GET") {
     const incident = await env.DB.prepare("SELECT id FROM monitoring_incidents WHERE id = ? AND owner_id = ? AND issue_code LIKE 'security:%'")
       .bind(securityIncidentEventsMatch[1], ownerId).first<{ id: string }>();
@@ -3057,7 +3057,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     return json({ events: await listMonitoringIncidentEvents(env, ownerId, incident.id) });
   }
 
-  const securityIncidentMatch = path.match(/^\\/api\\/security\\/incidents\\/([\\w-]+)$/);
+  const securityIncidentMatch = path.match(/^\/api\/security\/incidents\/([\w-]+)$/);
   if (securityIncidentMatch && request.method === "PATCH") {
     if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
     const body = await readSmallJson(request);
