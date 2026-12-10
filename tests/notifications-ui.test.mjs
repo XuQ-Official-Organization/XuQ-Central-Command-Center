@@ -31,3 +31,19 @@ test("published browser asset stays byte-for-byte synchronized with source", asy
   ]);
   assert.equal(asset, app);
 });
+
+test("workspace announcements feed and manager composer are wired into Notifications and Administration", async () => {
+  const [html, app] = await Promise.all([
+    readFile(new URL("../public/index.html", import.meta.url), "utf8"),
+    readFile(new URL("../public/app.js", import.meta.url), "utf8")
+  ]);
+  assert.match(html, /id="announcements-list"/);
+  assert.match(html, /id="announcement-form"/);
+  assert.match(html, /id="admin-announcements-list"/);
+  assert.match(html, /name="announcements"/);
+  assert.match(app, /const loadAnnouncements = async/);
+  assert.match(app, /api\("\/api\/announcements"\)/);
+  assert.match(app, /data-announcement-action/);
+  assert.match(app, /api\("\/api\/announcements"\s*,\s*\{\s*method: "POST"/);
+  assert.match(app, /Workspace announcement draft saved|Announcement draft saved/);
+});
