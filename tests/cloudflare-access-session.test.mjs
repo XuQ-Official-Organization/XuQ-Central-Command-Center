@@ -19,7 +19,7 @@ const parseCookie = (header, name) => {
   return match?.[1] ?? "";
 };
 const makeDb = () => {
-  const store = { cloudflareSession: null, githubRevoked: false, cloudflareRevoked: false, auditEvents: [] };
+  const store = { cloudflareSession: null, githubRevoked: false, cloudflareRevoked: false, identityVerificationInvalidated: false, auditEvents: [] };
   const DB = {
     prepare(sql) {
       const statement = {
@@ -63,6 +63,7 @@ const makeDb = () => {
       for (const statement of statements) {
         if (statement.sql.includes("UPDATE cloudflare_access_sessions")) store.cloudflareRevoked = true;
         if (statement.sql.includes("INSERT INTO organization_audit_events")) store.auditEvents.push(statement.values);
+        if (statement.sql.includes("UPDATE organization_external_identities") && statement.sql.includes("datetime")) store.identityVerificationInvalidated = true;
       }
       return statements.map(() => ({ meta: { changes: 1 } }));
     }
@@ -152,6 +153,7 @@ test("Cloudflare account-member removal revokes stale sessions and writes an aud
       assert.equal(await service.authenticateCloudflareAccessSession(request, env), null);
       assert.equal(store.cloudflareRevoked, status === "not_member");
       assert.equal(store.auditEvents.length, status === "not_member" ? 1 : 0);
+      assert.equal(store.identityVerificationInvalidated, status === "not_member");
     } finally {
       delete globalThis.__cloudflareMembershipVerification;
     }
