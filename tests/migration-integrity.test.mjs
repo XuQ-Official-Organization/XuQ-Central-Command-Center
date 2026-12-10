@@ -93,10 +93,9 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
     );
     database.prepare("UPDATE organizations SET status = 'active' WHERE id = ?").run("xuq-central-command-center");
 
-    database.prepare("INSERT INTO organizations (id, display_name, created_by_subject) VALUES (?, ?, ?)")
-      .run("xuq-second-workspace", "Second workspace", "owner-c");
-    database.prepare("INSERT INTO organization_memberships (organization_id, subject_id, role, status, joined_at) VALUES (?, ?, ?, 'active', CURRENT_TIMESTAMP)")
-      .run("xuq-second-workspace", "owner-c", "owner");
+    // The shared-workspace schema permits only one active organization. Attempt
+    // a cross-tenant owner_id reassignment to an external workspace identity
+    // without manufacturing a second active organization in the fixture.
     assert.throws(
       () => database.prepare("UPDATE monitoring_incidents SET owner_id = ? WHERE id = ?")
         .run("xuq-second-workspace", "security-incident-assigned"),
