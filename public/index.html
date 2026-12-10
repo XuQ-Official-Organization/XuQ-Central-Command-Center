@@ -52,6 +52,7 @@
         <button class="nav-item" data-view="emergency"><span class="nav-icon">!</span><span>Emergency Ops</span></button>
         <button class="nav-item" data-view="analytics"><span class="nav-icon">▥</span><span>Analytics</span></button>
         <button class="nav-item" data-view="approvals"><span class="nav-icon">✓</span><span>Approvals</span></button>
+        <button class="nav-item" data-view="notifications"><span class="nav-icon">♢</span><span>Notifications</span><span class="nav-count" id="nav-notification-count" hidden>0</span></button>
         <button class="nav-item" data-view="admin"><span class="nav-icon">⚙</span><span>Administration</span></button>
       </nav>
       <div class="side-divider"></div>
@@ -84,6 +85,7 @@
             <button id="github-sign-out" class="secondary-button auth-link" type="button" hidden>Sign out</button>
           </div>
           <button id="theme-toggle" class="icon-button" aria-label="Switch color theme" title="Switch color theme"><span aria-hidden="true">◐</span></button>
+          <button id="notifications-button" class="icon-button notification-button" type="button" aria-label="Open notifications" title="Notifications">♢<span id="notifications-count" class="notification-count" hidden>0</span></button>
           <button id="add-project" class="primary-button"><span class="plus">＋</span><span>New project</span></button>
           <button id="add-task" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New task</span></button>
           <button id="add-agent" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New agent</span></button>
@@ -858,6 +860,22 @@
         </section>
       </section>
 
+      <section id="notifications-section" class="notifications-section" hidden aria-labelledby="notifications-title">
+        <div class="integrations-heading">
+          <div><span class="section-kicker">WORKSPACE ACTIVITY</span><h2 id="notifications-title">Notifications</h2><p>In-app alerts for exact approval requests addressed to other active workspace Owners.</p></div>
+          <div class="approval-heading-actions"><button id="mark-all-notifications-read" class="secondary-button" type="button">Mark all as read</button><button id="refresh-notifications" class="secondary-button" type="button">↻ Refresh</button></div>
+        </div>
+        <div id="notifications-notice" class="notice" role="status" aria-live="polite"></div>
+        <div id="notifications-summary" class="integration-summary">
+          <div class="integration-summary-card"><span>UNREAD</span><strong id="notifications-unread-summary">—</strong></div>
+          <div class="integration-summary-card"><span>INBOX</span><strong id="notifications-total-summary">—</strong></div>
+        </div>
+        <section class="integration-block">
+          <div class="integration-block-heading"><div><h3>Recent notifications</h3><p>Each notification is private to its intended active workspace member.</p></div></div>
+          <div id="notifications-list" class="integration-list"><div class="loading">Loading notifications…</div></div>
+        </section>
+      </section>
+
       <dialog id="approval-request-dialog" aria-labelledby="approval-request-title">
         <div class="dialog-head">
           <div><div class="eyebrow">EXPLICIT ACTION APPROVAL</div><h2 id="approval-request-title">New approval request</h2><p class="dialog-intro">Approval does not execute the action. This creates a review record only; it does not run a deployment, database change, paid AI call, or external execution.</p></div>
@@ -1008,6 +1026,7 @@
       <button class="mobile-module-link" type="button" data-view="emergency"><span class="mobile-module-icon">!</span><span class="mobile-module-copy"><strong>Emergency Ops</strong><small>Incident command and response visibility</small></span></button>
       <button class="mobile-module-link" type="button" data-view="analytics"><span class="mobile-module-icon">▥</span><span class="mobile-module-copy"><strong>Analytics</strong><small>Workspace analytics</small></span></button>
       <button class="mobile-module-link" type="button" data-view="approvals"><span class="mobile-module-icon">✓</span><span class="mobile-module-copy"><strong>Approvals</strong><small>Owner review queue</small></span></button>
+      <button class="mobile-module-link" type="button" data-view="notifications"><span class="mobile-module-icon">♢</span><span class="mobile-module-copy"><strong>Notifications</strong><small>In-app approval alerts</small></span></button>
       <button class="mobile-module-link" type="button" data-view="admin"><span class="mobile-module-icon">⚙</span><span class="mobile-module-copy"><strong>Administration</strong><small>Workspace preferences</small></span></button>
     </nav>
   </dialog>
