@@ -258,29 +258,43 @@ const automationScheduleKey = (config: AutomationScheduleConfig): string =>
     config.frequency === "monthly" ? config.day_of_month : ""].join("|");
 export const findAutomationScheduleConflicts = (
   triggers: AutomationScheduleTriggerRecord[]
-): { conflicts: AutomationScheduleConflict[]; invalid_schedule_count: number } => {
+): { conflicts: AutomationScheduleConflict[]; invalid_schedule_count: number; conflict_count: number; conflicts_truncated: boolean } => {
   const normalized = triggers.flatMap((trigger) => {
     try {
       const config = normalizeAutomationScheduleConfig(JSON.parse(trigger.config_json));
       return [{ trigger, config, key: automationScheduleKey(config) }];
     } catch { return []; }
   }).sort((a, b) => a.trigger.id.localeCompare(b.trigger.id));
+  const groups = new Map<string, typeof normalized>();
+  for (const item of normalized) {
+    const group = groups.get(item.key) ?? [];
+    group.push(item);
+    groups.set(item.key, group);
+  }
   const conflicts: AutomationScheduleConflict[] = [];
-  for (let i = 0; i < normalized.length; i += 1) {
-    for (let j = i + 1; j < normalized.length; j += 1) {
-      const a = normalized[i]!;
-      const b = normalized[j]!;
-      if (a.key !== b.key) continue;
-      conflicts.push({
-        schedule_key: a.key,
-        frequency: a.config.frequency,
-        time_utc: a.config.time_utc,
-        trigger_a: { id: a.trigger.id, workflow_id: a.trigger.workflow_id, workflow_name: a.trigger.workflow_name },
-        trigger_b: { id: b.trigger.id, workflow_id: b.trigger.workflow_id, workflow_name: b.trigger.workflow_name }
-      });
+  let conflict_count = 0;
+  for (const [key, group] of [...groups.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    conflict_count += group.length * (group.length - 1) / 2;
+    for (let i = 0; i < group.length && conflicts.length < 100; i += 1) {
+      for (let j = i + 1; j < group.length && conflicts.length < 100; j += 1) {
+        const a = group[i]!;
+        const b = group[j]!;
+        conflicts.push({
+          schedule_key: key,
+          frequency: a.config.frequency,
+          time_utc: a.config.time_utc,
+          trigger_a: { id: a.trigger.id, workflow_id: a.trigger.workflow_id, workflow_name: a.trigger.workflow_name },
+          trigger_b: { id: b.trigger.id, workflow_id: b.trigger.workflow_id, workflow_name: b.trigger.workflow_name }
+        });
+      }
     }
   }
-  return { conflicts, invalid_schedule_count: triggers.length - normalized.length };
+  return {
+    conflicts,
+    invalid_schedule_count: triggers.length - normalized.length,
+    conflict_count,
+    conflicts_truncated: conflict_count > conflicts.length
+  };
 };
 export async function getAutomationScheduleConflicts(
   env: Env, ownerId: string, workflowId: string
@@ -289,12 +303,19 @@ export async function getAutomationScheduleConflicts(
     .bind(workflowId, ownerId).first<{ id: string }>();
   if (!workflow) throw new Error("automation_workflow_not_found");
   const result = await env.DB.prepare(
-    "SELECT t.id, t.workflow_id, w.name AS workflow_name, t.config_json FROM automation_triggers t JOIN automation_workflows w ON w.id = t.workflow_id AND w.owner_id = t.owner_id WHERE t.owner_id = ? AND t.trigger_type = 'schedule' ORDER BY t.id"
+    "SELECT t.id, t.workflow_id, w.name AS workflow_name, t.config_json FROM automation_triggers t JOIN automation_workflows w ON w.id = t.workflow_id AND w.owner_id = t.owner_id WHERE t.owner_id = ? AND t.trigger_type = 'schedule' ORDER BY t.id LIMIT 1001"
   ).bind(ownerId).all<AutomationScheduleTriggerRecord>();
-  const analysis = findAutomationScheduleConflicts(result.results ?? []);
+  const rows = result.results ?? [];
+  const analysisTruncated = rows.length > 1000;
+  const analysis = findAutomationScheduleConflicts(rows.slice(0, 1000));
+  const conflicts = analysis.conflicts.filter((item) =>
+    item.trigger_a.workflow_id === workflowId || item.trigger_b.workflow_id === workflowId);
   return {
-    conflicts: analysis.conflicts.filter((item) =>
-      item.trigger_a.workflow_id === workflowId || item.trigger_b.workflow_id === workflowId),
+    conflicts,
+    conflict_count: analysis.conflict_count,
+    conflicts_truncated: analysis.conflicts_truncated,
+    analysis_truncated: analysisTruncated,
+    scanned_schedule_count: Math.min(rows.length, 1000),
     invalid_schedule_count: analysis.invalid_schedule_count
   };
 }
