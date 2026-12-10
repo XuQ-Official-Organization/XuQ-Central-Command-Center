@@ -89,7 +89,7 @@ function buildRestoreStatements(
     sourceSha256, approval.nowIso, ownerId, approval.approverId
   ));
   statements.push(env.DB.prepare(
-    "INSERT INTO backup_restore_receipts (id, owner_id, idempotency_key, source_sha256, result_json) SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM action_approvals WHERE id = ? AND owner_id = ? AND requester_id = ? AND approver_id = ? AND action = 'backup.restore' AND target_type = 'backup' AND target_id = ? AND risk_level = 'production' AND environment = 'production' AND status = 'consumed' AND consumed_by = ? AND consumed_at = ?)"
+    "INSERT INTO backup_restore_receipts (id, owner_id, idempotency_key, source_sha256, result_json) SELECT ?, ?, ?, ?, ? WHERE changes() = 1 AND EXISTS (SELECT 1 FROM action_approvals WHERE id = ? AND owner_id = ? AND requester_id = ? AND approver_id = ? AND action = 'backup.restore' AND target_type = 'backup' AND target_id = ? AND risk_level = 'production' AND environment = 'production' AND status = 'consumed' AND consumed_by = ? AND consumed_at = ?)"
   ).bind(
     crypto.randomUUID(), ownerId, idempotencyKey, sourceSha256, JSON.stringify({ ...result, replayed: false }),
     approval.id, ownerId, actorId, approval.approverId, sourceSha256, actorId, approval.nowIso
