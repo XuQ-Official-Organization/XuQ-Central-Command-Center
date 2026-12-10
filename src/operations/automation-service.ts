@@ -28,6 +28,7 @@ export interface AutomationStepInput {
   condition?: Record<string, unknown>;
   timeout_ms?: number;
   retry_limit?: number;
+  depends_on?: number[];
 }
 interface NormalizedStep {
   action_type: string;
@@ -36,10 +37,45 @@ interface NormalizedStep {
   condition: Record<string, unknown>;
   timeout_ms: number;
   retry_limit: number;
+  depends_on: number[];
+}
+export interface AutomationDependencyAnalysis {
+  step_count: number;
+  execution_order: number[];
+  steps: Array<{ step_number: number; depends_on: number[]; status: "ready" | "blocked"; reason: string | null }>;
+  valid: boolean;
+}
+export function analyzeAutomationDependencies(steps: Array<{ depends_on?: number[]; risk_level?: AutomationRisk }>): AutomationDependencyAnalysis {
+  if (!Array.isArray(steps) || steps.length < 1 || steps.length > 25) throw new Error("automation_steps_invalid");
+  const incoming = steps.map((step, index) => {
+    const deps = step.depends_on ?? [];
+    if (!Array.isArray(deps) || deps.length > 24 || deps.some((dep) => !Number.isInteger(dep) || dep < 1 || dep > steps.length || dep === index + 1) || new Set(deps).size !== deps.length) {
+      throw new Error("automation_dependencies_invalid");
+    }
+    return [...deps].sort((a, b) => a - b);
+  });
+  const remaining = new Set(steps.map((_, index) => index + 1));
+  const order: number[] = [];
+  while (remaining.size) {
+    const next = [...remaining].filter((number) => incoming[number - 1].every((dep) => !remaining.has(dep))).sort((a, b) => a - b)[0];
+    if (!next) throw new Error("automation_dependency_cycle");
+    remaining.delete(next);
+    order.push(next);
+  }
+  const byNumber = new Map(order.map((number) => [number, steps[number - 1]]));
+  const blocked = new Set<number>();
+  const analysisSteps = order.map((number) => {
+    const deps = incoming[number - 1];
+    const blockedDependency = deps.find((dep) => blocked.has(dep) || (byNumber.get(dep)?.risk_level ?? "read") !== "read");
+    const status = blockedDependency ? "blocked" as const : "ready" as const;
+    if (status === "blocked") blocked.add(number);
+    return { step_number: number, depends_on: deps, status, reason: blockedDependency ? "Depends on a step requiring approval or blocked by a prerequisite." : null };
+  });
+  return { step_count: steps.length, execution_order: order, steps: analysisSteps, valid: true };
 }
 const normalizeSteps = (input: AutomationStepInput[]): NormalizedStep[] => {
   if (!Array.isArray(input) || input.length < 1 || input.length > 25) throw new Error("automation_steps_invalid");
-  return input.map((step) => {
+  const normalized = input.map((step) => {
     if (!step || typeof step.action_type !== "string" || !Object.hasOwn(ACTION_RISKS, step.action_type)) {
       throw new Error("automation_action_invalid");
     }
@@ -56,9 +92,12 @@ const normalizeSteps = (input: AutomationStepInput[]): NormalizedStep[] => {
       payload,
       condition,
       timeout_ms: timeout,
-      retry_limit: retries
+      retry_limit: retries,
+      depends_on: Array.isArray(step.depends_on) ? step.depends_on : []
     };
   });
+  analyzeAutomationDependencies(normalized);
+  return normalized;
 };
 const validateAutomationReferences = async (env: Env, ownerId: string, steps: NormalizedStep[]): Promise<void> => {
   for (const step of steps) {
@@ -115,7 +154,7 @@ export async function createAutomationWorkflow(
   if (description.length > 2000) throw new Error("automation_description_invalid");
   const steps = normalizeSteps(input.steps);
   await validateAutomationReferences(env, ownerId, steps);
-  const definition = { schema_version: 1, steps };
+  const definition = { schema_version: 2, steps };
   const definitionJson = JSON.stringify(definition);
   const definitionHash = await hashDefinition(definitionJson);
   const workflowId = crypto.randomUUID();
@@ -156,7 +195,7 @@ export async function createAutomationVersion(
   if (!["draft", "paused"].includes(workflow.status)) throw new Error("automation_version_requires_paused_workflow");
   const steps = normalizeSteps(stepInputs);
   await validateAutomationReferences(env, ownerId, steps);
-  const definitionJson = JSON.stringify({ schema_version: 1, steps });
+  const definitionJson = JSON.stringify({ schema_version: 2, steps });
   const definitionHash = await hashDefinition(definitionJson);
   const nextVersion = workflow.current_version + 1;
   const versionId = crypto.randomUUID();
@@ -330,6 +369,17 @@ export async function getAutomationScheduleConflicts(
     invalid_schedule_count: analysis.invalid_schedule_count
   };
 }
+export async function getAutomationDependencyAnalysis(env: Env, ownerId: string, workflowId: string): Promise<AutomationDependencyAnalysis> {
+  const workflow = await env.DB.prepare(
+    "SELECT v.definition_json FROM automation_workflows w JOIN automation_versions v ON v.owner_id = w.owner_id AND v.workflow_id = w.id AND v.version_number = w.current_version WHERE w.id = ? AND w.owner_id = ?"
+  ).bind(workflowId, ownerId).first<{ definition_json: string }>();
+  if (!workflow) throw new Error("automation_workflow_not_found");
+  let parsed: { steps?: AutomationStepInput[] };
+  try { parsed = JSON.parse(workflow.definition_json); } catch { throw new Error("automation_definition_invalid"); }
+  const steps = normalizeSteps(parsed.steps ?? []);
+  return analyzeAutomationDependencies(steps);
+}
+
 export async function createAutomationTrigger(
   env: Env, ownerId: string, actorId: string, workflowId: string,
   triggerType: AutomationTriggerType, config: Record<string, unknown>
@@ -382,9 +432,9 @@ export async function planAutomationRun(
       "INSERT INTO automation_runs (id, owner_id, workflow_id, version_id, version_number, status, execution_mode, idempotency_key, step_count, requires_approval, created_by) VALUES (?, ?, ?, ?, ?, 'planned', 'dry_run', ?, ?, ?, ?)"
     ).bind(runId, ownerId, workflowId, workflow.version_id, workflow.current_version, key, steps.length, requiresApproval ? 1 : 0, actorId),
     ...steps.map((step, index) => env.DB.prepare(
-      "INSERT INTO automation_run_steps (id, owner_id, run_id, step_number, action_type, risk_level, timeout_ms, retry_limit, condition_json, payload_json, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      "INSERT INTO automation_run_steps (id, owner_id, run_id, step_number, action_type, risk_level, timeout_ms, retry_limit, condition_json, payload_json, dependency_json, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
     ).bind(crypto.randomUUID(), ownerId, runId, index + 1, step.action_type, step.risk_level, step.timeout_ms, step.retry_limit,
-      JSON.stringify(step.condition), JSON.stringify(step.payload), step.risk_level === "read" ? "planned" : "blocked")),
+      JSON.stringify(step.condition), JSON.stringify(step.payload), JSON.stringify(step.depends_on), step.risk_level === "read" ? "planned" : "blocked")),
     env.DB.prepare(
       "INSERT INTO automation_events (id, owner_id, workflow_id, run_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, 'automation.run.planned', ?)"
     ).bind(crypto.randomUUID(), ownerId, workflowId, runId, actorId, JSON.stringify({ step_count: steps.length, requires_approval: requiresApproval, execution_mode: "dry_run" }))
