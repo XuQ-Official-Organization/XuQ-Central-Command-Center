@@ -44,6 +44,8 @@ test("workspace announcements feed and manager composer are wired into Notificat
   assert.match(app, /const loadAnnouncements = async/);
   assert.match(app, /api\("\/api\/announcements"\)/);
   assert.match(app, /data-announcement-action/);
-  assert.match(app, /api\("\/api\/announcements"\s*,\s*\{\s*method: "POST"/);
+  assert.match(app, /editingId \? "PATCH" : "POST"/);
+  assert.match(app, /announcement_id/);
+  assert.match(app, /announcement-cancel-edit/);
   assert.match(app, /Workspace announcement draft saved|Announcement draft saved/);
 });
