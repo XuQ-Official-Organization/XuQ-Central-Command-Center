@@ -6,7 +6,9 @@ import { readFile } from "node:fs/promises";
 const APP_ORIGIN = "https://xuq-central-command-center.xuq-official.workers.dev";
 let moduleCounter = 0;
 const load = async () => {
-  const source = await readFile(new URL("../src/cloudflare-access-session.ts", import.meta.url), "utf8");
+  const source = (await readFile(new URL("../src/cloudflare-access-session.ts", import.meta.url), "utf8"))
+    .replace('import { verifyCloudflareAccountMembership } from "./cloudflare-account-membership";',
+      'const verifyCloudflareAccountMembership = async () => globalThis.__cloudflareMembershipVerification ?? ({ status: "unavailable" });');
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
   }).outputText;
@@ -35,6 +37,7 @@ const makeDb = () => {
               role: "operator",
               membership_status: "active",
               identity_status: "active",
+              identity_verified_at: new Date().toISOString(),
               organization_status: "active",
               revoked_at: null
             };
