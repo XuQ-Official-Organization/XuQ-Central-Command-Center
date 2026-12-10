@@ -21,7 +21,7 @@ BEGIN
 END;
 
 CREATE TRIGGER IF NOT EXISTS security_incident_assignee_active_update
-BEFORE UPDATE OF assigned_to_subject ON monitoring_incidents
+BEFORE UPDATE OF assigned_to_subject, owner_id, issue_code ON monitoring_incidents
 WHEN NEW.issue_code LIKE 'security:%'
   AND NEW.assigned_to_subject IS NOT NULL
   AND NOT EXISTS (
