@@ -246,6 +246,7 @@ test("Automation schedule conflict endpoint and UI control are wired without ena
   const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
   assert.ok(api.includes("/schedule-conflicts"));
   assert.ok(api.includes("getAutomationScheduleConflicts"));
+  assert.ok(api.includes("automation_schedule_config_invalid"));
   assert.ok(app.includes("data-check-automation-schedules"));
   assert.ok(app.includes("/schedule-conflicts"));
   assert.ok(app.includes("Triggers remain disabled."));
