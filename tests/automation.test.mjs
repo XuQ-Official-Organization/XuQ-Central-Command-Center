@@ -245,6 +245,7 @@ test("Automation schedule conflict endpoint and UI control are wired without ena
   const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
   const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
   assert.ok(api.includes("/schedule-conflicts"));
+  assert.ok(api.includes("/dependency-analysis"));
   assert.ok(api.includes("getAutomationScheduleConflicts"));
   assert.ok(api.includes("automation_schedule_config_invalid"));
   assert.ok(app.includes("data-check-automation-schedules"));
@@ -304,6 +305,6 @@ test("Automation dependency analysis validates references, rejects cycles, and c
     { risk_level: "provider_write", depends_on: [] },
     { risk_level: "read", depends_on: [1] }
   ]);
-  assert.equal(blocked.steps[0].status, "ready");
+  assert.equal(blocked.steps[0].status, "blocked");
   assert.equal(blocked.steps[1].status, "blocked");
 });
