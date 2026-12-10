@@ -362,7 +362,7 @@ export async function handleGitHubOAuthCallback(request: Request, env: Env): Pro
     ]);
   } catch (error) {
     const codeValue = error instanceof Error ? error.message : "";
-    const destination = codeValue === "github_identity_not_owner" || codeValue === "github_identity_not_authorized"
+    const destination = ["github_identity_not_owner", "github_identity_not_authorized", "github_identity_mapping_blocked", "github_membership_blocked"].includes(codeValue)
       ? "/?auth=denied"
       : codeValue === "github_identity_upstream_unavailable"
         ? "/?auth=upstream_error"
