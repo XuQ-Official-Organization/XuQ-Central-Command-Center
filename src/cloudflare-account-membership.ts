@@ -77,9 +77,10 @@ export async function verifyCloudflareAccountMembership(
         if (!value || typeof value !== "object") return { status: "unavailable" };
         const member = value as CloudflareMemberRow;
         if (member.status !== "accepted") continue;
-        const memberEmail = typeof member.email === "string"
-          ? member.email.trim().toLowerCase()
-          : typeof member.user?.email === "string" ? member.user.email.trim().toLowerCase() : "";
+        const contactEmail = typeof member.email === "string" ? member.email.trim().toLowerCase() : "";
+        const accountEmail = typeof member.user?.email === "string" ? member.user.email.trim().toLowerCase() : "";
+        if (contactEmail && accountEmail && contactEmail !== accountEmail) return { status: "unavailable" };
+        const memberEmail = contactEmail || accountEmail;
         if (memberEmail !== email) continue;
         if (!validCloudflareId(member.id) || !validCloudflareId(member.user?.id)) {
           return { status: "unavailable" };
