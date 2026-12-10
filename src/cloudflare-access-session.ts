@@ -94,7 +94,10 @@ export async function authenticateCloudflareAccessSession(
             env.DB.prepare("UPDATE cloudflare_access_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE session_hash = ? AND revoked_at IS NULL")
               .bind(sessionHash),
             env.DB.prepare("INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, target_subject, details_json) SELECT ?, ?, ?, 'organization.membership.cloudflare_account_member_removed', ?, ? WHERE changes() = 1")
-              .bind(crypto.randomUUID(), row.organization_id, row.actor_subject, row.actor_subject, JSON.stringify({ provider: "cloudflare_access", reason: "account_membership_not_found" }))
+              .bind(crypto.randomUUID(), row.organization_id, row.actor_subject, row.actor_subject, JSON.stringify({ provider: "cloudflare_access", reason: "account_membership_not_found" })),
+            // Invalidate the short membership cache so an immediate re-login cannot reuse stale approval.
+            env.DB.prepare("UPDATE organization_external_identities SET verified_at = datetime('now', '-2 minutes'), updated_at = CURRENT_TIMESTAMP WHERE organization_id = ? AND provider = 'cloudflare_access' AND provider_subject_id = ? AND subject_id = ? AND status = 'active'")
+              .bind(row.organization_id, row.actor_subject, row.actor_subject)
           ]);
         }
         return null;
