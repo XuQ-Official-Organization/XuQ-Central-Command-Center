@@ -316,8 +316,8 @@ export async function getAutomationScheduleConflicts(
     .bind(workflowId, ownerId).first<{ id: string }>();
   if (!workflow) throw new Error("automation_workflow_not_found");
   const result = await env.DB.prepare(
-    "SELECT t.id, t.workflow_id, w.name AS workflow_name, t.config_json FROM automation_triggers t JOIN automation_workflows w ON w.id = t.workflow_id AND w.owner_id = t.owner_id WHERE t.owner_id = ? AND t.trigger_type = 'schedule' ORDER BY t.id LIMIT 1001"
-  ).bind(ownerId).all<AutomationScheduleTriggerRecord>();
+    "SELECT t.id, t.workflow_id, w.name AS workflow_name, t.config_json FROM automation_triggers t JOIN automation_workflows w ON w.id = t.workflow_id AND w.owner_id = t.owner_id WHERE t.owner_id = ? AND t.trigger_type = 'schedule' ORDER BY CASE WHEN t.workflow_id = ? THEN 0 ELSE 1 END, t.id LIMIT 1001"
+  ).bind(ownerId, workflowId).all<AutomationScheduleTriggerRecord>();
   const rows = result.results ?? [];
   const analysisTruncated = rows.length > 1000;
   const analysis = findAutomationScheduleConflicts(rows.slice(0, 1000), workflowId);
