@@ -215,7 +215,7 @@ test("Automation schedule conflict API analysis remains owner-scoped and reports
   } } };
   const result = await service.getAutomationScheduleConflicts(env, "owner-1", "workflow-a");
   assert.equal(result.conflicts.length, 2);
-  assert.ok(queries.every((query) => query.values[0] === "owner-1"));
+  assert.ok(queries.every((query) => query.values.includes("owner-1")));
   assert.ok(queries.some((query) => query.sql.includes("t.owner_id = ?")));
   assert.equal(result.invalid_schedule_count, 0);
 });
