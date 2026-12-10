@@ -1222,7 +1222,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     }
   }
 
-  const automationScheduleConflictsMatch = path.match(/^\\/api\\/automations\\/([\\w-]+)\\/schedule-conflicts$/);
+  const automationScheduleConflictsMatch = path.match(/^\/api\/automations\/([\w-]+)\/schedule-conflicts$/);
   if (automationScheduleConflictsMatch && request.method === "GET") {
     try {
       return json(await getAutomationScheduleConflicts(env, ownerId, automationScheduleConflictsMatch[1]));
