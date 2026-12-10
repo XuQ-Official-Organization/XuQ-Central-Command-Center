@@ -46,7 +46,7 @@ import type { ConversationContextType, ConversationStatus } from "./operations/m
 import { createMCPServer, listMCPRegistry, previewMCPTool, registerMCPToolMetadata, revokeMCPServerCredential, revokeMCPServer, storeMCPServerCredential, updateMCPServerReview } from "./operations/mcp-registry-service";
 import type { MCPServerStatus, MCPToolRisk, MCPTransport, MCPTrustLevel } from "./operations/mcp-registry-service";
 import { getAdminControlPlane, updateAdminNotifications, updateAdminPreferences, updateAdminProfile } from "./operations/admin-service";
-import { createApprovalNotifications, createAnnouncementNotifications, createMonitoringIncidentNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
+import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
 import { enforceApiRateLimit } from "./security/rate-limit";
@@ -1175,6 +1175,16 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         description: cleanText(body.description, 2001),
         steps
       });
+      try {
+        await createAutomationNotifications(env, {
+          ownerId, actorSubject, eventKey: "workflow:" + String(workflow.id) + ":created",
+          eventType: "automation.workflow.created", targetType: "automation_workflow",
+          targetId: String(workflow.id), title: "Automation workflow created",
+          message: String(workflow.name ?? "A new automation workflow was created.")
+        });
+      } catch {
+        // Workflow creation must remain committed if optional notification delivery fails.
+      }
       return json({ workflow }, 201);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -1218,6 +1228,16 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     if (!body) return json({ error: "A valid dry-run planning request is required." }, 400);
     try {
       const run = await planAutomationRun(env, ownerId, actorSubject, automationRunsMatch[1], cleanText(body.idempotency_key, 129));
+      try {
+        await createAutomationNotifications(env, {
+          ownerId, actorSubject, eventKey: "run:" + String(run.id) + ":planned",
+          eventType: "automation.run.planned", targetType: "automation_run",
+          targetId: String(run.id), title: "Automation dry-run planned",
+          message: "A dry-run plan was recorded. No workflow steps were executed."
+        });
+      } catch {
+        // Dry-run planning must remain committed if optional notification delivery fails.
+      }
       return json({ run }, 201);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -1290,6 +1310,19 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     if (!body) return json({ error: "A valid workflow status is required." }, 400);
     try {
       const workflow = await updateAutomationWorkflowStatus(env, ownerId, actorSubject, automationStatusMatch[1], cleanText(body.status, 20) as AutomationWorkflowStatus);
+      if (workflow) {
+        try {
+          await createAutomationNotifications(env, {
+            ownerId, actorSubject,
+            eventKey: "workflow:" + String(workflow.id) + ":status:" + String(workflow.status) + ":" + String(workflow.updated_at ?? ""),
+            eventType: "automation.workflow.status.changed", targetType: "automation_workflow",
+            targetId: String(workflow.id), title: "Automation workflow status changed",
+            message: String(workflow.name ?? workflow.id) + " · " + String(workflow.status)
+          });
+        } catch {
+          // Workflow status changes must remain committed if optional notification delivery fails.
+        }
+      }
       return workflow ? json({ workflow }) : json({ error: "Automation workflow not found." }, 404);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -1310,6 +1343,16 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       const trigger = await createAutomationTrigger(env, ownerId, actorSubject, automationTriggersMatch[1],
         cleanText(body.trigger_type, 20) as AutomationTriggerType,
         body.config && typeof body.config === "object" && !Array.isArray(body.config) ? body.config as Record<string, unknown> : {});
+      try {
+        await createAutomationNotifications(env, {
+          ownerId, actorSubject, eventKey: "trigger:" + String(trigger.id) + ":created",
+          eventType: "automation.trigger.created", targetType: "automation_trigger",
+          targetId: String(trigger.id), title: "Automation trigger recorded",
+          message: String(trigger.trigger_type ?? "manual") + " trigger recorded; execution remains disabled."
+        });
+      } catch {
+        // Trigger creation must remain committed if optional notification delivery fails.
+      }
       return json({ trigger }, 201);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -1334,6 +1377,18 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
   if (automationRunCancelMatch && request.method === "POST") {
     try {
       const run = await cancelAutomationRun(env, ownerId, actorSubject, automationRunCancelMatch[1]);
+      if (run && run.status === "cancelled") {
+        try {
+          await createAutomationNotifications(env, {
+            ownerId, actorSubject, eventKey: "run:" + String(run.id) + ":cancelled",
+            eventType: "automation.run.cancelled", targetType: "automation_run",
+            targetId: String(run.id), title: "Automation dry-run cancelled",
+            message: "The planned dry-run was cancelled. No workflow steps were executed."
+          });
+        } catch {
+          // Run cancellation must remain committed if optional notification delivery fails.
+        }
+      }
       return run ? json({ run }) : json({ error: "Automation run not found." }, 404);
     } catch {
       return json({ error: "The automation run changed in another request. Refresh and try again." }, 409);
