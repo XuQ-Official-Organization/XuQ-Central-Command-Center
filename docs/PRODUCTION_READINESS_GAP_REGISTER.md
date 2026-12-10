@@ -8,7 +8,7 @@ Production migrations 0032 and 0033 are applied and verified. Worker version 17 
 
 # XûQ Central Command Center — Production Readiness Gap Register
 
- > **Current candidate reconciliation — 2026-12-10:** The feature matrix still contains 224 capabilities: 169 Partial, 55 Unverified, 0 Verified. This candidate is `feat/in-app-notification-center` at `95969094b74df5788939d98fd293a1669d544904`, stacked on PR #149; it is not merged or deployed. Current `main` baseline for PR #149 is `aa12c4859aede844c8c513d609ae3bd5c3c00805`. Production runtime evidence has not been refreshed by these repository changes. Historical audit counts below remain dated snapshots and must not be treated as current.
+ > **Current combined candidate reconciliation — 2026-12-10:** The feature matrix contains 224 capabilities: 169 Partial, 55 Unverified, 0 Verified. Combined draft PR #150 is at `feat/in-app-notification-center` head `0edabd35aa1af8f2eeaba161a6ed9ff9ec24d984`; it includes PR #149's dynamic-project, deletion-guard and scheduled-analytics work plus the in-app notification inbox. It is not merged or deployed. Current `main` base is `aa12c4859aede844c8c513d609ae3bd5c3c00805`. Production runtime evidence has not been refreshed by these repository changes. Historical audit counts below remain dated snapshots and must not be treated as current.
 
 
 **Purpose:** Consolidated, evidence-based register of the remaining work required to bring the complete XûQ Central Command Center to production readiness.  
