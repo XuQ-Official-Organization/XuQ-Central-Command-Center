@@ -231,6 +231,16 @@ test("known operator routes remain explicitly allowed while nearby unknown paths
 });
 
 
+test("notification read actions are self-service for every active workspace role", async () => {
+  const { authorizeWorkspaceRoute } = await load();
+  for (const role of ["owner", "administrator", "operator", "viewer"]) {
+    assert.equal(authorizeWorkspaceRoute("GET", "/api/notifications", role).allowed, true);
+    assert.equal(authorizeWorkspaceRoute("POST", "/api/notifications/read-all", role).allowed, true);
+    assert.equal(authorizeWorkspaceRoute("POST", "/api/notifications/notification-1/read", role).allowed, true);
+    assert.equal(authorizeWorkspaceRoute("POST", "/api/notifications/notification-1/archive", role).allowed, false);
+  }
+});
+
 test("admin control-plane overview is restricted to administrators and owners", async () => {
   const { authorizeWorkspaceRoute } = await load();
   for (const path of ["/api/admin", "/api/admin/overview"]) {
