@@ -46,7 +46,7 @@ import type { ConversationContextType, ConversationStatus } from "./operations/m
 import { createMCPServer, listMCPRegistry, previewMCPTool, registerMCPToolMetadata, revokeMCPServerCredential, revokeMCPServer, storeMCPServerCredential, updateMCPServerReview } from "./operations/mcp-registry-service";
 import type { MCPServerStatus, MCPToolRisk, MCPTransport, MCPTrustLevel } from "./operations/mcp-registry-service";
 import { getAdminControlPlane, updateAdminNotifications, updateAdminPreferences, updateAdminProfile } from "./operations/admin-service";
-import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
+import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
 import { enforceApiRateLimit } from "./security/rate-limit";
@@ -2742,6 +2742,21 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
       ).bind(crypto.randomUUID(), ownerId, actorSubject, "provider.connection.health_check", "provider_connection", connection.id, connection.provider_key, health.status === "connected" ? "succeeded" : "failed", JSON.stringify({ status: health.status, message_code: health.messageCode ?? null }))
     ]);
+    if (health.status !== "connected") {
+      try {
+        const day = String(health.checkedAt).slice(0, 10);
+        await createSecurityEventNotifications(env, {
+          ownerId, actorSubject,
+          eventKey: "provider-health:" + connection.id + ":" + String(health.messageCode ?? health.status) + ":" + day,
+          eventType: "security.provider_connection.health_check_failed",
+          targetType: "provider_connection", targetId: connection.id,
+          title: "Provider connection check failed",
+          message: connection.display_name + " (" + connection.provider_key + ") failed its health check. Review the connection and credential status."
+        });
+      } catch {
+        // Security notification delivery is best-effort; the audit record remains authoritative.
+      }
+    }
     return json({ status: health.status, checked_at: health.checkedAt });
   }
 
