@@ -2447,6 +2447,17 @@ const loadSecurity = async () => {
     {module:"AI Offices",state:"COORDINATION METADATA",detail:"Office membership, resource links, and handoffs are stored; cross-application execution is not enabled.",view:"ai-offices"}
   ];
   $("#security-capability-boundaries").innerHTML=capabilityBoundaries.map((item)=>'<article class="security-control-card"><div><strong>'+escapeHtml(item.module)+'</strong><small>'+escapeHtml(item.detail)+'</small></div><span class="security-state unknown">'+escapeHtml(item.state)+'</span><button class="mini-button" type="button" data-security-view="'+escapeHtml(item.view)+'" aria-label="Open '+escapeHtml(item.module)+'">↗</button></article>').join("");
+  const correlationWindow = Number($("#security-correlation-window")?.value || 24);
+  const correlationMinimum = Number($("#security-correlation-minimum")?.value || 3);
+  const correlationResult = await api("/api/security/events?window_hours=" + correlationWindow + "&minimum_events=" + correlationMinimum).catch((error) => ({ error: error.message }));
+  const correlatedContainer = $("#security-correlated-events");
+  if (correlatedContainer) {
+    if (correlationResult.error) correlatedContainer.innerHTML = '<div class="command-empty">Correlated security events are unavailable: '+escapeHtml(correlationResult.error)+'</div>';
+    else {
+      const correlated = correlationResult.events || [];
+      correlatedContainer.innerHTML = correlated.length ? correlated.map((item) => '<div class="command-activity-row"><span class="command-activity-dot attention"></span><div><strong>'+escapeHtml(item.action)+' · '+escapeHtml(item.result.toUpperCase())+'</strong><small>'+escapeHtml([item.target_type,item.target_id,item.provider_key,item.event_count+" events",item.actor_count+" actors"].filter(Boolean).join(" · "))+'</small></div><span class="command-activity-kind">'+escapeHtml(item.last_seen_at || "Correlated")+'</span></div>').join("") : '<div class="command-empty">No repeated failed or denied audit events meet this threshold in the selected window.</div>';
+    }
+  }
   const [operationsResult,adminResult,approvalsResult,connectionsResult,mcpResult,monitoringResult,auditResult,approvalEventsResult,vaultResult]=await Promise.allSettled([
     api("/api/operations"),api("/api/admin"),api("/api/approvals"),api("/api/provider-connections"),
     api("/api/mcp"),api("/api/monitoring/overview"),api("/api/audit-events"),api("/api/approval-events"),api("/api/security/credential-vault-status")
@@ -2880,6 +2891,7 @@ $("#export-audit-events").addEventListener("click", async (event) => {
   }
 });
 $("#refresh-security").addEventListener("click", loadSecurity);
+$("#refresh-security-correlation").addEventListener("click", loadSecurity);
 $("#refresh-knowledge").addEventListener("click", loadKnowledge);
 $("#knowledge-index-maintain").addEventListener("click", maintainKnowledgeIndex);
 $("#knowledge-status-filter").addEventListener("change", loadKnowledge);
