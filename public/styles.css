@@ -1355,3 +1355,5 @@ input::placeholder,textarea::placeholder{color:#71819b}
   .notification-row { align-items: flex-start; flex-direction: column; }
   .notification-row > button { align-self: flex-start; }
 }
+
+.notification-count[hidden], .nav-count[hidden] { display: none !important; }
