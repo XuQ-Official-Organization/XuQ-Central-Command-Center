@@ -2324,15 +2324,16 @@ const loadOrganizationMembers = async () => {
   }
 };
 const renderAnnouncements = () => {
-  const listHtml = state.announcements.length ? state.announcements.map((item) => {
+  const renderRows = (items, allowActions) => items.length ? items.map((item) => {
     const status = String(item.status || "published").toUpperCase();
-    const actions = state.canManageAnnouncements
+    const actions = allowActions && state.canManageAnnouncements
       ? '<div class="announcement-actions">'+(item.status === "draft" ? '<button class="secondary-button" type="button" data-announcement-action="edit" data-announcement-id="'+escapeHtml(item.id)+'">Edit</button><button class="secondary-button" type="button" data-announcement-action="publish" data-announcement-id="'+escapeHtml(item.id)+'">Publish</button>' : '')+(item.status !== "archived" ? '<button class="secondary-button" type="button" data-announcement-action="archive" data-announcement-id="'+escapeHtml(item.id)+'">Archive</button>' : '')+'</div>'
       : '<span class="integration-state state-active">'+escapeHtml(status)+'</span>';
     return '<article class="notification-row announcement-row"><div class="notification-copy"><span class="notification-category">'+escapeHtml(status)+'</span><strong>'+escapeHtml(item.title)+'</strong><p>'+escapeHtml(item.body || "")+'</p><small>'+escapeHtml(item.published_at || item.updated_at || item.created_at || "")+'</small></div>'+actions+'</article>';
-  }).join("") : '<div class="integration-empty">'+(state.canManageAnnouncements ? "No announcements yet. Create a draft in Administration." : "No workspace announcements have been published.")+'</div>';
-  $("#announcements-list").innerHTML = listHtml;
-  $("#admin-announcements-list").innerHTML = listHtml;
+  }).join("") : '<div class="integration-empty">'+(allowActions && state.canManageAnnouncements ? "No announcements yet. Create a draft in Administration." : "No workspace announcements have been published.")+'</div>';
+  const published = state.announcements.filter((item) => item.status === "published");
+  $("#announcements-list").innerHTML = renderRows(published, false);
+  $("#admin-announcements-list").innerHTML = renderRows(state.announcements, true);
 };
 
 const loadAnnouncements = async () => {
