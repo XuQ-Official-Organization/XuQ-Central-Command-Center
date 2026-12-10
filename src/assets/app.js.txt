@@ -2455,12 +2455,12 @@ const loadSecurity = async () => {
     if (correlationResult.error) correlatedContainer.innerHTML = '<div class="command-empty">Correlated security events are unavailable: '+escapeHtml(correlationResult.error)+'</div>';
     else {
       const correlated = correlationResult.events || [];
-      correlatedContainer.innerHTML = correlated.length ? correlated.map((item) => '<div class="command-activity-row"><span class="command-activity-dot attention"></span><div><strong>'+escapeHtml(item.action)+' · '+escapeHtml(item.result.toUpperCase())+'</strong><small>'+escapeHtml([item.target_type,item.target_id,item.provider_key,item.event_count+" events",item.actor_count+" actors"].filter(Boolean).join(" · "))+'</small></div><span class="command-activity-kind">'+escapeHtml(item.last_seen_at || "Correlated")+'</span></div>').join("") : '<div class="command-empty">No repeated failed or denied audit events meet this threshold in the selected window.</div>';
+      correlatedContainer.innerHTML = correlated.length ? correlated.map((item) => '<div class="command-activity-row"><span class="command-activity-dot attention"></span><div><strong>'+escapeHtml(item.action)+' · '+escapeHtml(item.result.toUpperCase())+'</strong><small>'+escapeHtml([item.target_type,item.target_id,item.provider_key,item.event_count+" events",item.actor_count+" actors"].filter(Boolean).join(" · "))+'</small></div><span class="command-activity-kind">'+escapeHtml(item.last_seen_at || "Correlated")+'</span><button class="mini-button" type="button" data-security-create-incident data-action="'+escapeHtml(item.action)+'" data-target-type="'+escapeHtml(item.target_type)+'" data-target-id="'+escapeHtml(item.target_id || "")+'" data-provider-key="'+escapeHtml(item.provider_key || "")+'" data-result="'+escapeHtml(item.result)+'" aria-label="Open security incident">Open incident</button></div>').join("") : '<div class="command-empty">No repeated failed or denied audit events meet this threshold in the selected window.</div>';
     }
   }
-  const [operationsResult,adminResult,approvalsResult,connectionsResult,mcpResult,monitoringResult,auditResult,approvalEventsResult,vaultResult]=await Promise.allSettled([
+  const [operationsResult,adminResult,approvalsResult,connectionsResult,mcpResult,monitoringResult,auditResult,approvalEventsResult,vaultResult,securityIncidentsResult]=await Promise.allSettled([
     api("/api/operations"),api("/api/admin"),api("/api/approvals"),api("/api/provider-connections"),
-    api("/api/mcp"),api("/api/monitoring/overview"),api("/api/audit-events"),api("/api/approval-events"),api("/api/security/credential-vault-status")
+    api("/api/mcp"),api("/api/monitoring/overview"),api("/api/audit-events"),api("/api/approval-events"),api("/api/security/credential-vault-status"),api("/api/security/incidents")
   ]);
   const vault = vaultResult.status === "fulfilled" ? vaultResult.value.credential_vault : null;
   const vaultTotal = Number(vault?.total_credentials || 0);
@@ -2511,7 +2511,10 @@ const loadSecurity = async () => {
   if(approvalEventsResult.status==="fulfilled")for(const item of approvalEventsResult.value.events||[]){const detail=item.details||{};activityRows.push({title:detail.action||item.event_type||"Approval event",detail:["Approval",detail.target_type,detail.target_id,item.event_type].filter(Boolean).join(" · "),created_at:item.created_at,kind:"APPROVAL"});}
   activityRows.sort((a,b)=>Date.parse(b.created_at||0)-Date.parse(a.created_at||0));
   activity.innerHTML=activityRows.length?activityRows.slice(0,8).map((item)=>'<div class="command-activity-row"><span class="command-activity-dot"></span><div><strong>'+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.detail||item.created_at||"Security event")+'</small></div><span class="command-activity-kind">'+escapeHtml(item.kind)+'</span></div>').join(""):'<div class="command-empty">No security audit events have been recorded yet.</div>';
-  const failures=[operationsResult,adminResult,approvalsResult,connectionsResult,mcpResult,monitoringResult,auditResult,approvalEventsResult].filter((item)=>item.status==="rejected").length;
+  const securityIncidents = securityIncidentsResult.status === "fulfilled" ? securityIncidentsResult.value.incidents || [] : [];
+  const incidentsContainer = $("#security-incidents");
+  if (incidentsContainer) incidentsContainer.innerHTML = securityIncidents.length ? securityIncidents.map((incident) => '<div class="command-activity-row"><span class="command-activity-dot '+(incident.severity === "critical" ? "critical" : "attention")+'"></span><div><strong>'+escapeHtml(incident.summary)+'</strong><small>'+escapeHtml([incident.status.toUpperCase(),incident.severity.toUpperCase(),incident.occurrence_count+" events",incident.issue_code].join(" · "))+'</small></div><span class="command-activity-kind">'+escapeHtml(incident.last_seen_at)+'</span>'+(incident.status === "open" ? '<button class="mini-button" type="button" data-security-incident-status="acknowledged" data-incident-id="'+escapeHtml(incident.id)+'">Acknowledge</button>' : '')+(incident.status !== "resolved" ? '<button class="mini-button" type="button" data-security-incident-status="resolved" data-incident-id="'+escapeHtml(incident.id)+'">Resolve</button>' : '')+'</div>').join("") : '<div class="command-empty">No security incidents have been opened from correlated audit events.</div>';
+  const failures=[operationsResult,adminResult,approvalsResult,connectionsResult,mcpResult,monitoringResult,auditResult,approvalEventsResult,securityIncidentsResult].filter((item)=>item.status==="rejected").length;
   notice.textContent=failures?failures+" security data source(s) unavailable. This is a partial view, not a security certification.":"Read-only security overview refreshed. This view is operational visibility, not an independent security certification.";
 };
 const filterSecurity = () => {
@@ -2892,6 +2895,38 @@ $("#export-audit-events").addEventListener("click", async (event) => {
 });
 $("#refresh-security").addEventListener("click", loadSecurity);
 $("#refresh-security-correlation").addEventListener("click", loadSecurity);
+$("#security-correlated-events").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-security-create-incident]");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    await api("/api/security/incidents", { method: "POST", body: JSON.stringify({
+      action: button.dataset.action, target_type: button.dataset.targetType,
+      target_id: button.dataset.targetId || null, provider_key: button.dataset.providerKey || null,
+      result: button.dataset.result,
+      window_hours: Number($("#security-correlation-window").value || 24),
+      minimum_events: Number($("#security-correlation-minimum").value || 3)
+    }) });
+    await loadSecurity();
+  } catch (error) {
+    showNotice("security-notice", error.message, "error");
+    button.disabled = false;
+  }
+});
+$("#security-incidents").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-security-incident-status]");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    await api("/api/security/incidents/" + encodeURIComponent(button.dataset.incidentId), {
+      method: "PATCH", body: JSON.stringify({ status: button.dataset.securityIncidentStatus })
+    });
+    await loadSecurity();
+  } catch (error) {
+    showNotice("security-notice", error.message, "error");
+    button.disabled = false;
+  }
+});
 $("#refresh-knowledge").addEventListener("click", loadKnowledge);
 $("#knowledge-index-maintain").addEventListener("click", maintainKnowledgeIndex);
 $("#knowledge-status-filter").addEventListener("change", loadKnowledge);
