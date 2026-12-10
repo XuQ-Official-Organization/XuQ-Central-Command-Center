@@ -57,7 +57,7 @@ test("announcement content can be updated only while draft", async () => {
   const result = await updateAnnouncement(env, "workspace-1", "owner-a", "announcement-1", "Updated", "Updated body");
   assert.equal(result.status, "draft");
   assert.match(batches[0][0].sql, /status = 'draft'/);
-  assert.match(batches[0][1].sql, /'updated'/);
+  assert.equal(batches[0][1].values[4], "updated");
 });
 
 test("publishing records the active publisher and immutable publication event", async () => {
@@ -67,7 +67,7 @@ test("publishing records the active publisher and immutable publication event", 
   assert.equal(result.id, "announcement-1");
   assert.match(batches[0][0].sql, /status = 'published'/);
   assert.match(batches[0][0].sql, /published_by = \?/);
-  assert.match(batches[0][1].sql, /'published'/);
+  assert.equal(batches[0][1].values[4], "published");
 });
 
 test("archive transition is bounded to draft or published announcements", async () => {
@@ -75,7 +75,7 @@ test("archive transition is bounded to draft or published announcements", async 
   const { env, batches } = makeEnv();
   await archiveAnnouncement(env, "workspace-1", "owner-a", "announcement-1");
   assert.match(batches[0][0].sql, /status IN \('draft','published'\)/);
-  assert.match(batches[0][1].sql, /'archived'/);
+  assert.equal(batches[0][1].values[4], "archived");
 });
 
 test("announcement feed exposes published records to members and drafts only to managers", async () => {
