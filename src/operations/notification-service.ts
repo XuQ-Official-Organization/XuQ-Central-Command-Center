@@ -410,3 +410,67 @@ export async function createSecurityEventNotifications(
   return results.reduce((count, result, index) =>
     index % 2 === 0 ? count + Number(result.meta?.changes ?? 0) : count, 0);
 }
+
+
+export async function createMonitoringIncidentStatusNotifications(
+  env: Env,
+  input: {
+    ownerId: string;
+    actorSubject: string;
+    incident: {
+      id: string;
+      issue_code: string;
+      severity: string;
+      status: string;
+      summary: string;
+      updated_at?: string;
+    };
+    previousStatus: string;
+  }
+): Promise<number> {
+  if (input.incident.status === input.previousStatus) return 0;
+  if (!["acknowledged", "resolved"].includes(input.incident.status)) return 0;
+  if (!["warning", "critical"].includes(input.incident.severity)) return 0;
+  const preferences = await env.DB.prepare(
+    "SELECT in_app_security FROM admin_notification_preferences WHERE owner_id = ?"
+  ).bind(input.ownerId).first<{ in_app_security: number }>();
+  if (Number(preferences?.in_app_security ?? 1) !== 1) return 0;
+
+  const recipients = await env.DB.prepare(
+    "SELECT m.subject_id FROM organization_memberships m " +
+    "JOIN organizations o ON o.id = m.organization_id " +
+    "WHERE m.organization_id = ? AND m.role IN ('owner','administrator','operator') " +
+    "AND m.status = 'active' AND o.status = 'active' AND m.subject_id <> ? " +
+    "ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'administrator' THEN 1 ELSE 2 END, m.subject_id LIMIT 100"
+  ).bind(input.ownerId, input.actorSubject).all<{ subject_id: string }>();
+
+  const eventType = input.incident.status === "resolved"
+    ? "monitoring.incident.resolved" : "monitoring.incident.acknowledged";
+  const dedupeKey = "monitoring-incident:" + input.incident.id + ":" + input.incident.status;
+  const details = JSON.stringify({
+    incident_id: input.incident.id, issue_code: input.incident.issue_code,
+    severity: input.incident.severity, from: input.previousStatus, to: input.incident.status
+  });
+  const statements = recipients.results.flatMap((recipient) => {
+    const notificationId = crypto.randomUUID();
+    const eventId = crypto.randomUUID();
+    const title = input.incident.status === "resolved"
+      ? "Monitoring incident resolved" : "Monitoring incident acknowledged";
+    const message = (input.incident.summary + " · " + input.incident.status).slice(0, 1000);
+    return [
+      env.DB.prepare(
+        "INSERT OR IGNORE INTO in_app_notifications " +
+        "(id, owner_id, recipient_subject, category, event_type, title, message, target_type, target_id, dedupe_key) " +
+        "VALUES (?, ?, ?, 'incidents', ?, ?, ?, 'monitoring_incident', ?, ?)"
+      ).bind(notificationId, input.ownerId, recipient.subject_id, eventType, title, message, input.incident.id, dedupeKey),
+      env.DB.prepare(
+        "INSERT INTO in_app_notification_events (id, owner_id, notification_id, actor_subject, event_type, details_json) " +
+        "SELECT ?, ?, ?, ?, 'created', ? WHERE changes() = 1"
+      ).bind(eventId, input.ownerId, notificationId, input.actorSubject, details)
+    ];
+  });
+  if (!statements.length) return 0;
+  const results = await env.DB.batch(statements);
+  return results.reduce((count, result, index) =>
+    index % 2 === 0 ? count + Number(result.meta?.changes ?? 0) : count, 0);
+}
