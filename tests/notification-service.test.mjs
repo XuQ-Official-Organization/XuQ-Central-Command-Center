@@ -23,6 +23,7 @@ const makeEnv = ({ preferences = 1, recipients = [{ subject_id: "owner-b" }, { s
           bind(...values) { this.values = values; return this; },
           async first() {
             calls.push({ kind: "first", sql: this.sql, values: this.values });
+            if (this.sql.includes("in_app_tasks")) return preferences === null ? null : { in_app_tasks: preferences };
             if (this.sql.includes("in_app_announcements")) return preferences === null ? null : { in_app_announcements: preferences };
             if (this.sql.includes("in_app_security")) return preferences === null ? null : { in_app_security: preferences };
             if (this.sql.includes("admin_notification_preferences")) return preferences === null ? null : { in_app_approvals: preferences };
@@ -179,6 +180,37 @@ test("disabled announcement preference suppresses workspace announcement deliver
   const created = await createAnnouncementNotifications(env, {
     ownerId: "workspace-1", actorSubject: "owner-a", announcementId: "announcement-2",
     title: "Release", body: "The workspace update is ready."
+  });
+  assert.equal(created, 0);
+  assert.equal(calls.length, 1);
+  assert.equal(batches.length, 0);
+});
+
+test("task events notify other active workspace members with event-level deduplication", async () => {
+  const { createTaskNotifications } = await loadService();
+  const { env, calls, batches } = makeEnv({ batchChanges: [1, 1, 0, 0] });
+  const created = await createTaskNotifications(env, {
+    ownerId: "workspace-1", actorSubject: "operator-a", taskId: "task-1",
+    taskEventId: "task-event-1", eventType: "task.created",
+    title: "Prepare release", status: "inbox", priority: "high"
+  });
+  assert.equal(created, 1);
+  assert.equal(calls[0].values[0], "workspace-1");
+  assert.match(calls[1].sql, /m\.status = 'active'/);
+  assert.match(calls[1].sql, /m\.subject_id <> \?/);
+  assert.deepEqual(calls[1].values, ["workspace-1", "operator-a"]);
+  assert.match(batches[0][0].sql, /'tasks'/);
+  assert.equal(batches[0][0].values[9], "task-event:task-event-1");
+  assert.equal(batches[0][0].values[3], "task.created");
+});
+
+test("disabled task notification preference suppresses task event delivery", async () => {
+  const { createTaskNotifications } = await loadService();
+  const { env, calls, batches } = makeEnv({ preferences: 0 });
+  const created = await createTaskNotifications(env, {
+    ownerId: "workspace-1", actorSubject: "operator-a", taskId: "task-1",
+    taskEventId: "task-event-2", eventType: "task.updated",
+    title: "Prepare release", status: "in_progress", priority: "high"
   });
   assert.equal(created, 0);
   assert.equal(calls.length, 1);
