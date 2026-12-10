@@ -293,8 +293,8 @@ test("dynamic sensitive routes enforce owner and administrator boundaries", asyn
   }
 
   const administratorOnly = [
-    ["DELETE", "/api/organizations/org-123/invitations/invite-1"],
-    ["PATCH", "/api/organizations/org-123/members/member-1"]
+    ["DELETE", "/api/organizations/org-123456789012/invitations/invite-1"],
+    ["PATCH", "/api/organizations/org-123456789012/members/member-1"]
   ];
   for (const [method, path] of administratorOnly) {
     assert.equal(authorizeWorkspaceRoute(method, path, "owner").allowed, true);
