@@ -49,7 +49,8 @@ test("Administration APIs expose only owner-scoped profile and preference update
   // Administration currently exposes owner profile/preferences only; no role, membership,
   // invitation, secret, or security-policy mutation endpoint may be inferred as available.
   assert.doesNotMatch(api, /\/api\/admin\/(members|roles|invitations|security|secrets)(?:\/|"|\?)/);
-  assert.match(api, /request\.method === "POST" && path === "\/api\/admin\/access-reviews"/);\n  assert.doesNotMatch(api, /request\.method === "(?:POST|PUT|DELETE)" && path === "\/api\/admin\/(?:members|roles|invitations|security|secrets)(?:\/|")/);
+  assert.match(api, /request\.method === "POST" && path === "\/api\/admin\/access-reviews"/);
+  assert.doesNotMatch(api, /request\.method === "(?:POST|PUT|DELETE)" && path === "\/api\/admin\/(?:members|roles|invitations|security|secrets)(?:\/|")/);
 });
 
 test("Administration view is wired into the Android-responsive workspace and synchronized source assets", async () => {
