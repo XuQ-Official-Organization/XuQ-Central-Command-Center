@@ -194,8 +194,8 @@ test("Automation schedule conflict analysis detects exact recurrence collisions 
     { id: "trigger-d", workflow_id: "workflow-d", workflow_name: "Monday check", config_json: JSON.stringify({ frequency: "weekly", time_utc: "09:00", day_of_week: 1 }) },
     { id: "trigger-invalid", workflow_id: "workflow-x", workflow_name: "Legacy schedule", config_json: "{}" }
   ]);
-  assert.equal(result.conflicts.length, 1);
-  assert.equal(result.conflict_count, 1);
+  assert.equal(result.conflicts.length, 3);
+  assert.equal(result.conflict_count, 3);
   assert.equal(result.conflicts_truncated, false);
   assert.equal(result.conflicts[0].trigger_a.workflow_id, "workflow-a");
   assert.equal(result.conflicts[0].trigger_b.workflow_id, "workflow-b");
