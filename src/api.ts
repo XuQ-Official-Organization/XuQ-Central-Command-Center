@@ -8,6 +8,7 @@ import { createGitHubInstallationToken, fetchGitHubInstallation } from "./integr
 import { createSupabaseAdapter, verifySupabaseToken } from "./integrations/supabase-adapter";
 import { createVercelAdapter, verifyVercelToken } from "./integrations/vercel-adapter";
 import { consumeActionApproval, createActionApproval, decideActionApproval, getUsableActionApproval } from "./operations/approval-service";
+import { deleteProjectWithApproval } from "./operations/project-deletion-service";
 import { authorizeActionExecution } from "./operations/action-execution-gate";
 import { evaluateActionPolicy } from "./operations/action-policy";
 import { authorizeControlPlaneChange } from "./operations/control-plane-authorization";
@@ -3361,49 +3362,28 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
   }
   if (projectMatch && request.method === "DELETE") {
     const id = projectMatch[1]!;
-    const project = await env.DB.prepare(
-      "SELECT id, name, kind, status FROM projects WHERE id = ? AND owner_id = ?"
-    ).bind(id, ownerId).first<{ id: string; name: string; kind: string; status: string }>();
-    if (!project) return json({ error: "Project not found." }, 404);
-
-    const [children, shortcuts, dependencies, linkedResources, linkedTasks] = await Promise.all([
-      env.DB.prepare("SELECT COUNT(*) AS total FROM projects WHERE parent_id = ? AND owner_id = ?").bind(id, ownerId).first<{ total: number }>(),
-      env.DB.prepare("SELECT COUNT(*) AS total FROM shortcuts WHERE project_id = ?").bind(id).first<{ total: number }>(),
-      env.DB.prepare("SELECT COUNT(*) AS total FROM project_dependencies WHERE owner_id = ? AND (project_id = ? OR depends_on_project_id = ?)").bind(ownerId, id, id).first<{ total: number }>(),
-      env.DB.prepare("SELECT COUNT(*) AS total FROM resource_inventory WHERE owner_id = ? AND workspace_id = ?").bind(ownerId, id).first<{ total: number }>(),
-      env.DB.prepare("SELECT COUNT(*) AS total FROM tasks WHERE owner_id = ? AND workspace_id = ?").bind(ownerId, id).first<{ total: number }>()
-    ]);
-    if ((children?.total ?? 0) > 0) {
-      return json({ error: "Move or delete child workspaces before deleting this workspace.", code: "project_has_children" }, 409);
-    }
-    if ((shortcuts?.total ?? 0) > 0 || (dependencies?.total ?? 0) > 0 ||
-        (linkedResources?.total ?? 0) > 0 || (linkedTasks?.total ?? 0) > 0) {
-      return json({
-        error: "Unlink this project's shortcuts, dependencies, provider resources, and tasks before deleting it. No related records or associations were removed.",
-        code: "project_has_associations",
-        shortcuts: shortcuts?.total ?? 0,
-        dependencies: dependencies?.total ?? 0,
-        linked_resources: linkedResources?.total ?? 0,
-        linked_tasks: linkedTasks?.total ?? 0
-      }, 409);
-    }
-
-    const blocked = await authorizeDestructiveWorkspaceAction("project.delete", "project", id);
-    if (blocked) return blocked;
-
     try {
-      const results = await env.DB.batch([
-        env.DB.prepare(
-          "INSERT INTO admin_audit_events (id, owner_id, actor_id, event_type, target_type, target_id, details_json) SELECT ?, ?, ?, 'project.deleted', 'project', p.id, json_object('project_name', p.name, 'project_kind', p.kind, 'project_status', p.status, 'approval_id', ?) FROM projects p WHERE p.id = ? AND p.owner_id = ?"
-        ).bind(crypto.randomUUID(), ownerId, actorSubject, request.headers.get("X-Action-Approval-Id"), id, ownerId),
-        env.DB.prepare("DELETE FROM projects WHERE id = ? AND owner_id = ?").bind(id, ownerId)
-      ]);
-      if ((results[1]?.meta.changes ?? 0) !== 1) {
-        return json({ error: "Project not found or already deleted. No deletion was performed by this request." }, 404);
-      }
-      return json({ ok: true, deleted: true, audit_recorded: (results[0]?.meta.changes ?? 0) === 1 });
-    } catch {
-      return json({ error: "Project deletion was blocked by a database relationship or audit safeguard. No partial deletion was committed." }, 409);
+      const result = await deleteProjectWithApproval(env, {
+        ownerId,
+        actorId: actorSubject,
+        projectId: id,
+        approvalId: request.headers.get("X-Action-Approval-Id") ?? ""
+      });
+      return json({ ok: true, deleted: result });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        project_not_found: "Project not found.",
+        project_delete_approval_required: "A separate active workspace Owner must approve this exact project deletion before it can proceed.",
+        project_delete_approval_invalid: "No valid, unexpired, unused destructive approval matches this exact project and requester.",
+        project_delete_relationship_conflict: "Move or delete child workspaces before deleting this workspace. Also reassign assigned tasks and linked resources, or remove project dependencies before deletion.",
+        project_delete_conflict: "The project changed before deletion could complete. Refresh and review its relationships.",
+        project_delete_audit_failed: "The project deletion audit record could not be confirmed. Verify the project and audit history before retrying."
+      };
+      const status = code === "project_not_found" ? 404 :
+        code === "project_delete_relationship_conflict" || code === "project_delete_conflict" ? 409 :
+        code === "project_delete_approval_required" || code === "project_delete_approval_invalid" ? 403 : 503;
+      return json({ error: messages[code] ?? "Project deletion could not be completed safely.", code: code || "project_delete_unavailable" }, status);
     }
   }
 
