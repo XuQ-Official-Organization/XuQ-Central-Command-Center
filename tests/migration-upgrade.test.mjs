@@ -13,7 +13,7 @@ async function migrationNames() {
 
 test("incremental upgrade preserves existing production-baseline workspace records", async () => {
   const names = await migrationNames();
-  assert.equal(names.length, 40);
+  assert.ok(names.length >= 40, "migration inventory includes the deployed baseline and subsequent additive migrations");
 
   const database = new DatabaseSync(":memory:");
   try {
