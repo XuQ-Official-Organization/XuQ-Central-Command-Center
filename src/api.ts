@@ -684,6 +684,28 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     }
   }
 
+  const taskRunRetryMatch = path.match(/^\/api\/task-runs\/([\w-]+)\/retry$/);
+  if (taskRunRetryMatch && request.method === "POST") {
+    try {
+      const run = await retryFailedTaskRun(env, ownerId, actorSubject, taskRunRetryMatch[1]);
+      return json({ run });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        task_run_not_found: "Task run not found.",
+        task_run_execution_disabled: "Only manual task runs can be retried. Agent and automation execution remain disabled.",
+        task_run_retry_not_failed: "Only failed manual runs can be retried.",
+        task_run_retry_limit_reached: "The maximum of five manual attempts has been reached.",
+        task_run_task_not_found: "Task not found.",
+        task_run_task_terminal: "Completed or cancelled tasks cannot be retried."
+      };
+      const status = code === "task_run_not_found" || code === "task_run_task_not_found" ? 404
+        : code === "task_run_execution_disabled" ? 403
+        : code === "task_run_retry_not_failed" || code === "task_run_retry_limit_reached" || code === "task_run_task_terminal" ? 409 : 500;
+      return json({ error: messages[code] ?? "The failed task run could not be retried." }, status);
+    }
+  }
+
   const taskRunEventsMatch = path.match(/^\/api\/task-runs\/([\w-]+)\/events$/);
   if (taskRunEventsMatch && request.method === "GET") {
     const run = await env.DB.prepare("SELECT id FROM task_runs WHERE id = ? AND owner_id = ?")
@@ -1132,6 +1154,30 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     }
   }
 
+
+  const aiProviderVerifyMatch = path.match(/^\/api\/ai-provider-connections\/([\w-]+)\/verify$/);
+  if (aiProviderVerifyMatch && request.method === "POST") {
+    const connectionId = aiProviderVerifyMatch[1];
+    const target = await env.DB.prepare("SELECT id FROM ai_provider_connections WHERE id = ? AND owner_id = ?")
+      .bind(connectionId, ownerId).first<{ id: string }>();
+    if (!target) return json({ error: "AI provider connection not found." }, 404);
+    const blocked = await authorizeCredentialChange("ai_provider.connection.verify", "ai_provider_connection", connectionId);
+    if (blocked) return blocked;
+    try {
+      const verification = await verifyAIProviderConnection(env, ownerId, actorSubject, connectionId);
+      return json({ verification });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        ai_provider_connection_not_found: "AI provider connection not found.",
+        ai_provider_verification_unsupported: "Cloudflare Workers AI verification requires its separately authorized Worker binding.",
+        ai_provider_custom_endpoint_verification_unsupported: "Custom provider endpoints are not contacted by credential verification.",
+        ai_provider_credential_invalid: "The stored provider credential is invalid."
+      };
+      return json({ error: messages[code] ?? "The provider credential could not be verified." }, 400);
+    }
+  }
+
   if (request.method === "POST" && path === "/api/ai-model-profiles") {
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid AI model profile is required." }, 400);
@@ -1195,6 +1241,11 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
   if (aiRoutingPreviewMatch && request.method === "GET") {
     const preview = await previewAIRoutingProfile(env, ownerId, aiRoutingPreviewMatch[1]);
     return preview ? json({ preview }) : json({ error: "AI routing profile not found." }, 404);
+  }
+
+  if (request.method === "GET" && path === "/api/automations/analytics") {
+    const requestedDays = Number(new URL(request.url).searchParams.get("days") ?? 30);
+    return json(await getAutomationPerformanceAnalytics(env, ownerId, requestedDays));
   }
 
   if (request.method === "GET" && path === "/api/automations") {
@@ -1369,6 +1420,27 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         automation_status_conflict: "The workflow changed in another request. Refresh and try again."
       };
       return json({ error: messages[code] ?? "The workflow status could not be updated." }, code === "automation_status_conflict" ? 409 : 400);
+    }
+  }
+
+  const automationDependencyAnalysisMatch = path.match(/^\/api\/automations\/([\w-]+)\/dependency-analysis$/);
+  if (automationDependencyAnalysisMatch && request.method === "GET") {
+    try { return json(await getAutomationDependencyAnalysis(env, ownerId, automationDependencyAnalysisMatch[1])); }
+    catch (error) {
+      if (error instanceof Error && error.message === "automation_workflow_not_found") return json({ error: "Automation workflow not found." }, 404);
+      return json({ error: "Workflow dependencies could not be analyzed." }, 400);
+    }
+  }
+
+  const automationScheduleConflictsMatch = path.match(/^\/api\/automations\/([\w-]+)\/schedule-conflicts$/);
+  if (automationScheduleConflictsMatch && request.method === "GET") {
+    try {
+      return json(await getAutomationScheduleConflicts(env, ownerId, automationScheduleConflictsMatch[1]));
+    } catch (error) {
+      if (error instanceof Error && error.message === "automation_workflow_not_found") {
+        return json({ error: "Automation workflow not found." }, 404);
+      }
+      return json({ error: "Schedule conflicts could not be analyzed." }, 500);
     }
   }
 
@@ -2104,6 +2176,45 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     } catch {
       return json({ error: "The Knowledge search index verification could not be completed." }, 503);
     }
+  }
+
+  if (request.method === "GET" && path === "/api/knowledge/history-analysis") {
+    const requestedDays = Number(new URL(request.url).searchParams.get("days") ?? 30);
+    return json({ analysis: await getKnowledgeHistoryAnalysis(env, ownerId, requestedDays) });
+  }
+
+  if (request.method === "GET" && path === "/api/knowledge/graph") {
+    return json({ graph: await getKnowledgeRelationshipGraph(env, ownerId) });
+  }
+
+  if (request.method === "POST" && path === "/api/knowledge/relationships") {
+    const body = await readSmallJson(request, 4096);
+    if (!body) return json({ error: "A valid Knowledge relationship is required." }, 400);
+    try {
+      const relationship = await createKnowledgeRelationship(env, ownerId, actorSubject, {
+        sourceDocumentId: cleanText(body.source_document_id, 128),
+        targetDocumentId: cleanText(body.target_document_id, 128),
+        relationshipType: cleanText(body.relationship_type, 32) as KnowledgeRelationshipType,
+        description: cleanText(body.description, 501)
+      });
+      return json({ relationship }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        knowledge_relationship_type_invalid: "Choose a supported relationship type.",
+        knowledge_relationship_documents_invalid: "Choose two different Knowledge documents.",
+        knowledge_relationship_description_invalid: "Relationship description must be 500 characters or fewer.",
+        knowledge_document_not_found: "Both documents must exist in your workspace."
+      };
+      const status = code === "knowledge_document_not_found" ? 404 : 400;
+      return json({ error: messages[code] ?? "The Knowledge relationship could not be created." }, status);
+    }
+  }
+
+  const knowledgeRelationshipMatch = path.match(/^\/api\/knowledge\/relationships\/([\w-]+)$/);
+  if (knowledgeRelationshipMatch && request.method === "DELETE") {
+    const removed = await deleteKnowledgeRelationship(env, ownerId, actorSubject, knowledgeRelationshipMatch[1]);
+    return removed ? json({ deleted: true }) : json({ error: "Knowledge relationship not found." }, 404);
   }
 
   if (request.method === "GET" && path === "/api/knowledge") {
