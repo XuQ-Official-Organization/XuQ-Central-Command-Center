@@ -32,15 +32,15 @@ import { addSecurityIncidentNote, assignSecurityIncident, createSecurityIncident
 import type { MonitoringIncidentStatus } from "./operations/monitoring-incident-service";
 import { createOrchestrationPlan, listOrchestrationEvents, listOrchestrationPlans, simulateOrchestrationPlan, updateOrchestrationPlanStatus } from "./operations/orchestration-service";
 import type { OrchestrationStatus } from "./operations/orchestration-service";
-import type { KnowledgeSourceType, KnowledgeStatus } from "./operations/knowledge-service";
+import type { KnowledgeRelationshipType, KnowledgeSourceType, KnowledgeStatus } from "./operations/knowledge-service";
 import { hasBoundedJsonBody, isSameOriginJson } from "./security/request-guards";
 import { getCentralAgentContext, getCentralAgentProfile, listCentralAgentIntakes, submitCentralAgentIntake } from "./operations/central-agent-service";
 import { addAIOfficeMember, createAIOffice, createAIOfficeHandoff, listAIOfficeEvents, listAIOfficeMembers, listAIOfficeResources, listAIOffices, listAIOfficeHandoffs, linkAIOfficeResource, updateAIOfficeHandoffStatus, updateAIOfficeMemberStatus, updateAIOfficeStatus } from "./operations/ai-office-service";
 import type { AIOfficeHandoffStatus, AIOfficeMembershipStatus, AIOfficeResourceType, AIOfficeRole, AIOfficeStatus } from "./operations/ai-office-service";
 import { createConversation, listConversations, listConversationEvents, listConversationMessages, markConversationRead, sendConversationMessage, updateConversationStatus } from "./operations/messenger-service";
-import { cancelAutomationRun, createAutomationTrigger, createAutomationVersion, createAutomationWorkflow, listAutomationVersions, listAutomationEvents, listAutomationRunSteps, listAutomationRuns, listAutomationWorkflows, planAutomationRun, updateAutomationWorkflowStatus } from "./operations/automation-service";
+import { cancelAutomationRun, createAutomationTrigger, createAutomationVersion, createAutomationWorkflow, getAutomationDependencyAnalysis, getAutomationPerformanceAnalytics, getAutomationScheduleConflicts, listAutomationVersions, listAutomationEvents, listAutomationRunSteps, listAutomationRuns, listAutomationWorkflows, planAutomationRun, updateAutomationWorkflowStatus } from "./operations/automation-service";
 import type { AutomationStepInput, AutomationTriggerType, AutomationWorkflowStatus } from "./operations/automation-service";
-import { createAIModelProfile, createAIProviderConnection, createAIRoutingProfile, listAIProviderControlPlane, previewAIRoutingProfile, revokeAIProviderCredential, storeAIProviderCredential } from "./ai/providers/service";
+import { createAIModelProfile, createAIProviderConnection, createAIRoutingProfile, listAIProviderControlPlane, previewAIRoutingProfile, revokeAIProviderCredential, storeAIProviderCredential, verifyAIProviderConnection } from "./ai/providers/service";
 import { getAIProviderDefinition } from "./ai/providers/registry";
 import type { AIProviderKey } from "./ai/providers/registry";
 import type { ConversationContextType, ConversationStatus } from "./operations/messenger-service";
@@ -659,28 +659,6 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         task_run_idempotency_conflict: "This idempotency key is already used for a different task run."
       };
       return json({ error: messages[code] ?? "The manual run could not be recorded." }, code === "task_run_task_not_found" ? 404 : 400);
-    }
-  }
-
-  const taskRunRetryMatch = path.match(/^\/api\/task-runs\/([\w-]+)\/retry$/);
-  if (taskRunRetryMatch && request.method === "POST") {
-    try {
-      const run = await retryFailedTaskRun(env, ownerId, actorSubject, taskRunRetryMatch[1]);
-      return json({ run });
-    } catch (error) {
-      const code = error instanceof Error ? error.message : "";
-      const messages: Record<string, string> = {
-        task_run_not_found: "Task run not found.",
-        task_run_execution_disabled: "Only manual task runs can be retried. Agent and automation execution remain disabled.",
-        task_run_retry_not_failed: "Only failed manual runs can be retried.",
-        task_run_retry_limit_reached: "The maximum of five manual attempts has been reached.",
-        task_run_task_not_found: "Task not found.",
-        task_run_task_terminal: "Completed or cancelled tasks cannot be retried."
-      };
-      const status = code === "task_run_not_found" || code === "task_run_task_not_found" ? 404
-        : code === "task_run_execution_disabled" ? 403
-        : code === "task_run_retry_not_failed" || code === "task_run_retry_limit_reached" || code === "task_run_task_terminal" ? 409 : 500;
-      return json({ error: messages[code] ?? "The failed task run could not be retried." }, status);
     }
   }
 
