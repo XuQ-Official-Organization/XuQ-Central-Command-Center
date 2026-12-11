@@ -104,11 +104,12 @@ export async function createAccessReview(
   }
 
   const members = await env.DB.prepare(
-    "SELECT subject_id, role, status, created_at, joined_at FROM organization_memberships WHERE organization_id = ? AND status IN ('active','suspended','invited') ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'administrator' THEN 1 WHEN 'operator' THEN 2 ELSE 3 END, subject_id LIMIT 500"
+    "SELECT subject_id, role, status, created_at, joined_at FROM organization_memberships WHERE organization_id = ? AND status IN ('active','suspended','invited') ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'administrator' THEN 1 WHEN 'operator' THEN 2 ELSE 3 END, subject_id LIMIT 501"
   ).bind(ownerId).all<{
     subject_id: string; role: string; status: string; created_at: string; joined_at: string | null;
   }>();
   if (!members.results.length) throw new Error("access_review_no_members");
+  if (members.results.length > 500) throw new Error("access_review_member_limit_exceeded");
 
   const reviewId = crypto.randomUUID();
   const statements = [
