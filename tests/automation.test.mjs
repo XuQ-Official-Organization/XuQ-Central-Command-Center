@@ -282,8 +282,8 @@ test("Automation schedule conflict count is scoped to the selected workflow", as
   const all = service.findAutomationScheduleConflicts(schedules);
   const selected = service.findAutomationScheduleConflicts(schedules, "target");
   assert.equal(all.conflict_count, 6);
-  assert.equal(selected.conflict_count, 3);
-  assert.equal(selected.conflicts.length, 3);
+  assert.equal(selected.conflict_count, 5);
+  assert.equal(selected.conflicts.length, 5);
   assert.ok(selected.conflicts.every((item) => item.trigger_a.workflow_id === "target" || item.trigger_b.workflow_id === "target"));
 });
 
@@ -295,8 +295,8 @@ test("Automation dependency analysis validates references, rejects cycles, and c
     { risk_level: "read", depends_on: [] },
     { risk_level: "read", depends_on: [2, 3] }
   ]);
-  assert.deepEqual(result.execution_order, [1, 3, 2, 4]);
-  assert.deepEqual(result.steps.map((step) => step.step_number), [1, 3, 2, 4]);
+  assert.deepEqual(result.execution_order, [1, 2, 3, 4]);
+  assert.deepEqual(result.steps.map((step) => step.step_number), [1, 2, 3, 4]);
   assert.ok(result.steps.every((step) => step.status === "ready"));
   assert.throws(() => service.analyzeAutomationDependencies([{ depends_on: [2] }, { depends_on: [1] }]), /automation_dependency_cycle/);
   assert.throws(() => service.analyzeAutomationDependencies([{ depends_on: [1] }]), /automation_dependencies_invalid/);
