@@ -366,7 +366,7 @@ test("Knowledge relationship graph API, role policy, and UI remain owner-scoped 
   assert.ok(html.includes('id="knowledge-relationship-form"'));
   assert.ok(html.includes('id="knowledge-graph"'));
   assert.ok(app.includes("/api/knowledge/relationships"));
-  assert.ok(app.includes("knowledge.relationship.created"));
+  assert.ok(app.includes("created and recorded in both documents"));
   assert.equal(app, appSource);
   assert.match(migration, /knowledge_relationships_owner_insert/);
   assert.match(migration, /knowledge_relationships_no_update/);
