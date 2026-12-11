@@ -172,6 +172,14 @@ test("shared execution gate keeps reads approval-free and never consumes approva
 });
 
 
+const loadApprovalService = async () => {
+  const source = await readFile(new URL("../src/operations/approval-service.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  return import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+};
+
 const makeRevokedDuringOperationDb = () => {
   const state = { ownerActive: true, membershipLookups: 0, updateSql: "", updateValues: [] };
   const DB = {
@@ -205,7 +213,7 @@ const makeRevokedDuringOperationDb = () => {
 };
 
 test("approval decision atomically rechecks active Owner membership after the preflight check", async () => {
-  const service = await loadService();
+  const service = await loadApprovalService();
   const { DB, state } = makeRevokedDuringOperationDb();
   const decided = await service.decideActionApproval(DB, {
     ownerId: "workspace-1", approverId: "owner-2", approvalId: "approval-1", decision: "approved"
@@ -217,7 +225,7 @@ test("approval decision atomically rechecks active Owner membership after the pr
 });
 
 test("approval consumption atomically refuses an approver revoked after the preflight check", async () => {
-  const service = await loadService();
+  const service = await loadApprovalService();
   const { DB, state } = makeRevokedDuringOperationDb();
   const consumed = await service.consumeActionApproval(DB, {
     ownerId: "workspace-1", actorId: "requester-1", approverId: "owner-2",
