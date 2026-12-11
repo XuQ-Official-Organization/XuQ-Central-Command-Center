@@ -42,3 +42,9 @@ WHEN NEW.id <> OLD.id
 BEGIN
   SELECT RAISE(ABORT, 'knowledge relationship identity is immutable');
 END;
+
+CREATE TRIGGER IF NOT EXISTS knowledge_relationships_no_update
+BEFORE UPDATE ON knowledge_relationships
+BEGIN
+  SELECT RAISE(ABORT, 'knowledge relationships are immutable');
+END;
