@@ -14,7 +14,7 @@ import { authorizeControlPlaneChange } from "./operations/control-plane-authoriz
 import { acceptOrganizationInvitation, createOrganizationInvitation, listOrganizationInvitations, revokeOrganizationInvitation } from "./operations/organization-invitation-service";
 import { bootstrapXuqOrganization } from "./operations/organization-bootstrap-service";
 import { listActiveOrganizationMemberships, resolveActiveOrganizationMembership, resolveUniqueActiveOrganizationMembership, listOrganizationAuditEvents, listOrganizationMembers, updateOrganizationMembership } from "./operations/organization-membership-service";
-import { addTaskDependency, createManualTaskRun, createTask, listTaskDependencies, listTaskEvents, listTaskRunEvents, listTaskRuns, listTasks, updateTask, updateTaskRunStatus } from "./operations/task-service";
+import { addTaskDependency, createManualTaskRun, createTask, listTaskDependencies, listTaskEvents, listTaskRunEvents, listTaskRuns, listTasks, retryFailedTaskRun, updateTask, updateTaskRunStatus } from "./operations/task-service";
 import { getProjectImpactReport, listProjectDependencies, replaceProjectDependencies } from "./operations/project-dependency-service";
 import type { TaskPriority, TaskRunStatus, TaskStatus } from "./operations/task-service";
 import { createTaskComment, createTaskFromTemplate, createTaskTemplateFromTask, deleteTaskTemplate, listTaskComments, listTaskTemplates } from "./operations/task-enhancements-service";
@@ -657,6 +657,28 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         task_run_idempotency_conflict: "This idempotency key is already used for a different task run."
       };
       return json({ error: messages[code] ?? "The manual run could not be recorded." }, code === "task_run_task_not_found" ? 404 : 400);
+    }
+  }
+
+  const taskRunRetryMatch = path.match(/^\/api\/task-runs\/([\w-]+)\/retry$/);
+  if (taskRunRetryMatch && request.method === "POST") {
+    try {
+      const run = await retryFailedTaskRun(env, ownerId, actorSubject, taskRunRetryMatch[1]);
+      return json({ run });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        task_run_not_found: "Task run not found.",
+        task_run_execution_disabled: "Only manual task runs can be retried. Agent and automation execution remain disabled.",
+        task_run_retry_not_failed: "Only failed manual runs can be retried.",
+        task_run_retry_limit_reached: "The maximum of five manual attempts has been reached.",
+        task_run_task_not_found: "Task not found.",
+        task_run_task_terminal: "Completed or cancelled tasks cannot be retried."
+      };
+      const status = code === "task_run_not_found" || code === "task_run_task_not_found" ? 404
+        : code === "task_run_execution_disabled" ? 403
+        : code === "task_run_retry_not_failed" || code === "task_run_retry_limit_reached" || code === "task_run_task_terminal" ? 409 : 500;
+      return json({ error: messages[code] ?? "The failed task run could not be retried." }, status);
     }
   }
 

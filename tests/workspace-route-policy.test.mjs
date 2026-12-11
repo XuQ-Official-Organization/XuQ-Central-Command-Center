@@ -315,6 +315,14 @@ test("every literal API route denies Viewer mutations unless explicitly public-s
   }
 });
 
+test("failed manual task-run retry is an Operator mutation and remains read-only for Viewers", async () => {
+  const { authorizeWorkspaceRoute } = await load();
+  const path = "/api/task-runs/run-123/retry";
+  assert.equal(authorizeWorkspaceRoute("POST", path, "owner").allowed, true);
+  assert.equal(authorizeWorkspaceRoute("POST", path, "administrator").allowed, true);
+  assert.equal(authorizeWorkspaceRoute("POST", path, "operator").allowed, true);
+  assert.equal(authorizeWorkspaceRoute("POST", path, "viewer").reason, "read_only_role");
+});
 test("dynamic sensitive routes enforce owner and administrator boundaries", async () => {
   const { authorizeWorkspaceRoute } = await load();
   const ownerOnly = [

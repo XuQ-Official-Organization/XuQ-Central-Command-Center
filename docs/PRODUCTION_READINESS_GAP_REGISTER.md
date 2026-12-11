@@ -8,7 +8,7 @@ Production migrations 0032 and 0033 are applied and verified. Worker version 17 
 
 # XûQ Central Command Center — Production Readiness Gap Register
 
-> **Current candidate reconciliation — 2026-12-11:** The feature matrix contains 224 capabilities: 174 Partial, 50 Unverified, 0 Verified. PR #163 is the clean current-main candidate for dynamic projects, shared identity/RBAC, notifications, announcements, security event correlation and incident assignment; its exact-head CI, security scans and Worker dry-run build passed. PR #164 stacks Automation schedule-conflict and dry-run dependency analysis onto PR #163 and adds migration 0039; its exact-head checks are pending. The source branches #150/#154/#159 remain unmerged and are not safe to merge wholesale. Current production Worker/D1 state and authenticated runtime have not been reverified. Agent Lee must complete a read-only Cloudflare preflight before any release action. Candidate CI does not prove production runtime readiness.
+> **Current candidate reconciliation — 2026-12-11:** The feature matrix contains 224 capabilities: 175 Partial, 49 Unverified, 0 Verified. PR #163 is the clean current-main candidate for dynamic projects, shared identity/RBAC, notifications, announcements, security event correlation and incident assignment; its exact-head CI, security scans and Worker dry-run build passed. PR #164 is the current-main candidate for Automation schedule-conflict/dependency analysis and Task Retry/Recovery; migrations 0039–0040 add those features. Its exact-head checks must be verified against the current commit. The source branches #150/#154/#159 remain unmerged and are not safe to merge wholesale. Current production Worker/D1 state and authenticated runtime have not been reverified. Agent Lee must complete a read-only Cloudflare preflight before any release action. Candidate CI does not prove production runtime readiness.
 
 
 **Purpose:** Consolidated, evidence-based register of the remaining work required to bring the complete XûQ Central Command Center to production readiness.  
@@ -24,8 +24,8 @@ Production migrations 0032 and 0033 are applied and verified. Worker version 17 
 | Measure | Snapshot |
 |---|---:|
 | Baseline capabilities | 224 |
-| Partial | 174 |
-| Unverified | 50 |
+| Partial | 175 |
+| Unverified | 49 |
 | Verified in source matrix | 0 |
 | Domains | 20 |
 
