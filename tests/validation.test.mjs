@@ -131,16 +131,17 @@ test("Operations Center browser asset is synchronized", async () => {
   assert.equal(asset, app);
 });
 
-test("workspace deletion is blocked while child workspaces exist", async () => {
+test("workspace deletion is blocked by linked records and uses independent Owner approval with atomic audit", async () => {
   const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const service = await readFile(new URL("../src/operations/project-deletion-service.ts", import.meta.url), "utf8");
   const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
-  assert.match(api, /Move or delete child workspaces before deleting this workspace/);
   assert.match(api, /deleteProjectWithApproval\(env/);
-  assert.match(api, /project_delete_relationship_conflict/);
   assert.match(api, /X-Action-Approval-Id/);
-  assert.match(api, /INSERT INTO audit_events/);
-  assert.match(api, /FROM resource_inventory WHERE workspace_id = \? AND owner_id = \?/);
-  assert.match(api, /FROM tasks WHERE workspace_id = \? AND owner_id = \?/);
+  assert.match(api, /project_delete_relationship_conflict/);
+  assert.match(service, /FROM resource_inventory WHERE workspace_id = \? AND owner_id = \?/);
+  assert.match(service, /FROM tasks WHERE workspace_id = \? AND owner_id = \?/);
+  assert.match(service, /approver\.role = 'owner' AND approver\.status = 'active'/);
+  assert.match(service, /INSERT INTO audit_events/);
   assert.match(app, /direct child workspace/);
   assert.match(app, /approvalHeadersFor\(\s*"project\.delete"/);
   assert.match(app, /riskLevel: "destructive"/);
