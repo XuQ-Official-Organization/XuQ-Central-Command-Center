@@ -306,7 +306,9 @@ test("Automation dependency analysis validates references, rejects cycles, and c
     { risk_level: "read", depends_on: [1] }
   ]);
   assert.equal(blocked.steps[0].status, "blocked");
+  assert.match(blocked.steps[0].reason, /requires approval/);
   assert.equal(blocked.steps[1].status, "blocked");
+  assert.match(blocked.steps[1].reason, /Depends on a step/);
 });
 
 test("Automation dependency migration preserves existing run-step rows and constrains dependency JSON", async () => {
