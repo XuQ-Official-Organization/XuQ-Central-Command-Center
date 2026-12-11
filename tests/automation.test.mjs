@@ -62,7 +62,7 @@ test("Automation planner bounds steps and maps write, provider, MCP, and paid-AI
   assert.match(source, /"provider\.write": "provider_write"/);
   assert.match(source, /"mcp\.call": "external_execution"/);
   assert.match(source, /"ai\.invoke_paid": "paid_ai"/);
-  assert.match(source, /step\.risk_level === "read" \? "planned" : "blocked"/);
+  assert.match(source, /dependencyStatusByNumber\.get\(index \+ 1\) === "ready" \? "planned" : "blocked"/);
   assert.match(source, /requiresApproval = steps\.some\(\(step\) => step\.risk_level !== "read"\)/);
   assert.match(source, /execution_mode: "dry_run"/);
   assert.ok(source.includes("createAutomationVersion"));
