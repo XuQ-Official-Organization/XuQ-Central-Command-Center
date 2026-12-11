@@ -100,7 +100,7 @@ const makeDb = ({ organization = null, membership = null, identity = null, sessi
               membership_status: store.membership.status
             } : null;
           }
-          if (this.sql.includes("SELECT s.organization_id")) return store.session;
+          if (this.sql.includes("SELECT s.organization_id")) { if (store.session) store.session.membership_role = store.membership?.role ?? null; return store.session; }
           return null;
         }
       };
@@ -186,6 +186,11 @@ test("GitHub callback grants a session only to an active organization Owner and 
       provider: "github",
       role: "owner"
     });
+    // A still-active but demoted membership must not retain Owner authority.
+    store.membership.role = "operator";
+    assert.equal(await service.authenticateGitHubSession(new Request(APP_ORIGIN + "/api/projects", {
+      headers: { Cookie: SESSION_COOKIE + "=" + sessionId }
+    }), env), null);
   } finally {
     globalThis.fetch = previousFetch;
   }
