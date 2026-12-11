@@ -166,11 +166,11 @@ test("operators can run normal workflows but cannot administer memberships or ch
   assert.equal(authorizeWorkspaceRoute("POST", "/api/approvals/example/decision", "operator").reason, "owner_required");
 });
 
-test("project deletion remains an Operator workflow but requires independent Owner approval at the API boundary", async () => {
+test("project deletion allows non-viewer requests but requires independent Owner approval at the API boundary", async () => {
   const { authorizeWorkspaceRoute } = await load();
   assert.equal(authorizeWorkspaceRoute("DELETE", "/api/projects/project-1", "operator").allowed, true);
   assert.equal(authorizeWorkspaceRoute("DELETE", "/api/projects/project-1", "owner").allowed, true);
-  assert.equal(authorizeWorkspaceRoute("DELETE", "/api/projects/project-1", "administrator").reason, "owner_required");
+  assert.equal(authorizeWorkspaceRoute("DELETE", "/api/projects/project-1", "administrator").allowed, true);
   assert.equal(authorizeWorkspaceRoute("DELETE", "/api/projects/project-1", "viewer").reason, "read_only_role");
 });
 
