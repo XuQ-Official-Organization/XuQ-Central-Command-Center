@@ -490,6 +490,88 @@ export async function listAutomationEvents(
   });
 }
 
+export interface AutomationPerformanceAnalytics {
+  window_days: number;
+  workflows: { total: number; draft: number; ready: number; paused: number; archived: number };
+  runs: { total: number; planned: number; cancelled: number; approval_required: number };
+  steps: { total: number; planned: number; blocked: number; cancelled: number; by_risk: Array<{ risk_level: string; count: number; blocked: number }> };
+  daily: Array<{ day: string; total: number; planned: number; cancelled: number }>;
+  generated_at: string;
+}
+
+/**
+ * Read-only analytics over workflow definitions and dry-run plans.
+ * This intentionally reports planning volume and blocked-risk composition,
+ * not execution throughput or runtime performance.
+ */
+export async function getAutomationPerformanceAnalytics(
+  env: Env, ownerId: string, requestedWindowDays = 30
+): Promise<AutomationPerformanceAnalytics> {
+  const windowDays = Number.isInteger(requestedWindowDays)
+    ? Math.min(90, Math.max(7, requestedWindowDays))
+    : 30;
+  const since = "-" + windowDays + " days";
+  const [workflowRows, runTotals, stepRows, dailyRows] = await Promise.all([
+    env.DB.prepare(
+      "SELECT status, COUNT(*) AS count FROM automation_workflows WHERE owner_id = ? GROUP BY status"
+    ).bind(ownerId).all<{ status: string; count: number }>(),
+    env.DB.prepare(
+      "SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'planned' THEN 1 ELSE 0 END) AS planned, SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled, SUM(CASE WHEN requires_approval = 1 THEN 1 ELSE 0 END) AS approval_required FROM automation_runs WHERE owner_id = ? AND created_at >= datetime('now', ?)"
+    ).bind(ownerId, since).first<{ total: number; planned: number; cancelled: number; approval_required: number }>(),
+    env.DB.prepare(
+      "SELECT s.risk_level, s.status, COUNT(*) AS count FROM automation_run_steps s JOIN automation_runs r ON r.id = s.run_id AND r.owner_id = s.owner_id WHERE s.owner_id = ? AND r.created_at >= datetime('now', ?) GROUP BY s.risk_level, s.status ORDER BY s.risk_level, s.status"
+    ).bind(ownerId, since).all<{ risk_level: string; status: string; count: number }>(),
+    env.DB.prepare(
+      "SELECT date(created_at) AS day, COUNT(*) AS total, SUM(CASE WHEN status = 'planned' THEN 1 ELSE 0 END) AS planned, SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled FROM automation_runs WHERE owner_id = ? AND created_at >= datetime('now', ?) GROUP BY date(created_at) ORDER BY day DESC LIMIT 90"
+    ).bind(ownerId, since).all<{ day: string; total: number; planned: number; cancelled: number }>()
+  ]);
+  const workflowCounts = { draft: 0, ready: 0, paused: 0, archived: 0 };
+  for (const row of workflowRows.results) {
+    if (Object.hasOwn(workflowCounts, row.status)) workflowCounts[row.status as keyof typeof workflowCounts] = Number(row.count) || 0;
+  }
+  const byRisk = new Map<string, { risk_level: string; count: number; blocked: number }>();
+  let stepTotal = 0, plannedSteps = 0, blockedSteps = 0, cancelledSteps = 0;
+  for (const row of stepRows.results) {
+    const count = Number(row.count) || 0;
+    stepTotal += count;
+    if (row.status === "planned") plannedSteps += count;
+    if (row.status === "blocked") blockedSteps += count;
+    if (row.status === "cancelled") cancelledSteps += count;
+    const risk = byRisk.get(row.risk_level) ?? { risk_level: row.risk_level, count: 0, blocked: 0 };
+    risk.count += count;
+    if (row.status === "blocked") risk.blocked += count;
+    byRisk.set(row.risk_level, risk);
+  }
+  const runs = {
+    total: Number(runTotals?.total) || 0,
+    planned: Number(runTotals?.planned) || 0,
+    cancelled: Number(runTotals?.cancelled) || 0,
+    approval_required: Number(runTotals?.approval_required) || 0
+  };
+  return {
+    window_days: windowDays,
+    workflows: {
+      total: Object.values(workflowCounts).reduce((sum, count) => sum + count, 0),
+      ...workflowCounts
+    },
+    runs,
+    steps: {
+      total: stepTotal,
+      planned: plannedSteps,
+      blocked: blockedSteps,
+      cancelled: cancelledSteps,
+      by_risk: [...byRisk.values()].sort((a, b) => a.risk_level.localeCompare(b.risk_level))
+    },
+    daily: dailyRows.results.map((row) => ({
+      day: String(row.day ?? ""),
+      total: Number(row.total) || 0,
+      planned: Number(row.planned) || 0,
+      cancelled: Number(row.cancelled) || 0
+    })).reverse(),
+    generated_at: new Date().toISOString()
+  };
+}
+
 export async function listAutomationRuns(
   env: Env, ownerId: string, workflowId: string
 ): Promise<Array<Record<string, unknown>>> {
