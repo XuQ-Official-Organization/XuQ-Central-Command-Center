@@ -9,7 +9,7 @@ export interface RateLimitDecision {
 }
 
 export const classifyMutationRoute = (path: string): { routeKey: string; limit: number } => {
-  if (/\/credential(?:\/|$)/.test(path)) return { routeKey: "credential", limit: 8 };
+  if (/\/(?:credential|verify)(?:\/|$)/.test(path)) return { routeKey: "credential", limit: 8 };
   if (/\/approvals?(?:\/|$)/.test(path)) return { routeKey: "approval", limit: 20 };
   if (/\/admin(?:\/|$)/.test(path)) return { routeKey: "administration", limit: 30 };
   if (/\/mcp(?:\/|$)/.test(path)) return { routeKey: "mcp_registry", limit: 20 };
