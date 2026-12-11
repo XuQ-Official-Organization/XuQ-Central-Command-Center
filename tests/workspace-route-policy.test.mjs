@@ -122,7 +122,7 @@ const routeCases = [
   ["PUT", "/api/projects/project-1/dependencies", "operator"],
   ["POST", "/api/projects", "operator"],
   ["PATCH", "/api/projects/project-1", "operator"],
-  ["DELETE", "/api/projects/project-1", "owner"],
+  ["DELETE", "/api/projects/project-1", "operator"],
   ["POST", "/api/shortcuts", "operator"],
   ["PATCH", "/api/shortcuts/shortcut-1", "operator"],
   ["DELETE", "/api/shortcuts/shortcut-1", "operator"],
@@ -166,13 +166,12 @@ test("operators can run normal workflows but cannot administer memberships or ch
   assert.equal(authorizeWorkspaceRoute("POST", "/api/approvals/example/decision", "operator").reason, "owner_required");
 });
 
-test("project deletion requires an Owner and is denied to every non-owner role", async () => {
+test("project deletion remains an Operator workflow but requires independent Owner approval at the API boundary", async () => {
   const { authorizeWorkspaceRoute } = await load();
-  for (const role of ["viewer", "operator", "administrator"]) {
-    assert.equal(authorizeWorkspaceRoute("DELETE", "/api/projects/project-1", role).allowed, false);
-    assert.equal(authorizeWorkspaceRoute("DELETE", "/api/projects/project-1", role).reason, "owner_required");
-  }
+  assert.equal(authorizeWorkspaceRoute("DELETE", "/api/projects/project-1", "operator").allowed, true);
   assert.equal(authorizeWorkspaceRoute("DELETE", "/api/projects/project-1", "owner").allowed, true);
+  assert.equal(authorizeWorkspaceRoute("DELETE", "/api/projects/project-1", "administrator").reason, "owner_required");
+  assert.equal(authorizeWorkspaceRoute("DELETE", "/api/projects/project-1", "viewer").reason, "read_only_role");
 });
 
 test("administrators can manage organization membership but cannot perform owner-only operations", async () => {
