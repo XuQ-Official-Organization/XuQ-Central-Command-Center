@@ -1977,6 +1977,35 @@ const loadAutomation = async () => {
       ["DRY-RUN PLANS", runs.length],
       ["APPROVAL-BLOCKED", runs.filter((item)=>Number(item.requires_approval)===1).length]
     ].map(([label,value])=>'<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
+    const analyticsSummary = $("#automation-analytics");
+    const analyticsTrend = $("#automation-analytics-trend");
+    const analyticsRisk = $("#automation-analytics-risk");
+    let analytics = null;
+    try { analytics = await api("/api/automations/analytics?days=30"); }
+    catch (error) {
+      if (analyticsSummary) analyticsSummary.innerHTML = '<p class="command-data-note">Automation analytics unavailable: '+escapeHtml(error.message)+'</p>';
+      if (analyticsTrend) analyticsTrend.textContent = "Daily trend unavailable.";
+      if (analyticsRisk) analyticsRisk.textContent = "Risk distribution unavailable.";
+    }
+    if (analytics && analyticsSummary) {
+      const cards = [
+        ["PLANS · "+analytics.window_days+" DAYS", analytics.runs.total],
+        ["CANCELLED PLANS", analytics.runs.cancelled],
+        ["APPROVAL-REQUIRED", analytics.runs.approval_required],
+        ["BLOCKED STEPS", analytics.steps.blocked]
+      ];
+      analyticsSummary.innerHTML = cards.map(([label,value])=>'<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
+      if (analyticsTrend) {
+        analyticsTrend.innerHTML = analytics.daily.length
+          ? analytics.daily.map((day)=>'<div class="automation-version-row"><strong>'+escapeHtml(day.day)+'</strong><small>'+escapeHtml(day.total)+' plans · '+escapeHtml(day.planned)+' pending · '+escapeHtml(day.cancelled)+' cancelled</small></div>').join("")
+          : '<p class="field-help">No dry-run plans were recorded in this reporting window.</p>';
+      }
+      if (analyticsRisk) {
+        analyticsRisk.innerHTML = analytics.steps.by_risk.length
+          ? analytics.steps.by_risk.map((risk)=>'<div class="automation-version-row"><strong>'+escapeHtml(risk.risk_level.replaceAll("_"," ").toUpperCase())+'</strong><small>'+escapeHtml(risk.count)+' steps · '+escapeHtml(risk.blocked)+' blocked in dry-run plans</small></div>').join("")
+          : '<p class="field-help">No step records were found in this reporting window.</p>';
+      }
+    }
     $("#automation-workflows").innerHTML = state.automationWorkflows.length ? state.automationWorkflows.map((workflow) => {
       let definition = { steps: [] };
       try { definition = JSON.parse(workflow.definition_json || "{}"); } catch { definition = { steps: [] }; }
