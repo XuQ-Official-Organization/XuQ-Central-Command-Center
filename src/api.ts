@@ -186,50 +186,6 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     }
   };
 
-  const authorizeDestructiveWorkspaceAction = async (action: string, targetType: string, targetId: string): Promise<Response | null> => {
-    if (actorRole !== "owner" || !actorSubject) {
-      return json({ error: "Only an active workspace owner may request this destructive action.", code: "workspace_owner_required" }, 403);
-    }
-    try {
-      const decision = await authorizeActionExecution({
-        ownerId,
-        actorId: actorSubject,
-        connectionOwnerId: ownerId,
-        connectionStatus: "connected",
-        grantedCapabilities: ["workspace:project_delete"],
-        requiredCapability: "workspace:project_delete",
-        action,
-        targetType,
-        targetId,
-        risk: "destructive",
-        environment: "other",
-        approvalId: request.headers.get("X-Action-Approval-Id"),
-        flags: {
-          stagingWritesEnabled: false,
-          productionWritesEnabled: false,
-          externalExecutionEnabled: false,
-          paidAiEnabled: false
-        }
-      }, {
-        evaluate: evaluateActionPolicy,
-        getApproval: (approvalInput) => getUsableActionApproval(env, approvalInput),
-        consumeApproval: (approvalInput) => consumeActionApproval(env, approvalInput)
-      });
-      if (decision.allowed) return null;
-      const messages: Record<string, string> = {
-        explicit_approval_required: "A separate active Owner must approve this exact project deletion before it can proceed.",
-        approval_mismatch: "The approval does not match this requester, project, action, or destructive-risk classification.",
-        approval_expired: "The project deletion approval has expired. Request a new approval.",
-        approval_already_consumed: "This project deletion approval has already been consumed and cannot be replayed.",
-        owner_mismatch: "The approval belongs to a different workspace.",
-        capability_not_granted: "The required project deletion capability is not granted."
-      };
-      return json({ error: messages[decision.reasonCode] ?? "The project deletion was blocked by the approval policy.", code: decision.reasonCode }, 403);
-    } catch {
-      return json({ error: "The destructive-action approval service is unavailable. The project was not deleted." }, 503);
-    }
-  };
-
   // Apply one CSRF boundary to every state-changing API route, including workspace and backup operations.
   if (!["GET", "HEAD", "OPTIONS"].includes(request.method)) {
     if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
