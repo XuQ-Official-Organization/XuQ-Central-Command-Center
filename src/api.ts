@@ -47,6 +47,8 @@ import type { ConversationContextType, ConversationStatus } from "./operations/m
 import { createMCPServer, listMCPRegistry, previewMCPTool, registerMCPToolMetadata, revokeMCPServerCredential, revokeMCPServer, storeMCPServerCredential, updateMCPServerReview } from "./operations/mcp-registry-service";
 import type { MCPServerStatus, MCPToolRisk, MCPTransport, MCPTrustLevel } from "./operations/mcp-registry-service";
 import { getAdminControlPlane, updateAdminNotifications, updateAdminPreferences, updateAdminProfile } from "./operations/admin-service";
+import { completeAccessReview, createAccessReview, getAccessReview, listAccessReviews, recordAccessReviewDecision } from "./operations/access-review-service";
+import type { AccessReviewDecision, AccessReviewRole } from "./operations/access-review-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -3528,6 +3530,85 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       return json({ notifications });
     } catch { return json({ error: "Notification preferences could not be saved." }, 400); }
   }
+
+  if (request.method === "GET" && path === "/api/admin/access-reviews") {
+    try {
+      return json({ reviews: await listAccessReviews(env, ownerId, actorSubject) });
+    } catch {
+      return json({ error: "Access reviews require an active Owner or Administrator membership." }, 403);
+    }
+  }
+
+  if (request.method === "POST" && path === "/api/admin/access-reviews") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid access review title is required." }, 400);
+    try {
+      const review = await createAccessReview(env, ownerId, actorSubject, {
+        title: cleanText(body.title, 161),
+        dueAt: typeof body.due_at === "string" ? cleanText(body.due_at, 80) : null
+      });
+      return json(review, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      return json({
+        error: code === "access_review_title_invalid" ? "Enter a title of 1–160 characters."
+          : code === "access_review_due_date_invalid" ? "Choose a valid review due date."
+          : code === "access_review_member_limit_exceeded" ? "This workspace has more than 500 memberships; split the review into smaller governed scopes."
+          : code === "access_review_no_members" ? "No reviewable workspace memberships were found."
+          : "Access review creation requires an active Owner or Administrator membership."
+      }, code === "access_review_permission_denied" ? 403 : 400);
+    }
+  }
+
+  const accessReviewDetailMatch = path.match(/^\/api\/admin\/access-reviews\/([\w-]+)$/);
+  if (request.method === "GET" && accessReviewDetailMatch) {
+    try {
+      const review = await getAccessReview(env, ownerId, actorSubject, accessReviewDetailMatch[1]!);
+      return review ? json(review) : json({ error: "Access review not found." }, 404);
+    } catch {
+      return json({ error: "Access reviews require an active Owner or Administrator membership." }, 403);
+    }
+  }
+
+  const accessReviewDecisionMatch = path.match(/^\/api\/admin\/access-reviews\/([\w-]+)\/items\/([\w-]+)$/);
+  if (request.method === "PATCH" && accessReviewDecisionMatch) {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid access review decision is required." }, 400);
+    try {
+      await recordAccessReviewDecision(env, ownerId, actorSubject,
+        accessReviewDecisionMatch[1]!, accessReviewDecisionMatch[2]!, {
+          decision: cleanText(body.decision, 20) as AccessReviewDecision,
+          decisionRole: body.decision_role == null ? null : cleanText(body.decision_role, 20) as AccessReviewRole,
+          notes: cleanText(body.notes, 1001)
+        });
+      const review = await getAccessReview(env, ownerId, actorSubject, accessReviewDecisionMatch[1]!);
+      return review ? json(review) : json({ error: "Access review not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      return json({
+        error: code === "access_review_item_not_found_or_closed" ? "This review item is unavailable or its review is already complete."
+          : code === "access_review_notes_invalid" ? "Review notes must be 1,000 characters or fewer."
+          : code === "access_review_decision_role_invalid" ? "Choose a valid role only when recommending a role change."
+          : "Access review decisions require an active Owner or Administrator membership."
+      }, code === "access_review_permission_denied" ? 403 : 400);
+    }
+  }
+
+  const accessReviewCompleteMatch = path.match(/^\/api\/admin\/access-reviews\/([\w-]+)\/complete$/);
+  if (request.method === "POST" && accessReviewCompleteMatch) {
+    try {
+      await completeAccessReview(env, ownerId, actorSubject, accessReviewCompleteMatch[1]!);
+      const review = await getAccessReview(env, ownerId, actorSubject, accessReviewCompleteMatch[1]!);
+      return review ? json(review) : json({ error: "Access review not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      return json({
+        error: code === "access_review_incomplete_or_not_found" ? "Resolve every review item before completion."
+          : "Only an active Owner can complete an access review."
+      }, code === "access_review_owner_required" ? 403 : 409);
+    }
+  }
+
 
   return json({ error: "Not found." }, 404);
 }
