@@ -380,11 +380,11 @@ export async function authenticateGitHubSession(request: Request, env: Env): Pro
   try {
     const sessionHash = await sha256Hex(sessionId);
     const session = await env.DB.prepare(
-      "SELECT s.organization_id, s.provider_subject_id, s.actor_subject, s.access_token_ciphertext, s.access_token_iv, s.expires_at, s.last_verified_at, e.status AS identity_status, m.status AS membership_status, o.status AS organization_status FROM organization_sessions s JOIN organization_external_identities e ON e.provider = s.provider AND e.provider_subject_id = s.provider_subject_id AND e.organization_id = s.organization_id AND e.subject_id = s.actor_subject JOIN organization_memberships m ON m.organization_id = s.organization_id AND m.subject_id = s.actor_subject JOIN organizations o ON o.id = s.organization_id WHERE s.session_hash = ? AND s.provider = 'github' AND s.revoked_at IS NULL AND s.expires_at > CURRENT_TIMESTAMP LIMIT 1"
+      "SELECT s.organization_id, s.provider_subject_id, s.actor_subject, s.access_token_ciphertext, s.access_token_iv, s.expires_at, s.last_verified_at, e.status AS identity_status, m.role AS membership_role, m.status AS membership_status, o.status AS organization_status FROM organization_sessions s JOIN organization_external_identities e ON e.provider = s.provider AND e.provider_subject_id = s.provider_subject_id AND e.organization_id = s.organization_id AND e.subject_id = s.actor_subject JOIN organization_memberships m ON m.organization_id = s.organization_id AND m.subject_id = s.actor_subject JOIN organizations o ON o.id = s.organization_id WHERE s.session_hash = ? AND s.provider = 'github' AND s.revoked_at IS NULL AND s.expires_at > CURRENT_TIMESTAMP LIMIT 1"
     ).bind(sessionHash).first<SessionRow>();
 
     if (!session || session.identity_status !== "active" || session.membership_status !== "active" ||
-        session.organization_status !== "active" || session.organization_id !== WORKSPACE_ID) return null;
+        session.organization_status !== "active" || session.membership_role !== "owner" || session.organization_id !== WORKSPACE_ID) return null;
 
     const lastVerifiedAt = session.last_verified_at ? Date.parse(session.last_verified_at.replace(" ", "T") + (session.last_verified_at.includes("Z") ? "" : "Z")) : 0;
     if (!Number.isFinite(lastVerifiedAt) || Date.now() - lastVerifiedAt > MEMBERSHIP_RECHECK_MS) {
