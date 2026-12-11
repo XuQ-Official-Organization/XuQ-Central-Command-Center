@@ -37,11 +37,17 @@ const isOwnerOnlyOperation = (method: string, path: string): boolean => {
 
 const isViewerAllowedOperation = (method: string, path: string): boolean =>
   method.toUpperCase() === "POST" &&
-  (path === "/api/import/preview" || path === "/api/organization-invitations/accept");
+  (path === "/api/import/preview" ||
+    path === "/api/organization-invitations/accept" ||
+    path === "/api/notifications/read-all" ||
+    /^\/api\/notifications\/[\w-]+\/read$/.test(path));
 
 const isAdministratorOperation = (method: string, path: string): boolean => {
   const verb = method.toUpperCase();
   if (path === "/api/admin" || path === "/api/admin/overview") return true;
+  if (path === "/api/announcements" && !isReadMethod(verb)) return true;
+  if (/^\/api\/announcements\/[\w-]+$/.test(path) && !isReadMethod(verb)) return true;
+  if (/^\/api\/announcements\/[\w-]+\/(?:publish|archive|events)$/.test(path)) return true;
   if (path.startsWith("/api/admin/") && !isReadMethod(verb)) return true;
   if (path === "/api/organization-invitations" && !isReadMethod(verb)) return true;
   if (/^\/api\/organization-invitations\/[^/]+$/.test(path) &&
@@ -51,6 +57,8 @@ const isAdministratorOperation = (method: string, path: string): boolean => {
   if (/^\/api\/organizations\/[^/]+\/members\/[^/]+$/.test(path)) return true;
   if (path === "/api/knowledge/index/backfill" || path === "/api/knowledge/index/verify") return true;
   if (path === "/api/audit-events/export" || path === "/api/audit-events") return true;
+  if (path === "/api/security/events") return true;
+  if (path === "/api/security/incidents" || /^\/api\/security\/incidents\/[\w-]+(?:\/(?:events|assign|notes))?$/.test(path)) return true;
   if (/^\/api\/organizations\/[^/]+\/audit-events$/.test(path)) return true;
   return false;
 };

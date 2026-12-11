@@ -683,7 +683,8 @@ test("Organization is a real desktop and mobile view backed by current owner mem
   assert.match(js, /const loadOrganization = async/);
   assert.match(js, /api\("\/api\/admin"\)/);
   assert.match(js, /result\.membership_management_enabled/);
-  assert.match(js, /shared organization tenant and trusted dynamic member directory are still required/);
+  assert.match(js, /read-only legacy owner-scoped summary/);
+  assert.match(js, /Use the active organization selector above to manage canonical tenant members/);
 });
 
 test("GitHub has a dedicated desktop and mobile workspace backed by paginated owner-scoped inventory", () => {

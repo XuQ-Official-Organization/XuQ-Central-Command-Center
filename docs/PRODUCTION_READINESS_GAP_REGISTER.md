@@ -8,12 +8,12 @@ Production migrations 0032 and 0033 are applied and verified. Worker version 17 
 
 # XûQ Central Command Center — Production Readiness Gap Register
 
-> **Count reconciliation — 2026-12-09:** The canonical matrix currently has 224 capability rows: 167 Partial, 57 Unverified, 0 Verified. Older audit narratives elsewhere in this document may contain dated runtime findings; do not use their old counts or commit baselines as current without revalidation. The live main HEAD at this handoff is `dcaf08bae624789daab5c3df2deba7794ecfd7d8`.
+ > **Current combined candidate reconciliation — 2026-12-10:** The feature matrix contains 224 capabilities: 173 Partial, 51 Unverified, 0 Verified. Combined draft PR #150 on `feat/in-app-notification-center` includes PR #149's dynamic-project, deletion-guard and scheduled-analytics work plus recipient-scoped task, approval, monitoring incident, announcement and Automation lifecycle notifications; a read-only Security correlation browser workflow and incident promotion, active-member assignment, append-only investigation notes/history, acknowledgement and resolution using the existing monitoring incident tables. The Organization capability register and gap document now reflect the implemented tenant membership, role/status and invitation APIs; the legacy summary is explicitly labeled read-only. It is not merged or deployed. Current `main` base is `aa12c4859aede844c8c513d609ae3bd5c3c00805`. Production runtime evidence has not been refreshed by these repository changes. Historical audit counts below remain dated snapshots and must not be treated as current.
 
 
 **Purpose:** Consolidated, evidence-based register of the remaining work required to bring the complete XûQ Central Command Center to production readiness.  
 **Repository:** `XuQ-Official-Organization/XuQ-Central-Command-Center`  
-**Baseline branch reviewed:** `main` at `dcaf08bae624789daab5c3df2deba7794ecfd7d8` (handoff snapshot 2026-12-09)  
+**Baseline branch reviewed:** `main` at `aa12c4859aede844c8c513d609ae3bd5c3c00805` (2026-12-10 candidate base)  
 **Source of truth:** [Master Feature Catalog](MASTER_FEATURE_CATALOG.md) and [Feature Implementation Matrix](FEATURE_IMPLEMENTATION_MATRIX.md).  
 **Status:** Open work register — this document does not certify production readiness.
 
@@ -24,8 +24,8 @@ Production migrations 0032 and 0033 are applied and verified. Worker version 17 
 | Measure | Snapshot |
 |---|---:|
 | Baseline capabilities | 224 |
-| Partial | 167 |
-| Unverified | 57 |
+| Partial | 171 |
+| Unverified | 53 |
 | Verified in source matrix | 0 |
 | Domains | 20 |
 
@@ -197,8 +197,8 @@ The entries below reproduce the current matrix's per-capability status, evidence
 - **Database/integration:** Migration 0022 stores owner-scoped notification preferences; no delivery/outbox store established
 - **Security/audit:** Owner-scoped preference reads/writes; UI explicitly states email and push delivery are not configured
 - **Tests:** `tests/admin-control-plane.test.mjs` and `tests/administration.test.mjs` cover preference schema, validation, API and UI wiring
-- **Runtime/release evidence:** Preference persistence is source/test covered; no notification generation, inbox, delivery channels, retries, subscriptions or authenticated runtime acceptance.
-- **Blocker / next action:** Notification preferences exist only; global notification creation, delivery and inbox workflows remain unimplemented.
+- **Runtime/release evidence:** Preference persistence is source/test covered; task, approval, incident, announcement and Automation lifecycle notification generation plus recipient-scoped inbox are implemented; failed provider health checks emit best-effort security alerts to other active Owners/Administrators; bounded owner-scoped correlation of failed/denied audit events is available in the Security UI. Full incident response, broader event sources, external delivery channels, retries, subscriptions and authenticated runtime acceptance remain incomplete.
+- **Blocker / next action:** Recipient-scoped in-app notification and inbox workflows now exist; complete event coverage, per-user preferences, external delivery and authenticated runtime acceptance remain incomplete.
 
 #### 12. Operational Timeline — Partial
 
@@ -1207,7 +1207,7 @@ The entries below reproduce the current matrix's per-capability status, evidence
 - **Runtime/release evidence:** No real-time transport, presence, push/email delivery or authenticated production acceptance.
 - **Blocker / next action:** Persistent internal conversation foundation exists; real-time delivery and live acceptance remain incomplete.
 
-#### 110. Internal Notifications — Unverified
+#### 110. Internal Notifications — Partial
 
 - **Frontend:** —
 - **Backend/API:** —
@@ -1277,7 +1277,7 @@ The entries below reproduce the current matrix's per-capability status, evidence
 - **Runtime/release evidence:** No export, retention controls, search across all messages or authenticated production acceptance.
 - **Blocker / next action:** Immutable conversation history exists; full communication archive, search and retention governance remain incomplete.
 
-#### 117. Notification Preferences — Unverified
+#### 117. Notification Preferences — Partial
 
 - **Frontend:** —
 - **Backend/API:** —
