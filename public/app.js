@@ -170,7 +170,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, mcpRegistry: null, adminData: null, accessReviews: [], selectedAccessReviewId: null, accessReviewDetail: null, agents: [], agentAssignments: [], agentEvents: [], agentEventOffset: 0, agentEventsHasMore: false, orchestrationPlans: [], analytics: null, analyticsSnapshots: [], monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, notifications: [], notificationUnreadCount: 0, announcements: [], canManageAnnouncements: false, editingAnnouncementId: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare", commandOverview: null, globalSearchIndex: null, globalSearchPromise: null, globalSearchFetchedAt: 0, pendingBackupV2Restore: null, githubPullRequests: null };
+const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, mcpRegistry: null, adminData: null, agents: [], agentAssignments: [], agentEvents: [], agentEventOffset: 0, agentEventsHasMore: false, orchestrationPlans: [], analytics: null, analyticsSnapshots: [], monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, notifications: [], notificationUnreadCount: 0, announcements: [], canManageAnnouncements: false, editingAnnouncementId: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare", commandOverview: null, globalSearchIndex: null, globalSearchPromise: null, globalSearchFetchedAt: 0, pendingBackupV2Restore: null, githubPullRequests: null };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -2496,73 +2496,6 @@ const loadAccessReviewDetail = async (reviewId) => {
 };
 
 
-const renderAccessReviews = () => {
-  const target = $("#admin-access-reviews-list");
-  const reviews = Array.isArray(state.accessReviews) ? state.accessReviews : [];
-  target.innerHTML = reviews.length ? reviews.map((review) => {
-    const status = String(review.status || "in_progress").toUpperCase();
-    const count = Number(review.item_count || 0);
-    const pending = Number(review.pending_count || 0);
-    return '<article class="integration-list-row access-review-row"><div><strong>'+escapeHtml(review.title || "Untitled access review")+'</strong><small>'+escapeHtml(status)+' · '+count+' memberships · '+pending+' pending · '+escapeHtml(review.created_at || "")+'</small></div><button class="mini-button" type="button" data-access-review-open="'+escapeHtml(review.id)+'">Open review</button></article>';
-  }).join("") : '<div class="integration-empty">No access reviews yet. Start a review to capture a membership snapshot.</div>';
-};
-
-const renderAccessReviewDetail = () => {
-  const target = $("#admin-access-review-detail");
-  const review = state.accessReviewDetail;
-  if (!review || !review.cycle) {
-    target.innerHTML = "";
-    return;
-  }
-  const cycle = review.cycle;
-  const items = Array.isArray(review.items) ? review.items : [];
-  const events = Array.isArray(review.events) ? review.events : [];
-  const itemMarkup = items.map((item) => {
-    const decision = String(item.decision || "");
-    const decisionRole = String(item.decision_role || "");
-    const drift = item.member_missing ? "Membership no longer exists" : item.changed_since_snapshot ? "Membership changed since snapshot" : "Matches snapshot";
-    const roleOptions = '<option value="" disabled'+(decisionRole ? "" : " selected")+">Choose role</option>"+["owner","administrator","operator","viewer"].map((role) => '<option value="'+role+'"'+(decisionRole === role ? " selected" : "")+' >'+role.toUpperCase()+'</option>').join("");
-    const decisionOptions = '<option value="" disabled'+(decision ? "" : " selected")+">Choose decision</option>"+[["retain","Retain"],["revoke","Recommend revoke"],["change_role","Recommend role change"],["follow_up","Follow up"]].map((entry) => '<option value="'+entry[0]+'"'+(decision === entry[0] ? " selected" : "")+' >'+entry[1]+'</option>').join("");
-    return '<form class="access-review-item-form" data-access-review-item-form data-review-id="'+escapeHtml(cycle.id)+'" data-item-id="'+escapeHtml(item.id)+'"><div class="access-review-item-heading"><strong>'+escapeHtml(item.subject_id)+'</strong><small>Snapshot: '+escapeHtml(item.snapshot_role)+' · '+escapeHtml(item.snapshot_status)+' | Current: '+escapeHtml(item.current_role || "missing")+' · '+escapeHtml(item.current_status || "missing")+'</small><small>'+escapeHtml(drift)+'</small></div><label>Review decision<select name="decision">'+decisionOptions+'</select></label><label>Recommended role (only for role-change decisions)<select name="decision_role">'+roleOptions+'</select></label><label>Review notes<textarea name="notes" maxlength="1000" rows="2">'+escapeHtml(item.notes || "")+'</textarea></label><button class="secondary-button" type="submit"'+(cycle.status === "completed" ? " disabled" : "")+'>Save recommendation</button></form>';
-  }).join("");
-  const eventMarkup = events.map((event) => '<div class="integration-list-row"><div><strong>'+escapeHtml(event.event_type)+'</strong><small>'+escapeHtml(event.actor_subject)+' · '+escapeHtml(event.created_at)+'</small></div><span class="integration-state state-catalog">AUDIT</span></div>').join("");
-  target.innerHTML = '<section class="access-review-detail-card"><div class="integration-block-heading"><div><h4>'+escapeHtml(cycle.title)+'</h4><p>'+escapeHtml(String(cycle.status || "").toUpperCase())+' · '+Number(review.item_count || items.length)+' members · '+Number(review.pending_count || 0)+' pending · '+Number(review.drift_count || 0)+' changed since snapshot</p><p>Recommendations are recorded for audit. They do not change membership access.</p></div>'+(review.can_complete ? '<button class="primary-button" type="button" data-access-review-complete="'+escapeHtml(cycle.id)+'">Complete review</button>' : '')+'</div><div class="access-review-items">'+(itemMarkup || '<div class="integration-empty">This review has no membership items.</div>')+'</div><h5>Immutable review history</h5><div class="integration-list">'+(eventMarkup || '<div class="integration-empty">No review events recorded.</div>')+'</div></section>';
-};
-
-const loadAccessReviews = async () => {
-  const target = $("#admin-access-reviews-list");
-  target.innerHTML = '<div class="loading">Loading access reviews…</div>';
-  try {
-    const result = await api("/api/admin/access-reviews");
-    state.accessReviews = Array.isArray(result.reviews) ? result.reviews : [];
-    renderAccessReviews();
-    if (state.selectedAccessReviewId && !state.accessReviews.some((item) => item.id === state.selectedAccessReviewId)) {
-      state.selectedAccessReviewId = null;
-      state.accessReviewDetail = null;
-      renderAccessReviewDetail();
-    }
-  } catch (error) {
-    state.accessReviews = [];
-    renderAccessReviews();
-    target.textContent = error.message || "Access reviews are unavailable.";
-  }
-};
-
-const loadAccessReviewDetail = async (reviewId) => {
-  if (!reviewId) return;
-  const target = $("#admin-access-review-detail");
-  target.innerHTML = '<div class="loading">Loading access review details…</div>';
-  try {
-    const result = await api("/api/admin/access-reviews/"+encodeURIComponent(reviewId));
-    state.selectedAccessReviewId = reviewId;
-    state.accessReviewDetail = result;
-    renderAccessReviewDetail();
-  } catch (error) {
-    state.accessReviewDetail = null;
-    target.textContent = error.message || "Access review details are unavailable.";
-  }
-};
-
 const loadAdmin = async () => {
   const notice = $("#admin-notice");
   try {
@@ -2598,7 +2531,6 @@ const loadAdmin = async () => {
       '<div class="integration-list-row"><div><strong>'+escapeHtml(event.event_type)+'</strong><small>'+escapeHtml(event.target_type)+' · '+escapeHtml(event.created_at)+'</small></div><span class="integration-state state-active">RECORDED</span></div>'
     ).join("") || '<div class="integration-empty">No administrative changes recorded.</div>';
     notice.textContent = result.membership_management_enabled ? "" : "Role definitions are read-only. Member invitations and delegated access are not enabled.";
-    await loadAccessReviews();
     void loadAccessReviews();
   } catch (error) { notice.textContent = error.message + " Confirm migration 0022 is available."; }
 };
@@ -3599,69 +3531,6 @@ $("#mcp-tools").addEventListener("click", async (event) => {
     $("#mcp-tool-preview").innerHTML = '<strong>Tool schema preview · execution disabled</strong><p>'+escapeHtml(preview.reason)+'</p><pre>'+escapeHtml(preview.tool.input_schema_json)+'</pre>';
   } catch (error) { $("#mcp-notice").textContent = error.message; }
   finally { button.disabled = false; }
-});
-
-$("#access-review-create-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const form = event.currentTarget;
-  const button = form.querySelector('button[type="submit"]');
-  button.disabled = true;
-  try {
-    const title = form.elements.title.value.trim();
-    const dueAt = form.elements.due_at.value;
-    const result = await api("/api/admin/access-reviews", { method: "POST", body: JSON.stringify({ title, due_at: dueAt || null }) });
-    form.reset();
-    state.selectedAccessReviewId = result.cycle && result.cycle.id ? result.cycle.id : null;
-    state.accessReviewDetail = result;
-    await loadAccessReviews();
-    renderAccessReviewDetail();
-    $("#admin-notice").textContent = "Access review created with a membership snapshot. No access permissions were changed.";
-  } catch (error) {
-    $("#admin-notice").textContent = error.message || "Access review could not be created.";
-  } finally { button.disabled = false; }
-});
-$("#admin-access-reviews-list").addEventListener("click", async (event) => {
-  const button = event.target.closest("[data-access-review-open]");
-  if (!button) return;
-  button.disabled = true;
-  try { await loadAccessReviewDetail(button.dataset.accessReviewOpen); }
-  finally { button.disabled = false; }
-});
-$("#admin-access-review-detail").addEventListener("submit", async (event) => {
-  const form = event.target.closest("form[data-access-review-item-form]");
-  if (!form) return;
-  event.preventDefault();
-  const button = form.querySelector('button[type="submit"]');
-  button.disabled = true;
-  try {
-    const decision = form.elements.decision.value;
-    const selectedRole = form.elements.decision_role.value;
-    if (!decision) throw new Error("Choose a review decision before saving.");
-    if (decision === "change_role" && !selectedRole) throw new Error("Choose the recommended role before saving a role-change decision.");
-    const decisionRole = decision === "change_role" ? selectedRole : null;
-    await api("/api/admin/access-reviews/"+encodeURIComponent(form.dataset.reviewId)+"/items/"+encodeURIComponent(form.dataset.itemId), {
-      method: "PATCH", body: JSON.stringify({ decision, decision_role: decisionRole, notes: form.elements.notes.value })
-    });
-    await loadAccessReviewDetail(form.dataset.reviewId);
-    await loadAccessReviews();
-    $("#admin-notice").textContent = "Access review recommendation saved. Workspace membership access remains unchanged.";
-  } catch (error) {
-    $("#admin-notice").textContent = error.message || "Access review recommendation could not be saved.";
-  } finally { button.disabled = false; }
-});
-$("#admin-access-review-detail").addEventListener("click", async (event) => {
-  const button = event.target.closest("[data-access-review-complete]");
-  if (!button) return;
-  button.disabled = true;
-  try {
-    const reviewId = button.dataset.accessReviewComplete;
-    await api("/api/admin/access-reviews/"+encodeURIComponent(reviewId)+"/complete", { method: "POST", body: JSON.stringify({}) });
-    await loadAccessReviewDetail(reviewId);
-    await loadAccessReviews();
-    $("#admin-notice").textContent = "Access review completed and recorded. No membership permissions were changed.";
-  } catch (error) {
-    $("#admin-notice").textContent = error.message || "Access review cannot be completed yet.";
-  } finally { button.disabled = false; }
 });
 
 $("#admin-profile-form").addEventListener("submit", async (event) => {
@@ -5386,6 +5255,7 @@ $("#access-review-create-form").addEventListener("submit", async (event) => {
   const button = form.querySelector('button[type="submit"]');
   button.disabled = true;
   try {
+    if (data.decision === "change_role" && !data.decision_role) throw new Error("Choose the recommended role before saving a role-change decision.");
     const result = await api("/api/admin/access-reviews", { method: "POST", body: JSON.stringify({ title: data.title, due_at: data.due_at || null }) });
     form.reset();
     $("#admin-notice").textContent = "Access review snapshot created. Decisions are recommendations only; they do not change membership access.";
