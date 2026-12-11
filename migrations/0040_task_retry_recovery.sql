@@ -17,6 +17,11 @@ WHEN NEW.retry_of_run_id IS NOT NULL AND NOT EXISTS (
     AND parent.execution_mode = NEW.execution_mode
     AND parent.status = 'failed'
     AND NEW.attempt_number = parent.attempt_number + 1
+    AND EXISTS (
+      SELECT 1 FROM tasks task
+      WHERE task.id = NEW.task_id AND task.owner_id = NEW.owner_id
+        AND task.status NOT IN ('completed', 'cancelled')
+    )
 )
 BEGIN
   SELECT RAISE(ABORT, 'task run retry parent mismatch');

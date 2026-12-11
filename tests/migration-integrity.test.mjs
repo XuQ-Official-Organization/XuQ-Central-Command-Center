@@ -64,6 +64,32 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
     assert.ok(database.prepare("PRAGMA table_info(task_runs)").all().some((column) => column.name === "retry_of_run_id"));
     assert.ok(database.prepare("PRAGMA table_info(task_runs)").all().some((column) => column.name === "attempt_number"));
 
+    database.prepare("INSERT INTO tasks (id, owner_id, title, status) VALUES (?, ?, ?, ?)")
+      .run("task-retry-live", "owner-retry", "Retryable task", "in_progress");
+    database.prepare("INSERT INTO task_runs (id, owner_id, task_id, execution_mode, status, idempotency_key) VALUES (?, ?, ?, 'manual', 'failed', ?)")
+      .run("run-retry-parent", "owner-retry", "task-retry-live", "retry-parent-key");
+    database.prepare("INSERT INTO task_runs (id, owner_id, task_id, execution_mode, status, idempotency_key, retry_of_run_id, attempt_number) VALUES (?, ?, ?, 'manual', 'queued', ?, ?, ?)")
+      .run("run-retry-child", "owner-retry", "task-retry-live", "retry-child-key", "run-retry-parent", 2);
+    assert.equal(database.prepare("SELECT attempt_number FROM task_runs WHERE id = ?").get("run-retry-child").attempt_number, 2);
+    assert.throws(
+      () => database.prepare("UPDATE task_runs SET attempt_number = 3 WHERE id = ?").run("run-retry-child"),
+      /task run retry metadata is immutable/
+    );
+    assert.throws(
+      () => database.prepare("INSERT INTO task_runs (id, owner_id, task_id, execution_mode, status, idempotency_key, retry_of_run_id, attempt_number) VALUES (?, ?, ?, 'manual', 'queued', ?, ?, ?)")
+        .run("run-retry-duplicate", "owner-retry", "task-retry-live", "retry-child-duplicate-key", "run-retry-parent", 2),
+      /UNIQUE constraint failed/
+    );
+    database.prepare("INSERT INTO tasks (id, owner_id, title, status) VALUES (?, ?, ?, ?)")
+      .run("task-retry-terminal", "owner-retry", "Terminal task", "completed");
+    database.prepare("INSERT INTO task_runs (id, owner_id, task_id, execution_mode, status, idempotency_key) VALUES (?, ?, ?, 'manual', 'failed', ?)")
+      .run("run-retry-terminal-parent", "owner-retry", "task-retry-terminal", "retry-terminal-parent-key");
+    assert.throws(
+      () => database.prepare("INSERT INTO task_runs (id, owner_id, task_id, execution_mode, status, idempotency_key, retry_of_run_id, attempt_number) VALUES (?, ?, ?, 'manual', 'queued', ?, ?, ?)")
+        .run("run-retry-terminal-child", "owner-retry", "task-retry-terminal", "retry-terminal-child-key", "run-retry-terminal-parent", 2),
+      /task run retry parent mismatch/
+    );
+
     database.prepare("INSERT INTO analytics_snapshots (id, owner_id, captured_at, metrics_json, capture_source) VALUES (?, ?, ?, ?, ?)")
       .run("snapshot-scheduled-a", "owner-a", "2026-12-09T00:17:00.000Z", "{}", "scheduled");
     assert.throws(
