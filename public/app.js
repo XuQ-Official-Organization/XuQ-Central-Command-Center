@@ -5230,3 +5230,53 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
     navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
   }, { once: true });
 }
+
+
+$("#access-review-create-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    const result = await api("/api/admin/access-reviews", { method: "POST", body: JSON.stringify({ title: data.title, due_at: data.due_at || null }) });
+    form.reset();
+    $("#admin-notice").textContent = "Access review snapshot created. Decisions are recommendations only; they do not change membership access.";
+    await loadAccessReviews();
+    if (result.cycle?.id) await loadAccessReviewDetail(result.cycle.id);
+  } catch (error) { $("#admin-notice").textContent = error.message || "Access review could not be created."; }
+  finally { button.disabled = false; }
+});
+$("#admin-access-reviews-list").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-access-review-open]");
+  if (button) await loadAccessReviewDetail(button.dataset.accessReviewOpen);
+});
+$("#admin-access-review-detail").addEventListener("submit", async (event) => {
+  const form = event.target.closest("[data-access-review-item]");
+  if (!form) return;
+  event.preventDefault();
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    await api("/api/admin/access-reviews/" + encodeURIComponent(form.dataset.reviewId) + "/items/" + encodeURIComponent(form.dataset.accessReviewItem), {
+      method: "PATCH", body: JSON.stringify({ decision: data.decision, decision_role: data.decision === "change_role" ? (data.decision_role || null) : null, notes: data.notes || "" })
+    });
+    $("#admin-notice").textContent = "Review decision recorded. Membership permissions were not changed.";
+    await loadAccessReviewDetail(form.dataset.reviewId);
+    await loadAccessReviews();
+  } catch (error) { $("#admin-notice").textContent = error.message || "Decision could not be saved."; }
+  finally { button.disabled = false; }
+});
+$("#admin-access-review-detail").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-access-review-complete]");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    await api("/api/admin/access-reviews/" + encodeURIComponent(button.dataset.accessReviewComplete) + "/complete", { method: "POST", body: "{}" });
+    $("#admin-notice").textContent = "Access review completed by an Owner. Historical decisions remain recommendations only.";
+    await loadAccessReviewDetail(button.dataset.accessReviewComplete);
+    await loadAccessReviews();
+  } catch (error) { $("#admin-notice").textContent = error.message || "Review could not be completed."; button.disabled = false; }
+});
+
