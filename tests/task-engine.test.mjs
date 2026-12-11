@@ -23,6 +23,12 @@ test("Task Engine schema provides owner-scoped tasks, dependencies, runs, and ap
   assert.match(runSql, /task_run_events_owner_insert/);
   assert.match(runSql, /task_run_events_no_update/);
   assert.match(runSql, /task_run_events_no_delete/);
+  const retrySql = await readFile(new URL("../migrations/0042_task_retry_recovery.sql", import.meta.url), "utf8");
+  assert.match(retrySql, /retry_of_run_id TEXT REFERENCES task_runs\(id\)/);
+  assert.match(retrySql, /attempt_number INTEGER NOT NULL DEFAULT 1 CHECK\(attempt_number BETWEEN 1 AND 5\)/);
+  assert.match(retrySql, /task_runs_retry_parent_owner_insert/);
+  assert.match(retrySql, /task_runs_retry_metadata_immutable/);
+  assert.match(retrySql, /UNIQUE INDEX IF NOT EXISTS idx_task_runs_owner_retry_attempt|CREATE UNIQUE INDEX IF NOT EXISTS idx_task_runs_owner_retry_attempt/);
 });
 
 test("Task Engine status policy permits safe progress and explicit reopen transitions only", async () => {
@@ -90,6 +96,62 @@ test("Task Engine service is owner-scoped and records auditable events without a
 });
 
 
+test("Task retry creates a new idempotent manual attempt with owner-scoped audit history", async () => {
+  let source = await readFile(new URL("../src/operations/task-service.ts", import.meta.url), "utf8");
+  source = source.replace('import { ownsProject } from "../db";', "const ownsProject = async () => true;");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const service = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+  const previous = {
+    id: "failed-run", owner_id: "owner-1", task_id: "task-1", execution_mode: "manual",
+    status: "failed", error_code: "provider_timeout", attempt_number: 1
+  };
+  const statements = [];
+  let child = null;
+  let batches = 0;
+  const env = { DB: {
+    prepare(sql) {
+      return {
+        sql, values: [],
+        bind(...values) { this.values = values; return this; },
+        async first() {
+          if (sql.includes("SELECT * FROM task_runs WHERE owner_id = ? AND retry_of_run_id = ?")) return child;
+          if (sql.includes("SELECT * FROM task_runs WHERE id = ? AND owner_id = ? AND task_id = ?")) return child;
+          if (sql.includes("SELECT * FROM task_runs WHERE id = ? AND owner_id = ?")) return previous;
+          if (sql.includes("SELECT id, status FROM tasks")) return { id: "task-1", status: "in_progress" };
+          return null;
+        }
+      };
+    },
+    async batch(items) {
+      batches += 1;
+      statements.push(...items);
+      const insert = items[0];
+      child = {
+        id: insert.values[0], owner_id: insert.values[1], task_id: insert.values[2],
+        execution_mode: "manual", status: "queued", idempotency_key: insert.values[3],
+        retry_of_run_id: insert.values[4], attempt_number: insert.values[5]
+      };
+      return [{ meta: { changes: 1 } }, { meta: { changes: 1 } }];
+    }
+  } };
+  const retry = await service.retryFailedTaskRun(env, "owner-1", "actor-1", "failed-run");
+  assert.equal(retry.status, "queued");
+  assert.equal(retry.execution_mode, "manual");
+  assert.equal(retry.retry_of_run_id, "failed-run");
+  assert.equal(retry.attempt_number, 2);
+  assert.match(retry.idempotency_key, /^task-retry:failed-run:2$/);
+  assert.equal(statements[1].values[5], "task_run.retry.created");
+  assert.deepEqual(JSON.parse(statements[1].values[6]), {
+    retry_of_run_id: "failed-run", attempt_number: 2, previous_error_code: "provider_timeout"
+  });
+  const again = await service.retryFailedTaskRun(env, "owner-1", "actor-1", "failed-run");
+  assert.equal(again.id, retry.id);
+  assert.equal(batches, 1);
+  assert.equal(service.MAX_TASK_RUN_ATTEMPTS, 5);
+});
+
 test("Task Engine API and UI are owner-scoped, auditable, and do not execute tasks", async () => {
   const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
   const app = await readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8");
@@ -101,6 +163,9 @@ test("Task Engine API and UI are owner-scoped, auditable, and do not execute tas
   assert.match(api, /addTaskDependency\(env, ownerId, actorSubject/);
   assert.match(api, /createManualTaskRun\(env, ownerId, actorSubject/);
   assert.match(api, /updateTaskRunStatus\(env, ownerId, actorSubject/);
+  assert.match(api, /retryFailedTaskRun\(env, ownerId, actorSubject/);
+  assert.match(api, /taskRunRetryMatch/);
+  assert.match(api, /task_run_retry_limit_reached/);
   assert.match(api, /task_update_conflict: "This task changed in another request/);
   assert.match(api, /task_run_status_conflict: "This task run changed in another request/);
   assert.ok(api.includes('code === "task_run_status_conflict" ? 409 : 400'));
@@ -119,6 +184,9 @@ test("Task Engine API and UI are owner-scoped, auditable, and do not execute tas
   assert.match(app, /data-add-dependency/);
   assert.match(app, /data-task-runs/);
   assert.match(app, /data-create-manual-run/);
+  assert.match(app, /data-retry-task-run/);
+  assert.match(app, /Retry failed run/);
+  assert.match(app, /\/api\/task-runs\//);
   assert.match(app, /Record manual run/);
   assert.match(html, /id="task-section"/);
   assert.match(html, /id="task-dialog"/);
