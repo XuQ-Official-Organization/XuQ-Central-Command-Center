@@ -724,6 +724,35 @@ const loadIntegrations = async (append = false) => {
       ["INVENTORY RESOURCES",state.integrationData.total],
       ["SYNC JOBS",state.integrationData.sync.length]
     ].map(([label,value])=>'<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
+    const analyticsSummary = $("#automation-analytics");
+    const analyticsTrend = $("#automation-analytics-trend");
+    const analyticsRisk = $("#automation-analytics-risk");
+    let analytics = null;
+    try { analytics = await api("/api/automations/analytics?days=30"); }
+    catch (error) {
+      if (analyticsSummary) analyticsSummary.innerHTML = '<p class="command-data-note">Automation analytics unavailable: '+escapeHtml(error.message)+'</p>';
+      if (analyticsTrend) analyticsTrend.textContent = "Daily trend unavailable.";
+      if (analyticsRisk) analyticsRisk.textContent = "Risk distribution unavailable.";
+    }
+    if (analytics && analyticsSummary) {
+      const cards = [
+        ["PLANS · "+analytics.window_days+" DAYS", analytics.runs.total],
+        ["CANCELLED PLANS", analytics.runs.cancelled],
+        ["APPROVAL-REQUIRED", analytics.runs.approval_required],
+        ["BLOCKED STEPS", analytics.steps.blocked]
+      ];
+      analyticsSummary.innerHTML = cards.map(([label,value])=>'<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
+      if (analyticsTrend) {
+        analyticsTrend.innerHTML = analytics.daily.length
+          ? analytics.daily.map((day)=>'<div class="automation-version-row"><strong>'+escapeHtml(day.day)+'</strong><small>'+escapeHtml(day.total)+' plans · '+escapeHtml(day.planned)+' pending · '+escapeHtml(day.cancelled)+' cancelled</small></div>').join("")
+          : '<p class="field-help">No dry-run plans were recorded in this reporting window.</p>';
+      }
+      if (analyticsRisk) {
+        analyticsRisk.innerHTML = analytics.steps.by_risk.length
+          ? analytics.steps.by_risk.map((risk)=>'<div class="automation-version-row"><strong>'+escapeHtml(risk.risk_level.replaceAll("_"," ").toUpperCase())+'</strong><small>'+escapeHtml(risk.count)+' steps · '+escapeHtml(risk.blocked)+' blocked in dry-run plans</small></div>').join("")
+          : '<p class="field-help">No step records were found in this reporting window.</p>';
+      }
+    }
     renderIntegrationRows($("#provider-catalog"),state.integrationData.providers,"No providers are registered.",(provider)=>{
       const count=state.integrationData.connections.filter((item)=>item.provider_key===provider.key).length;
       const isCloudflare=provider.key==="cloudflare";
@@ -1291,20 +1320,7 @@ const renderKnowledgeFreshness = (report) => {
   ).join("") : '<div class="integration-empty">No published documents need a freshness review.</div>';
   if (report.review_queue_truncated) $("#knowledge-freshness-list").insertAdjacentHTML("beforeend", '<p class="field-help">Showing the 25 oldest documents in the review queue. Summary counts include all published documents.</p>');
 };
-const renderKnowledgeFreshness = (report) => {
-  const summary = report.summary || {};
-  $("#knowledge-freshness-summary").innerHTML = [
-    ["PUBLISHED", summary.total_documents || 0],
-    ["FRESH", summary.fresh_documents || 0],
-    ["REVIEW SOON · 60+ DAYS", summary.aging_documents || 0],
-    ["STALE · 90+ DAYS", summary.stale_documents || 0]
-  ].map(([label,value]) => '<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
-  const items = report.review_queue || [];
-  $("#knowledge-freshness-list").innerHTML = items.length ? items.map((item) =>
-    '<article class="integration-row"><div><strong>'+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.source_type)+' · Version '+escapeHtml(item.current_version)+' · Updated '+escapeHtml(item.updated_at)+'</small><small>'+escapeHtml(item.days_since_update)+' days since update · '+escapeHtml(item.freshness.toUpperCase())+'</small></div><button class="secondary-button" type="button" data-knowledge-edit="'+escapeHtml(item.id)+'">Review document</button></article>'
-  ).join("") : '<div class="integration-empty">No published documents need a freshness review.</div>';
-  if (report.review_queue_truncated) $("#knowledge-freshness-list").insertAdjacentHTML("beforeend", '<p class="field-help">Showing the 25 oldest documents in the review queue. Summary counts include all published documents.</p>');
-};
+
 const loadKnowledgeHistoryAnalysis = async () => {
   const days = Number($("#knowledge-history-days").value || 30);
   const result = await api("/api/knowledge/history-analysis?days=" + encodeURIComponent(days));
@@ -3802,6 +3818,36 @@ $("#automation-workflows").addEventListener("submit", async (event) => {
   finally { button.disabled = false; }
 });
 $("#automation-workflows").addEventListener("click", async (event) => {
+  const dependencyAnalysis = event.target.closest("[data-analyze-automation-dependencies]");
+  if (dependencyAnalysis) {
+    dependencyAnalysis.disabled = true;
+    try {
+      const result = await api("/api/automations/"+encodeURIComponent(dependencyAnalysis.dataset.analyzeAutomationDependencies)+"/dependency-analysis");
+      const lines = (result.steps || []).map((step) => "Step "+step.step_number+": "+step.status.toUpperCase()+(step.depends_on.length ? " · depends on "+step.depends_on.join(", ") : " · no prerequisites")+(step.reason ? " · "+step.reason : ""));
+      $("#automation-notice").textContent = "Dependency graph valid. Deterministic order: "+(result.execution_order || []).join(" → ")+". "+lines.join("; ")+". Analysis only; no step was executed.";
+    } catch (error) { $("#automation-notice").textContent = error.message; }
+    finally { dependencyAnalysis.disabled = false; }
+    return;
+  }
+  const scheduleCheck = event.target.closest("[data-check-automation-schedules]");
+  if (scheduleCheck) {
+    scheduleCheck.disabled = true;
+    try {
+      const result = await api("/api/automations/"+encodeURIComponent(scheduleCheck.dataset.checkAutomationSchedules)+"/schedule-conflicts");
+      const conflicts = result.conflicts || [];
+      const total = Number(result.conflict_count ?? conflicts.length);
+      const totalLabel = result.analysis_truncated ? "At least "+total : String(total);
+      const details = conflicts.map((item) => item.frequency+" at "+item.time_utc+" UTC: "+item.trigger_a.workflow_name+" ↔ "+item.trigger_b.workflow_name);
+      const invalid = Number(result.invalid_schedule_count || 0);
+      const truncated = result.conflicts_truncated ? " Only the first 100 conflict pairs are shown." : "";
+      const scanLimit = result.analysis_truncated ? " Analysis was limited to the first 1,000 schedule records; review the workspace in smaller groups." : "";
+      $("#automation-notice").textContent = total
+        ? totalLabel+" duplicate UTC recurrence conflict(s) found. "+details.join("; ")+(invalid ? " "+invalid+" malformed schedule record(s) were ignored." : "")+truncated+scanLimit
+        : "No duplicate UTC recurrence schedules found."+(invalid ? " "+invalid+" malformed schedule record(s) were ignored." : "")+scanLimit;
+    } catch (error) { $("#automation-notice").textContent = error.message; }
+    finally { scheduleCheck.disabled = false; }
+    return;
+  }
   const plan = event.target.closest("[data-plan-automation]");
   const inspect = event.target.closest("[data-inspect-automation-run]");
   const cancel = event.target.closest("[data-cancel-automation-run]");
