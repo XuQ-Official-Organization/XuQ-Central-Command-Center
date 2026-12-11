@@ -76,6 +76,7 @@ const routeCases = [
   ["POST", "/api/task-templates/template-1/tasks", "operator"],
   ["POST", "/api/tasks/task-1/comments", "operator"],
   ["POST", "/api/tasks/task-1/runs", "operator"],
+  ["POST", "/api/task-runs/run-1/retry", "operator"],
   ["PATCH", "/api/task-runs/run-1", "operator"],
   ["POST", "/api/tasks/task-1/dependencies", "operator"],
   ["PATCH", "/api/monitoring/incidents/incident-1", "operator"],
