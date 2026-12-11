@@ -107,7 +107,7 @@ test("project deletion UI requests a destructive Owner approval and keeps the pu
     readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8"),
     readFile(new URL("../public/app.js", import.meta.url), "utf8")
   ]);
-  assert.match(source, /approvalHeadersFor\("project\.delete", "project", project\.id/);
+  assert.match(source, /approvalHeadersFor\(\s*"project\.delete",\s*"project",\s*project\.id/);
   assert.match(source, /riskLevel: "destructive"/);
   assert.match(source, /environment: "other"/);
   assert.match(source, /A different active workspace Owner must approve/);
