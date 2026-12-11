@@ -4582,7 +4582,7 @@ const showTaskRuns = async (taskId, panel) => {
         const options = (TASK_RUN_NEXT_STATUSES[run.status] || [run.status]).map((value) =>
           '<option value="'+value+'" '+(value===run.status?"selected":"")+'>'+escapeHtml(value.toUpperCase())+'</option>'
         ).join("");
-        return '<div class="task-run-row"><div><strong>'+escapeHtml(run.status.toUpperCase())+'</strong><small>'+escapeHtml(run.execution_mode)+' · '+escapeHtml(run.created_at)+'</small>'+(run.result_summary?'<small>'+escapeHtml(run.result_summary)+'</small>':'')+'</div><label><span>STATUS</span><select data-run-status="'+escapeHtml(run.id)+'">'+options+'</select></label><button class="mini-button" type="button" data-save-run-status="'+escapeHtml(run.id)+'">Update</button></div>';
+        return '<div class="task-run-row"><div><strong>'+escapeHtml(run.status.toUpperCase())+'</strong><small>'+escapeHtml(run.execution_mode)+' · attempt '+escapeHtml(run.attempt_number || 1)+' of 5 · '+escapeHtml(run.created_at)+'</small>'+(run.result_summary?'<small>'+escapeHtml(run.result_summary)+'</small>':'')+'</div><label><span>STATUS</span><select data-run-status="'+escapeHtml(run.id)+'">'+options+'</select></label><button class="mini-button" type="button" data-save-run-status="'+escapeHtml(run.id)+'">Update</button>'+(run.status==="failed"&&run.execution_mode==="manual"&&Number(run.attempt_number||1)<5?'<button class="mini-button" type="button" data-retry-task-run="'+escapeHtml(run.id)+'">Retry failed run</button>':'')+'</div>';
       }).join("") : '<div class="integration-empty">No run records yet. Recording a manual run does not execute an agent, automation, or external service.</div>');
   } catch (error) { panel.textContent = error.message; }
 };
@@ -4642,6 +4642,20 @@ $("#task-list").addEventListener("click", async (event) => {
       if (taskCard) await showTaskRuns(taskCard.dataset.taskId, panel);
     } catch (error) { $("#tasks-notice").textContent = error.message; }
     finally { saveRunStatus.disabled = false; }
+    return;
+  }
+  const retryTaskRun = event.target.closest("[data-retry-task-run]");
+  if (retryTaskRun) {
+    retryTaskRun.disabled = true;
+    try {
+      await api("/api/task-runs/" + encodeURIComponent(retryTaskRun.dataset.retryTaskRun) + "/retry", {
+        method: "POST", body: JSON.stringify({})
+      });
+      const panel = retryTaskRun.closest("[data-task-event-panel]");
+      const card = retryTaskRun.closest("[data-task-id]");
+      if (panel && card) await showTaskRuns(card.dataset.taskId, panel);
+    } catch (error) { $("#tasks-notice").textContent = error.message; }
+    finally { retryTaskRun.disabled = false; }
     return;
   }
   const runButton = event.target.closest("[data-task-runs]");
