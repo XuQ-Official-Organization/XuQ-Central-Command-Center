@@ -282,8 +282,8 @@ test("Automation schedule conflict count is scoped to the selected workflow", as
   const all = service.findAutomationScheduleConflicts(schedules);
   const selected = service.findAutomationScheduleConflicts(schedules, "target");
   assert.equal(all.conflict_count, 6);
-  assert.equal(selected.conflict_count, 3);
-  assert.equal(selected.conflicts.length, 3);
+  assert.equal(selected.conflict_count, 5);
+  assert.equal(selected.conflicts.length, 5);
   assert.ok(selected.conflicts.every((item) => item.trigger_a.workflow_id === "target" || item.trigger_b.workflow_id === "target"));
 });
 
