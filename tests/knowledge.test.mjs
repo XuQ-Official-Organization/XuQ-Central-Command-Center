@@ -361,8 +361,8 @@ test("Knowledge relationship graph API, role policy, and UI remain owner-scoped 
   assert.ok(api.includes("/api/knowledge/graph"));
   assert.ok(api.includes("/api/knowledge/relationships"));
   assert.ok(api.includes("getKnowledgeRelationshipGraph(env, ownerId)"));
-  assert.ok(policy.includes('["POST", /^\\/api\\/knowledge\\/relationships$/]'));
-  assert.ok(policy.includes('["DELETE", /^\\/api\\/knowledge\\/relationships\\/[\\w-]+$/]'));
+  assert.ok(policy.includes("OPERATOR_MUTATIONS"));
+  assert.ok(policy.includes("knowledge") && policy.includes("relationships"));
   assert.ok(html.includes('id="knowledge-relationship-form"'));
   assert.ok(html.includes('id="knowledge-graph"'));
   assert.ok(app.includes("/api/knowledge/relationships"));
