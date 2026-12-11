@@ -24,7 +24,7 @@ import type { AgentPermissionKey, AgentPermissionStatus, AgentRecoveryStatus } f
 import type { AgentOperatingMode, AgentType, AgentStatus, AssignmentStatus } from "./operations/agent-service";
 import { serializeAuditEventsCsv } from "./operations/audit-export";
 import { listCorrelatedSecurityEvents } from "./operations/security-event-correlation-service";
-import { backfillKnowledgeSearchIndex, createKnowledgeDocument, getKnowledgeDocument, getKnowledgeFreshnessReport, getKnowledgeSearchIndexStatus, listKnowledgeDocuments, listKnowledgeEvents, listKnowledgeVersions, restoreKnowledgeVersion, updateKnowledgeDocument, verifyKnowledgeSearchIndex } from "./operations/knowledge-service";
+import { backfillKnowledgeSearchIndex, createKnowledgeDocument, createKnowledgeRelationship, deleteKnowledgeRelationship, getKnowledgeDocument, getKnowledgeFreshnessReport, getKnowledgeRelationshipGraph, getKnowledgeSearchIndexStatus, listKnowledgeDocuments, listKnowledgeEvents, listKnowledgeVersions, restoreKnowledgeVersion, updateKnowledgeDocument, verifyKnowledgeSearchIndex } from "./operations/knowledge-service";
 import { getAnalyticsOverview, getProjectAnalytics } from "./operations/analytics-service";
 import { captureAnalyticsSnapshot, listAnalyticsSnapshots } from "./operations/analytics-snapshot-service";
 import { getMonitoringOverview } from "./operations/monitoring-service";
@@ -32,7 +32,7 @@ import { addSecurityIncidentNote, assignSecurityIncident, createSecurityIncident
 import type { MonitoringIncidentStatus } from "./operations/monitoring-incident-service";
 import { createOrchestrationPlan, listOrchestrationEvents, listOrchestrationPlans, simulateOrchestrationPlan, updateOrchestrationPlanStatus } from "./operations/orchestration-service";
 import type { OrchestrationStatus } from "./operations/orchestration-service";
-import type { KnowledgeSourceType, KnowledgeStatus } from "./operations/knowledge-service";
+import type { KnowledgeRelationshipType, KnowledgeSourceType, KnowledgeStatus } from "./operations/knowledge-service";
 import { hasBoundedJsonBody, isSameOriginJson } from "./security/request-guards";
 import { getCentralAgentContext, getCentralAgentProfile, listCentralAgentIntakes, submitCentralAgentIntake } from "./operations/central-agent-service";
 import { addAIOfficeMember, createAIOffice, createAIOfficeHandoff, listAIOfficeEvents, listAIOfficeMembers, listAIOfficeResources, listAIOffices, listAIOfficeHandoffs, linkAIOfficeResource, updateAIOfficeHandoffStatus, updateAIOfficeMemberStatus, updateAIOfficeStatus } from "./operations/ai-office-service";
@@ -2131,6 +2131,40 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     } catch {
       return json({ error: "The Knowledge search index verification could not be completed." }, 503);
     }
+  }
+
+  if (request.method === "GET" && path === "/api/knowledge/graph") {
+    return json({ graph: await getKnowledgeRelationshipGraph(env, ownerId) });
+  }
+
+  if (request.method === "POST" && path === "/api/knowledge/relationships") {
+    const body = await readSmallJson(request, 4096);
+    if (!body) return json({ error: "A valid Knowledge relationship is required." }, 400);
+    try {
+      const relationship = await createKnowledgeRelationship(env, ownerId, actorSubject, {
+        sourceDocumentId: cleanText(body.source_document_id, 128),
+        targetDocumentId: cleanText(body.target_document_id, 128),
+        relationshipType: cleanText(body.relationship_type, 32) as KnowledgeRelationshipType,
+        description: cleanText(body.description, 501)
+      });
+      return json({ relationship }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        knowledge_relationship_type_invalid: "Choose a supported relationship type.",
+        knowledge_relationship_documents_invalid: "Choose two different Knowledge documents.",
+        knowledge_relationship_description_invalid: "Relationship description must be 500 characters or fewer.",
+        knowledge_document_not_found: "Both documents must exist in your workspace."
+      };
+      const status = code === "knowledge_document_not_found" ? 404 : 400;
+      return json({ error: messages[code] ?? "The Knowledge relationship could not be created." }, status);
+    }
+  }
+
+  const knowledgeRelationshipMatch = path.match(/^\/api\/knowledge\/relationships\/([\w-]+)$/);
+  if (knowledgeRelationshipMatch && request.method === "DELETE") {
+    const removed = await deleteKnowledgeRelationship(env, ownerId, actorSubject, knowledgeRelationshipMatch[1]);
+    return removed ? json({ deleted: true }) : json({ error: "Knowledge relationship not found." }, 404);
   }
 
   if (request.method === "GET" && path === "/api/knowledge") {
