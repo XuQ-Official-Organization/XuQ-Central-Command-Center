@@ -336,10 +336,10 @@ test("Knowledge relationships validate endpoints and atomically append audit eve
   assert.ok(batches[0][1].sql.includes("knowledge.relationship.created"));
   assert.ok(batches[0][2].sql.includes("knowledge.relationship.created"));
   assert.ok(queries.every((query) => query.values.includes("owner-graph")));
-  assert.throws(() => service.createKnowledgeRelationship(env, "owner-graph", "actor-1", {
+  await assert.rejects(service.createKnowledgeRelationship(env, "owner-graph", "actor-1", {
     sourceDocumentId: "doc-a", targetDocumentId: "doc-a", relationshipType: "related"
   }), /knowledge_relationship_documents_invalid/);
-  assert.throws(() => service.createKnowledgeRelationship(env, "owner-graph", "actor-1", {
+  await assert.rejects(service.createKnowledgeRelationship(env, "owner-graph", "actor-1", {
     sourceDocumentId: "doc-a", targetDocumentId: "doc-b", relationshipType: "executes"
   }), /knowledge_relationship_type_invalid/);
   const removed = await service.deleteKnowledgeRelationship(env, "owner-graph", "actor-1", created.id);
