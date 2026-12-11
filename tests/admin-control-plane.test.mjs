@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import ts from "typescript";
 
 test("Administration schema defines owner-scoped profile, preferences, role permissions, and audit records", async () => {
   const sql = await readFile(new URL("../migrations/0022_administration_control_plane.sql", import.meta.url), "utf8");
@@ -79,4 +80,55 @@ test("shared-workspace admin audit actors are checked against canonical organiza
   assert.match(sql, /m\.subject_id = NEW\.actor_id/);
   assert.match(sql, /m\.status = 'active'/);
   assert.match(sql, /administrative audit actor must be an active workspace member/);
+});
+
+
+test("Administration control-plane reads never create default records or mutate D1", async () => {
+  const source = await readFile(new URL("../src/operations/admin-service.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const service = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+  const statements = [];
+  const env = { DB: {
+    prepare(sql) {
+      const statement = {
+        sql, values: [],
+        bind(...values) { this.values = values; return this; },
+        async first() {
+          statements.push({ method: "first", sql: this.sql, values: this.values });
+          assert.match(this.sql.trimStart(), /^SELECT\\b/i);
+          return null;
+        },
+        async all() {
+          statements.push({ method: "all", sql: this.sql, values: this.values });
+          assert.match(this.sql.trimStart(), /^SELECT\\b/i);
+          return { results: [] };
+        },
+        async run() {
+          statements.push({ method: "run", sql: this.sql, values: this.values });
+          throw new Error("Administration reads must not write");
+        }
+      };
+      return statement;
+    },
+    async batch() {
+      throw new Error("Administration reads must not execute D1 batches");
+    }
+  }};
+
+  const result = await service.getAdminControlPlane(env, "owner-read-only");
+  assert.equal(result.profile.organization_display_name, "XûQ");
+  assert.equal(result.profile.timezone, "UTC");
+  assert.equal(result.preferences.theme, "system");
+  assert.equal(result.preferences.default_landing_view, "all");
+  assert.equal(result.notifications.in_app_tasks, 1);
+  assert.equal(result.notifications.in_app_security, 1);
+  assert.deepEqual(result.members, []);
+  assert.deepEqual(result.roles, []);
+  assert.deepEqual(result.events, []);
+  assert.equal(result.membership_management_enabled, false);
+  assert.equal(statements.length, 6);
+  assert.ok(statements.every((item) => item.method !== "run"));
+  assert.ok(statements.every((item) => item.values.includes("owner-read-only") || item.method === "all"));
 });
