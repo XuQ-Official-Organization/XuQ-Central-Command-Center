@@ -68,6 +68,8 @@ export interface SharedWorkspaceMigrationPreview {
   fingerprint: string | null;
   safeToApply: boolean;
   projectCount: number;
+  historicalProjectBaselineCount: number;
+  projectDeletionAuditCount: number;
   duplicateNameGroups: Array<{ name: string; count: number }>;
   controlPlaneRows: number;
   legacyRows: number;
@@ -196,6 +198,12 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
       env.DB.prepare(
         "SELECT COUNT(*) AS count FROM organization_legacy_owner_partitions WHERE organization_id = ?"
       ).bind(WORKSPACE_ID),
+      env.DB.prepare(
+        "SELECT row_counts_json FROM organization_legacy_owner_partitions WHERE organization_id = ? ORDER BY source_label"
+      ).bind(WORKSPACE_ID),
+      env.DB.prepare(
+        "SELECT COUNT(*) AS count FROM admin_audit_events WHERE owner_id = ? AND event_type = 'project.deleted' AND target_type = 'project'"
+      ).bind(WORKSPACE_ID),
       env.DB.prepare("SELECT id, status FROM organizations WHERE id = ? LIMIT 1").bind(WORKSPACE_ID)
     ];
 
@@ -218,7 +226,18 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
     const markerRow = results[OWNER_SCOPED_TABLES.length + 3]?.results?.[0] as { count?: unknown } | undefined;
     const shortcutCount = count(shortcutRow?.count);
     const completedPartitions = count(markerRow?.count);
-    const organization = results[OWNER_SCOPED_TABLES.length + 4]?.results?.[0] as { id?: string; status?: string } | undefined;
+    const partitionMetadata = (results[OWNER_SCOPED_TABLES.length + 4]?.results ?? []) as Array<{ row_counts_json?: string }>;
+    const historicalProjectBaselineCount = partitionMetadata.reduce((total, marker) => {
+      try {
+        const rowCounts = JSON.parse(marker.row_counts_json ?? "{}") as Record<string, unknown>;
+        return total + count(rowCounts.projects);
+      } catch {
+        return total;
+      }
+    }, 0);
+    const deletionAuditRow = results[OWNER_SCOPED_TABLES.length + 5]?.results?.[0] as { count?: unknown } | undefined;
+    const projectDeletionAuditCount = count(deletionAuditRow?.count);
+    const organization = results[OWNER_SCOPED_TABLES.length + 6]?.results?.[0] as { id?: string; status?: string } | undefined;
 
     const rateLimitOwnership = await env.DB.prepare(
       "SELECT SUM(CASE WHEN owner_id IN (?, ?) THEN 1 ELSE 0 END) AS legacy_rows, SUM(CASE WHEN owner_id <> ? THEN 1 ELSE 0 END) AS unexpected_rows FROM api_rate_limit_buckets"
@@ -256,6 +275,10 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
     if (shortcutCount !== 0 || resourceInventoryRows !== 0) {
       notes.push("Shortcut or resource inventory rows are present and require a refreshed migration review.");
     }
+    const unaccountedProjectDeletions = Math.max(0, historicalProjectBaselineCount - projectCount - projectDeletionAuditCount);
+    if (completedPartitions === 2 && unaccountedProjectDeletions > 0) {
+      notes.push(`The consolidated project inventory is below its recorded baseline by ${unaccountedProjectDeletions} project(s) without matching project-deletion audit evidence.`);
+    }
 
     const canonicalBaselinePreserved = tableCounts.every((item) =>
       item.canonicalRows >= (EXPECTED_CANONICAL_BASELINE[item.table] ?? 0)
@@ -267,7 +290,8 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
       unexpectedRows === 0 &&
       canonicalBaselinePreserved &&
       controlPlaneRows === 7 &&
-      projects.length === projectCount
+      projects.length === projectCount &&
+      unaccountedProjectDeletions === 0
     );
     if (completedPartitions === 2 && !migrationComplete) {
       if (projects.length !== projectCount) {
@@ -317,6 +341,8 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
       tableCounts,
       projects,
       duplicateNameGroups,
+      historicalProjectBaselineCount,
+      projectDeletionAuditCount,
       shortcutCount,
       completedPartitions,
       rateLimitLegacyRows,
@@ -329,6 +355,8 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
       fingerprint: await fingerprint(fingerprintValue),
       safeToApply,
       projectCount,
+      historicalProjectBaselineCount,
+      projectDeletionAuditCount,
       duplicateNameGroups,
       controlPlaneRows,
       legacyRows,
@@ -347,6 +375,8 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
       fingerprint: null,
       safeToApply: false,
       projectCount: 0,
+      historicalProjectBaselineCount: 0,
+      projectDeletionAuditCount: 0,
       duplicateNameGroups: [],
       controlPlaneRows: 0,
       legacyRows: 0,
