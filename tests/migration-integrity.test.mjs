@@ -61,8 +61,8 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
     }
     assert.ok(database.prepare("PRAGMA table_info(analytics_snapshots)").all().some((column) => column.name === "capture_source"));
     assert.ok(database.prepare("PRAGMA table_info(automation_run_steps)").all().some((column) => column.name === "dependency_json"));
-    assert.ok(database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'knowledge_relationships'").first());
-    assert.ok(database.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_knowledge_relationships_owner_source'").first());
+    assert.ok(database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'knowledge_relationships'").get());
+    assert.ok(database.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_knowledge_relationships_owner_source'").get());
 
     database.prepare("INSERT INTO analytics_snapshots (id, owner_id, captured_at, metrics_json, capture_source) VALUES (?, ?, ?, ?, ?)")
       .run("snapshot-scheduled-a", "owner-a", "2026-12-09T00:17:00.000Z", "{}", "scheduled");
