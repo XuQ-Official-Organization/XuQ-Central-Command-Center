@@ -84,11 +84,11 @@ export async function decideActionApproval(
   const nowIso = new Date(now).toISOString();
   const expiresAt = new Date(now + approvalTtl(input.ttlMs)).toISOString();
   const result = await env.DB.prepare(
-    "UPDATE action_approvals SET status = ?, approver_id = ?, decided_at = ?, expires_at = ?, decision_reason = ? WHERE id = ? AND owner_id = ? AND status = 'pending' AND expires_at > ? AND (requester_id <> ? OR (risk_level = 'reversible' AND environment IN ('development', 'other')))"
+    "UPDATE action_approvals SET status = ?, approver_id = ?, decided_at = ?, expires_at = ?, decision_reason = ? WHERE id = ? AND owner_id = ? AND status = 'pending' AND expires_at > ? AND (requester_id <> ? OR (risk_level = 'reversible' AND environment IN ('development', 'other'))) AND EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id = ? AND subject_id = ? AND role = 'owner' AND status = 'active')"
   ).bind(
     input.decision, input.approverId, nowIso, expiresAt,
     clean(input.reason ?? "", 500) || null,
-    input.approvalId, input.ownerId, nowIso, input.approverId
+    input.approvalId, input.ownerId, nowIso, input.approverId, input.ownerId, input.approverId
   ).run();
   return result.meta.changes === 1;
 }
@@ -109,7 +109,7 @@ export async function getUsableActionApproval(
 ): Promise<ActionApproval | null> {
   const now = input.now ?? Date.now();
   const row = await env.DB.prepare(
-    "SELECT id, owner_id, requester_id, approver_id, action, target_type, target_id, risk_level, environment, decided_at, expires_at, consumed_at FROM action_approvals WHERE id = ? AND owner_id = ? AND requester_id = ? AND action = ? AND target_type = ? AND target_id = ? AND risk_level = ? AND environment = ? AND status = 'approved' AND consumed_at IS NULL AND expires_at > ? AND (approver_id <> requester_id OR (risk_level = 'reversible' AND environment IN ('development', 'other')))"
+    "SELECT id, owner_id, requester_id, approver_id, action, target_type, target_id, risk_level, environment, decided_at, expires_at, consumed_at FROM action_approvals WHERE id = ? AND owner_id = ? AND requester_id = ? AND action = ? AND target_type = ? AND target_id = ? AND risk_level = ? AND environment = ? AND status = 'approved' AND consumed_at IS NULL AND expires_at > ? AND EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id = ? AND subject_id = ? AND role = 'owner' AND status = 'active') AND (approver_id <> requester_id OR (risk_level = 'reversible' AND environment IN ('development', 'other')))"
   ).bind(
     input.approvalId, input.ownerId, input.actorId,
     input.action, input.targetType, input.targetId, input.riskLevel, input.environment, new Date(now).toISOString()
@@ -159,7 +159,8 @@ export async function consumeActionApproval(
     "UPDATE action_approvals SET status = 'consumed', consumed_at = ?, consumed_by = ? WHERE id = ? AND owner_id = ? AND requester_id = ? AND approver_id = ? AND action = ? AND target_type = ? AND target_id = ? AND risk_level = ? AND environment = ? AND status = 'approved' AND consumed_at IS NULL AND expires_at > ?"
   ).bind(
     nowIso, input.actorId, input.approvalId, input.ownerId, input.actorId,
-    input.approverId, input.action, input.targetType, input.targetId, input.riskLevel, input.environment, nowIso
+    input.approverId, input.action, input.targetType, input.targetId, input.riskLevel, input.environment, nowIso,
+    input.ownerId, input.approverId
   ).run();
   return result.meta.changes === 1;
 }
