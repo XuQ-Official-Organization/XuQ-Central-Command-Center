@@ -9,7 +9,7 @@ This is the current repository-candidate status. Historical sections below are r
 - **Source PRs:** #150 and #154 remain open on their older divergent branches. #159 includes schedule conflict and dependency-analysis changes; #160 was merged into #159's feature branch, not main. #159's branch is missing migrations 0034–0038 and its migration test still expects 33, so it is not mergeable as-is. PR #164 ports the Automation changes onto the #163 candidate instead.
 - **Duplicate cleanup:** PR #162 was closed because its Git tree was identical to PR #163's tree and parent. No code was merged.
 - **Migration sequence:** PR #163 carries 0034–0038; PR #164 adds 0039. Candidate migration integrity expects 39 contiguous migrations. No migration was applied to staging or production.
-- **Capability matrix:** 224 baseline capabilities; **174 Partial, 50 Unverified, 0 Verified** in the Automation candidate. No feature is marked Verified from code presence alone.
+- **Capability matrix:** 174 Partial, 50 Unverified, and 0 Verified rows (224 total). No feature is marked Verified from code presence alone.
 - **Cloudflare identity prerequisite:** `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_MEMBERSHIP_API_TOKEN` remain unconfigured. Agent Lee must verify the intended account and minimum Account Settings Read permission before any setting/secret change.
 - **Production state:** Worker version/traffic, D1 state, Access membership mapping, and authenticated runtime have not been re-verified during this continuation.
 - **Release decision:** Full Production Release remains incomplete. No PR merge, production deployment, staging/production database write, Worker setting/secret change, paid AI activation, or external MCP execution was performed.
