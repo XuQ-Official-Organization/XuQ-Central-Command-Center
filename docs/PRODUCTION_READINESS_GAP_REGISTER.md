@@ -8,12 +8,12 @@ Production migrations 0032 and 0033 are applied and verified. Worker version 17 
 
 # XûQ Central Command Center — Production Readiness Gap Register
 
- > **Current combined candidate reconciliation — 2026-12-10:** The feature matrix contains 224 capabilities: 173 Partial, 51 Unverified, 0 Verified. Draft PR #150 on `feat/in-app-notification-center` contains the notification, security correlation/incident and scheduled analytics candidate work. Draft PR #154 is a stacked follow-up against `main` containing PR #150 plus the shared-tenant identity, Cloudflare account-member verification, invitation onboarding, separate GitHub Owner/Cloudflare Viewer sessions, and stricter role-route policy. Neither PR is merged or deployed; PR #154 must not be merged before PR #150. Current production Worker/D1 status has not been reverified in this candidate work; Agent Lee must complete a read-only preflight before release actions. Production runtime evidence must not be inferred from candidate CI.
+> **Current candidate reconciliation — 2026-12-11:** The feature matrix contains 224 capabilities: 174 Partial, 50 Unverified, 0 Verified. PR #163 is the clean current-main candidate for dynamic projects, shared identity/RBAC, notifications, announcements, security event correlation and incident assignment; its exact-head CI, security scans and Worker dry-run build passed. PR #164 stacks Automation schedule-conflict and dry-run dependency analysis onto PR #163 and adds migration 0039; its exact-head checks are pending. The source branches #150/#154/#159 remain unmerged and are not safe to merge wholesale. Current production Worker/D1 state and authenticated runtime have not been reverified. Agent Lee must complete a read-only Cloudflare preflight before any release action. Candidate CI does not prove production runtime readiness.
 
 
 **Purpose:** Consolidated, evidence-based register of the remaining work required to bring the complete XûQ Central Command Center to production readiness.  
 **Repository:** `XuQ-Official-Organization/XuQ-Central-Command-Center`  
-**Baseline branch reviewed:** `main` at `aa12c4859aede844c8c513d609ae3bd5c3c00805` (2026-12-10 candidate base)  
+**Baseline branch reviewed:** `main` at `f1d3697c698d691ea1d95bfa834f666b14ea27da` (2026-12-11 current main)  
 **Source of truth:** [Master Feature Catalog](MASTER_FEATURE_CATALOG.md) and [Feature Implementation Matrix](FEATURE_IMPLEMENTATION_MATRIX.md).  
 **Status:** Open work register — this document does not certify production readiness.
 
@@ -24,8 +24,8 @@ Production migrations 0032 and 0033 are applied and verified. Worker version 17 
 | Measure | Snapshot |
 |---|---:|
 | Baseline capabilities | 224 |
-| Partial | 173 |
-| Unverified | 51 |
+| Partial | 174 |
+| Unverified | 50 |
 | Verified in source matrix | 0 |
 | Domains | 20 |
 

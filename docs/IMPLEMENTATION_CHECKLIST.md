@@ -1,41 +1,33 @@
-# Current verified continuation — 2026-12-10
+# Current verified continuation — 2026-12-11
 
-This section supersedes older dated status blocks below for repository-candidate status. Historical production snapshots are retained for traceability and are not fresh production verification.
+This is the current repository-candidate status. Historical sections below are retained for traceability; old branch SHAs, test counts, and production claims are not current verification.
 
-- **Product / repository:** XûQ Central Command Center — `XuQ-Official-Organization/XuQ-Central-Command-Center`.
-- **PR #150:** open, draft, unmerged; branch `feat/in-app-notification-center`.
-- **Identity/RBAC follow-up:** [PR #154](https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/154), branch `security/shared-tenant-identity-rbac`, stacked on PR #150 with `main` as the validation base; open, draft, unmerged. Latest exact PR #154 head: `732e501c592bf50dd207b5100704dee253e66b18`; CI 647/647, Worker dry-run build, dependency audit, and secret scan passed. PR #154 must not be merged before PR #150.
-- **Code verification:** PR #154 head passed TypeScript; **647/647 tests**; browser JavaScript syntax for `public/app.js` and `public/invitation.js`; Worker/static-asset production build artifact (dry-run only); dependency audit; and full-history secret scan.
-- **PR #155:** Draft security incident assignment guard; exact head `5f43dafbebca89302405dc979455354c0d728b91`; **647/647 tests** passed; browser syntax, whitespace, Worker dry-run build, dependency audit and secret scan passed. It remains unmerged; authenticated runtime acceptance and migration approval remain outstanding.
-- **PR #156:** Draft atomic backup-restore approval consumption; exact head `a1300ccac7df5bc06451211229ffc95ba81689a6`; **648/648 tests** passed; browser syntax, whitespace, Worker dry-run build, dependency audit and secret scan passed. It remains unmerged; a live backup restore drill is outstanding.
-- **PR #157:** Draft metadata-only AI provider credential verification; exact head `a8ff47609b70a5f4df50ceb8e1b1edbf2612bb14`; **654/654 tests** passed, including service-level behavioral coverage for successful metadata responses, rejected credentials, redirect rejection, malformed/oversized bodies, and transport timeout/failure. A separate source-level assertion verifies approval authorization precedes the provider request; it is not an authenticated integration test. Browser syntax and whitespace checks passed; Worker dry-run build artifact, dependency audit, and full-history Gitleaks scan all passed (3,585 commits scanned; no leaks found). A real two-Owner approval/replay drill, approval race integration test, and real provider credential test remain outstanding.
-- **Stacked-PR validation:** PR #154 now runs production-build and repository-security workflows for pull requests targeting non-`main` branches, so stacked candidates can receive those checks. The PR #157 exact-head checks are green; PR #155 and PR #156 now also pass exact-head production Worker dry-run builds, dependency audits, and full-history secret scans; their automated tests remain non-substitutes for authenticated runtime acceptance and a live backup restore drill.
-- **Revocation regression:** Cloudflare Access invitation acceptance rejects revoked external identity mappings; it does not reactivate them, consume the invitation, or append an acceptance audit event. Regression coverage is included in the 647-test suite.
-- **Identity/RBAC candidate:** Cloudflare Access JWTs are checked against the accepted Cloudflare account-member directory; newly discovered members receive Viewer; membership is rechecked every 60 seconds; removal revokes stale sessions and creates audit evidence. GitHub Organization Owners receive a separate Owner-scoped GitHub session; linking the same person's Cloudflare Access identity preserves its existing role or creates Viewer and never inherits Owner. Invitation acceptance has a pre-session flow. Approval queues and legacy migration previews are Owner-only; audit/security exports, credential/provider/agent-governance status reads and organization audit views are Administrator-only; Operators may request approvals; unknown mutations fail closed.
-- **Cloudflare runtime prerequisite:** `CLOUDFLARE_ACCOUNT_ID` Worker variable and `CLOUDFLARE_MEMBERSHIP_API_TOKEN` Worker secret with **Account Settings Read** are not configured. Agent Lee must confirm account scope and credential lifecycle; no secret or setting was changed. The candidate intentionally fails closed without them.
-- **Capability matrix:** 173 Partial, 51 Unverified, and 0 Verified rows (224 total). These 224 baseline rows are not a scope ceiling.
-- **Production state:** current Worker version, traffic allocation, D1 state, Access role mapping and authenticated runtime were not re-verified during this code-only continuation.
-- **Release decision:** **Full Production Release remains incomplete.** No PR merge, production deployment, staging/production database write, Worker setting/secret change, paid AI activation or external MCP execution was performed.
+- **Repository:** `XuQ-Official-Organization/XuQ-Central-Command-Center`.
+- **Current main:** `f1d3697c698d691ea1d95bfa834f666b14ea27da`.
+- **Shared identity/RBAC + dynamic projects/notifications candidate:** [PR #163](https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/163), exact head `4545c66435dfb4c5bae056643e0329e226870c44`; 1 commit ahead / 0 behind main. CI, typecheck/tests, browser syntax/format, dependency audit, full-history secret scan, and Worker dry-run build/artifact upload all passed on this exact head. Draft, open, unmerged.
+- **Automation integration candidate:** [PR #164](https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/164), exact head `47f7b8b3472fc8872ff1701c82c0eb068951775a`; adds schedule conflict detection, dry-run dependency analysis, migration 0039, and contiguous 39-migration integrity coverage. Exact-head CI/security/build checks are pending; do not claim them passed.
+- **Source PRs:** #150 and #154 remain open on their older divergent branches. #159 includes schedule conflict and dependency-analysis changes; #160 was merged into #159's feature branch, not main. #159's branch is missing migrations 0034–0038 and its migration test still expects 33, so it is not mergeable as-is. PR #164 ports the Automation changes onto the #163 candidate instead.
+- **Duplicate cleanup:** PR #162 was closed because its Git tree was identical to PR #163's tree and parent. No code was merged.
+- **Migration sequence:** PR #163 carries 0034–0038; PR #164 adds 0039. Candidate migration integrity expects 39 contiguous migrations. No migration was applied to staging or production.
+- **Capability matrix:** 224 baseline capabilities; **174 Partial, 50 Unverified, 0 Verified** in the Automation candidate. No feature is marked Verified from code presence alone.
+- **Cloudflare identity prerequisite:** `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_MEMBERSHIP_API_TOKEN` remain unconfigured. Agent Lee must verify the intended account and minimum Account Settings Read permission before any setting/secret change.
+- **Production state:** Worker version/traffic, D1 state, Access membership mapping, and authenticated runtime have not been re-verified during this continuation.
+- **Release decision:** Full Production Release remains incomplete. No PR merge, production deployment, staging/production database write, Worker setting/secret change, paid AI activation, or external MCP execution was performed.
 
 ## Immediate continuation gates
 
-- [ ] Agent Lee confirms the authoritative Cloudflare account and that the account-member API token can use **Account Settings Read** only.
-- [ ] Obtain separate explicit approval before setting `CLOUDFLARE_ACCOUNT_ID` or adding `CLOUDFLARE_MEMBERSHIP_API_TOKEN` as a Worker secret. Never paste the token into chat or repository files.
-- [ ] After credential approval/configuration, run a read-only membership sync and verify both Owner identities by active Cloudflare membership, active GitHub Organization Owner membership, and matching verified primary email.
-- [ ] Obtain explicit approval for any staging write needed to validate membership lifecycle; do not apply production migrations or deploy.
-- [ ] Complete authenticated Owner, Administrator, Operator and Viewer acceptance on Android and desktop, including invitation acceptance, role changes, member removal/re-addition and session revocation.
+- [ ] Validate PR #164 exact head: full CI, migration integrity/upgrade tests, browser syntax/format, dependency audit, full-history secret scan, and Worker dry-run build.
+- [ ] Review Automation dependency analysis and schedule conflict logic for edge cases; triggers and workflow execution must remain disabled.
+- [ ] Reconcile remaining PRs and capability work against the single current-main integration candidate; do not merge stale/divergent branches.
+- [ ] Agent Lee confirms the authoritative Cloudflare account and Account Settings Read-only token scope.
+- [ ] Obtain separate explicit approval before setting `CLOUDFLARE_ACCOUNT_ID` or adding `CLOUDFLARE_MEMBERSHIP_API_TOKEN` as a Worker secret. Never put the token in chat or repository files.
+- [ ] After approved configuration, perform read-only membership verification for both Owner identities using active Cloudflare membership and active GitHub Organization Owner membership.
+- [ ] Obtain explicit approval for staging writes required for authenticated membership lifecycle tests; do not apply production migrations or deploy.
+- [ ] Complete authenticated Owner, Administrator, Operator and Viewer acceptance on Android and desktop, including invitations, role changes, member removal/re-addition and session revocation.
 - [ ] Complete adversarial cross-tenant tests for foreign IDs, nested resources, pagination, imports/exports and concurrent role revocation.
-- [ ] Verify all 224 baseline capabilities plus approved additions across frontend, backend, database/integrations, authorization/audit, testing, accessibility/responsive behavior, documentation and runtime/release evidence.
+- [ ] Verify all 224 baseline capabilities plus approved additions across frontend, backend, database/integrations, authorization/audit, tests, accessibility/responsive behavior, documentation and runtime/release evidence.
 - [ ] Complete provider lifecycle and failure-recovery acceptance without enabling paid AI or external MCP execution.
-- [ ] Complete backup restore drill, independent security review and Android/desktop end-to-end acceptance.
-- [x] Add best-effort recipient-scoped in-app notifications for Automation workflow creation/status, disabled trigger registration, dry-run planning, and dry-run cancellation; delivery failures do not roll back the originating operation.
-- [x] Route failed provider health-check security alerts to other active Owners/Administrators, honoring the workspace security-notification preference.
-- [x] Add bounded owner-scoped failed/denied audit-event correlation and Security incident promotion, assignment, notes/history, acknowledgement and resolution with audit history.
-- [x] Clarify Organization UI's legacy read-only membership summary versus canonical tenant membership, role, invitation and audit workflows.
-- [ ] Obtain separate explicit approval before any PR merge, production deployment, production D1/settings/secrets change, staging write, paid AI activation or external MCP execution.
----
-
-# Implementation checklist
+- [ ] Complete backup restore drill, independent security review, and post-deployment verification after separately approved release gates.
 
 ## Authoritative continuation snapshot — 2026-12-09 (Worker v26)
 
