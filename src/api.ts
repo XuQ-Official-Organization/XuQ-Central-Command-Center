@@ -38,7 +38,7 @@ import { getCentralAgentContext, getCentralAgentProfile, listCentralAgentIntakes
 import { addAIOfficeMember, createAIOffice, createAIOfficeHandoff, listAIOfficeEvents, listAIOfficeMembers, listAIOfficeResources, listAIOffices, listAIOfficeHandoffs, linkAIOfficeResource, updateAIOfficeHandoffStatus, updateAIOfficeMemberStatus, updateAIOfficeStatus } from "./operations/ai-office-service";
 import type { AIOfficeHandoffStatus, AIOfficeMembershipStatus, AIOfficeResourceType, AIOfficeRole, AIOfficeStatus } from "./operations/ai-office-service";
 import { createConversation, listConversations, listConversationEvents, listConversationMessages, markConversationRead, sendConversationMessage, updateConversationStatus } from "./operations/messenger-service";
-import { cancelAutomationRun, createAutomationTrigger, createAutomationVersion, createAutomationWorkflow, getAutomationDependencyAnalysis, getAutomationScheduleConflicts, listAutomationVersions, listAutomationEvents, listAutomationRunSteps, listAutomationRuns, listAutomationWorkflows, planAutomationRun, updateAutomationWorkflowStatus } from "./operations/automation-service";
+import { cancelAutomationRun, createAutomationTrigger, createAutomationVersion, createAutomationWorkflow, getAutomationDependencyAnalysis, getAutomationPerformanceAnalytics, getAutomationScheduleConflicts, listAutomationVersions, listAutomationEvents, listAutomationRunSteps, listAutomationRuns, listAutomationWorkflows, planAutomationRun, updateAutomationWorkflowStatus } from "./operations/automation-service";
 import type { AutomationStepInput, AutomationTriggerType, AutomationWorkflowStatus } from "./operations/automation-service";
 import { createAIModelProfile, createAIProviderConnection, createAIRoutingProfile, listAIProviderControlPlane, previewAIRoutingProfile, revokeAIProviderCredential, storeAIProviderCredential, verifyAIProviderConnection } from "./ai/providers/service";
 import { getAIProviderDefinition } from "./ai/providers/registry";
@@ -1195,6 +1195,11 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
   if (aiRoutingPreviewMatch && request.method === "GET") {
     const preview = await previewAIRoutingProfile(env, ownerId, aiRoutingPreviewMatch[1]);
     return preview ? json({ preview }) : json({ error: "AI routing profile not found." }, 404);
+  }
+
+  if (request.method === "GET" && path === "/api/automations/analytics") {
+    const requestedDays = Number(new URL(request.url).searchParams.get("days") ?? 30);
+    return json(await getAutomationPerformanceAnalytics(env, ownerId, requestedDays));
   }
 
   if (request.method === "GET" && path === "/api/automations") {
