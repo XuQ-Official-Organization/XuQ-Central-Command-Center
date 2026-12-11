@@ -737,3 +737,18 @@ test("Provider connection dialog close listener does not access its later lexica
     assert.doesNotMatch(app, /providerDialog\.addEventListener\("close"/);
   }
 });
+
+
+test("Automation performance analytics is reachable, owner-scoped, read-only and rendered in the Automation workspace", () => {
+  assert.match(html, /id="automation-analytics-title"/);
+  assert.match(html, /id="automation-analytics"/);
+  assert.match(html, /id="automation-analytics-trend"/);
+  assert.match(html, /id="automation-analytics-risk"/);
+  assert.ok(js.includes('api("/api/automations/analytics?days=30")'));
+  assert.ok(apiSource.includes('path === "/api/automations/analytics"'));
+  assert.ok(apiSource.includes("getAutomationPerformanceAnalytics(env, ownerId, requestedDays)"));
+  assert.ok(js.includes("data-analyze-automation-dependencies"));
+  assert.ok(js.includes("data-check-automation-schedules"));
+  assert.match(html, /Triggers remain disabled/);
+  assert.equal(publicJs, js, "published browser bundle matches the canonical source asset");
+});
