@@ -16,7 +16,7 @@ const fixture = async () => {
   const database = new DatabaseSync(":memory:");
   database.exec("PRAGMA foreign_keys = ON;");
   const names = (await readdir(new URL("../migrations/", import.meta.url)))
-    .filter((name) => /^\\d{4}_[a-z0-9_]+\\.sql$/.test(name))
+    .filter((name) => /^\d{4}_[a-z0-9_]+\.sql$/.test(name))
     .sort();
   for (const name of names) {
     const sql = await readFile(new URL("../migrations/" + name, import.meta.url), "utf8");
