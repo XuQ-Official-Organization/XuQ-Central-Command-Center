@@ -215,7 +215,7 @@ const makeRevokedDuringOperationDb = () => {
 test("approval decision atomically rechecks active Owner membership after the preflight check", async () => {
   const service = await loadApprovalService();
   const { DB, state } = makeRevokedDuringOperationDb();
-  const decided = await service.decideActionApproval(DB, {
+  const decided = await service.decideActionApproval({ DB }, {
     ownerId: "workspace-1", approverId: "owner-2", approvalId: "approval-1", decision: "approved"
   });
   assert.equal(state.membershipLookups, 1);
@@ -227,7 +227,7 @@ test("approval decision atomically rechecks active Owner membership after the pr
 test("approval consumption atomically refuses an approver revoked after the preflight check", async () => {
   const service = await loadApprovalService();
   const { DB, state } = makeRevokedDuringOperationDb();
-  const consumed = await service.consumeActionApproval(DB, {
+  const consumed = await service.consumeActionApproval({ DB }, {
     ownerId: "workspace-1", actorId: "requester-1", approverId: "owner-2",
     approvalId: "approval-1", action: "provider.connect", targetType: "provider",
     targetId: "cloudflare", riskLevel: "sensitive", environment: "other"
