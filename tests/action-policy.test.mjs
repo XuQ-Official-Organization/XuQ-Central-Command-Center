@@ -170,3 +170,62 @@ test("shared execution gate keeps reads approval-free and never consumes approva
   assert.deepEqual(decision, { allowed: true, reasonCode: "allowed_read" });
   assert.equal(lookupCalled, false);
 });
+
+
+const makeRevokedDuringOperationDb = () => {
+  const state = { ownerActive: true, membershipLookups: 0, updateSql: "", updateValues: [] };
+  const DB = {
+    prepare(sql) {
+      const statement = {
+        values: [],
+        bind(...values) { this.values = values; return this; },
+        async first() {
+          if (sql.includes("FROM organization_memberships")) {
+            state.membershipLookups += 1;
+            const wasActive = state.ownerActive;
+            // Simulate revocation immediately after the preflight membership read.
+            state.ownerActive = false;
+            return wasActive ? { allowed: 1 } : null;
+          }
+          return null;
+        },
+        async run() {
+          if (sql.startsWith("UPDATE action_approvals")) {
+            state.updateSql = sql;
+            state.updateValues = this.values;
+            return { meta: { changes: sql.includes("EXISTS (SELECT 1 FROM organization_memberships") && !state.ownerActive ? 0 : 1 } };
+          }
+          return { meta: { changes: 1 } };
+        }
+      };
+      return statement;
+    }
+  };
+  return { DB, state };
+};
+
+test("approval decision atomically rechecks active Owner membership after the preflight check", async () => {
+  const service = await loadService();
+  const { DB, state } = makeRevokedDuringOperationDb();
+  const decided = await service.decideActionApproval(DB, {
+    ownerId: "workspace-1", approverId: "owner-2", approvalId: "approval-1", decision: "approved"
+  });
+  assert.equal(state.membershipLookups, 1);
+  assert.equal(decided, false);
+  assert.match(state.updateSql, /EXISTS \\(SELECT 1 FROM organization_memberships WHERE organization_id = \\? AND subject_id = \\? AND role = 'owner' AND status = 'active'\\)/);
+  assert.deepEqual(state.updateValues.slice(-2), ["workspace-1", "owner-2"]);
+});
+
+test("approval consumption atomically refuses an approver revoked after the preflight check", async () => {
+  const service = await loadService();
+  const { DB, state } = makeRevokedDuringOperationDb();
+  const consumed = await service.consumeActionApproval(DB, {
+    ownerId: "workspace-1", actorId: "requester-1", approverId: "owner-2",
+    approvalId: "approval-1", action: "provider.connect", targetType: "provider",
+    targetId: "cloudflare", riskLevel: "sensitive", environment: "other"
+  });
+  assert.equal(state.membershipLookups, 1);
+  assert.equal(consumed, false);
+  assert.match(state.updateSql, /EXISTS \\(SELECT 1 FROM organization_memberships WHERE organization_id = \\? AND subject_id = \\? AND role = 'owner' AND status = 'active'\\)/);
+  assert.deepEqual(state.updateValues.slice(-2), ["workspace-1", "owner-2"]);
+});
