@@ -38,7 +38,7 @@ import { getCentralAgentContext, getCentralAgentProfile, listCentralAgentIntakes
 import { addAIOfficeMember, createAIOffice, createAIOfficeHandoff, listAIOfficeEvents, listAIOfficeMembers, listAIOfficeResources, listAIOffices, listAIOfficeHandoffs, linkAIOfficeResource, updateAIOfficeHandoffStatus, updateAIOfficeMemberStatus, updateAIOfficeStatus } from "./operations/ai-office-service";
 import type { AIOfficeHandoffStatus, AIOfficeMembershipStatus, AIOfficeResourceType, AIOfficeRole, AIOfficeStatus } from "./operations/ai-office-service";
 import { createConversation, listConversations, listConversationEvents, listConversationMessages, markConversationRead, sendConversationMessage, updateConversationStatus } from "./operations/messenger-service";
-import { cancelAutomationRun, createAutomationTrigger, createAutomationVersion, createAutomationWorkflow, listAutomationVersions, listAutomationEvents, listAutomationRunSteps, listAutomationRuns, listAutomationWorkflows, planAutomationRun, updateAutomationWorkflowStatus } from "./operations/automation-service";
+import { cancelAutomationRun, createAutomationTrigger, createAutomationVersion, createAutomationWorkflow, getAutomationDependencyAnalysis, getAutomationScheduleConflicts, listAutomationVersions, listAutomationEvents, listAutomationRunSteps, listAutomationRuns, listAutomationWorkflows, planAutomationRun, updateAutomationWorkflowStatus } from "./operations/automation-service";
 import type { AutomationStepInput, AutomationTriggerType, AutomationWorkflowStatus } from "./operations/automation-service";
 import { createAIModelProfile, createAIProviderConnection, createAIRoutingProfile, listAIProviderControlPlane, previewAIRoutingProfile, revokeAIProviderCredential, storeAIProviderCredential, verifyAIProviderConnection } from "./ai/providers/service";
 import { getAIProviderDefinition } from "./ai/providers/registry";
@@ -1372,6 +1372,27 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     }
   }
 
+  const automationDependencyAnalysisMatch = path.match(/^\/api\/automations\/([\w-]+)\/dependency-analysis$/);
+  if (automationDependencyAnalysisMatch && request.method === "GET") {
+    try { return json(await getAutomationDependencyAnalysis(env, ownerId, automationDependencyAnalysisMatch[1])); }
+    catch (error) {
+      if (error instanceof Error && error.message === "automation_workflow_not_found") return json({ error: "Automation workflow not found." }, 404);
+      return json({ error: "Workflow dependencies could not be analyzed." }, 400);
+    }
+  }
+
+  const automationScheduleConflictsMatch = path.match(/^\/api\/automations\/([\w-]+)\/schedule-conflicts$/);
+  if (automationScheduleConflictsMatch && request.method === "GET") {
+    try {
+      return json(await getAutomationScheduleConflicts(env, ownerId, automationScheduleConflictsMatch[1]));
+    } catch (error) {
+      if (error instanceof Error && error.message === "automation_workflow_not_found") {
+        return json({ error: "Automation workflow not found." }, 404);
+      }
+      return json({ error: "Schedule conflicts could not be analyzed." }, 500);
+    }
+  }
+
   const automationTriggersMatch = path.match(/^\/api\/automations\/([\w-]+)\/triggers$/);
   if (automationTriggersMatch && request.method === "POST") {
     const body = await readSmallJson(request);
@@ -1396,6 +1417,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       const messages: Record<string, string> = {
         automation_trigger_invalid: "Choose manual, schedule, or event trigger type.",
         automation_trigger_config_invalid: "Trigger configuration must be 2,000 characters or fewer.",
+        automation_schedule_config_invalid: "Schedule triggers require a valid daily, weekly, or monthly UTC recurrence definition.",
         automation_workflow_not_found: "Automation workflow not found."
       };
       return json({ error: messages[code] ?? "The disabled trigger could not be recorded." }, 400);
