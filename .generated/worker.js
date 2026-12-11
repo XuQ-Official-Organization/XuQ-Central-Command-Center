@@ -92,12 +92,327 @@ async function authenticate(request4, env) {
 }
 __name(authenticate, "authenticate");
 
+// src/operations/organization-membership-service.ts
+async function listActiveOrganizationMemberships(env, authenticatedSubjectId) {
+  if (!authenticatedSubjectId || authenticatedSubjectId.length > 255) return [];
+  const result = await env.DB.prepare(
+    "SELECT o.id AS organization_id, o.display_name AS organization_name, o.status AS organization_status, m.subject_id, m.role, m.status AS membership_status FROM organizations o JOIN organization_memberships m ON m.organization_id = o.id WHERE m.subject_id = ? AND o.status = 'active' AND m.status = 'active' ORDER BY o.display_name, o.id LIMIT 100"
+  ).bind(authenticatedSubjectId).all();
+  return result.results.filter((row) => row.organization_status === "active" && row.membership_status === "active" && Object.hasOwn(ROLE_PERMISSIONS, row.role)).map((row) => ({
+    organization_id: row.organization_id,
+    organization_name: row.organization_name,
+    subject_id: row.subject_id,
+    role: row.role,
+    membership_status: "active",
+    organization_status: "active"
+  }));
+}
+__name(listActiveOrganizationMemberships, "listActiveOrganizationMemberships");
+async function resolveUniqueActiveOrganizationMembership(env, authenticatedSubjectId) {
+  if (!authenticatedSubjectId || authenticatedSubjectId.length > 255) return null;
+  const result = await env.DB.prepare(
+    "SELECT o.id AS organization_id, o.display_name AS organization_name, o.status AS organization_status, m.subject_id, m.role, m.status AS membership_status FROM organizations o JOIN organization_memberships m ON m.organization_id = o.id WHERE m.subject_id = ? AND o.status = 'active' AND m.status = 'active' ORDER BY o.id LIMIT 2"
+  ).bind(authenticatedSubjectId).all();
+  if (result.results.length !== 1) return null;
+  const row = result.results[0];
+  if (!Object.hasOwn(ROLE_PERMISSIONS, row.role)) return null;
+  return {
+    organization_id: row.organization_id,
+    organization_name: row.organization_name,
+    subject_id: row.subject_id,
+    role: row.role,
+    membership_status: "active",
+    organization_status: "active"
+  };
+}
+__name(resolveUniqueActiveOrganizationMembership, "resolveUniqueActiveOrganizationMembership");
+var ROLE_PERMISSIONS = {
+  owner: ["organization:read", "organization:operate", "organization:administer", "organization:own"],
+  administrator: ["organization:read", "organization:operate", "organization:administer"],
+  operator: ["organization:read", "organization:operate"],
+  viewer: ["organization:read"]
+};
+async function resolveActiveOrganizationMembership(env, organizationId, authenticatedSubjectId) {
+  if (!organizationId || organizationId.length > 80 || !authenticatedSubjectId || authenticatedSubjectId.length > 255) return null;
+  const row = await env.DB.prepare(
+    "SELECT o.id AS organization_id, o.display_name AS organization_name, o.status AS organization_status, m.subject_id, m.role, m.status AS membership_status FROM organizations o JOIN organization_memberships m ON m.organization_id = o.id WHERE o.id = ? AND m.subject_id = ? LIMIT 1"
+  ).bind(organizationId, authenticatedSubjectId).first();
+  if (!row || row.organization_status !== "active" || row.membership_status !== "active" || !Object.hasOwn(ROLE_PERMISSIONS, row.role)) return null;
+  return {
+    organization_id: row.organization_id,
+    organization_name: row.organization_name,
+    subject_id: row.subject_id,
+    role: row.role,
+    membership_status: "active",
+    organization_status: "active"
+  };
+}
+__name(resolveActiveOrganizationMembership, "resolveActiveOrganizationMembership");
+function organizationRoleAllows(role, permission) {
+  return ROLE_PERMISSIONS[role]?.includes(permission) ?? false;
+}
+__name(organizationRoleAllows, "organizationRoleAllows");
+async function authorizeOrganizationPermission(env, organizationId, authenticatedSubjectId, permission) {
+  const membership = await resolveActiveOrganizationMembership(env, organizationId, authenticatedSubjectId);
+  if (!membership || !organizationRoleAllows(membership.role, permission)) return null;
+  return membership;
+}
+__name(authorizeOrganizationPermission, "authorizeOrganizationPermission");
+async function listOrganizationMembers(env, organizationId, authenticatedSubjectId) {
+  const actor = await authorizeOrganizationPermission(
+    env,
+    organizationId,
+    authenticatedSubjectId,
+    "organization:administer"
+  );
+  if (!actor) throw new Error("organization_permission_denied");
+  const result = await env.DB.prepare(
+    "SELECT subject_id, role, status, invited_by_subject, joined_at, created_at, updated_at FROM organization_memberships WHERE organization_id = ? ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'administrator' THEN 1 WHEN 'operator' THEN 2 ELSE 3 END, created_at, subject_id LIMIT 500"
+  ).bind(organizationId).all();
+  return result.results;
+}
+__name(listOrganizationMembers, "listOrganizationMembers");
+async function updateOrganizationMembership(env, input) {
+  const actor = await authorizeOrganizationPermission(
+    env,
+    input.organizationId,
+    input.actorSubjectId,
+    "organization:administer"
+  );
+  if (!actor) throw new Error("organization_permission_denied");
+  if (!input.targetSubjectId || input.targetSubjectId.length > 255 || !["owner", "administrator", "operator", "viewer"].includes(input.role) || !["active", "suspended", "revoked"].includes(input.status)) {
+    throw new Error("organization_membership_update_invalid");
+  }
+  const target = await env.DB.prepare(
+    "SELECT subject_id, role, status FROM organization_memberships WHERE organization_id = ? AND subject_id = ? LIMIT 1"
+  ).bind(input.organizationId, input.targetSubjectId).first();
+  if (!target || target.status === "invited" || target.status === "revoked") return false;
+  if (actor.role !== "owner") {
+    if (target.role === "owner" || target.role === "administrator" || input.role === "owner" || input.role === "administrator") {
+      throw new Error("organization_membership_role_forbidden");
+    }
+    if (input.actorSubjectId === input.targetSubjectId) {
+      throw new Error("organization_membership_self_change_forbidden");
+    }
+  }
+  try {
+    const results = await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE organization_memberships SET role = ?, status = ?, updated_at = CURRENT_TIMESTAMP WHERE organization_id = ? AND subject_id = ? AND status IN ('active','suspended') AND role = ? AND status = ? AND EXISTS (SELECT 1 FROM organization_memberships actor JOIN organizations org ON org.id = actor.organization_id WHERE actor.organization_id = ? AND actor.subject_id = ? AND actor.status = 'active' AND org.status = 'active' AND (actor.role = 'owner' OR (actor.role = 'administrator' AND actor.subject_id <> ? AND organization_memberships.role NOT IN ('owner','administrator') AND ? NOT IN ('owner','administrator'))))"
+      ).bind(input.role, input.status, input.organizationId, input.targetSubjectId, target.role, target.status, input.organizationId, input.actorSubjectId, input.targetSubjectId, input.role),
+      env.DB.prepare(
+        "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, target_subject, details_json) SELECT ?, ?, ?, 'organization.membership.updated', ?, ? WHERE changes() = 1"
+      ).bind(
+        crypto.randomUUID(),
+        input.organizationId,
+        input.actorSubjectId,
+        input.targetSubjectId,
+        JSON.stringify({ previous_role: target.role, previous_status: target.status, role: input.role, status: input.status })
+      )
+    ]);
+    if (Number(results[0]?.meta?.changes ?? 0) !== 1) return false;
+    if (Number(results[1]?.meta?.changes ?? 0) !== 1) {
+      throw new Error("organization_membership_audit_failed");
+    }
+    return true;
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("organization must retain at least one active owner")) {
+      throw new Error("organization_last_owner_required");
+    }
+    throw error;
+  }
+}
+__name(updateOrganizationMembership, "updateOrganizationMembership");
+async function listOrganizationAuditEvents(env, organizationId, authenticatedSubjectId) {
+  const actor = await authorizeOrganizationPermission(
+    env,
+    organizationId,
+    authenticatedSubjectId,
+    "organization:administer"
+  );
+  if (!actor) throw new Error("organization_permission_denied");
+  const result = await env.DB.prepare(
+    "SELECT id, actor_subject, event_type, target_subject, details_json, created_at FROM organization_audit_events WHERE organization_id = ? ORDER BY created_at DESC, id DESC LIMIT 200"
+  ).bind(organizationId).all();
+  return result.results.map((event) => {
+    let details = {};
+    try {
+      const parsed = JSON.parse(String(event.details_json ?? "{}"));
+      details = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      details = {};
+    }
+    return { ...event, details };
+  });
+}
+__name(listOrganizationAuditEvents, "listOrganizationAuditEvents");
+
+// src/operations/organization-invitation-service.ts
+var normalizeEmail = /* @__PURE__ */ __name((value) => value.trim().toLowerCase(), "normalizeEmail");
+var sha256Hex = /* @__PURE__ */ __name(async (value) => {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}, "sha256Hex");
+var randomToken = /* @__PURE__ */ __name(() => {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}, "randomToken");
+var validEmail = /* @__PURE__ */ __name((value) => value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value), "validEmail");
+async function createOrganizationInvitation(env, input) {
+  const actor = await authorizeOrganizationPermission(env, input.organizationId, input.actorSubject, "organization:administer");
+  if (!actor) throw new Error("organization_permission_denied");
+  const email = normalizeEmail(input.inviteeEmail);
+  if (!validEmail(email)) throw new Error("organization_invitation_email_invalid");
+  if (!["administrator", "operator", "viewer"].includes(input.role)) throw new Error("organization_invitation_role_invalid");
+  if (actor.role !== "owner" && input.role === "administrator") throw new Error("organization_invitation_role_forbidden");
+  const hours = input.expiresInHours ?? 72;
+  if (!Number.isInteger(hours) || hours < 1 || hours > 168) throw new Error("organization_invitation_expiry_invalid");
+  const token = randomToken();
+  const [emailHash, tokenHash] = await Promise.all([sha256Hex(email), sha256Hex(token)]);
+  const id = crypto.randomUUID();
+  const expiresAt = new Date(Date.now() + hours * 60 * 60 * 1e3).toISOString();
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO organization_invitations (id, organization_id, invitee_email_sha256, token_sha256, role, status, invited_by_subject, expires_at) SELECT ?, ?, ?, ?, ?, 'pending', ?, ? WHERE EXISTS (SELECT 1 FROM organization_memberships actor JOIN organizations org ON org.id = actor.organization_id WHERE actor.organization_id = ? AND actor.subject_id = ? AND actor.status = 'active' AND org.status = 'active' AND actor.role IN ('owner','administrator') AND (? <> 'administrator' OR actor.role = 'owner'))"
+    ).bind(id, input.organizationId, emailHash, tokenHash, input.role, input.actorSubject, expiresAt, input.organizationId, input.actorSubject, input.role),
+    env.DB.prepare(
+      "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, target_subject, details_json) SELECT ?, ?, ?, 'organization.invitation.created', NULL, ? WHERE EXISTS (SELECT 1 FROM organization_invitations WHERE id = ? AND organization_id = ? AND token_sha256 = ? AND invited_by_subject = ? AND status = 'pending')"
+    ).bind(crypto.randomUUID(), input.organizationId, input.actorSubject, JSON.stringify({ invitation_id: id, role: input.role, expires_at: expiresAt }), id, input.organizationId, tokenHash, input.actorSubject)
+  ]);
+  if (Number(results[0]?.meta?.changes ?? 0) !== 1 || Number(results[1]?.meta?.changes ?? 0) !== 1) {
+    throw new Error("organization_invitation_create_failed");
+  }
+  return { id, token, role: input.role, expiresAt };
+}
+__name(createOrganizationInvitation, "createOrganizationInvitation");
+async function listOrganizationInvitations(env, organizationId, actorSubject) {
+  const actor = await authorizeOrganizationPermission(env, organizationId, actorSubject, "organization:administer");
+  if (!actor) throw new Error("organization_permission_denied");
+  const result = await env.DB.prepare(
+    "SELECT id, role, status, invited_by_subject, accepted_by_subject, expires_at, accepted_at, created_at FROM organization_invitations WHERE organization_id = ? ORDER BY created_at DESC LIMIT 100"
+  ).bind(organizationId).all();
+  return result.results;
+}
+__name(listOrganizationInvitations, "listOrganizationInvitations");
+async function revokeOrganizationInvitation(env, input) {
+  const actor = await authorizeOrganizationPermission(env, input.organizationId, input.actorSubject, "organization:administer");
+  if (!actor) throw new Error("organization_permission_denied");
+  const revokedAt = (/* @__PURE__ */ new Date()).toISOString();
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE organization_invitations SET status = 'revoked', updated_at = ? WHERE id = ? AND organization_id = ? AND status = 'pending' AND julianday(expires_at) > julianday('now') AND EXISTS (SELECT 1 FROM organization_memberships actor JOIN organizations org ON org.id = actor.organization_id WHERE actor.organization_id = ? AND actor.subject_id = ? AND actor.status = 'active' AND org.status = 'active' AND actor.role IN ('owner','administrator'))"
+    ).bind(revokedAt, input.invitationId, input.organizationId, input.organizationId, input.actorSubject),
+    env.DB.prepare(
+      "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, details_json) SELECT ?, ?, ?, 'organization.invitation.revoked', ? WHERE EXISTS (SELECT 1 FROM organization_invitations WHERE id = ? AND organization_id = ? AND status = 'revoked' AND updated_at = ?)"
+    ).bind(crypto.randomUUID(), input.organizationId, input.actorSubject, JSON.stringify({ invitation_id: input.invitationId }), input.invitationId, input.organizationId, revokedAt)
+  ]);
+  if (Number(results[0]?.meta?.changes ?? 0) !== 1) return false;
+  if (Number(results[1]?.meta?.changes ?? 0) !== 1) throw new Error("organization_invitation_audit_failed");
+  return true;
+}
+__name(revokeOrganizationInvitation, "revokeOrganizationInvitation");
+async function acceptOrganizationInvitation(env, input) {
+  if (!/^[a-f0-9]{64}$/.test(input.token) || !input.authenticatedSubject || input.authenticatedSubject.length > 255) {
+    throw new Error("organization_invitation_invalid");
+  }
+  if (input.identityProvider && (input.identityProvider !== "cloudflare_access" || !input.providerSubjectId || input.providerSubjectId !== input.authenticatedSubject || input.providerSubjectId.length > 255)) {
+    throw new Error("organization_invitation_identity_invalid");
+  }
+  const email = normalizeEmail(input.authenticatedEmail);
+  if (!validEmail(email)) throw new Error("organization_invitation_email_mismatch");
+  const [tokenHash, emailHash] = await Promise.all([sha256Hex(input.token), sha256Hex(email)]);
+  const invitation = await env.DB.prepare(
+    "SELECT i.id, i.organization_id, i.role FROM organization_invitations i JOIN organizations o ON o.id = i.organization_id AND o.status = 'active' WHERE i.token_sha256 = ? AND i.invitee_email_sha256 = ? AND i.status = 'pending' AND julianday(i.expires_at) > julianday('now') LIMIT 1"
+  ).bind(tokenHash, emailHash).first();
+  if (!invitation) throw new Error("organization_invitation_invalid_or_expired");
+  if (input.identityProvider === "cloudflare_access") {
+    const mapped = await env.DB.prepare(
+      "SELECT organization_id, subject_id, status FROM organization_external_identities WHERE provider = 'cloudflare_access' AND provider_subject_id = ? LIMIT 1"
+    ).bind(input.providerSubjectId).first();
+    if (mapped && (mapped.organization_id !== invitation.organization_id || mapped.subject_id !== input.authenticatedSubject || mapped.status !== "active")) {
+      throw new Error("organization_invitation_identity_conflict");
+    }
+  }
+  const acceptedAt = (/* @__PURE__ */ new Date()).toISOString();
+  const statements = [
+    env.DB.prepare("UPDATE organization_invitations SET status = 'accepted', accepted_by_subject = ?, accepted_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND token_sha256 = ? AND invitee_email_sha256 = ? AND status = 'pending' AND julianday(expires_at) > julianday('now') AND EXISTS (SELECT 1 FROM organizations WHERE id = organization_invitations.organization_id AND status = 'active')").bind(input.authenticatedSubject, acceptedAt, invitation.id, tokenHash, emailHash),
+    env.DB.prepare("WITH accepted_invitation AS (SELECT i.organization_id, i.role, i.invited_by_subject FROM organization_invitations i JOIN organizations o ON o.id = i.organization_id AND o.status = 'active' WHERE i.id = ? AND i.status = 'accepted' AND i.accepted_by_subject = ? AND i.accepted_at = ?) INSERT INTO organization_memberships (organization_id, subject_id, role, status, invited_by_subject, joined_at) SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM organization_memberships existing WHERE existing.organization_id = accepted_invitation.organization_id AND existing.subject_id = ? AND (existing.status <> 'active' OR existing.role = 'owner')) THEN accepted_invitation.organization_id ELSE NULL END, ?, accepted_invitation.role, 'active', accepted_invitation.invited_by_subject, ? FROM accepted_invitation WHERE 1 = 1 ON CONFLICT(organization_id, subject_id) DO UPDATE SET role = excluded.role, invited_by_subject = excluded.invited_by_subject, updated_at = CURRENT_TIMESTAMP WHERE organization_memberships.status = 'active' AND organization_memberships.role <> 'owner'").bind(invitation.id, input.authenticatedSubject, acceptedAt, input.authenticatedSubject, input.authenticatedSubject, acceptedAt)
+  ];
+  if (input.identityProvider === "cloudflare_access") {
+    statements.push(env.DB.prepare("INSERT INTO organization_external_identities (organization_id, provider, provider_subject_id, subject_id, status, verified_at) SELECT ?, 'cloudflare_access', ?, ?, 'active', CURRENT_TIMESTAMP WHERE EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id = ? AND subject_id = ? AND status = 'active') ON CONFLICT(provider, provider_subject_id) DO UPDATE SET verified_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE organization_external_identities.organization_id = excluded.organization_id AND organization_external_identities.subject_id = excluded.subject_id AND organization_external_identities.status = 'active'").bind(invitation.organization_id, input.providerSubjectId, input.authenticatedSubject, invitation.organization_id, input.authenticatedSubject));
+  }
+  statements.push(env.DB.prepare("INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, details_json) SELECT ?, CASE WHEN EXISTS (SELECT 1 FROM organization_memberships m WHERE m.organization_id = ? AND m.subject_id = ? AND m.status = 'active' AND m.role = ?) THEN ? ELSE NULL END, ?, 'organization.invitation.accepted', ? WHERE EXISTS (SELECT 1 FROM organization_invitations i WHERE i.id = ? AND i.status = 'accepted' AND i.accepted_by_subject = ? AND i.accepted_at = ?)").bind(crypto.randomUUID(), invitation.organization_id, input.authenticatedSubject, invitation.role, invitation.organization_id, input.authenticatedSubject, JSON.stringify({ invitation_id: invitation.id, role: invitation.role }), invitation.id, input.authenticatedSubject, acceptedAt));
+  const results = await env.DB.batch(statements);
+  const expected = input.identityProvider === "cloudflare_access" ? 4 : 3;
+  if (results.length !== expected || Number(results[0]?.meta?.changes ?? 0) !== 1 || Number(results[1]?.meta?.changes ?? 0) !== 1 || input.identityProvider === "cloudflare_access" && Number(results[2]?.meta?.changes ?? 0) !== 1 || Number(results[expected - 1]?.meta?.changes ?? 0) !== 1) {
+    throw new Error("organization_invitation_invalid_or_already_used");
+  }
+  return { organizationId: invitation.organization_id, role: invitation.role };
+}
+__name(acceptOrganizationInvitation, "acceptOrganizationInvitation");
+
+// src/cloudflare-account-membership.ts
+var PAGE_SIZE = 50;
+var MAX_PAGES = 20;
+var REQUEST_TIMEOUT_MS = 8e3;
+var validEmail2 = /* @__PURE__ */ __name((value) => value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value), "validEmail");
+var validCloudflareId = /* @__PURE__ */ __name((value) => typeof value === "string" && /^[a-f0-9]{32}$/i.test(value), "validCloudflareId");
+async function verifyCloudflareAccountMembership(env, emailInput) {
+  const accountId = env.CLOUDFLARE_ACCOUNT_ID?.trim() ?? "";
+  const token = env.CLOUDFLARE_MEMBERSHIP_API_TOKEN?.trim() ?? "";
+  const email = typeof emailInput === "string" ? emailInput.trim().toLowerCase() : "";
+  if (!/^[a-f0-9]{32}$/i.test(accountId) || token.length < 16 || token.length > 4096 || !validEmail2(email)) return { status: "unavailable" };
+  try {
+    let totalCount = null;
+    const matches = [];
+    const seenUserIds = /* @__PURE__ */ new Set();
+    for (let page = 1; page <= MAX_PAGES; page += 1) {
+      const url = "https://api.cloudflare.com/client/v4/accounts/" + accountId + "/members?status=accepted&page=" + page + "&per_page=" + PAGE_SIZE;
+      const response = await fetch(url, {
+        method: "GET",
+        headers: {
+          Authorization: "Bearer " + token,
+          Accept: "application/json"
+        },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        cache: "no-store"
+      });
+      if (!response.ok) return { status: "unavailable" };
+      const payload = await response.json();
+      if (payload.success !== true || !Array.isArray(payload.result) || !payload.result_info || !Number.isSafeInteger(payload.result_info.total_count) || Number(payload.result_info.total_count) < 0 || Number(payload.result_info.page) !== page || Number(payload.result_info.per_page) !== PAGE_SIZE) return { status: "unavailable" };
+      const reportedTotal = Number(payload.result_info.total_count);
+      if (totalCount === null) totalCount = reportedTotal;
+      else if (totalCount !== reportedTotal) return { status: "unavailable" };
+      if (totalCount > PAGE_SIZE * MAX_PAGES) return { status: "unavailable" };
+      for (const value of payload.result) {
+        if (!value || typeof value !== "object") return { status: "unavailable" };
+        const member = value;
+        if (member.status !== "accepted") continue;
+        const contactEmail = typeof member.email === "string" ? member.email.trim().toLowerCase() : "";
+        const accountEmail = typeof member.user?.email === "string" ? member.user.email.trim().toLowerCase() : "";
+        if (contactEmail && accountEmail && contactEmail !== accountEmail) return { status: "unavailable" };
+        const memberEmail = contactEmail || accountEmail;
+        if (memberEmail !== email) continue;
+        if (!validCloudflareId(member.id) || !validCloudflareId(member.user?.id)) {
+          return { status: "unavailable" };
+        }
+        if (seenUserIds.has(member.user.id)) return { status: "unavailable" };
+        seenUserIds.add(member.user.id);
+        matches.push({ membershipId: member.id, userId: member.user.id, email });
+      }
+      if (page * PAGE_SIZE >= totalCount) break;
+      if (page === MAX_PAGES) return { status: "unavailable" };
+    }
+    if (matches.length > 1) return { status: "unavailable" };
+    return matches.length === 1 ? { status: "active", member: matches[0] } : { status: "not_member" };
+  } catch {
+    return { status: "unavailable" };
+  }
+}
+__name(verifyCloudflareAccountMembership, "verifyCloudflareAccountMembership");
+
 // src/github-oauth.ts
 var WORKSPACE_ID = "xuq-central-command-center";
-var CLOUDFLARE_WORKSPACE_OWNER_EMAILS = /* @__PURE__ */ new Set([
-  "elianssotero11@gmail.com",
-  "xuq.official@gmail.com"
-]);
 var APP_ORIGIN = "https://xuq-central-command-center.xuq-official.workers.dev";
 var CALLBACK_URI = APP_ORIGIN + "/auth/github/callback";
 var OAUTH_STATE_TTL_SECONDS = 600;
@@ -121,7 +436,7 @@ var base64UrlDecode = /* @__PURE__ */ __name((value) => {
   return Uint8Array.from(binary, (char) => char.charCodeAt(0));
 }, "base64UrlDecode");
 var sha256 = /* @__PURE__ */ __name(async (value) => new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value))), "sha256");
-var sha256Hex = /* @__PURE__ */ __name(async (value) => Array.from(await sha256(value), (byte) => byte.toString(16).padStart(2, "0")).join(""), "sha256Hex");
+var sha256Hex2 = /* @__PURE__ */ __name(async (value) => Array.from(await sha256(value), (byte) => byte.toString(16).padStart(2, "0")).join(""), "sha256Hex");
 var constantTimeEqual = /* @__PURE__ */ __name((left, right) => {
   if (left.length !== right.length) return false;
   let difference = 0;
@@ -238,22 +553,34 @@ var createOrRefreshWorkspaceOwner = /* @__PURE__ */ __name(async (env, user) => 
   ).bind(WORKSPACE_ID).first();
   if (!organization || organization.status !== "active") throw new Error("workspace_unavailable");
   const existingIdentity = await env.DB.prepare(
-    "SELECT subject_id FROM organization_external_identities WHERE organization_id = ? AND provider = 'github' AND provider_subject_id = ? LIMIT 1"
+    "SELECT subject_id, status FROM organization_external_identities WHERE organization_id = ? AND provider = 'github' AND provider_subject_id = ? LIMIT 1"
   ).bind(WORKSPACE_ID, String(user.id)).first();
-  if (existingIdentity && existingIdentity.subject_id !== actorSubject) {
-    throw new Error("github_identity_mapping_conflict");
+  if (existingIdentity && (existingIdentity.subject_id !== actorSubject || existingIdentity.status !== "active")) {
+    throw new Error("github_identity_mapping_blocked");
+  }
+  const existingMembership = await env.DB.prepare(
+    "SELECT role, status FROM organization_memberships WHERE organization_id = ? AND subject_id = ? LIMIT 1"
+  ).bind(WORKSPACE_ID, actorSubject).first();
+  if (existingMembership && existingMembership.status !== "active") {
+    throw new Error("github_membership_blocked");
   }
   await env.DB.prepare(
-    "INSERT INTO organization_memberships (organization_id, subject_id, role, status, joined_at) VALUES (?, ?, 'owner', 'active', CURRENT_TIMESTAMP) ON CONFLICT(organization_id, subject_id) DO UPDATE SET role = 'owner', status = 'active', joined_at = COALESCE(organization_memberships.joined_at, CURRENT_TIMESTAMP), updated_at = CURRENT_TIMESTAMP"
+    "INSERT INTO organization_memberships (organization_id, subject_id, role, status, joined_at) VALUES (?, ?, 'owner', 'active', CURRENT_TIMESTAMP) ON CONFLICT(organization_id, subject_id) DO UPDATE SET role = 'owner', joined_at = COALESCE(organization_memberships.joined_at, CURRENT_TIMESTAMP), updated_at = CURRENT_TIMESTAMP WHERE organization_memberships.status = 'active'"
   ).bind(WORKSPACE_ID, actorSubject).run();
+  const verifiedMembership = await env.DB.prepare(
+    "SELECT role, status FROM organization_memberships WHERE organization_id = ? AND subject_id = ? LIMIT 1"
+  ).bind(WORKSPACE_ID, actorSubject).first();
+  if (!verifiedMembership || verifiedMembership.role !== "owner" || verifiedMembership.status !== "active") {
+    throw new Error("github_membership_blocked");
+  }
   await env.DB.prepare(
-    "INSERT INTO organization_external_identities (organization_id, provider, provider_subject_id, subject_id, status, verified_at) VALUES (?, 'github', ?, ?, 'active', CURRENT_TIMESTAMP) ON CONFLICT(provider, provider_subject_id) DO UPDATE SET status = 'active', verified_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP"
+    "INSERT INTO organization_external_identities (organization_id, provider, provider_subject_id, subject_id, status, verified_at) VALUES (?, 'github', ?, ?, 'active', CURRENT_TIMESTAMP) ON CONFLICT(provider, provider_subject_id) DO UPDATE SET verified_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE organization_external_identities.status = 'active' AND organization_external_identities.subject_id = excluded.subject_id"
   ).bind(WORKSPACE_ID, String(user.id), actorSubject).run();
   const mappedIdentity = await env.DB.prepare(
-    "SELECT subject_id FROM organization_external_identities WHERE organization_id = ? AND provider = 'github' AND provider_subject_id = ? LIMIT 1"
+    "SELECT subject_id, status FROM organization_external_identities WHERE organization_id = ? AND provider = 'github' AND provider_subject_id = ? LIMIT 1"
   ).bind(WORKSPACE_ID, String(user.id)).first();
-  if (mappedIdentity?.subject_id !== actorSubject) {
-    throw new Error("github_identity_mapping_conflict");
+  if (mappedIdentity?.subject_id !== actorSubject || mappedIdentity.status !== "active") {
+    throw new Error("github_identity_mapping_blocked");
   }
   await env.DB.prepare(
     "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, details_json) VALUES (?, ?, ?, 'organization.identity.github_owner_verified', ?)"
@@ -268,14 +595,14 @@ async function handleGitHubOAuthStart(request4, env) {
     const state = base64UrlEncode(randomBytes(32));
     const verifier = base64UrlEncode(randomBytes(32));
     const challenge = base64UrlEncode(await sha256(verifier));
-    const stateHash = await sha256Hex(state);
+    const stateHash = await sha256Hex2(state);
     await env.DB.prepare(
       "INSERT INTO github_oauth_states (state_hash, code_verifier, expires_at) VALUES (?, ?, datetime('now', '+10 minutes'))"
     ).bind(stateHash, verifier).run();
     const authorization = new URL("https://github.com/login/oauth/authorize");
     authorization.searchParams.set("client_id", config.clientId);
     authorization.searchParams.set("redirect_uri", CALLBACK_URI);
-    authorization.searchParams.set("scope", "read:org");
+    authorization.searchParams.set("scope", "read:org user:email");
     authorization.searchParams.set("state", state);
     authorization.searchParams.set("code_challenge", challenge);
     authorization.searchParams.set("code_challenge_method", "S256");
@@ -306,7 +633,7 @@ async function handleGitHubOAuthCallback(request4, env) {
     return redirect("/?auth=invalid_state", [clearStateCookie()]);
   }
   try {
-    const stateHash = await sha256Hex(state);
+    const stateHash = await sha256Hex2(state);
     const consumed = await env.DB.prepare(
       "UPDATE github_oauth_states SET consumed_at = CURRENT_TIMESTAMP WHERE state_hash = ? AND consumed_at IS NULL AND expires_at > CURRENT_TIMESTAMP RETURNING code_verifier"
     ).bind(stateHash).first();
@@ -332,19 +659,19 @@ async function handleGitHubOAuthCallback(request4, env) {
     const actorSubject = await createOrRefreshWorkspaceOwner(env, user);
     const encrypted = await encryptAccessToken(tokenPayload.access_token, config.clientSecret);
     const sessionId = base64UrlEncode(randomBytes(32));
-    const sessionHash = await sha256Hex(sessionId);
+    const sessionHash = await sha256Hex2(sessionId);
     const tokenTtl = Number.isFinite(tokenPayload.expires_in) && Number(tokenPayload.expires_in) > 0 ? Math.min(SESSION_TTL_SECONDS, Math.trunc(Number(tokenPayload.expires_in))) : SESSION_TTL_SECONDS;
     const expiresAt = new Date(Date.now() + tokenTtl * 1e3).toISOString().slice(0, 19).replace("T", " ");
     await env.DB.prepare(
       "INSERT INTO organization_sessions (session_hash, organization_id, provider, provider_subject_id, actor_subject, access_token_ciphertext, access_token_iv, expires_at, last_verified_at) VALUES (?, ?, 'github', ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)"
     ).bind(sessionHash, WORKSPACE_ID, String(user.id), actorSubject, encrypted.ciphertext, encrypted.iv, expiresAt).run();
-    return redirect("/", [
+    return redirect("/cloudflare-auth/session", [
       clearStateCookie(),
       setSessionCookie(sessionId, tokenTtl)
     ]);
   } catch (error) {
     const codeValue = error instanceof Error ? error.message : "";
-    const destination = codeValue === "github_identity_not_owner" || codeValue === "github_identity_not_authorized" ? "/?auth=denied" : codeValue === "github_identity_upstream_unavailable" ? "/?auth=upstream_error" : "/?auth=unavailable";
+    const destination = ["github_identity_not_owner", "github_identity_not_authorized", "github_identity_mapping_blocked", "github_membership_blocked"].includes(codeValue) ? "/?auth=denied" : codeValue === "github_identity_upstream_unavailable" ? "/?auth=upstream_error" : "/?auth=unavailable";
     return redirect(destination, [clearStateCookie()]);
   }
 }
@@ -355,11 +682,11 @@ async function authenticateGitHubSession(request4, env) {
   const config = getOAuthConfig(env);
   if (!config) return null;
   try {
-    const sessionHash = await sha256Hex(sessionId);
+    const sessionHash = await sha256Hex2(sessionId);
     const session = await env.DB.prepare(
-      "SELECT s.organization_id, s.provider_subject_id, s.actor_subject, s.access_token_ciphertext, s.access_token_iv, s.expires_at, s.last_verified_at, e.status AS identity_status, m.status AS membership_status, o.status AS organization_status FROM organization_sessions s JOIN organization_external_identities e ON e.provider = s.provider AND e.provider_subject_id = s.provider_subject_id AND e.organization_id = s.organization_id AND e.subject_id = s.actor_subject JOIN organization_memberships m ON m.organization_id = s.organization_id AND m.subject_id = s.actor_subject JOIN organizations o ON o.id = s.organization_id WHERE s.session_hash = ? AND s.provider = 'github' AND s.revoked_at IS NULL AND s.expires_at > CURRENT_TIMESTAMP LIMIT 1"
+      "SELECT s.organization_id, s.provider_subject_id, s.actor_subject, s.access_token_ciphertext, s.access_token_iv, s.expires_at, s.last_verified_at, e.status AS identity_status, m.role AS membership_role, m.status AS membership_status, o.status AS organization_status FROM organization_sessions s JOIN organization_external_identities e ON e.provider = s.provider AND e.provider_subject_id = s.provider_subject_id AND e.organization_id = s.organization_id AND e.subject_id = s.actor_subject JOIN organization_memberships m ON m.organization_id = s.organization_id AND m.subject_id = s.actor_subject JOIN organizations o ON o.id = s.organization_id WHERE s.session_hash = ? AND s.provider = 'github' AND s.revoked_at IS NULL AND s.expires_at > CURRENT_TIMESTAMP LIMIT 1"
     ).bind(sessionHash).first();
-    if (!session || session.identity_status !== "active" || session.membership_status !== "active" || session.organization_status !== "active" || session.organization_id !== WORKSPACE_ID) return null;
+    if (!session || session.identity_status !== "active" || session.membership_status !== "active" || session.organization_status !== "active" || session.membership_role !== "owner" || session.organization_id !== WORKSPACE_ID) return null;
     const lastVerifiedAt = session.last_verified_at ? Date.parse(session.last_verified_at.replace(" ", "T") + (session.last_verified_at.includes("Z") ? "" : "Z")) : 0;
     if (!Number.isFinite(lastVerifiedAt) || Date.now() - lastVerifiedAt > MEMBERSHIP_RECHECK_MS) {
       const token = await decryptAccessToken(session.access_token_ciphertext, session.access_token_iv, config.clientSecret);
@@ -398,40 +725,50 @@ async function authenticateGitHubSession(request4, env) {
   }
 }
 __name(authenticateGitHubSession, "authenticateGitHubSession");
+var CLOUDFLARE_MEMBERSHIP_RECHECK_MS = 60 * 1e3;
+var hasFreshCloudflareMembershipVerification = /* @__PURE__ */ __name((value) => {
+  if (!value) return false;
+  const timestamp = Date.parse(value.includes("T") ? value : value.replace(" ", "T") + "Z");
+  const age = Date.now() - timestamp;
+  return Number.isFinite(timestamp) && age >= 0 && age < CLOUDFLARE_MEMBERSHIP_RECHECK_MS;
+}, "hasFreshCloudflareMembershipVerification");
 async function resolveCloudflareAccessWorkspaceIdentity(env, identity) {
   const subject = identity.sub.trim();
-  if (!subject || subject.length > 255) return null;
+  const email = typeof identity.email === "string" ? identity.email.trim().toLowerCase() : "";
+  if (!subject || subject.length > 255 || !email) return null;
   try {
-    let organization = await env.DB.prepare(
-      "SELECT id, status FROM organizations WHERE id = ? LIMIT 1"
-    ).bind(WORKSPACE_ID).first();
+    const organization = await env.DB.prepare("SELECT id, status FROM organizations WHERE id = ? LIMIT 1").bind(WORKSPACE_ID).first();
     if (!organization || organization.status !== "active") return null;
-    const existingIdentity = await env.DB.prepare(
-      "SELECT subject_id FROM organization_external_identities WHERE organization_id = ? AND provider = 'cloudflare_access' AND provider_subject_id = ? LIMIT 1"
+    const externalIdentity = await env.DB.prepare(
+      "SELECT subject_id, status, verified_at FROM organization_external_identities WHERE organization_id = ? AND provider = 'cloudflare_access' AND provider_subject_id = ? LIMIT 1"
     ).bind(WORKSPACE_ID, subject).first();
-    if (existingIdentity && existingIdentity.subject_id !== subject) return null;
-    const existing = await env.DB.prepare(
+    if (externalIdentity && (externalIdentity.subject_id !== subject || externalIdentity.status !== "active")) return null;
+    const currentMembership = await env.DB.prepare(
       "SELECT role, status FROM organization_memberships WHERE organization_id = ? AND subject_id = ? LIMIT 1"
     ).bind(WORKSPACE_ID, subject).first();
-    if (existing && existing.status !== "active") return null;
-    const normalizedEmail = typeof identity.email === "string" ? identity.email.trim().toLowerCase() : "";
-    const designatedOwner = CLOUDFLARE_WORKSPACE_OWNER_EMAILS.has(normalizedEmail);
-    await env.DB.prepare(
-      "INSERT INTO organization_memberships (organization_id, subject_id, role, status, joined_at) VALUES (?, ?, ?, 'active', CURRENT_TIMESTAMP) ON CONFLICT(organization_id, subject_id) DO UPDATE SET role = CASE WHEN ? = 1 THEN 'owner' ELSE organization_memberships.role END, status = 'active', updated_at = CURRENT_TIMESTAMP"
-    ).bind(WORKSPACE_ID, subject, designatedOwner ? "owner" : "operator", designatedOwner ? 1 : 0).run();
-    await env.DB.prepare(
-      "INSERT INTO organization_external_identities (organization_id, provider, provider_subject_id, subject_id, status, verified_at) VALUES (?, 'cloudflare_access', ?, ?, 'active', CURRENT_TIMESTAMP) ON CONFLICT(provider, provider_subject_id) DO NOTHING"
-    ).bind(WORKSPACE_ID, subject, subject).run();
-    const linked = await env.DB.prepare(
-      "SELECT e.subject_id AS identity_subject, e.status AS identity_status, m.role, m.status AS membership_status FROM organization_external_identities e JOIN organization_memberships m ON m.organization_id = e.organization_id AND m.subject_id = e.subject_id WHERE e.organization_id = ? AND e.provider = 'cloudflare_access' AND e.provider_subject_id = ? AND e.subject_id = ? LIMIT 1"
-    ).bind(WORKSPACE_ID, subject, subject).first();
-    if (!linked || linked.identity_status !== "active" || linked.membership_status !== "active" || !["owner", "administrator", "operator", "viewer"].includes(linked.role)) return null;
+    if (currentMembership && currentMembership.status !== "active") return null;
+    if (!externalIdentity || !hasFreshCloudflareMembershipVerification(externalIdentity.verified_at)) {
+      const verification = await verifyCloudflareAccountMembership(env, email);
+      if (verification.status !== "active") return null;
+      if (!externalIdentity) {
+        await env.DB.batch([
+          env.DB.prepare("INSERT INTO organization_memberships (organization_id, subject_id, role, status, joined_at) VALUES (?, ?, 'viewer', 'active', CURRENT_TIMESTAMP) ON CONFLICT(organization_id, subject_id) DO NOTHING").bind(WORKSPACE_ID, subject),
+          env.DB.prepare("INSERT INTO organization_external_identities (organization_id, provider, provider_subject_id, subject_id, status, verified_at) SELECT ?, 'cloudflare_access', ?, ?, 'active', CURRENT_TIMESTAMP WHERE EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id = ? AND subject_id = ? AND status = 'active') ON CONFLICT(provider, provider_subject_id) DO NOTHING").bind(WORKSPACE_ID, subject, subject, WORKSPACE_ID, subject),
+          env.DB.prepare("INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, target_subject, details_json) SELECT ?, ?, ?, 'organization.membership.cloudflare_account_member_verified', ?, ? WHERE EXISTS (SELECT 1 FROM organization_external_identities WHERE organization_id = ? AND provider = 'cloudflare_access' AND provider_subject_id = ? AND subject_id = ? AND status = 'active') AND EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id = ? AND subject_id = ? AND role = 'owner' AND status = 'active')").bind(crypto.randomUUID(), WORKSPACE_ID, subject, subject, JSON.stringify({ provider: "cloudflare_access", account_member_id: verification.member.membershipId, cloudflare_user_id: verification.member.userId }), WORKSPACE_ID, subject, subject)
+        ]);
+      } else {
+        const refreshed = await env.DB.prepare("UPDATE organization_external_identities SET verified_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE organization_id = ? AND provider = 'cloudflare_access' AND provider_subject_id = ? AND subject_id = ? AND status = 'active'").bind(WORKSPACE_ID, subject, subject).run();
+        if (Number(refreshed.meta?.changes ?? 0) !== 1) return null;
+      }
+    }
+    const linked = await env.DB.prepare("SELECT e.subject_id, e.status AS identity_status, m.role, m.status AS membership_status FROM organization_external_identities e JOIN organization_memberships m ON m.organization_id = e.organization_id AND m.subject_id = e.subject_id WHERE e.organization_id = ? AND e.provider = 'cloudflare_access' AND e.provider_subject_id = ? LIMIT 1").bind(WORKSPACE_ID, subject).first();
+    if (!linked || linked.subject_id !== subject || linked.identity_status !== "active" || linked.membership_status !== "active" || !["owner", "administrator", "operator", "viewer"].includes(linked.role)) return null;
     return {
       workspaceId: WORKSPACE_ID,
       actorSubject: subject,
       provider: "cloudflare_access",
       role: linked.role,
-      ...identity.email ? { email: identity.email } : {},
+      email,
       ...identity.name ? { name: identity.name } : {}
     };
   } catch {
@@ -439,19 +776,67 @@ async function resolveCloudflareAccessWorkspaceIdentity(env, identity) {
   }
 }
 __name(resolveCloudflareAccessWorkspaceIdentity, "resolveCloudflareAccessWorkspaceIdentity");
+async function linkCloudflareAccessWorkspaceIdentity(env, accessIdentity, verifiedGithubIdentity) {
+  const subject = accessIdentity.sub.trim();
+  const email = typeof accessIdentity.email === "string" ? accessIdentity.email.trim().toLowerCase() : "";
+  if (!subject || subject.length > 255 || !email || verifiedGithubIdentity.provider !== "github" || verifiedGithubIdentity.workspaceId !== WORKSPACE_ID || verifiedGithubIdentity.role !== "owner" || !/^github:\d{1,20}$/.test(verifiedGithubIdentity.actorSubject)) return null;
+  try {
+    const organization = await env.DB.prepare("SELECT id, status FROM organizations WHERE id = ? LIMIT 1").bind(WORKSPACE_ID).first();
+    if (!organization || organization.status !== "active") return null;
+    const owner = await env.DB.prepare("SELECT role, status FROM organization_memberships WHERE organization_id = ? AND subject_id = ? LIMIT 1").bind(WORKSPACE_ID, verifiedGithubIdentity.actorSubject).first();
+    if (!owner || owner.role !== "owner" || owner.status !== "active") return null;
+    const mapped = await env.DB.prepare("SELECT subject_id, status, verified_at FROM organization_external_identities WHERE organization_id = ? AND provider = 'cloudflare_access' AND provider_subject_id = ? LIMIT 1").bind(WORKSPACE_ID, subject).first();
+    if (mapped && (mapped.subject_id !== subject || mapped.status !== "active")) return null;
+    const current = await env.DB.prepare("SELECT role, status FROM organization_memberships WHERE organization_id = ? AND subject_id = ? LIMIT 1").bind(WORKSPACE_ID, subject).first();
+    if (current && current.status !== "active") return null;
+    const githubSession = await env.DB.prepare(
+      "SELECT s.access_token_ciphertext, s.access_token_iv FROM organization_sessions s JOIN organization_memberships m ON m.organization_id = s.organization_id AND m.subject_id = s.actor_subject JOIN organizations o ON o.id = s.organization_id WHERE s.organization_id = ? AND s.provider = 'github' AND s.actor_subject = ? AND s.revoked_at IS NULL AND s.expires_at > CURRENT_TIMESTAMP AND m.role = 'owner' AND m.status = 'active' AND o.status = 'active' LIMIT 1"
+    ).bind(WORKSPACE_ID, verifiedGithubIdentity.actorSubject).first();
+    const config = getOAuthConfig(env);
+    if (!githubSession || !config) return null;
+    const githubToken = await decryptAccessToken(githubSession.access_token_ciphertext, githubSession.access_token_iv, config.clientSecret);
+    const githubEmails = await requestGitHubJson("https://api.github.com/user/emails", githubToken);
+    const verifiedPrimaryEmail = Array.isArray(githubEmails) ? githubEmails.find((entry) => entry.primary === true && entry.verified === true && typeof entry.email === "string") : void 0;
+    if (!verifiedPrimaryEmail || verifiedPrimaryEmail.email.trim().toLowerCase() !== email) return null;
+    if (!mapped || !hasFreshCloudflareMembershipVerification(mapped.verified_at)) {
+      const verification = await verifyCloudflareAccountMembership(env, email);
+      if (verification.status !== "active") return null;
+    }
+    const results = await env.DB.batch([
+      env.DB.prepare("INSERT INTO organization_memberships (organization_id, subject_id, role, status, joined_at) SELECT ?, ?, 'viewer', 'active', CURRENT_TIMESTAMP WHERE EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id = ? AND subject_id = ? AND role = 'owner' AND status = 'active') ON CONFLICT(organization_id, subject_id) DO NOTHING").bind(WORKSPACE_ID, subject, WORKSPACE_ID, verifiedGithubIdentity.actorSubject),
+      env.DB.prepare("INSERT INTO organization_external_identities (organization_id, provider, provider_subject_id, subject_id, status, verified_at) SELECT ?, 'cloudflare_access', ?, ?, 'active', CURRENT_TIMESTAMP WHERE EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id = ? AND subject_id = ? AND status = 'active') AND EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id = ? AND subject_id = ? AND role = 'owner' AND status = 'active') ON CONFLICT(provider, provider_subject_id) DO UPDATE SET verified_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE organization_external_identities.organization_id = excluded.organization_id AND organization_external_identities.subject_id = excluded.subject_id AND organization_external_identities.status = 'active'").bind(WORKSPACE_ID, subject, subject, WORKSPACE_ID, subject, WORKSPACE_ID, verifiedGithubIdentity.actorSubject),
+      env.DB.prepare("INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, target_subject, details_json) SELECT ?, ?, ?, 'organization.identity.cloudflare_owner_linked', ?, ? WHERE EXISTS (SELECT 1 FROM organization_external_identities WHERE organization_id = ? AND provider = 'cloudflare_access' AND provider_subject_id = ? AND subject_id = ? AND status = 'active')").bind(crypto.randomUUID(), WORKSPACE_ID, verifiedGithubIdentity.actorSubject, subject, JSON.stringify({ provider: "cloudflare_access", verified_by: "github_organization_owner" }), WORKSPACE_ID, subject, subject, WORKSPACE_ID, verifiedGithubIdentity.actorSubject)
+    ]);
+    if (Number(results[1]?.meta?.changes ?? 0) !== 1 || Number(results[2]?.meta?.changes ?? 0) !== 1) return null;
+    const linked = await env.DB.prepare("SELECT e.subject_id, e.status AS identity_status, m.role, m.status AS membership_status FROM organization_external_identities e JOIN organization_memberships m ON m.organization_id = e.organization_id AND m.subject_id = e.subject_id WHERE e.organization_id = ? AND e.provider = 'cloudflare_access' AND e.provider_subject_id = ? LIMIT 1").bind(WORKSPACE_ID, subject).first();
+    if (!linked || linked.subject_id !== subject || linked.identity_status !== "active" || linked.membership_status !== "active" || !["owner", "administrator", "operator", "viewer"].includes(linked.role)) return null;
+    return {
+      workspaceId: WORKSPACE_ID,
+      actorSubject: subject,
+      provider: "cloudflare_access",
+      role: linked.role,
+      email,
+      ...accessIdentity.name ? { name: accessIdentity.name } : {}
+    };
+  } catch {
+    return null;
+  }
+}
+__name(linkCloudflareAccessWorkspaceIdentity, "linkCloudflareAccessWorkspaceIdentity");
 
 // src/cloudflare-access-session.ts
 var APP_ORIGIN2 = "https://xuq-central-command-center.xuq-official.workers.dev";
 var COOKIE_NAME = "xuq_cloudflare_session";
 var SESSION_TTL_SECONDS2 = 30 * 60;
+var MEMBERSHIP_RECHECK_MS2 = 60 * 1e3;
 var encoder2 = new TextEncoder();
-var validEmail = /* @__PURE__ */ __name((value) => value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value), "validEmail");
+var validEmail3 = /* @__PURE__ */ __name((value) => value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value), "validEmail");
 var base64UrlEncode2 = /* @__PURE__ */ __name((value) => {
   let binary = "";
   for (const byte of value) binary += String.fromCharCode(byte);
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }, "base64UrlEncode");
-var sha256Hex2 = /* @__PURE__ */ __name(async (value) => {
+var sha256Hex3 = /* @__PURE__ */ __name(async (value) => {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder2.encode(value)));
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }, "sha256Hex");
@@ -467,10 +852,10 @@ var cookieValue2 = /* @__PURE__ */ __name((request4, name = COOKIE_NAME) => {
 }, "cookieValue");
 async function createCloudflareAccessSession(env, identity) {
   const sessionId = base64UrlEncode2(crypto.getRandomValues(new Uint8Array(32)));
-  const sessionHash = await sha256Hex2(sessionId);
+  const sessionHash = await sha256Hex3(sessionId);
   const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS2 * 1e3).toISOString().slice(0, 19).replace("T", " ");
   const candidateEmail = typeof identity.email === "string" ? identity.email.trim().toLowerCase() : "";
-  const authenticatedEmail = validEmail(candidateEmail) ? candidateEmail : null;
+  const authenticatedEmail = validEmail3(candidateEmail) ? candidateEmail : null;
   await env.DB.prepare(
     "INSERT INTO cloudflare_access_sessions (session_hash, organization_id, actor_subject, expires_at, authenticated_email) VALUES (?, ?, ?, ?, ?)"
   ).bind(sessionHash, identity.workspaceId, identity.actorSubject, expiresAt, authenticatedEmail).run();
@@ -487,17 +872,36 @@ async function authenticateCloudflareAccessSession(request4, env) {
   const sessionId = cookieValue2(request4);
   if (!sessionId || !/^[A-Za-z0-9_-]{40,64}$/.test(sessionId)) return null;
   try {
-    const sessionHash = await sha256Hex2(sessionId);
+    const sessionHash = await sha256Hex3(sessionId);
     const row = await env.DB.prepare(
-      "SELECT s.organization_id, s.actor_subject, s.authenticated_email, m.role, m.status AS membership_status, e.status AS identity_status, o.status AS organization_status FROM cloudflare_access_sessions s JOIN organization_memberships m ON m.organization_id = s.organization_id AND m.subject_id = s.actor_subject JOIN organization_external_identities e ON e.organization_id = s.organization_id AND e.provider = 'cloudflare_access' AND e.provider_subject_id = s.actor_subject AND e.subject_id = s.actor_subject JOIN organizations o ON o.id = s.organization_id WHERE s.session_hash = ? AND s.revoked_at IS NULL AND s.expires_at > CURRENT_TIMESTAMP LIMIT 1"
+      "SELECT s.organization_id, s.actor_subject, s.authenticated_email, m.role, m.status AS membership_status, e.status AS identity_status, e.verified_at AS identity_verified_at, o.status AS organization_status FROM cloudflare_access_sessions s JOIN organization_memberships m ON m.organization_id = s.organization_id AND m.subject_id = s.actor_subject JOIN organization_external_identities e ON e.organization_id = s.organization_id AND e.provider = 'cloudflare_access' AND e.provider_subject_id = s.actor_subject AND e.subject_id = s.actor_subject JOIN organizations o ON o.id = s.organization_id WHERE s.session_hash = ? AND s.revoked_at IS NULL AND s.expires_at > CURRENT_TIMESTAMP LIMIT 1"
     ).bind(sessionHash).first();
     if (!row || row.organization_id !== "xuq-central-command-center" || row.organization_status !== "active" || row.identity_status !== "active" || row.membership_status !== "active" || !["owner", "administrator", "operator", "viewer"].includes(row.role)) return null;
+    if (!row.authenticated_email || !validEmail3(row.authenticated_email)) return null;
+    const verifiedAt = row.identity_verified_at ? Date.parse(row.identity_verified_at.includes("T") ? row.identity_verified_at : row.identity_verified_at.replace(" ", "T") + "Z") : Number.NaN;
+    const verificationAge = Date.now() - verifiedAt;
+    if (!Number.isFinite(verifiedAt) || verificationAge < 0 || verificationAge >= MEMBERSHIP_RECHECK_MS2) {
+      const membership = await verifyCloudflareAccountMembership(env, row.authenticated_email);
+      if (membership.status !== "active") {
+        if (membership.status === "not_member") {
+          await env.DB.batch([
+            env.DB.prepare("UPDATE cloudflare_access_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE session_hash = ? AND revoked_at IS NULL").bind(sessionHash),
+            env.DB.prepare("INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, target_subject, details_json) SELECT ?, ?, ?, 'organization.membership.cloudflare_account_member_removed', ?, ? WHERE changes() = 1").bind(crypto.randomUUID(), row.organization_id, row.actor_subject, row.actor_subject, JSON.stringify({ provider: "cloudflare_access", reason: "account_membership_not_found" })),
+            // Invalidate the short membership cache so an immediate re-login cannot reuse stale approval.
+            env.DB.prepare("UPDATE organization_external_identities SET verified_at = datetime('now', '-2 minutes'), updated_at = CURRENT_TIMESTAMP WHERE organization_id = ? AND provider = 'cloudflare_access' AND provider_subject_id = ? AND subject_id = ? AND status = 'active'").bind(row.organization_id, row.actor_subject, row.actor_subject)
+          ]);
+        }
+        return null;
+      }
+      const refreshed = await env.DB.prepare("UPDATE organization_external_identities SET verified_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE organization_id = ? AND provider = 'cloudflare_access' AND provider_subject_id = ? AND subject_id = ? AND status = 'active'").bind(row.organization_id, row.actor_subject, row.actor_subject).run();
+      if (Number(refreshed.meta?.changes ?? 0) !== 1) return null;
+    }
     return {
       workspaceId: row.organization_id,
       actorSubject: row.actor_subject,
       provider: "cloudflare_access",
       role: row.role,
-      ...row.authenticated_email && validEmail(row.authenticated_email) ? { email: row.authenticated_email } : {}
+      ...row.authenticated_email && validEmail3(row.authenticated_email) ? { email: row.authenticated_email } : {}
     };
   } catch {
     return null;
@@ -516,13 +920,13 @@ async function handleWorkspaceLogout(request4, env) {
   const githubSessionId = cookieValue2(request4, "xuq_session");
   try {
     if (sessionId) {
-      const sessionHash = await sha256Hex2(sessionId);
+      const sessionHash = await sha256Hex3(sessionId);
       await env.DB.prepare(
         "UPDATE cloudflare_access_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE session_hash = ? AND revoked_at IS NULL"
       ).bind(sessionHash).run();
     }
     if (githubSessionId && /^[A-Za-z0-9_-]{40,64}$/.test(githubSessionId)) {
-      const githubHash = await sha256Hex2(githubSessionId);
+      const githubHash = await sha256Hex3(githubSessionId);
       await env.DB.prepare(
         "UPDATE organization_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE session_hash = ? AND revoked_at IS NULL"
       ).bind(githubHash).run();
@@ -820,7 +1224,7 @@ __name(getCredentialVaultStatus, "getCredentialVaultStatus");
 
 // src/integrations/cloudflare-adapter.ts
 var API = "https://api.cloudflare.com/client/v4";
-var PAGE_SIZE = 50;
+var PAGE_SIZE2 = 50;
 var MAX_ACCOUNT_PAGES = 1e3;
 var safeJson = /* @__PURE__ */ __name(async (response) => {
   if (!response.ok) throw new Error(response.status === 401 || response.status === 403 ? "cloudflare_authorization_failed" : "cloudflare_request_failed");
@@ -849,14 +1253,14 @@ async function verifyCloudflareToken(tokenValue, includeAccounts = true) {
     throw new Error("cloudflare_token_inactive");
   }
   if (!includeAccounts) return { tokenId: verification.result.id.slice(0, 128), accounts: [] };
-  const firstPage = await request(token, "/accounts?per_page=" + PAGE_SIZE + "&page=1");
+  const firstPage = await request(token, "/accounts?per_page=" + PAGE_SIZE2 + "&page=1");
   const totalPages = Number(firstPage.result_info?.total_pages ?? 1);
   if (!Number.isSafeInteger(totalPages) || totalPages < 1 || totalPages > MAX_ACCOUNT_PAGES) {
     throw new Error("cloudflare_account_pagination_invalid");
   }
   const pages = [firstPage];
   for (let page = 2; page <= totalPages; page++) {
-    pages.push(await request(token, "/accounts?per_page=" + PAGE_SIZE + "&page=" + page));
+    pages.push(await request(token, "/accounts?per_page=" + PAGE_SIZE2 + "&page=" + page));
   }
   const normalized = pages.flatMap((response) => Array.isArray(response.result) ? response.result : []).filter((account) => typeof account?.id === "string" && typeof account?.name === "string").map((account) => ({ id: account.id.slice(0, 128), name: account.name.slice(0, 120) }));
   return { tokenId: verification.result.id.slice(0, 128), accounts: normalized };
@@ -877,19 +1281,19 @@ async function discoverCloudflareResources(tokenValue, accountId, resourceType, 
   const page = cursor === null || isR2 ? 1 : Number(cursor);
   if (!isR2 && (!Number.isSafeInteger(page) || page < 1 || page > 1e4)) throw new Error("cloudflare_cursor_invalid");
   let path;
-  if (resourceType === "worker") path = `/accounts/${encodeURIComponent(accountId)}/workers/scripts?page=${page}&per_page=${PAGE_SIZE}`;
-  else if (resourceType === "d1_database") path = `/accounts/${encodeURIComponent(accountId)}/d1/database?page=${page}&per_page=${PAGE_SIZE}`;
-  else if (isKV) path = `/accounts/${encodeURIComponent(accountId)}/storage/kv/namespaces?page=${page}&per_page=${PAGE_SIZE}`;
+  if (resourceType === "worker") path = `/accounts/${encodeURIComponent(accountId)}/workers/scripts?page=${page}&per_page=${PAGE_SIZE2}`;
+  else if (resourceType === "d1_database") path = `/accounts/${encodeURIComponent(accountId)}/d1/database?page=${page}&per_page=${PAGE_SIZE2}`;
+  else if (isKV) path = `/accounts/${encodeURIComponent(accountId)}/storage/kv/namespaces?page=${page}&per_page=${PAGE_SIZE2}`;
   else if (isR2) {
     const params = new URLSearchParams();
-    params.set("per_page", String(PAGE_SIZE));
+    params.set("per_page", String(PAGE_SIZE2));
     if (cursor) params.set("cursor", cursor.slice(3));
     path = `/accounts/${encodeURIComponent(accountId)}/r2/buckets?${params.toString()}`;
   } else throw new Error("cloudflare_resource_type_unsupported");
   const envelope = await request(token, path);
   const r2Result = isR2 && typeof envelope.result === "object" && envelope.result !== null ? envelope.result : null;
   const rows = isR2 ? Array.isArray(r2Result?.buckets) ? r2Result.buckets : [] : Array.isArray(envelope.result) ? envelope.result : [];
-  const resources = rows.slice(0, PAGE_SIZE).flatMap((row) => {
+  const resources = rows.slice(0, PAGE_SIZE2).flatMap((row) => {
     if (resourceType === "worker") {
       const name2 = typeof row.id === "string" ? row.id.slice(0, 160) : "";
       if (!name2) return [];
@@ -1017,7 +1421,7 @@ __name(createCloudflareAdapter, "createCloudflareAdapter");
 
 // src/integrations/github-adapter.ts
 var API2 = "https://api.github.com";
-var PAGE_SIZE2 = 50;
+var PAGE_SIZE3 = 50;
 var ACCEPT = "application/vnd.github+json";
 var validOwner = /* @__PURE__ */ __name((value) => /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37})$/.test(value), "validOwner");
 var pageFromCursor = /* @__PURE__ */ __name((cursor) => {
@@ -1101,11 +1505,11 @@ function createGitHubAdapter(resolveInstallationToken, definition, fetcher = fet
       if (resourceType !== "repository") throw new Error("github_resource_type_unsupported");
       const result = await githubRequest(
         token,
-        "/orgs/" + encodeURIComponent(context.externalAccountId) + "/repos?per_page=" + PAGE_SIZE2 + "&page=" + page + "&type=all&sort=updated",
+        "/orgs/" + encodeURIComponent(context.externalAccountId) + "/repos?per_page=" + PAGE_SIZE3 + "&page=" + page + "&type=all&sort=updated",
         fetcher
       );
       if (!Array.isArray(result.data)) throw new Error("github_response_invalid");
-      const resources = result.data.slice(0, PAGE_SIZE2).flatMap((repo) => {
+      const resources = result.data.slice(0, PAGE_SIZE3).flatMap((repo) => {
         if (!Number.isSafeInteger(repo.id) || !repo.id || !repo.name || !repo.full_name) return [];
         const visibility = repo.visibility === "private" || repo.private ? "private" : "public";
         return [{
@@ -1144,11 +1548,11 @@ async function listGitHubPullRequests(token, owner, repository, state, page, fet
   if (!Number.isSafeInteger(page) || page < 1 || page > 1e4) throw new Error("github_cursor_invalid");
   const result = await githubRequest(
     token,
-    "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/pulls?state=" + state + "&per_page=" + PAGE_SIZE2 + "&page=" + page,
+    "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/pulls?state=" + state + "&per_page=" + PAGE_SIZE3 + "&page=" + page,
     fetcher
   );
   if (!Array.isArray(result.data)) throw new Error("github_response_invalid");
-  const pullRequests = result.data.slice(0, PAGE_SIZE2).flatMap((item) => {
+  const pullRequests = result.data.slice(0, PAGE_SIZE3).flatMap((item) => {
     if (!Number.isSafeInteger(item.id) || !item.id || !Number.isSafeInteger(item.number) || !item.number || typeof item.title !== "string") return [];
     const htmlUrl = typeof item.html_url === "string" && item.html_url.startsWith("https://github.com/") ? item.html_url : null;
     return [{
@@ -1176,11 +1580,11 @@ async function listGitHubBranches(token, owner, repository, page, fetcher = fetc
   if (!Number.isSafeInteger(page) || page < 1 || page > 1e4) throw new Error("github_cursor_invalid");
   const result = await githubRequest(
     token,
-    "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/branches?per_page=" + PAGE_SIZE2 + "&page=" + page,
+    "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/branches?per_page=" + PAGE_SIZE3 + "&page=" + page,
     fetcher
   );
   if (!Array.isArray(result.data)) throw new Error("github_response_invalid");
-  const branches = result.data.slice(0, PAGE_SIZE2).flatMap((item) => {
+  const branches = result.data.slice(0, PAGE_SIZE3).flatMap((item) => {
     if (typeof item.name !== "string" || !item.name || typeof item.commit?.sha !== "string" || !/^[a-f0-9]{7,64}$/i.test(item.commit.sha)) return [];
     return [{ name: item.name.slice(0, 200), protected: Boolean(item.protected), commitSha: item.commit.sha, htmlUrl: "https://github.com/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/tree/" + item.name.split("/").map(encodeURIComponent).join("/") }];
   });
@@ -1194,11 +1598,11 @@ async function listGitHubCommits(token, owner, repository, page, fetcher = fetch
   if (!Number.isSafeInteger(page) || page < 1 || page > 1e4) throw new Error("github_cursor_invalid");
   const result = await githubRequest(
     token,
-    "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/commits?per_page=" + PAGE_SIZE2 + "&page=" + page,
+    "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/commits?per_page=" + PAGE_SIZE3 + "&page=" + page,
     fetcher
   );
   if (!Array.isArray(result.data)) throw new Error("github_response_invalid");
-  const commits = result.data.slice(0, PAGE_SIZE2).flatMap((item) => {
+  const commits = result.data.slice(0, PAGE_SIZE3).flatMap((item) => {
     if (typeof item.sha !== "string" || !/^[a-f0-9]{7,64}$/i.test(item.sha)) return [];
     const htmlUrl = typeof item.html_url === "string" && item.html_url.startsWith("https://github.com/") ? item.html_url : null;
     return [{
@@ -1220,11 +1624,11 @@ async function listGitHubWorkflowRuns(token, owner, repository, page, fetcher = 
   if (!Number.isSafeInteger(page) || page < 1 || page > 1e4) throw new Error("github_cursor_invalid");
   const result = await githubRequest(
     token,
-    "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/actions/runs?per_page=" + PAGE_SIZE2 + "&page=" + page,
+    "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/actions/runs?per_page=" + PAGE_SIZE3 + "&page=" + page,
     fetcher
   );
   if (!Array.isArray(result.data?.workflow_runs)) throw new Error("github_response_invalid");
-  const workflowRuns = result.data.workflow_runs.slice(0, PAGE_SIZE2).flatMap((item) => {
+  const workflowRuns = result.data.workflow_runs.slice(0, PAGE_SIZE3).flatMap((item) => {
     if (!Number.isSafeInteger(item.id) || !item.id) return [];
     const htmlUrl = typeof item.html_url === "string" && item.html_url.startsWith("https://github.com/") ? item.html_url : null;
     return [{
@@ -1250,11 +1654,11 @@ async function listGitHubWorkflows(token, owner, repository, page, fetcher = fet
   if (!Number.isSafeInteger(page) || page < 1 || page > 1e4) throw new Error("github_cursor_invalid");
   const result = await githubRequest(
     token,
-    "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/actions/workflows?per_page=" + PAGE_SIZE2 + "&page=" + page,
+    "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/actions/workflows?per_page=" + PAGE_SIZE3 + "&page=" + page,
     fetcher
   );
   if (!Array.isArray(result.data?.workflows)) throw new Error("github_response_invalid");
-  const workflows = result.data.workflows.slice(0, PAGE_SIZE2).flatMap((item) => {
+  const workflows = result.data.workflows.slice(0, PAGE_SIZE3).flatMap((item) => {
     if (!Number.isSafeInteger(item.id) || !item.id || typeof item.name !== "string" || typeof item.path !== "string") return [];
     const htmlUrl = typeof item.html_url === "string" && item.html_url.startsWith("https://github.com/") ? item.html_url : null;
     const badgeUrl = typeof item.badge_url === "string" && item.badge_url.startsWith("https://github.com/") ? item.badge_url : null;
@@ -1279,11 +1683,11 @@ async function listGitHubActionsArtifacts(token, owner, repository, page, fetche
   if (!Number.isSafeInteger(page) || page < 1 || page > 1e4) throw new Error("github_cursor_invalid");
   const result = await githubRequest(
     token,
-    "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/actions/artifacts?per_page=" + PAGE_SIZE2 + "&page=" + page,
+    "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/actions/artifacts?per_page=" + PAGE_SIZE3 + "&page=" + page,
     fetcher
   );
   if (!Array.isArray(result.data?.artifacts)) throw new Error("github_response_invalid");
-  const artifacts = result.data.artifacts.slice(0, PAGE_SIZE2).flatMap((item) => {
+  const artifacts = result.data.artifacts.slice(0, PAGE_SIZE3).flatMap((item) => {
     if (!Number.isSafeInteger(item.id) || !item.id || typeof item.name !== "string" || !Number.isSafeInteger(item.size_in_bytes) || item.size_in_bytes < 0) return [];
     const workflowRunId = Number.isSafeInteger(item.workflow_run?.id) ? item.workflow_run.id : null;
     const htmlUrl = workflowRunId ? "https://github.com/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/actions/runs/" + workflowRunId : null;
@@ -1361,11 +1765,11 @@ async function listGitHubDependabotAlerts(token, owner, repository, page, fetche
   if (!Number.isSafeInteger(page) || page < 1 || page > 1e4) throw new Error("github_cursor_invalid");
   const result = await githubRequest(
     token,
-    "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/dependabot/alerts?per_page=" + PAGE_SIZE2 + "&page=" + page + "&state=open",
+    "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/dependabot/alerts?per_page=" + PAGE_SIZE3 + "&page=" + page + "&state=open",
     fetcher
   );
   if (!Array.isArray(result.data)) throw new Error("github_response_invalid");
-  const alerts = result.data.slice(0, PAGE_SIZE2).flatMap((item) => {
+  const alerts = result.data.slice(0, PAGE_SIZE3).flatMap((item) => {
     if (!Number.isSafeInteger(item.number) || !item.number) return [];
     const htmlUrl = typeof item.html_url === "string" && item.html_url.startsWith("https://github.com/") ? item.html_url : null;
     return [{
@@ -1394,11 +1798,11 @@ async function listGitHubCodeScanningAlerts(token, owner, repository, page, fetc
   if (!Number.isSafeInteger(page) || page < 1 || page > 1e4) throw new Error("github_cursor_invalid");
   const result = await githubRequest(
     token,
-    "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/code-scanning/alerts?per_page=" + PAGE_SIZE2 + "&page=" + page + "&state=open",
+    "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repository) + "/code-scanning/alerts?per_page=" + PAGE_SIZE3 + "&page=" + page + "&state=open",
     fetcher
   );
   if (!Array.isArray(result.data)) throw new Error("github_response_invalid");
-  const alerts = result.data.slice(0, PAGE_SIZE2).flatMap((item) => {
+  const alerts = result.data.slice(0, PAGE_SIZE3).flatMap((item) => {
     if (!Number.isSafeInteger(item.number) || !item.number) return [];
     const instance = item.most_recent_instance;
     const htmlUrl = typeof item.html_url === "string" && item.html_url.startsWith("https://github.com/") ? item.html_url : null;
@@ -1681,7 +2085,7 @@ __name(fetchGitHubInstallation, "fetchGitHubInstallation");
 
 // src/integrations/supabase-adapter.ts
 var API4 = "https://api.supabase.com/v1";
-var PAGE_SIZE3 = 50;
+var PAGE_SIZE4 = 50;
 var MAX_ORGANIZATIONS = 100;
 var validSlug = /* @__PURE__ */ __name((value) => /^[A-Za-z0-9_-]{1,100}$/.test(value), "validSlug");
 var offsetFromCursor = /* @__PURE__ */ __name((cursor) => {
@@ -1764,11 +2168,11 @@ function createSupabaseAdapter(resolveToken, definition, fetcher = fetch) {
       if (resourceType !== "project") throw new Error("supabase_resource_type_unsupported");
       const data = await request2(
         token,
-        "/organizations/" + encodeURIComponent(context.externalAccountId) + "/projects?limit=" + PAGE_SIZE3 + "&offset=" + offset,
+        "/organizations/" + encodeURIComponent(context.externalAccountId) + "/projects?limit=" + PAGE_SIZE4 + "&offset=" + offset,
         fetcher
       );
       if (!Array.isArray(data)) throw new Error("supabase_response_invalid");
-      const resources = data.slice(0, PAGE_SIZE3).flatMap((project) => {
+      const resources = data.slice(0, PAGE_SIZE4).flatMap((project) => {
         if (!project || typeof project.ref !== "string" || !/^[a-z]{20}$/.test(project.ref) || typeof project.name !== "string") return [];
         const rawStatus = typeof project.status === "string" ? project.status : "UNKNOWN";
         const status = rawStatus === "ACTIVE_HEALTHY" ? "healthy" : rawStatus === "ACTIVE_UNHEALTHY" ? "degraded" : rawStatus === "INACTIVE" || rawStatus === "REMOVED" ? "down" : "unknown";
@@ -1792,7 +2196,7 @@ function createSupabaseAdapter(resolveToken, definition, fetcher = fetch) {
           }
         }];
       });
-      const nextCursor = data.length === PAGE_SIZE3 ? String(offset + PAGE_SIZE3) : null;
+      const nextCursor = data.length === PAGE_SIZE4 ? String(offset + PAGE_SIZE4) : null;
       return { resources, nextCursor, complete: nextCursor === null };
     }
   };
@@ -1801,7 +2205,7 @@ __name(createSupabaseAdapter, "createSupabaseAdapter");
 
 // src/integrations/vercel-adapter.ts
 var API5 = "https://api.vercel.com";
-var PAGE_SIZE4 = 50;
+var PAGE_SIZE5 = 50;
 var validAccount = /* @__PURE__ */ __name((value) => /^team_[A-Za-z0-9]{6,80}$/.test(value) || /^user:[A-Za-z0-9_-]{6,128}$/.test(value), "validAccount");
 var readCursor = /* @__PURE__ */ __name((cursor) => {
   if (cursor === null) return null;
@@ -1939,12 +2343,12 @@ function createVercelAdapter(resolveToken, definition, fetcher = fetch) {
         }], nextCursor: null, complete: true };
       }
       if (resourceType !== "project") throw new Error("vercel_resource_type_unsupported");
-      const query = new URLSearchParams({ limit: String(PAGE_SIZE4) });
+      const query = new URLSearchParams({ limit: String(PAGE_SIZE5) });
       if (from) query.set("from", from);
       if (!personal) query.set("teamId", context.externalAccountId);
       const page = await request3(token, "/v10/projects?" + query.toString(), fetcher);
       if (!Array.isArray(page.projects)) throw new Error("vercel_response_invalid");
-      const resources = page.projects.slice(0, PAGE_SIZE4).flatMap((project) => {
+      const resources = page.projects.slice(0, PAGE_SIZE5).flatMap((project) => {
         if (!project || typeof project.id !== "string" || !/^prj_[A-Za-z0-9_-]{6,128}$/.test(project.id) || typeof project.name !== "string") return [];
         const latest = Array.isArray(project.latestDeployments) ? project.latestDeployments[0] : void 0;
         const status = latest?.state === "READY" ? "healthy" : latest?.state === "ERROR" ? "degraded" : "unknown";
@@ -2029,7 +2433,7 @@ async function decideActionApproval(env, input) {
   const nowIso = new Date(now).toISOString();
   const expiresAt = new Date(now + approvalTtl(input.ttlMs)).toISOString();
   const result = await env.DB.prepare(
-    "UPDATE action_approvals SET status = ?, approver_id = ?, decided_at = ?, expires_at = ?, decision_reason = ? WHERE id = ? AND owner_id = ? AND status = 'pending' AND expires_at > ? AND (requester_id <> ? OR (risk_level = 'reversible' AND environment IN ('development', 'other')))"
+    "UPDATE action_approvals SET status = ?, approver_id = ?, decided_at = ?, expires_at = ?, decision_reason = ? WHERE id = ? AND owner_id = ? AND status = 'pending' AND expires_at > ? AND (requester_id <> ? OR (risk_level = 'reversible' AND environment IN ('development', 'other'))) AND EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id = ? AND subject_id = ? AND role = 'owner' AND status = 'active')"
   ).bind(
     input.decision,
     input.approverId,
@@ -2039,6 +2443,8 @@ async function decideActionApproval(env, input) {
     input.approvalId,
     input.ownerId,
     nowIso,
+    input.approverId,
+    input.ownerId,
     input.approverId
   ).run();
   return result.meta.changes === 1;
@@ -2047,7 +2453,7 @@ __name(decideActionApproval, "decideActionApproval");
 async function getUsableActionApproval(env, input) {
   const now = input.now ?? Date.now();
   const row = await env.DB.prepare(
-    "SELECT id, owner_id, requester_id, approver_id, action, target_type, target_id, risk_level, environment, decided_at, expires_at, consumed_at FROM action_approvals WHERE id = ? AND owner_id = ? AND requester_id = ? AND action = ? AND target_type = ? AND target_id = ? AND risk_level = ? AND environment = ? AND status = 'approved' AND consumed_at IS NULL AND expires_at > ? AND (approver_id <> requester_id OR (risk_level = 'reversible' AND environment IN ('development', 'other')))"
+    "SELECT id, owner_id, requester_id, approver_id, action, target_type, target_id, risk_level, environment, decided_at, expires_at, consumed_at FROM action_approvals WHERE id = ? AND owner_id = ? AND requester_id = ? AND action = ? AND target_type = ? AND target_id = ? AND risk_level = ? AND environment = ? AND status = 'approved' AND consumed_at IS NULL AND expires_at > ? AND EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id = action_approvals.owner_id AND subject_id = action_approvals.approver_id AND role = 'owner' AND status = 'active') AND (approver_id <> requester_id OR (risk_level = 'reversible' AND environment IN ('development', 'other')))"
   ).bind(
     input.approvalId,
     input.ownerId,
@@ -2080,7 +2486,7 @@ async function consumeActionApproval(env, input) {
   if (!await isActiveWorkspaceOwner(env, input.ownerId, input.approverId)) return false;
   const nowIso = new Date(input.now ?? Date.now()).toISOString();
   const result = await env.DB.prepare(
-    "UPDATE action_approvals SET status = 'consumed', consumed_at = ?, consumed_by = ? WHERE id = ? AND owner_id = ? AND requester_id = ? AND approver_id = ? AND action = ? AND target_type = ? AND target_id = ? AND risk_level = ? AND environment = ? AND status = 'approved' AND consumed_at IS NULL AND expires_at > ?"
+    "UPDATE action_approvals SET status = 'consumed', consumed_at = ?, consumed_by = ? WHERE id = ? AND owner_id = ? AND requester_id = ? AND approver_id = ? AND action = ? AND target_type = ? AND target_id = ? AND risk_level = ? AND environment = ? AND status = 'approved' AND consumed_at IS NULL AND expires_at > ? AND EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id = ? AND subject_id = ? AND role = 'owner' AND status = 'active')"
   ).bind(
     nowIso,
     input.actorId,
@@ -2093,11 +2499,103 @@ async function consumeActionApproval(env, input) {
     input.targetId,
     input.riskLevel,
     input.environment,
-    nowIso
+    nowIso,
+    input.ownerId,
+    input.approverId
   ).run();
   return result.meta.changes === 1;
 }
 __name(consumeActionApproval, "consumeActionApproval");
+
+// src/operations/project-deletion-service.ts
+async function deleteProjectWithApproval(env, input) {
+  const ownerId = input.ownerId.trim();
+  const actorId = input.actorId.trim();
+  const projectId = input.projectId.trim();
+  const approvalId = input.approvalId.trim();
+  if (!ownerId || !actorId || !projectId || !approvalId) {
+    throw new Error("project_delete_approval_required");
+  }
+  const project = await env.DB.prepare(
+    "SELECT id, name FROM projects WHERE id = ? AND owner_id = ? LIMIT 1"
+  ).bind(projectId, ownerId).first();
+  if (!project) throw new Error("project_not_found");
+  const [children, tasks, resources, dependencies, shortcuts] = await Promise.all([
+    env.DB.prepare("SELECT COUNT(*) AS total FROM projects WHERE parent_id = ? AND owner_id = ?").bind(projectId, ownerId).first(),
+    env.DB.prepare("SELECT COUNT(*) AS total FROM tasks WHERE workspace_id = ? AND owner_id = ?").bind(projectId, ownerId).first(),
+    env.DB.prepare("SELECT COUNT(*) AS total FROM resource_inventory WHERE workspace_id = ? AND owner_id = ?").bind(projectId, ownerId).first(),
+    env.DB.prepare("SELECT COUNT(*) AS total FROM project_dependencies WHERE owner_id = ? AND (project_id = ? OR depends_on_project_id = ?)").bind(ownerId, projectId, projectId).first(),
+    env.DB.prepare("SELECT COUNT(*) AS total FROM shortcuts s JOIN projects p ON p.id = s.project_id WHERE p.id = ? AND p.owner_id = ?").bind(projectId, ownerId).first()
+  ]);
+  const relationshipCounts = {
+    children: Number(children?.total ?? 0),
+    tasks: Number(tasks?.total ?? 0),
+    resources: Number(resources?.total ?? 0),
+    dependencies: Number(dependencies?.total ?? 0)
+  };
+  if (Object.values(relationshipCounts).some((count2) => count2 > 0)) {
+    throw new Error("project_delete_relationship_conflict");
+  }
+  const nowIso = new Date(input.now ?? Date.now()).toISOString();
+  const deletedShortcuts = Number(shortcuts?.total ?? 0);
+  const auditId = crypto.randomUUID();
+  const details = JSON.stringify({
+    project_name: project.name,
+    deleted_shortcuts: deletedShortcuts,
+    approval_id: approvalId,
+    risk_level: "destructive",
+    environment: "other"
+  });
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE action_approvals SET status = 'consumed', consumed_at = ?, consumed_by = ? WHERE id = ? AND owner_id = ? AND requester_id = ? AND action = 'project.delete' AND target_type = 'project' AND target_id = ? AND risk_level = 'destructive' AND environment = 'other' AND status = 'approved' AND consumed_at IS NULL AND expires_at > ? AND approver_id IS NOT NULL AND approver_id <> requester_id AND EXISTS (SELECT 1 FROM organization_memberships approver JOIN organizations approver_org ON approver_org.id = approver.organization_id WHERE approver.organization_id = ? AND approver.subject_id = action_approvals.approver_id AND approver.role = 'owner' AND approver.status = 'active' AND approver_org.status = 'active') AND EXISTS (SELECT 1 FROM organization_memberships actor JOIN organizations actor_org ON actor_org.id = actor.organization_id WHERE actor.organization_id = ? AND actor.subject_id = ? AND actor.status = 'active' AND actor_org.status = 'active') AND EXISTS (SELECT 1 FROM projects WHERE id = ? AND owner_id = ?) AND NOT EXISTS (SELECT 1 FROM projects WHERE parent_id = ? AND owner_id = ?) AND NOT EXISTS (SELECT 1 FROM tasks WHERE workspace_id = ? AND owner_id = ?) AND NOT EXISTS (SELECT 1 FROM resource_inventory WHERE workspace_id = ? AND owner_id = ?) AND NOT EXISTS (SELECT 1 FROM project_dependencies WHERE owner_id = ? AND (project_id = ? OR depends_on_project_id = ?))"
+    ).bind(
+      nowIso,
+      actorId,
+      approvalId,
+      ownerId,
+      actorId,
+      projectId,
+      nowIso,
+      ownerId,
+      ownerId,
+      actorId,
+      projectId,
+      ownerId,
+      projectId,
+      ownerId,
+      projectId,
+      ownerId,
+      projectId,
+      ownerId,
+      ownerId,
+      projectId,
+      projectId
+    ),
+    env.DB.prepare(
+      "DELETE FROM projects WHERE id = ? AND owner_id = ? AND EXISTS (SELECT 1 FROM action_approvals WHERE id = ? AND owner_id = ? AND requester_id = ? AND action = 'project.delete' AND target_type = 'project' AND target_id = ? AND risk_level = 'destructive' AND environment = 'other' AND status = 'consumed' AND consumed_by = ?)"
+    ).bind(projectId, ownerId, approvalId, ownerId, actorId, projectId, actorId),
+    env.DB.prepare(
+      "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, correlation_id, details_json) SELECT ?, ?, ?, 'project.deleted', 'project', ?, NULL, 'succeeded', NULL, ? WHERE changes() = 1"
+    ).bind(auditId, ownerId, actorId, projectId, details)
+  ]);
+  if (Number(results[0]?.meta?.changes ?? 0) !== 1) {
+    const [currentChildren, currentTasks, currentResources, currentDependencies] = await Promise.all([
+      env.DB.prepare("SELECT COUNT(*) AS total FROM projects WHERE parent_id = ? AND owner_id = ?").bind(projectId, ownerId).first(),
+      env.DB.prepare("SELECT COUNT(*) AS total FROM tasks WHERE workspace_id = ? AND owner_id = ?").bind(projectId, ownerId).first(),
+      env.DB.prepare("SELECT COUNT(*) AS total FROM resource_inventory WHERE workspace_id = ? AND owner_id = ?").bind(projectId, ownerId).first(),
+      env.DB.prepare("SELECT COUNT(*) AS total FROM project_dependencies WHERE owner_id = ? AND (project_id = ? OR depends_on_project_id = ?)").bind(ownerId, projectId, projectId).first()
+    ]);
+    if ([currentChildren, currentTasks, currentResources, currentDependencies].some((row) => Number(row?.total ?? 0) > 0)) {
+      throw new Error("project_delete_relationship_conflict");
+    }
+    throw new Error("project_delete_approval_invalid");
+  }
+  if (Number(results[1]?.meta?.changes ?? 0) !== 1) throw new Error("project_delete_conflict");
+  if (Number(results[2]?.meta?.changes ?? 0) !== 1) throw new Error("project_delete_audit_failed");
+  return { projectId, projectName: project.name, deletedShortcuts };
+}
+__name(deleteProjectWithApproval, "deleteProjectWithApproval");
 
 // src/operations/action-execution-gate.ts
 async function authorizeActionExecution(input, dependencies) {
@@ -2213,255 +2711,6 @@ async function authorizeControlPlaneChange(env, input) {
   return decision;
 }
 __name(authorizeControlPlaneChange, "authorizeControlPlaneChange");
-
-// src/operations/organization-membership-service.ts
-async function listActiveOrganizationMemberships(env, authenticatedSubjectId) {
-  if (!authenticatedSubjectId || authenticatedSubjectId.length > 255) return [];
-  const result = await env.DB.prepare(
-    "SELECT o.id AS organization_id, o.display_name AS organization_name, o.status AS organization_status, m.subject_id, m.role, m.status AS membership_status FROM organizations o JOIN organization_memberships m ON m.organization_id = o.id WHERE m.subject_id = ? AND o.status = 'active' AND m.status = 'active' ORDER BY o.display_name, o.id LIMIT 100"
-  ).bind(authenticatedSubjectId).all();
-  return result.results.filter((row) => row.organization_status === "active" && row.membership_status === "active" && Object.hasOwn(ROLE_PERMISSIONS, row.role)).map((row) => ({
-    organization_id: row.organization_id,
-    organization_name: row.organization_name,
-    subject_id: row.subject_id,
-    role: row.role,
-    membership_status: "active",
-    organization_status: "active"
-  }));
-}
-__name(listActiveOrganizationMemberships, "listActiveOrganizationMemberships");
-async function resolveUniqueActiveOrganizationMembership(env, authenticatedSubjectId) {
-  if (!authenticatedSubjectId || authenticatedSubjectId.length > 255) return null;
-  const result = await env.DB.prepare(
-    "SELECT o.id AS organization_id, o.display_name AS organization_name, o.status AS organization_status, m.subject_id, m.role, m.status AS membership_status FROM organizations o JOIN organization_memberships m ON m.organization_id = o.id WHERE m.subject_id = ? AND o.status = 'active' AND m.status = 'active' ORDER BY o.id LIMIT 2"
-  ).bind(authenticatedSubjectId).all();
-  if (result.results.length !== 1) return null;
-  const row = result.results[0];
-  if (!Object.hasOwn(ROLE_PERMISSIONS, row.role)) return null;
-  return {
-    organization_id: row.organization_id,
-    organization_name: row.organization_name,
-    subject_id: row.subject_id,
-    role: row.role,
-    membership_status: "active",
-    organization_status: "active"
-  };
-}
-__name(resolveUniqueActiveOrganizationMembership, "resolveUniqueActiveOrganizationMembership");
-var ROLE_PERMISSIONS = {
-  owner: ["organization:read", "organization:operate", "organization:administer", "organization:own"],
-  administrator: ["organization:read", "organization:operate", "organization:administer"],
-  operator: ["organization:read", "organization:operate"],
-  viewer: ["organization:read"]
-};
-async function resolveActiveOrganizationMembership(env, organizationId, authenticatedSubjectId) {
-  if (!organizationId || organizationId.length > 80 || !authenticatedSubjectId || authenticatedSubjectId.length > 255) return null;
-  const row = await env.DB.prepare(
-    "SELECT o.id AS organization_id, o.display_name AS organization_name, o.status AS organization_status, m.subject_id, m.role, m.status AS membership_status FROM organizations o JOIN organization_memberships m ON m.organization_id = o.id WHERE o.id = ? AND m.subject_id = ? LIMIT 1"
-  ).bind(organizationId, authenticatedSubjectId).first();
-  if (!row || row.organization_status !== "active" || row.membership_status !== "active" || !Object.hasOwn(ROLE_PERMISSIONS, row.role)) return null;
-  return {
-    organization_id: row.organization_id,
-    organization_name: row.organization_name,
-    subject_id: row.subject_id,
-    role: row.role,
-    membership_status: "active",
-    organization_status: "active"
-  };
-}
-__name(resolveActiveOrganizationMembership, "resolveActiveOrganizationMembership");
-function organizationRoleAllows(role, permission) {
-  return ROLE_PERMISSIONS[role]?.includes(permission) ?? false;
-}
-__name(organizationRoleAllows, "organizationRoleAllows");
-async function authorizeOrganizationPermission(env, organizationId, authenticatedSubjectId, permission) {
-  const membership = await resolveActiveOrganizationMembership(env, organizationId, authenticatedSubjectId);
-  if (!membership || !organizationRoleAllows(membership.role, permission)) return null;
-  return membership;
-}
-__name(authorizeOrganizationPermission, "authorizeOrganizationPermission");
-async function listOrganizationMembers(env, organizationId, authenticatedSubjectId) {
-  const actor = await authorizeOrganizationPermission(
-    env,
-    organizationId,
-    authenticatedSubjectId,
-    "organization:administer"
-  );
-  if (!actor) throw new Error("organization_permission_denied");
-  const result = await env.DB.prepare(
-    "SELECT subject_id, role, status, invited_by_subject, joined_at, created_at, updated_at FROM organization_memberships WHERE organization_id = ? ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'administrator' THEN 1 WHEN 'operator' THEN 2 ELSE 3 END, created_at, subject_id LIMIT 500"
-  ).bind(organizationId).all();
-  return result.results;
-}
-__name(listOrganizationMembers, "listOrganizationMembers");
-async function updateOrganizationMembership(env, input) {
-  const actor = await authorizeOrganizationPermission(
-    env,
-    input.organizationId,
-    input.actorSubjectId,
-    "organization:administer"
-  );
-  if (!actor) throw new Error("organization_permission_denied");
-  if (!input.targetSubjectId || input.targetSubjectId.length > 255 || !["owner", "administrator", "operator", "viewer"].includes(input.role) || !["active", "suspended", "revoked"].includes(input.status)) {
-    throw new Error("organization_membership_update_invalid");
-  }
-  const target = await env.DB.prepare(
-    "SELECT subject_id, role, status FROM organization_memberships WHERE organization_id = ? AND subject_id = ? LIMIT 1"
-  ).bind(input.organizationId, input.targetSubjectId).first();
-  if (!target || target.status === "invited" || target.status === "revoked") return false;
-  if (actor.role !== "owner") {
-    if (target.role === "owner" || target.role === "administrator" || input.role === "owner" || input.role === "administrator") {
-      throw new Error("organization_membership_role_forbidden");
-    }
-    if (input.actorSubjectId === input.targetSubjectId) {
-      throw new Error("organization_membership_self_change_forbidden");
-    }
-  }
-  try {
-    const results = await env.DB.batch([
-      env.DB.prepare(
-        "UPDATE organization_memberships SET role = ?, status = ?, updated_at = CURRENT_TIMESTAMP WHERE organization_id = ? AND subject_id = ? AND status IN ('active','suspended') AND role = ? AND status = ? AND EXISTS (SELECT 1 FROM organization_memberships actor JOIN organizations org ON org.id = actor.organization_id WHERE actor.organization_id = ? AND actor.subject_id = ? AND actor.status = 'active' AND org.status = 'active' AND (actor.role = 'owner' OR (actor.role = 'administrator' AND actor.subject_id <> ? AND organization_memberships.role NOT IN ('owner','administrator') AND ? NOT IN ('owner','administrator'))))"
-      ).bind(input.role, input.status, input.organizationId, input.targetSubjectId, target.role, target.status, input.organizationId, input.actorSubjectId, input.targetSubjectId, input.role),
-      env.DB.prepare(
-        "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, target_subject, details_json) SELECT ?, ?, ?, 'organization.membership.updated', ?, ? WHERE changes() = 1"
-      ).bind(
-        crypto.randomUUID(),
-        input.organizationId,
-        input.actorSubjectId,
-        input.targetSubjectId,
-        JSON.stringify({ previous_role: target.role, previous_status: target.status, role: input.role, status: input.status })
-      )
-    ]);
-    if (Number(results[0]?.meta?.changes ?? 0) !== 1) return false;
-    if (Number(results[1]?.meta?.changes ?? 0) !== 1) {
-      throw new Error("organization_membership_audit_failed");
-    }
-    return true;
-  } catch (error) {
-    if (error instanceof Error && error.message.includes("organization must retain at least one active owner")) {
-      throw new Error("organization_last_owner_required");
-    }
-    throw error;
-  }
-}
-__name(updateOrganizationMembership, "updateOrganizationMembership");
-async function listOrganizationAuditEvents(env, organizationId, authenticatedSubjectId) {
-  const actor = await authorizeOrganizationPermission(
-    env,
-    organizationId,
-    authenticatedSubjectId,
-    "organization:administer"
-  );
-  if (!actor) throw new Error("organization_permission_denied");
-  const result = await env.DB.prepare(
-    "SELECT id, actor_subject, event_type, target_subject, details_json, created_at FROM organization_audit_events WHERE organization_id = ? ORDER BY created_at DESC, id DESC LIMIT 200"
-  ).bind(organizationId).all();
-  return result.results.map((event) => {
-    let details = {};
-    try {
-      const parsed = JSON.parse(String(event.details_json ?? "{}"));
-      details = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-    } catch {
-      details = {};
-    }
-    return { ...event, details };
-  });
-}
-__name(listOrganizationAuditEvents, "listOrganizationAuditEvents");
-
-// src/operations/organization-invitation-service.ts
-var normalizeEmail = /* @__PURE__ */ __name((value) => value.trim().toLowerCase(), "normalizeEmail");
-var sha256Hex3 = /* @__PURE__ */ __name(async (value) => {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-}, "sha256Hex");
-var randomToken = /* @__PURE__ */ __name(() => {
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-}, "randomToken");
-var validEmail2 = /* @__PURE__ */ __name((value) => value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value), "validEmail");
-async function createOrganizationInvitation(env, input) {
-  const actor = await authorizeOrganizationPermission(env, input.organizationId, input.actorSubject, "organization:administer");
-  if (!actor) throw new Error("organization_permission_denied");
-  const email = normalizeEmail(input.inviteeEmail);
-  if (!validEmail2(email)) throw new Error("organization_invitation_email_invalid");
-  if (!["administrator", "operator", "viewer"].includes(input.role)) throw new Error("organization_invitation_role_invalid");
-  if (actor.role !== "owner" && input.role === "administrator") throw new Error("organization_invitation_role_forbidden");
-  const hours = input.expiresInHours ?? 72;
-  if (!Number.isInteger(hours) || hours < 1 || hours > 168) throw new Error("organization_invitation_expiry_invalid");
-  const token = randomToken();
-  const [emailHash, tokenHash] = await Promise.all([sha256Hex3(email), sha256Hex3(token)]);
-  const id = crypto.randomUUID();
-  const expiresAt = new Date(Date.now() + hours * 60 * 60 * 1e3).toISOString();
-  const results = await env.DB.batch([
-    env.DB.prepare(
-      "INSERT INTO organization_invitations (id, organization_id, invitee_email_sha256, token_sha256, role, status, invited_by_subject, expires_at) SELECT ?, ?, ?, ?, ?, 'pending', ?, ? WHERE EXISTS (SELECT 1 FROM organization_memberships actor JOIN organizations org ON org.id = actor.organization_id WHERE actor.organization_id = ? AND actor.subject_id = ? AND actor.status = 'active' AND org.status = 'active' AND actor.role IN ('owner','administrator') AND (? <> 'administrator' OR actor.role = 'owner'))"
-    ).bind(id, input.organizationId, emailHash, tokenHash, input.role, input.actorSubject, expiresAt, input.organizationId, input.actorSubject, input.role),
-    env.DB.prepare(
-      "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, target_subject, details_json) SELECT ?, ?, ?, 'organization.invitation.created', NULL, ? WHERE EXISTS (SELECT 1 FROM organization_invitations WHERE id = ? AND organization_id = ? AND token_sha256 = ? AND invited_by_subject = ? AND status = 'pending')"
-    ).bind(crypto.randomUUID(), input.organizationId, input.actorSubject, JSON.stringify({ invitation_id: id, role: input.role, expires_at: expiresAt }), id, input.organizationId, tokenHash, input.actorSubject)
-  ]);
-  if (Number(results[0]?.meta?.changes ?? 0) !== 1 || Number(results[1]?.meta?.changes ?? 0) !== 1) {
-    throw new Error("organization_invitation_create_failed");
-  }
-  return { id, token, role: input.role, expiresAt };
-}
-__name(createOrganizationInvitation, "createOrganizationInvitation");
-async function listOrganizationInvitations(env, organizationId, actorSubject) {
-  const actor = await authorizeOrganizationPermission(env, organizationId, actorSubject, "organization:administer");
-  if (!actor) throw new Error("organization_permission_denied");
-  const result = await env.DB.prepare(
-    "SELECT id, role, status, invited_by_subject, accepted_by_subject, expires_at, accepted_at, created_at FROM organization_invitations WHERE organization_id = ? ORDER BY created_at DESC LIMIT 100"
-  ).bind(organizationId).all();
-  return result.results;
-}
-__name(listOrganizationInvitations, "listOrganizationInvitations");
-async function revokeOrganizationInvitation(env, input) {
-  const actor = await authorizeOrganizationPermission(env, input.organizationId, input.actorSubject, "organization:administer");
-  if (!actor) throw new Error("organization_permission_denied");
-  const revokedAt = (/* @__PURE__ */ new Date()).toISOString();
-  const results = await env.DB.batch([
-    env.DB.prepare(
-      "UPDATE organization_invitations SET status = 'revoked', updated_at = ? WHERE id = ? AND organization_id = ? AND status = 'pending' AND julianday(expires_at) > julianday('now') AND EXISTS (SELECT 1 FROM organization_memberships actor JOIN organizations org ON org.id = actor.organization_id WHERE actor.organization_id = ? AND actor.subject_id = ? AND actor.status = 'active' AND org.status = 'active' AND actor.role IN ('owner','administrator'))"
-    ).bind(revokedAt, input.invitationId, input.organizationId, input.organizationId, input.actorSubject),
-    env.DB.prepare(
-      "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, details_json) SELECT ?, ?, ?, 'organization.invitation.revoked', ? WHERE EXISTS (SELECT 1 FROM organization_invitations WHERE id = ? AND organization_id = ? AND status = 'revoked' AND updated_at = ?)"
-    ).bind(crypto.randomUUID(), input.organizationId, input.actorSubject, JSON.stringify({ invitation_id: input.invitationId }), input.invitationId, input.organizationId, revokedAt)
-  ]);
-  if (Number(results[0]?.meta?.changes ?? 0) !== 1) return false;
-  if (Number(results[1]?.meta?.changes ?? 0) !== 1) throw new Error("organization_invitation_audit_failed");
-  return true;
-}
-__name(revokeOrganizationInvitation, "revokeOrganizationInvitation");
-async function acceptOrganizationInvitation(env, input) {
-  if (!/^[a-f0-9]{64}$/.test(input.token) || !input.authenticatedSubject || input.authenticatedSubject.length > 255) {
-    throw new Error("organization_invitation_invalid");
-  }
-  const email = normalizeEmail(input.authenticatedEmail);
-  if (!validEmail2(email)) throw new Error("organization_invitation_email_mismatch");
-  const [tokenHash, emailHash] = await Promise.all([sha256Hex3(input.token), sha256Hex3(email)]);
-  const invitation = await env.DB.prepare(
-    "SELECT i.id, i.organization_id, i.role FROM organization_invitations i JOIN organizations o ON o.id = i.organization_id AND o.status = 'active' WHERE i.token_sha256 = ? AND i.invitee_email_sha256 = ? AND i.status = 'pending' AND julianday(i.expires_at) > julianday('now') LIMIT 1"
-  ).bind(tokenHash, emailHash).first();
-  if (!invitation) throw new Error("organization_invitation_invalid_or_expired");
-  const acceptedAt = (/* @__PURE__ */ new Date()).toISOString();
-  const results = await env.DB.batch([
-    env.DB.prepare(
-      "UPDATE organization_invitations SET status = 'accepted', accepted_by_subject = ?, accepted_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND token_sha256 = ? AND invitee_email_sha256 = ? AND status = 'pending' AND julianday(expires_at) > julianday('now') AND EXISTS (SELECT 1 FROM organizations WHERE id = organization_invitations.organization_id AND status = 'active')"
-    ).bind(input.authenticatedSubject, acceptedAt, invitation.id, tokenHash, emailHash),
-    env.DB.prepare(
-      "WITH accepted_invitation AS (SELECT i.organization_id, i.role, i.invited_by_subject FROM organization_invitations i JOIN organizations o ON o.id = i.organization_id AND o.status = 'active' WHERE i.id = ? AND i.status = 'accepted' AND i.accepted_by_subject = ? AND i.accepted_at = ?) INSERT INTO organization_memberships (organization_id, subject_id, role, status, invited_by_subject, joined_at) SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM organization_memberships existing WHERE existing.organization_id = accepted_invitation.organization_id AND existing.subject_id = ? AND (existing.status <> 'active' OR existing.role = 'owner')) THEN accepted_invitation.organization_id ELSE NULL END, ?, accepted_invitation.role, 'active', accepted_invitation.invited_by_subject, ? FROM accepted_invitation WHERE 1 = 1 ON CONFLICT(organization_id, subject_id) DO UPDATE SET role = excluded.role, invited_by_subject = excluded.invited_by_subject, updated_at = CURRENT_TIMESTAMP WHERE organization_memberships.status = 'active' AND organization_memberships.role <> 'owner'"
-    ).bind(invitation.id, input.authenticatedSubject, acceptedAt, input.authenticatedSubject, input.authenticatedSubject, acceptedAt),
-    env.DB.prepare(
-      "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, details_json) SELECT ?, CASE WHEN EXISTS (SELECT 1 FROM organization_memberships m WHERE m.organization_id = ? AND m.subject_id = ? AND m.status = 'active' AND m.role = ?) THEN ? ELSE NULL END, ?, 'organization.invitation.accepted', ? WHERE EXISTS (SELECT 1 FROM organization_invitations i WHERE i.id = ? AND i.status = 'accepted' AND i.accepted_by_subject = ? AND i.accepted_at = ?)"
-    ).bind(crypto.randomUUID(), invitation.organization_id, input.authenticatedSubject, invitation.role, invitation.organization_id, input.authenticatedSubject, JSON.stringify({ invitation_id: invitation.id, role: invitation.role }), invitation.id, input.authenticatedSubject, acceptedAt)
-  ]);
-  if (Number(results[0]?.meta?.changes ?? 0) !== 1 || Number(results[1]?.meta?.changes ?? 0) !== 1 || Number(results[2]?.meta?.changes ?? 0) !== 1) {
-    throw new Error("organization_invitation_invalid_or_already_used");
-  }
-  return { organizationId: invitation.organization_id, role: invitation.role };
-}
-__name(acceptOrganizationInvitation, "acceptOrganizationInvitation");
 
 // src/operations/organization-bootstrap-service.ts
 var WORKSPACE_ID2 = "xuq-central-command-center";
@@ -2580,6 +2829,61 @@ async function createManualTaskRun(env, ownerId, actorId, taskId, idempotencyKey
   return run;
 }
 __name(createManualTaskRun, "createManualTaskRun");
+var MAX_TASK_RUN_ATTEMPTS = 5;
+async function retryFailedTaskRun(env, ownerId, actorId, runId) {
+  const previous = await env.DB.prepare(
+    "SELECT * FROM task_runs WHERE id = ? AND owner_id = ?"
+  ).bind(runId, ownerId).first();
+  if (!previous) throw new Error("task_run_not_found");
+  if (previous.execution_mode !== "manual") throw new Error("task_run_execution_disabled");
+  if (previous.status !== "failed") throw new Error("task_run_retry_not_failed");
+  const attemptNumber = Number(previous.attempt_number ?? 1) + 1;
+  if (!Number.isInteger(attemptNumber) || attemptNumber > MAX_TASK_RUN_ATTEMPTS) {
+    throw new Error("task_run_retry_limit_reached");
+  }
+  const existing = await env.DB.prepare(
+    "SELECT * FROM task_runs WHERE owner_id = ? AND retry_of_run_id = ?"
+  ).bind(ownerId, runId).first();
+  if (existing) return existing;
+  const task = await env.DB.prepare(
+    "SELECT id, status FROM tasks WHERE id = ? AND owner_id = ?"
+  ).bind(previous.task_id, ownerId).first();
+  if (!task) throw new Error("task_run_task_not_found");
+  if (task.status === "completed" || task.status === "cancelled") throw new Error("task_run_task_terminal");
+  const retryId = crypto.randomUUID();
+  const retryKey = "task-retry:" + previous.id + ":" + attemptNumber;
+  try {
+    const results = await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO task_runs (id, owner_id, task_id, execution_mode, status, idempotency_key, retry_of_run_id, attempt_number) VALUES (?, ?, ?, 'manual', 'queued', ?, ?, ?)"
+      ).bind(retryId, ownerId, previous.task_id, retryKey, previous.id, attemptNumber),
+      env.DB.prepare(
+        "INSERT INTO task_run_events (id, owner_id, task_id, run_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+      ).bind(
+        crypto.randomUUID(),
+        ownerId,
+        previous.task_id,
+        retryId,
+        actorId,
+        "task_run.retry.created",
+        JSON.stringify({ retry_of_run_id: previous.id, attempt_number: attemptNumber, previous_error_code: previous.error_code })
+      )
+    ]);
+    if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("task_run_retry_create_failed");
+  } catch (error) {
+    const raced = await env.DB.prepare(
+      "SELECT * FROM task_runs WHERE owner_id = ? AND retry_of_run_id = ?"
+    ).bind(ownerId, runId).first();
+    if (raced) return raced;
+    throw error;
+  }
+  const retry = await env.DB.prepare(
+    "SELECT * FROM task_runs WHERE id = ? AND owner_id = ? AND task_id = ?"
+  ).bind(retryId, ownerId, previous.task_id).first();
+  if (!retry) throw new Error("task_run_retry_create_failed");
+  return retry;
+}
+__name(retryFailedTaskRun, "retryFailedTaskRun");
 async function updateTaskRunStatus(env, ownerId, actorId, runId, status, resultSummary = "", errorCode = null) {
   if (!TASK_RUN_STATUSES.has(status)) throw new Error("task_run_status_invalid");
   const current = await env.DB.prepare(
@@ -3756,6 +4060,161 @@ async function getKnowledgeFreshnessReport(env, ownerId, nowMs = Date.now()) {
   };
 }
 __name(getKnowledgeFreshnessReport, "getKnowledgeFreshnessReport");
+var KNOWLEDGE_RELATIONSHIP_TYPES = /* @__PURE__ */ new Set([
+  "related",
+  "depends_on",
+  "supersedes",
+  "supports",
+  "contradicts"
+]);
+async function getKnowledgeRelationshipGraph(env, ownerId, nodeLimit = 200, edgeLimit = 500) {
+  const safeNodeLimit = Math.max(1, Math.min(200, Number.isFinite(nodeLimit) ? Math.trunc(nodeLimit) : 200));
+  const safeEdgeLimit = Math.max(1, Math.min(500, Number.isFinite(edgeLimit) ? Math.trunc(edgeLimit) : 500));
+  const [nodePage, edgePage] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, title, status, source_type, updated_at FROM knowledge_documents WHERE owner_id = ? ORDER BY updated_at DESC, id LIMIT ?"
+    ).bind(ownerId, safeNodeLimit + 1).all(),
+    env.DB.prepare(
+      "SELECT r.id, r.source_document_id, source.title AS source_title, r.target_document_id, target.title AS target_title, r.relationship_type, r.description, r.created_at FROM knowledge_relationships r JOIN knowledge_documents source ON source.id = r.source_document_id AND source.owner_id = r.owner_id JOIN knowledge_documents target ON target.id = r.target_document_id AND target.owner_id = r.owner_id WHERE r.owner_id = ? ORDER BY r.created_at DESC, r.id LIMIT ?"
+    ).bind(ownerId, safeEdgeLimit + 1).all()
+  ]);
+  const nodesTruncated = nodePage.results.length > safeNodeLimit;
+  const nodes = nodePage.results.slice(0, safeNodeLimit);
+  const nodeIds = new Set(nodes.map((node) => node.id));
+  const edgePageTruncated = edgePage.results.length > safeEdgeLimit;
+  const edges = edgePage.results.filter((edge) => nodeIds.has(edge.source_document_id) && nodeIds.has(edge.target_document_id)).slice(0, safeEdgeLimit);
+  return {
+    nodes,
+    edges,
+    nodes_truncated: nodesTruncated,
+    edges_truncated: edgePageTruncated || edgePage.results.length > edges.length
+  };
+}
+__name(getKnowledgeRelationshipGraph, "getKnowledgeRelationshipGraph");
+async function createKnowledgeRelationship(env, ownerId, actorId, input) {
+  if (!KNOWLEDGE_RELATIONSHIP_TYPES.has(input.relationshipType)) throw new Error("knowledge_relationship_type_invalid");
+  if (!input.sourceDocumentId || !input.targetDocumentId || input.sourceDocumentId === input.targetDocumentId) {
+    throw new Error("knowledge_relationship_documents_invalid");
+  }
+  const description = (input.description ?? "").trim();
+  if (description.length > 500) throw new Error("knowledge_relationship_description_invalid");
+  const [source, target] = await Promise.all([
+    env.DB.prepare("SELECT id FROM knowledge_documents WHERE id = ? AND owner_id = ?").bind(input.sourceDocumentId, ownerId).first(),
+    env.DB.prepare("SELECT id FROM knowledge_documents WHERE id = ? AND owner_id = ?").bind(input.targetDocumentId, ownerId).first()
+  ]);
+  if (!source || !target) throw new Error("knowledge_document_not_found");
+  const id = crypto.randomUUID();
+  const details = JSON.stringify({
+    relationship_id: id,
+    source_document_id: input.sourceDocumentId,
+    target_document_id: input.targetDocumentId,
+    relationship_type: input.relationshipType,
+    description
+  });
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO knowledge_relationships (id, owner_id, source_document_id, target_document_id, relationship_type, description, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)"
+    ).bind(id, ownerId, input.sourceDocumentId, input.targetDocumentId, input.relationshipType, description, actorId),
+    env.DB.prepare(
+      "INSERT INTO knowledge_events (id, owner_id, document_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, 'knowledge.relationship.created', ?)"
+    ).bind(crypto.randomUUID(), ownerId, input.sourceDocumentId, actorId, details),
+    env.DB.prepare(
+      "INSERT INTO knowledge_events (id, owner_id, document_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, 'knowledge.relationship.created', ?)"
+    ).bind(crypto.randomUUID(), ownerId, input.targetDocumentId, actorId, details)
+  ]);
+  return {
+    id,
+    source_document_id: input.sourceDocumentId,
+    target_document_id: input.targetDocumentId,
+    relationship_type: input.relationshipType,
+    description
+  };
+}
+__name(createKnowledgeRelationship, "createKnowledgeRelationship");
+async function deleteKnowledgeRelationship(env, ownerId, actorId, relationshipId) {
+  const relationship = await env.DB.prepare(
+    "SELECT id, source_document_id, target_document_id, relationship_type, description FROM knowledge_relationships WHERE id = ? AND owner_id = ?"
+  ).bind(relationshipId, ownerId).first();
+  if (!relationship) return false;
+  const details = JSON.stringify({
+    relationship_id: relationship.id,
+    source_document_id: relationship.source_document_id,
+    target_document_id: relationship.target_document_id,
+    relationship_type: relationship.relationship_type,
+    description: relationship.description
+  });
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO knowledge_events (id, owner_id, document_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'knowledge.relationship.deleted', ? WHERE EXISTS (SELECT 1 FROM knowledge_relationships WHERE id = ? AND owner_id = ?)"
+    ).bind(crypto.randomUUID(), ownerId, relationship.source_document_id, actorId, details, relationshipId, ownerId),
+    env.DB.prepare(
+      "INSERT INTO knowledge_events (id, owner_id, document_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'knowledge.relationship.deleted', ? WHERE EXISTS (SELECT 1 FROM knowledge_relationships WHERE id = ? AND owner_id = ?)"
+    ).bind(crypto.randomUUID(), ownerId, relationship.target_document_id, actorId, details, relationshipId, ownerId),
+    env.DB.prepare("DELETE FROM knowledge_relationships WHERE id = ? AND owner_id = ?").bind(relationshipId, ownerId)
+  ]);
+  return (results[2]?.meta?.changes ?? 0) > 0;
+}
+__name(deleteKnowledgeRelationship, "deleteKnowledgeRelationship");
+async function getKnowledgeHistoryAnalysis(env, ownerId, requestedWindowDays = 30) {
+  const windowDays = Number.isInteger(requestedWindowDays) ? Math.min(90, Math.max(7, requestedWindowDays)) : 30;
+  const since = "-" + windowDays + " days";
+  const [versionSummary, eventSummary, documentSummary, dailyRows, eventRows, changedRows, staleRows] = await Promise.all([
+    env.DB.prepare(
+      "SELECT COUNT(*) AS total_versions, COUNT(DISTINCT document_id) AS edited_documents FROM knowledge_versions WHERE owner_id = ? AND created_at >= datetime('now', ?)"
+    ).bind(ownerId, since).first(),
+    env.DB.prepare(
+      "SELECT COUNT(*) AS total_events FROM knowledge_events WHERE owner_id = ? AND created_at >= datetime('now', ?)"
+    ).bind(ownerId, since).first(),
+    env.DB.prepare(
+      "SELECT SUM(CASE WHEN status <> 'archived' THEN 1 ELSE 0 END) AS active_documents, SUM(CASE WHEN status <> 'archived' AND updated_at < datetime('now', '-90 days') THEN 1 ELSE 0 END) AS stale_documents FROM knowledge_documents WHERE owner_id = ?"
+    ).bind(ownerId).first(),
+    env.DB.prepare(
+      "SELECT date(created_at) AS day, COUNT(*) AS versions, COUNT(DISTINCT document_id) AS documents_edited FROM knowledge_versions WHERE owner_id = ? AND created_at >= datetime('now', ?) GROUP BY date(created_at) ORDER BY day DESC LIMIT 90"
+    ).bind(ownerId, since).all(),
+    env.DB.prepare(
+      "SELECT event_type, COUNT(*) AS count FROM knowledge_events WHERE owner_id = ? AND created_at >= datetime('now', ?) GROUP BY event_type ORDER BY count DESC, event_type LIMIT 20"
+    ).bind(ownerId, since).all(),
+    env.DB.prepare(
+      "SELECT v.document_id, d.title, COUNT(*) AS versions, MAX(v.created_at) AS last_changed FROM knowledge_versions v JOIN knowledge_documents d ON d.id = v.document_id AND d.owner_id = v.owner_id WHERE v.owner_id = ? AND v.created_at >= datetime('now', ?) GROUP BY v.document_id, d.title ORDER BY versions DESC, last_changed DESC LIMIT 10"
+    ).bind(ownerId, since).all(),
+    env.DB.prepare(
+      "SELECT id, title, status, updated_at FROM knowledge_documents WHERE owner_id = ? AND status <> 'archived' AND updated_at < datetime('now', '-90 days') ORDER BY updated_at ASC, id LIMIT 20"
+    ).bind(ownerId).all()
+  ]);
+  return {
+    window_days: windowDays,
+    summary: {
+      total_versions: Number(versionSummary?.total_versions) || 0,
+      edited_documents: Number(versionSummary?.edited_documents) || 0,
+      total_events: Number(eventSummary?.total_events) || 0,
+      active_documents: Number(documentSummary?.active_documents) || 0,
+      stale_documents: Number(documentSummary?.stale_documents) || 0
+    },
+    daily: dailyRows.results.map((row) => ({
+      day: String(row.day ?? ""),
+      versions: Number(row.versions) || 0,
+      documents_edited: Number(row.documents_edited) || 0
+    })).reverse(),
+    event_types: eventRows.results.map((row) => ({
+      event_type: String(row.event_type ?? ""),
+      count: Number(row.count) || 0
+    })),
+    most_changed: changedRows.results.map((row) => ({
+      document_id: String(row.document_id ?? ""),
+      title: String(row.title ?? ""),
+      versions: Number(row.versions) || 0,
+      last_changed: String(row.last_changed ?? "")
+    })),
+    stale: staleRows.results.map((row) => ({
+      id: String(row.id ?? ""),
+      title: String(row.title ?? ""),
+      status: String(row.status ?? ""),
+      updated_at: String(row.updated_at ?? "")
+    })),
+    generated_at: (/* @__PURE__ */ new Date()).toISOString()
+  };
+}
+__name(getKnowledgeHistoryAnalysis, "getKnowledgeHistoryAnalysis");
 async function listKnowledgeDocuments(env, ownerId, query = "", status, limit = 100) {
   if (status && !KNOWLEDGE_STATUSES.has(status)) throw new Error("knowledge_status_invalid");
   const safeQuery = query.trim().slice(0, 120);
@@ -5218,9 +5677,49 @@ var ACTION_RISKS = {
   "mcp.call": "external_execution",
   "ai.invoke_paid": "paid_ai"
 };
+function analyzeAutomationDependencies(steps) {
+  if (!Array.isArray(steps) || steps.length < 1 || steps.length > 25) throw new Error("automation_steps_invalid");
+  const incoming = steps.map((step, index) => {
+    const deps = step.depends_on ?? [];
+    if (!Array.isArray(deps) || deps.length > 24 || deps.some((dep) => !Number.isInteger(dep) || dep < 1 || dep > steps.length || dep === index + 1) || new Set(deps).size !== deps.length) {
+      throw new Error("automation_dependencies_invalid");
+    }
+    return [...deps].sort((a, b) => a - b);
+  });
+  const remainingDependencies = incoming.map((deps) => new Set(deps));
+  const dependents = Array.from({ length: steps.length }, () => []);
+  for (let number = 1; number <= steps.length; number += 1) {
+    for (const dependency of incoming[number - 1]) dependents[dependency - 1].push(number);
+  }
+  const ready = incoming.map((deps, index) => deps.length === 0 ? index + 1 : 0).filter((number) => number > 0);
+  const order = [];
+  while (ready.length) {
+    const next = ready.shift();
+    order.push(next);
+    for (const dependent of dependents[next - 1]) {
+      const pending = remainingDependencies[dependent - 1];
+      pending.delete(next);
+      if (pending.size === 0) ready.push(dependent);
+    }
+  }
+  if (order.length !== steps.length) throw new Error("automation_dependency_cycle");
+  const byNumber = new Map(order.map((number) => [number, steps[number - 1]]));
+  const blocked = /* @__PURE__ */ new Set();
+  const analysisSteps = order.map((number) => {
+    const deps = incoming[number - 1];
+    const blockedDependency = deps.find((dep) => blocked.has(dep) || (byNumber.get(dep)?.risk_level ?? "read") !== "read");
+    const ownRiskRequiresApproval = (byNumber.get(number)?.risk_level ?? "read") !== "read";
+    const status = blockedDependency || ownRiskRequiresApproval ? "blocked" : "ready";
+    if (status === "blocked") blocked.add(number);
+    const reason = blockedDependency ? "Depends on a step requiring approval or blocked by a prerequisite." : ownRiskRequiresApproval ? "This step requires approval and remains blocked in dry-run analysis." : null;
+    return { step_number: number, depends_on: deps, status, reason };
+  });
+  return { step_count: steps.length, execution_order: order, steps: analysisSteps, valid: true };
+}
+__name(analyzeAutomationDependencies, "analyzeAutomationDependencies");
 var normalizeSteps = /* @__PURE__ */ __name((input) => {
   if (!Array.isArray(input) || input.length < 1 || input.length > 25) throw new Error("automation_steps_invalid");
-  return input.map((step) => {
+  const normalized = input.map((step) => {
     if (!step || typeof step.action_type !== "string" || !Object.hasOwn(ACTION_RISKS, step.action_type)) {
       throw new Error("automation_action_invalid");
     }
@@ -5237,9 +5736,14 @@ var normalizeSteps = /* @__PURE__ */ __name((input) => {
       payload,
       condition,
       timeout_ms: timeout,
-      retry_limit: retries
+      retry_limit: retries,
+      depends_on: step.depends_on === void 0 ? [] : Array.isArray(step.depends_on) ? step.depends_on : (() => {
+        throw new Error("automation_dependencies_invalid");
+      })()
     };
   });
+  analyzeAutomationDependencies(normalized);
+  return normalized;
 }, "normalizeSteps");
 var validateAutomationReferences = /* @__PURE__ */ __name(async (env, ownerId, steps) => {
   for (const step of steps) {
@@ -5289,7 +5793,7 @@ async function createAutomationWorkflow(env, ownerId, actorId, input) {
   if (description.length > 2e3) throw new Error("automation_description_invalid");
   const steps = normalizeSteps(input.steps);
   await validateAutomationReferences(env, ownerId, steps);
-  const definition = { schema_version: 1, steps };
+  const definition = { schema_version: 2, steps };
   const definitionJson = JSON.stringify(definition);
   const definitionHash = await hashDefinition(definitionJson);
   const workflowId = crypto.randomUUID();
@@ -5333,7 +5837,7 @@ async function createAutomationVersion(env, ownerId, actorId, workflowId, stepIn
   if (!["draft", "paused"].includes(workflow.status)) throw new Error("automation_version_requires_paused_workflow");
   const steps = normalizeSteps(stepInputs);
   await validateAutomationReferences(env, ownerId, steps);
-  const definitionJson = JSON.stringify({ schema_version: 1, steps });
+  const definitionJson = JSON.stringify({ schema_version: 2, steps });
   const definitionHash = await hashDefinition(definitionJson);
   const nextVersion = workflow.current_version + 1;
   const versionId = crypto.randomUUID();
@@ -5385,9 +5889,120 @@ async function updateAutomationWorkflowStatus(env, ownerId, actorId, workflowId,
   return await env.DB.prepare("SELECT * FROM automation_workflows WHERE id = ? AND owner_id = ?").bind(workflowId, ownerId).first();
 }
 __name(updateAutomationWorkflowStatus, "updateAutomationWorkflowStatus");
+var normalizeAutomationScheduleConfig = /* @__PURE__ */ __name((value) => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("automation_schedule_config_invalid");
+  const config = value;
+  const allowed = ["frequency", "time_utc", "day_of_week", "day_of_month"];
+  if (Object.keys(config).some((key) => !allowed.includes(key))) throw new Error("automation_schedule_config_invalid");
+  if (!["daily", "weekly", "monthly"].includes(String(config.frequency))) throw new Error("automation_schedule_config_invalid");
+  if (typeof config.time_utc !== "string" || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(config.time_utc)) {
+    throw new Error("automation_schedule_config_invalid");
+  }
+  const normalized = {
+    frequency: config.frequency,
+    time_utc: config.time_utc
+  };
+  if (normalized.frequency === "weekly") {
+    if (!Number.isInteger(config.day_of_week) || Number(config.day_of_week) < 0 || Number(config.day_of_week) > 6 || config.day_of_month !== void 0) throw new Error("automation_schedule_config_invalid");
+    normalized.day_of_week = Number(config.day_of_week);
+  } else if (normalized.frequency === "monthly") {
+    if (!Number.isInteger(config.day_of_month) || Number(config.day_of_month) < 1 || Number(config.day_of_month) > 28 || config.day_of_week !== void 0) throw new Error("automation_schedule_config_invalid");
+    normalized.day_of_month = Number(config.day_of_month);
+  } else if (config.day_of_week !== void 0 || config.day_of_month !== void 0) {
+    throw new Error("automation_schedule_config_invalid");
+  }
+  return normalized;
+}, "normalizeAutomationScheduleConfig");
+var automationScheduleKey = /* @__PURE__ */ __name((config) => [
+  config.frequency,
+  config.time_utc,
+  config.frequency === "weekly" ? config.day_of_week : "",
+  config.frequency === "monthly" ? config.day_of_month : ""
+].join("|"), "automationScheduleKey");
+var findAutomationScheduleConflicts = /* @__PURE__ */ __name((triggers, workflowId) => {
+  const normalized = triggers.flatMap((trigger) => {
+    try {
+      const config = normalizeAutomationScheduleConfig(JSON.parse(trigger.config_json));
+      return [{ trigger, config, key: automationScheduleKey(config) }];
+    } catch {
+      return [];
+    }
+  }).sort((a, b) => a.trigger.id.localeCompare(b.trigger.id));
+  const groups = /* @__PURE__ */ new Map();
+  for (const item of normalized) {
+    const group = groups.get(item.key) ?? [];
+    group.push(item);
+    groups.set(item.key, group);
+  }
+  const conflicts = [];
+  let conflict_count = 0;
+  for (const [key, group] of [...groups.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    if (workflowId) {
+      const targetCount = group.filter((item) => item.trigger.workflow_id === workflowId).length;
+      conflict_count += targetCount * (group.length - targetCount) + targetCount * (targetCount - 1) / 2;
+    } else {
+      conflict_count += group.length * (group.length - 1) / 2;
+    }
+    for (let i = 0; i < group.length && conflicts.length < 100; i += 1) {
+      for (let j = i + 1; j < group.length && conflicts.length < 100; j += 1) {
+        const a = group[i];
+        const b = group[j];
+        if (workflowId && a.trigger.workflow_id !== workflowId && b.trigger.workflow_id !== workflowId) continue;
+        conflicts.push({
+          schedule_key: key,
+          frequency: a.config.frequency,
+          time_utc: a.config.time_utc,
+          trigger_a: { id: a.trigger.id, workflow_id: a.trigger.workflow_id, workflow_name: a.trigger.workflow_name },
+          trigger_b: { id: b.trigger.id, workflow_id: b.trigger.workflow_id, workflow_name: b.trigger.workflow_name }
+        });
+      }
+    }
+  }
+  return {
+    conflicts,
+    invalid_schedule_count: triggers.length - normalized.length,
+    conflict_count,
+    conflicts_truncated: conflict_count > conflicts.length
+  };
+}, "findAutomationScheduleConflicts");
+async function getAutomationScheduleConflicts(env, ownerId, workflowId) {
+  const workflow = await env.DB.prepare("SELECT id FROM automation_workflows WHERE id = ? AND owner_id = ?").bind(workflowId, ownerId).first();
+  if (!workflow) throw new Error("automation_workflow_not_found");
+  const result = await env.DB.prepare(
+    "SELECT t.id, t.workflow_id, w.name AS workflow_name, t.config_json FROM automation_triggers t JOIN automation_workflows w ON w.id = t.workflow_id AND w.owner_id = t.owner_id WHERE t.owner_id = ? AND t.trigger_type = 'schedule' ORDER BY CASE WHEN t.workflow_id = ? THEN 0 ELSE 1 END, t.id LIMIT 1001"
+  ).bind(ownerId, workflowId).all();
+  const rows = result.results ?? [];
+  const analysisTruncated = rows.length > 1e3;
+  const analysis = findAutomationScheduleConflicts(rows.slice(0, 1e3), workflowId);
+  return {
+    conflicts: analysis.conflicts,
+    conflict_count: analysis.conflict_count,
+    conflicts_truncated: analysis.conflicts_truncated,
+    analysis_truncated: analysisTruncated,
+    scanned_schedule_count: Math.min(rows.length, 1e3),
+    invalid_schedule_count: analysis.invalid_schedule_count
+  };
+}
+__name(getAutomationScheduleConflicts, "getAutomationScheduleConflicts");
+async function getAutomationDependencyAnalysis(env, ownerId, workflowId) {
+  const workflow = await env.DB.prepare(
+    "SELECT v.definition_json FROM automation_workflows w JOIN automation_versions v ON v.owner_id = w.owner_id AND v.workflow_id = w.id AND v.version_number = w.current_version WHERE w.id = ? AND w.owner_id = ?"
+  ).bind(workflowId, ownerId).first();
+  if (!workflow) throw new Error("automation_workflow_not_found");
+  let parsed;
+  try {
+    parsed = JSON.parse(workflow.definition_json);
+  } catch {
+    throw new Error("automation_definition_invalid");
+  }
+  const steps = normalizeSteps(parsed.steps ?? []);
+  return analyzeAutomationDependencies(steps);
+}
+__name(getAutomationDependencyAnalysis, "getAutomationDependencyAnalysis");
 async function createAutomationTrigger(env, ownerId, actorId, workflowId, triggerType, config) {
   if (!["manual", "schedule", "event"].includes(triggerType)) throw new Error("automation_trigger_invalid");
   if (JSON.stringify(config).length > 2e3) throw new Error("automation_trigger_config_invalid");
+  if (triggerType === "schedule") normalizeAutomationScheduleConfig(config);
   const workflow = await env.DB.prepare("SELECT id FROM automation_workflows WHERE id = ? AND owner_id = ?").bind(workflowId, ownerId).first();
   if (!workflow) throw new Error("automation_workflow_not_found");
   const id = crypto.randomUUID();
@@ -5439,7 +6054,7 @@ async function planAutomationRun(env, ownerId, actorId, workflowId, idempotencyK
       "INSERT INTO automation_runs (id, owner_id, workflow_id, version_id, version_number, status, execution_mode, idempotency_key, step_count, requires_approval, created_by) VALUES (?, ?, ?, ?, ?, 'planned', 'dry_run', ?, ?, ?, ?)"
     ).bind(runId, ownerId, workflowId, workflow.version_id, workflow.current_version, key, steps.length, requiresApproval ? 1 : 0, actorId),
     ...steps.map((step, index) => env.DB.prepare(
-      "INSERT INTO automation_run_steps (id, owner_id, run_id, step_number, action_type, risk_level, timeout_ms, retry_limit, condition_json, payload_json, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      "INSERT INTO automation_run_steps (id, owner_id, run_id, step_number, action_type, risk_level, timeout_ms, retry_limit, condition_json, payload_json, dependency_json, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
     ).bind(
       crypto.randomUUID(),
       ownerId,
@@ -5451,6 +6066,7 @@ async function planAutomationRun(env, ownerId, actorId, workflowId, idempotencyK
       step.retry_limit,
       JSON.stringify(step.condition),
       JSON.stringify(step.payload),
+      JSON.stringify(step.depends_on),
       step.risk_level === "read" ? "planned" : "blocked"
     )),
     env.DB.prepare(
@@ -5490,6 +6106,70 @@ async function listAutomationEvents(env, ownerId, workflowId) {
   });
 }
 __name(listAutomationEvents, "listAutomationEvents");
+async function getAutomationPerformanceAnalytics(env, ownerId, requestedWindowDays = 30) {
+  const windowDays = Number.isInteger(requestedWindowDays) ? Math.min(90, Math.max(7, requestedWindowDays)) : 30;
+  const since = "-" + windowDays + " days";
+  const [workflowRows, runTotals, stepRows, dailyRows] = await Promise.all([
+    env.DB.prepare(
+      "SELECT status, COUNT(*) AS count FROM automation_workflows WHERE owner_id = ? GROUP BY status"
+    ).bind(ownerId).all(),
+    env.DB.prepare(
+      "SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'planned' THEN 1 ELSE 0 END) AS planned, SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled, SUM(CASE WHEN requires_approval = 1 THEN 1 ELSE 0 END) AS approval_required FROM automation_runs WHERE owner_id = ? AND created_at >= datetime('now', ?)"
+    ).bind(ownerId, since).first(),
+    env.DB.prepare(
+      "SELECT s.risk_level, s.status, COUNT(*) AS count FROM automation_run_steps s JOIN automation_runs r ON r.id = s.run_id AND r.owner_id = s.owner_id WHERE s.owner_id = ? AND r.created_at >= datetime('now', ?) GROUP BY s.risk_level, s.status ORDER BY s.risk_level, s.status"
+    ).bind(ownerId, since).all(),
+    env.DB.prepare(
+      "SELECT date(created_at) AS day, COUNT(*) AS total, SUM(CASE WHEN status = 'planned' THEN 1 ELSE 0 END) AS planned, SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled FROM automation_runs WHERE owner_id = ? AND created_at >= datetime('now', ?) GROUP BY date(created_at) ORDER BY day DESC LIMIT 90"
+    ).bind(ownerId, since).all()
+  ]);
+  const workflowCounts = { draft: 0, ready: 0, paused: 0, archived: 0 };
+  for (const row of workflowRows.results) {
+    if (Object.hasOwn(workflowCounts, row.status)) workflowCounts[row.status] = Number(row.count) || 0;
+  }
+  const byRisk = /* @__PURE__ */ new Map();
+  let stepTotal = 0, plannedSteps = 0, blockedSteps = 0, cancelledSteps = 0;
+  for (const row of stepRows.results) {
+    const count2 = Number(row.count) || 0;
+    stepTotal += count2;
+    if (row.status === "planned") plannedSteps += count2;
+    if (row.status === "blocked") blockedSteps += count2;
+    if (row.status === "cancelled") cancelledSteps += count2;
+    const risk = byRisk.get(row.risk_level) ?? { risk_level: row.risk_level, count: 0, blocked: 0 };
+    risk.count += count2;
+    if (row.status === "blocked") risk.blocked += count2;
+    byRisk.set(row.risk_level, risk);
+  }
+  const runs = {
+    total: Number(runTotals?.total) || 0,
+    planned: Number(runTotals?.planned) || 0,
+    cancelled: Number(runTotals?.cancelled) || 0,
+    approval_required: Number(runTotals?.approval_required) || 0
+  };
+  return {
+    window_days: windowDays,
+    workflows: {
+      total: Object.values(workflowCounts).reduce((sum, count2) => sum + count2, 0),
+      ...workflowCounts
+    },
+    runs,
+    steps: {
+      total: stepTotal,
+      planned: plannedSteps,
+      blocked: blockedSteps,
+      cancelled: cancelledSteps,
+      by_risk: [...byRisk.values()].sort((a, b) => a.risk_level.localeCompare(b.risk_level))
+    },
+    daily: dailyRows.results.map((row) => ({
+      day: String(row.day ?? ""),
+      total: Number(row.total) || 0,
+      planned: Number(row.planned) || 0,
+      cancelled: Number(row.cancelled) || 0
+    })).reverse(),
+    generated_at: (/* @__PURE__ */ new Date()).toISOString()
+  };
+}
+__name(getAutomationPerformanceAnalytics, "getAutomationPerformanceAnalytics");
 async function listAutomationRuns(env, ownerId, workflowId) {
   const result = await env.DB.prepare(
     "SELECT * FROM automation_runs WHERE owner_id = ? AND workflow_id = ? ORDER BY created_at DESC LIMIT 50"
@@ -5757,7 +6437,7 @@ async function storeAIProviderCredential(env, ownerId, actorId, connectionId, cr
       "INSERT INTO ai_provider_credentials (id, owner_id, connection_id, ciphertext_b64, iv_b64, algorithm, key_version) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(owner_id, connection_id) DO UPDATE SET ciphertext_b64 = excluded.ciphertext_b64, iv_b64 = excluded.iv_b64, algorithm = excluded.algorithm, key_version = excluded.key_version, updated_at = CURRENT_TIMESTAMP"
     ).bind(credentialId, ownerId, connectionId, encrypted.ciphertext_b64, encrypted.iv_b64, encrypted.algorithm, encrypted.key_version),
     env.DB.prepare(
-      "UPDATE ai_provider_connections SET credential_ref = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
+      "UPDATE ai_provider_connections SET credential_ref = ?, status = 'unverified', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
     ).bind(credentialId, connectionId, ownerId),
     aiProviderEventStatement(env, ownerId, actorId, existing ? "ai_provider.credential.rotated" : "ai_provider.credential.stored", connectionId, {
       algorithm: encrypted.algorithm,
@@ -5766,6 +6446,14 @@ async function storeAIProviderCredential(env, ownerId, actorId, connectionId, cr
   ]);
 }
 __name(storeAIProviderCredential, "storeAIProviderCredential");
+async function loadAIProviderCredential(env, ownerId, connectionId) {
+  const record = await env.DB.prepare(
+    "SELECT id, owner_id, connection_id, ciphertext_b64, iv_b64, algorithm, key_version FROM ai_provider_credentials WHERE owner_id = ? AND connection_id = ?"
+  ).bind(ownerId, connectionId).first();
+  if (!record) return null;
+  return decryptProviderCredential(env, record);
+}
+__name(loadAIProviderCredential, "loadAIProviderCredential");
 async function revokeAIProviderCredential(env, ownerId, actorId, connectionId) {
   const connection = await env.DB.prepare(
     "SELECT id FROM ai_provider_connections WHERE id = ? AND owner_id = ?"
@@ -5775,6 +6463,9 @@ async function revokeAIProviderCredential(env, ownerId, actorId, connectionId) {
     env.DB.prepare(
       "DELETE FROM ai_provider_credentials WHERE owner_id = ? AND connection_id = ?"
     ).bind(ownerId, connectionId),
+    env.DB.prepare(
+      "UPDATE ai_provider_connections SET status = 'disconnected', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
+    ).bind(connectionId, ownerId),
     aiProviderEventStatement(env, ownerId, actorId, "ai_provider.credential.revoked", connectionId, {
       credential_removed: true,
       execution_enabled: false
@@ -5782,6 +6473,122 @@ async function revokeAIProviderCredential(env, ownerId, actorId, connectionId) {
   ]);
 }
 __name(revokeAIProviderCredential, "revokeAIProviderCredential");
+var readProviderResponseBody = /* @__PURE__ */ __name(async (response, maxBytes) => {
+  const declaredLength = Number(response.headers.get("Content-Length") ?? 0);
+  if (declaredLength > maxBytes) return null;
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let total = 0;
+  let output = "";
+  try {
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      total += chunk.value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      output += decoder.decode(chunk.value, { stream: true });
+    }
+    return output + decoder.decode();
+  } finally {
+    reader.releaseLock();
+  }
+}, "readProviderResponseBody");
+async function verifyAIProviderConnection(env, ownerId, actorId, connectionId, fetcher = fetch) {
+  const connection = await env.DB.prepare(
+    "SELECT id, provider_key, base_url FROM ai_provider_connections WHERE id = ? AND owner_id = ?"
+  ).bind(connectionId, ownerId).first();
+  if (!connection) throw new Error("ai_provider_connection_not_found");
+  if (connection.provider_key === "cloudflare_workers_ai") throw new Error("ai_provider_verification_unsupported");
+  if (connection.base_url) throw new Error("ai_provider_custom_endpoint_verification_unsupported");
+  const credential = await loadAIProviderCredential(env, ownerId, connectionId);
+  if (!credential) {
+    await env.DB.batch([
+      env.DB.prepare("UPDATE ai_provider_connections SET status = 'disconnected', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?").bind(connectionId, ownerId),
+      aiProviderEventStatement(env, ownerId, actorId, "ai_provider.connection.verification.failed", connectionId, {
+        provider_key: connection.provider_key,
+        reason: "credential_missing"
+      })
+    ]);
+    return { verified: false, status: "disconnected", reason: "credential_missing", execution_enabled: false };
+  }
+  const token = credential.trim();
+  if (!token || token.length > 16384 || /[\u0000-\u001f\u007f]/.test(token)) throw new Error("ai_provider_credential_invalid");
+  const endpoints = {
+    openai: { url: "https://api.openai.com/v1/models", headers: { Authorization: "Bearer " + token }, collection: "data" },
+    anthropic: { url: "https://api.anthropic.com/v1/models?limit=1", headers: { "x-api-key": token, "anthropic-version": "2023-06-01" }, collection: "data" },
+    google: { url: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", headers: { "x-goog-api-key": token }, collection: "models" }
+  };
+  const provider = endpoints[connection.provider_key];
+  if (!provider) throw new Error("ai_provider_verification_unsupported");
+  let status = "degraded", verified = false, httpStatus = null, modelCount = null;
+  let failureReason = "provider_unavailable";
+  try {
+    const response = await fetcher(provider.url, {
+      method: "GET",
+      headers: { ...provider.headers, Accept: "application/json" },
+      redirect: "manual",
+      signal: AbortSignal.timeout(5e3)
+    });
+    httpStatus = response.status;
+    if (response.status >= 300 && response.status < 400) failureReason = "redirect_rejected";
+    else if (response.status === 401 || response.status === 403) {
+      status = "disconnected";
+      failureReason = "provider_rejected_credential";
+    } else if (response.ok) {
+      const bodyText = await readProviderResponseBody(response, 16384);
+      if (bodyText !== null) {
+        let body;
+        try {
+          body = JSON.parse(bodyText);
+        } catch {
+          body = null;
+        }
+        if (body && typeof body === "object" && !Array.isArray(body)) {
+          const collection = body[provider.collection];
+          if (Array.isArray(collection)) {
+            verified = true;
+            status = "connected";
+            modelCount = collection.length;
+            failureReason = "";
+          } else failureReason = "provider_response_invalid";
+        } else failureReason = "provider_response_invalid";
+      } else failureReason = "provider_response_too_large";
+    }
+  } catch {
+    failureReason = "provider_unavailable";
+  }
+  await env.DB.batch([
+    env.DB.prepare("UPDATE ai_provider_connections SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?").bind(status, connectionId, ownerId),
+    aiProviderEventStatement(
+      env,
+      ownerId,
+      actorId,
+      verified ? "ai_provider.connection.verification.succeeded" : "ai_provider.connection.verification.failed",
+      connectionId,
+      {
+        provider_key: connection.provider_key,
+        verification: verified ? "succeeded" : "failed",
+        http_status: httpStatus,
+        model_count: modelCount,
+        reason: verified ? null : failureReason,
+        execution_enabled: false
+      }
+    )
+  ]);
+  return {
+    verified,
+    status,
+    http_status: httpStatus,
+    model_count: modelCount,
+    reason: verified ? null : failureReason,
+    execution_enabled: false
+  };
+}
+__name(verifyAIProviderConnection, "verifyAIProviderConnection");
 async function createAIModelProfile(env, ownerId, actorId, input) {
   const connection = await env.DB.prepare(
     "SELECT id, provider_key FROM ai_provider_connections WHERE id = ? AND owner_id = ?"
@@ -6077,6 +6884,7 @@ async function getAdminControlPlane(env, ownerId) {
       in_app_approvals: 1,
       in_app_security: 1,
       in_app_automation: 1,
+      in_app_announcements: 1,
       updated_at: timestamp
     },
     members: members.results,
@@ -6155,6 +6963,170 @@ async function updateAdminNotifications(env, ownerId, actorId, input) {
   return await env.DB.prepare("SELECT in_app_tasks, in_app_approvals, in_app_security, in_app_automation, in_app_announcements, updated_at FROM admin_notification_preferences WHERE owner_id = ?").bind(ownerId).first() ?? {};
 }
 __name(updateAdminNotifications, "updateAdminNotifications");
+
+// src/operations/access-review-service.ts
+var isReviewRole = /* @__PURE__ */ __name((value) => ["owner", "administrator", "operator", "viewer"].includes(String(value)), "isReviewRole");
+var requireReviewManager = /* @__PURE__ */ __name(async (env, ownerId, actorSubject, ownerOnly = false) => {
+  const member = await env.DB.prepare(
+    "SELECT role FROM organization_memberships WHERE organization_id = ? AND subject_id = ? AND status = 'active' LIMIT 1"
+  ).bind(ownerId, actorSubject).first();
+  if (!member || !isReviewRole(member.role) || (ownerOnly ? member.role !== "owner" : !["owner", "administrator"].includes(member.role))) {
+    throw new Error(ownerOnly ? "access_review_owner_required" : "access_review_permission_denied");
+  }
+  return member.role;
+}, "requireReviewManager");
+var parseDetails = /* @__PURE__ */ __name((value) => {
+  try {
+    const parsed = JSON.parse(String(value ?? "{}"));
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}, "parseDetails");
+async function listAccessReviews(env, ownerId, actorSubject) {
+  await requireReviewManager(env, ownerId, actorSubject);
+  const result = await env.DB.prepare(
+    "SELECT review.id, review.title, review.status, review.due_at, review.created_by, review.completed_by, review.completed_at, review.created_at, review.updated_at, COUNT(item.id) AS item_count, SUM(CASE WHEN item.decision = 'pending' THEN 1 ELSE 0 END) AS pending_count FROM access_review_cycles review LEFT JOIN access_review_items item ON item.owner_id = review.owner_id AND item.review_id = review.id WHERE review.owner_id = ? GROUP BY review.id ORDER BY review.created_at DESC, review.id DESC LIMIT 50"
+  ).bind(ownerId).all();
+  return result.results.map((row) => ({
+    ...row,
+    item_count: Number(row.item_count ?? 0),
+    pending_count: Number(row.pending_count ?? 0)
+  }));
+}
+__name(listAccessReviews, "listAccessReviews");
+async function getAccessReview(env, ownerId, actorSubject, reviewId) {
+  const actorRole = await requireReviewManager(env, ownerId, actorSubject);
+  if (!reviewId || reviewId.length > 80) return null;
+  const cycle = await env.DB.prepare(
+    "SELECT id, owner_id, title, status, due_at, created_by, completed_by, completed_at, created_at, updated_at FROM access_review_cycles WHERE id = ? AND owner_id = ? LIMIT 1"
+  ).bind(reviewId, ownerId).first();
+  if (!cycle) return null;
+  const [items, events] = await Promise.all([
+    env.DB.prepare(
+      "SELECT item.id, item.subject_id, item.snapshot_role, item.snapshot_status, item.snapshot_created_at, item.snapshot_joined_at, item.decision, item.decision_role, item.notes, item.reviewed_by, item.reviewed_at, item.created_at, item.updated_at, member.role AS current_role, member.status AS current_status, member.subject_id AS current_subject_id FROM access_review_items item LEFT JOIN organization_memberships member ON member.organization_id = item.owner_id AND member.subject_id = item.subject_id WHERE item.owner_id = ? AND item.review_id = ? ORDER BY CASE item.snapshot_role WHEN 'owner' THEN 0 WHEN 'administrator' THEN 1 WHEN 'operator' THEN 2 ELSE 3 END, item.subject_id"
+    ).bind(ownerId, reviewId).all(),
+    env.DB.prepare(
+      "SELECT id, actor_subject, event_type, target_subject, details_json, created_at FROM access_review_events WHERE owner_id = ? AND review_id = ? ORDER BY created_at DESC, id DESC LIMIT 200"
+    ).bind(ownerId, reviewId).all()
+  ]);
+  const normalizedItems = items.results.map((item) => ({
+    ...item,
+    member_missing: item.current_subject_id == null,
+    changed_since_snapshot: item.current_subject_id != null && (item.current_role !== item.snapshot_role || item.current_status !== item.snapshot_status)
+  }));
+  const pendingCount = normalizedItems.filter((item) => item.decision === "pending").length;
+  return {
+    cycle,
+    items: normalizedItems,
+    events: events.results.map((event) => ({ ...event, details: parseDetails(event.details_json) })),
+    item_count: normalizedItems.length,
+    pending_count: pendingCount,
+    drift_count: normalizedItems.filter((item) => item.member_missing || item.changed_since_snapshot).length,
+    can_complete: actorRole === "owner" && cycle.status === "in_progress" && pendingCount === 0
+  };
+}
+__name(getAccessReview, "getAccessReview");
+async function createAccessReview(env, ownerId, actorSubject, input) {
+  await requireReviewManager(env, ownerId, actorSubject);
+  const title = input.title.trim();
+  if (!title || title.length > 160) throw new Error("access_review_title_invalid");
+  let dueAt = null;
+  if (input.dueAt) {
+    const parsed = new Date(input.dueAt);
+    if (!Number.isFinite(parsed.getTime())) throw new Error("access_review_due_date_invalid");
+    dueAt = parsed.toISOString();
+  }
+  const members = await env.DB.prepare(
+    "SELECT subject_id, role, status, created_at, joined_at FROM organization_memberships WHERE organization_id = ? AND status IN ('active','suspended','invited') ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'administrator' THEN 1 WHEN 'operator' THEN 2 ELSE 3 END, subject_id LIMIT 501"
+  ).bind(ownerId).all();
+  if (!members.results.length) throw new Error("access_review_no_members");
+  if (members.results.length > 500) throw new Error("access_review_member_limit_exceeded");
+  const reviewId = crypto.randomUUID();
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO access_review_cycles (id, owner_id, title, status, due_at, created_by) VALUES (?, ?, ?, 'in_progress', ?, ?)"
+    ).bind(reviewId, ownerId, title, dueAt, actorSubject),
+    ...members.results.map((member) => env.DB.prepare(
+      "INSERT INTO access_review_items (id, owner_id, review_id, subject_id, snapshot_role, snapshot_status, snapshot_created_at, snapshot_joined_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+    ).bind(
+      crypto.randomUUID(),
+      ownerId,
+      reviewId,
+      member.subject_id,
+      member.role,
+      member.status,
+      member.created_at,
+      member.joined_at
+    )),
+    env.DB.prepare(
+      "INSERT INTO access_review_events (id, owner_id, review_id, actor_subject, event_type, details_json) VALUES (?, ?, ?, ?, 'access_review.created', ?)"
+    ).bind(crypto.randomUUID(), ownerId, reviewId, actorSubject, JSON.stringify({
+      title,
+      due_at: dueAt,
+      snapshot_member_count: members.results.length
+    }))
+  ];
+  await env.DB.batch(statements);
+  const result = await getAccessReview(env, ownerId, actorSubject, reviewId);
+  if (!result) throw new Error("access_review_create_failed");
+  return result;
+}
+__name(createAccessReview, "createAccessReview");
+async function recordAccessReviewDecision(env, ownerId, actorSubject, reviewId, itemId, input) {
+  await requireReviewManager(env, ownerId, actorSubject);
+  if (!reviewId || reviewId.length > 80 || !itemId || itemId.length > 80 || !["retain", "revoke", "change_role", "follow_up"].includes(input.decision)) {
+    throw new Error("access_review_decision_invalid");
+  }
+  const decisionRole = input.decision === "change_role" ? input.decisionRole : null;
+  if (input.decision === "change_role" && !isReviewRole(decisionRole)) {
+    throw new Error("access_review_decision_role_invalid");
+  }
+  if (input.decision !== "change_role" && input.decisionRole != null) {
+    throw new Error("access_review_decision_role_invalid");
+  }
+  const notes = String(input.notes ?? "").trim();
+  if (notes.length > 1e3) throw new Error("access_review_notes_invalid");
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE access_review_items SET decision = ?, decision_role = ?, notes = ?, reviewed_by = ?, reviewed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND review_id = ? AND EXISTS (SELECT 1 FROM access_review_cycles review WHERE review.id = access_review_items.review_id AND review.owner_id = access_review_items.owner_id AND review.status = 'in_progress')"
+    ).bind(input.decision, decisionRole ?? null, notes, actorSubject, itemId, ownerId, reviewId),
+    env.DB.prepare(
+      "INSERT INTO access_review_events (id, owner_id, review_id, actor_subject, event_type, target_subject, details_json) SELECT ?, ?, ?, ?, 'access_review.decision_recorded', subject_id, ? FROM access_review_items WHERE id = ? AND owner_id = ? AND review_id = ? AND changes() = 1"
+    ).bind(
+      crypto.randomUUID(),
+      ownerId,
+      reviewId,
+      actorSubject,
+      JSON.stringify({ decision: input.decision, decision_role: decisionRole, notes }),
+      itemId,
+      ownerId,
+      reviewId
+    )
+  ]);
+  if (Number(results[0]?.meta?.changes ?? 0) !== 1 || Number(results[1]?.meta?.changes ?? 0) !== 1) {
+    throw new Error("access_review_item_not_found_or_closed");
+  }
+  return true;
+}
+__name(recordAccessReviewDecision, "recordAccessReviewDecision");
+async function completeAccessReview(env, ownerId, actorSubject, reviewId) {
+  await requireReviewManager(env, ownerId, actorSubject, true);
+  if (!reviewId || reviewId.length > 80) throw new Error("access_review_not_found");
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE access_review_cycles SET status = 'completed', completed_by = ?, completed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = 'in_progress' AND NOT EXISTS (SELECT 1 FROM access_review_items item WHERE item.owner_id = access_review_cycles.owner_id AND item.review_id = access_review_cycles.id AND item.decision = 'pending') AND EXISTS (SELECT 1 FROM organization_memberships owner WHERE owner.organization_id = access_review_cycles.owner_id AND owner.subject_id = ? AND owner.role = 'owner' AND owner.status = 'active')"
+    ).bind(actorSubject, reviewId, ownerId, actorSubject),
+    env.DB.prepare(
+      "INSERT INTO access_review_events (id, owner_id, review_id, actor_subject, event_type, details_json) SELECT ?, ?, ?, ?, 'access_review.completed', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, reviewId, actorSubject, JSON.stringify({ status: "completed" }))
+  ]);
+  if (Number(results[0]?.meta?.changes ?? 0) !== 1 || Number(results[1]?.meta?.changes ?? 0) !== 1) {
+    throw new Error("access_review_incomplete_or_not_found");
+  }
+  return true;
+}
+__name(completeAccessReview, "completeAccessReview");
 
 // src/operations/notification-service.ts
 async function createApprovalNotifications(env, input) {
@@ -6565,7 +7537,7 @@ __name(listAnnouncementEvents, "listAnnouncementEvents");
 
 // src/security/rate-limit.ts
 var classifyMutationRoute = /* @__PURE__ */ __name((path) => {
-  if (/\/credential(?:\/|$)/.test(path)) return { routeKey: "credential", limit: 8 };
+  if (/\/(?:credential|verify)(?:\/|$)/.test(path)) return { routeKey: "credential", limit: 8 };
   if (/\/approvals?(?:\/|$)/.test(path)) return { routeKey: "approval", limit: 20 };
   if (/\/admin(?:\/|$)/.test(path)) return { routeKey: "administration", limit: 30 };
   if (/\/mcp(?:\/|$)/.test(path)) return { routeKey: "mcp_registry", limit: 20 };
@@ -7088,13 +8060,19 @@ var rowsFor = /* @__PURE__ */ __name((datasets, name) => datasets[name] ?? [], "
 var stringValue = /* @__PURE__ */ __name((row, key, fallback = "") => typeof row[key] === "string" ? row[key] : fallback, "stringValue");
 var nullableStringValue = /* @__PURE__ */ __name((row, key) => typeof row[key] === "string" ? row[key] : null, "nullableStringValue");
 var numberValue = /* @__PURE__ */ __name((row, key, fallback = 0) => typeof row[key] === "number" && Number.isSafeInteger(row[key]) ? row[key] : fallback, "numberValue");
-function appendInsertStatements(env, statements, table, columns, rows, valuesForRow, ignoreConflicts = false) {
+function appendInsertStatements(env, statements, table, columns, rows, valuesForRow, restoreGate, ignoreConflicts = false) {
   for (let offset = 0; offset < rows.length; offset += BACKUP_V2_RESTORE_INSERT_CHUNK_SIZE) {
     const chunk = rows.slice(offset, offset + BACKUP_V2_RESTORE_INSERT_CHUNK_SIZE);
-    const rowPlaceholder = "(" + columns.map(() => "?").join(", ") + ")";
-    const placeholders = chunk.map(() => rowPlaceholder).join(", ");
-    const sql = `INSERT ${ignoreConflicts ? "OR IGNORE " : ""}INTO ${table} (${columns.join(", ")}) VALUES ${placeholders}`;
-    statements.push(env.DB.prepare(sql).bind(...chunk.flatMap(valuesForRow)));
+    const rowSelects = chunk.map(
+      () => "SELECT " + columns.map((column) => "? AS " + column).join(", ")
+    ).join(" UNION ALL ");
+    const sql = `INSERT ${ignoreConflicts ? "OR IGNORE " : ""}INTO ${table} (${columns.join(", ")}) SELECT ${columns.join(", ")} FROM (${rowSelects}) WHERE EXISTS (SELECT 1 FROM backup_restore_receipts WHERE owner_id = ? AND idempotency_key = ? AND source_sha256 = ?)`;
+    statements.push(env.DB.prepare(sql).bind(
+      ...chunk.flatMap(valuesForRow),
+      restoreGate.ownerId,
+      restoreGate.idempotencyKey,
+      restoreGate.sourceSha256
+    ));
   }
 }
 __name(appendInsertStatements, "appendInsertStatements");
@@ -7114,8 +8092,39 @@ function remapRequired(map, sourceId, relation) {
   return mapped;
 }
 __name(remapRequired, "remapRequired");
-function buildRestoreStatements(env, ownerId, actorId, idempotencyKey, sourceSha256, datasets, idMaps, result) {
+function buildRestoreStatements(env, ownerId, actorId, idempotencyKey, sourceSha256, datasets, idMaps, result, approval) {
   const statements = [];
+  const restoreGate = { ownerId, idempotencyKey, sourceSha256 };
+  statements.push(env.DB.prepare(
+    "UPDATE action_approvals SET status = 'consumed', consumed_at = ?, consumed_by = ? WHERE id = ? AND owner_id = ? AND requester_id = ? AND approver_id = ? AND action = 'backup.restore' AND target_type = 'backup' AND target_id = ? AND risk_level = 'production' AND environment = 'production' AND status = 'approved' AND consumed_at IS NULL AND expires_at > ? AND EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id = ? AND subject_id = ? AND role = 'owner' AND status = 'active')"
+  ).bind(
+    approval.nowIso,
+    actorId,
+    approval.id,
+    ownerId,
+    actorId,
+    approval.approverId,
+    sourceSha256,
+    approval.nowIso,
+    ownerId,
+    approval.approverId
+  ));
+  statements.push(env.DB.prepare(
+    "INSERT INTO backup_restore_receipts (id, owner_id, idempotency_key, source_sha256, result_json) SELECT ?, ?, ?, ?, ? WHERE changes() = 1 AND EXISTS (SELECT 1 FROM action_approvals WHERE id = ? AND owner_id = ? AND requester_id = ? AND approver_id = ? AND action = 'backup.restore' AND target_type = 'backup' AND target_id = ? AND risk_level = 'production' AND environment = 'production' AND status = 'consumed' AND consumed_by = ? AND consumed_at = ?)"
+  ).bind(
+    crypto.randomUUID(),
+    ownerId,
+    idempotencyKey,
+    sourceSha256,
+    JSON.stringify({ ...result, replayed: false }),
+    approval.id,
+    ownerId,
+    actorId,
+    approval.approverId,
+    sourceSha256,
+    actorId,
+    approval.nowIso
+  ));
   const projects = idMaps.projects;
   const shortcuts = idMaps.shortcuts;
   const tasks = idMaps.tasks;
@@ -7140,7 +8149,8 @@ function buildRestoreStatements(env, ownerId, actorId, idempotencyKey, sourceSha
       stringValue(row, "kind", "project"),
       row.parent_id === null || row.parent_id === void 0 ? null : remapRequired(projects, row.parent_id, "projects.parent_id"),
       stringValue(row, "status", "active")
-    ]
+    ],
+    restoreGate
   );
   appendInsertStatements(
     env,
@@ -7159,7 +8169,8 @@ function buildRestoreStatements(env, ownerId, actorId, idempotencyKey, sourceSha
       numberValue(row, "sort_order"),
       stringValue(row, "environment", "other"),
       stringValue(row, "provider")
-    ]
+    ],
+    restoreGate
   );
   appendInsertStatements(
     env,
@@ -7177,7 +8188,8 @@ function buildRestoreStatements(env, ownerId, actorId, idempotencyKey, sourceSha
       stringValue(row, "priority", "normal"),
       nullableStringValue(row, "due_at"),
       numberValue(row, "sort_order")
-    ]
+    ],
+    restoreGate
   );
   appendInsertStatements(
     env,
@@ -7197,7 +8209,8 @@ function buildRestoreStatements(env, ownerId, actorId, idempotencyKey, sourceSha
       nullableStringValue(row, "model_key"),
       stringValue(row, "capabilities_json", "[]"),
       "manual_only"
-    ]
+    ],
+    restoreGate
   );
   appendInsertStatements(
     env,
@@ -7216,7 +8229,8 @@ function buildRestoreStatements(env, ownerId, actorId, idempotencyKey, sourceSha
       "draft",
       stringValue(row, "tags_json", "[]"),
       1
-    ]
+    ],
+    restoreGate
   );
   appendInsertStatements(
     env,
@@ -7232,7 +8246,8 @@ function buildRestoreStatements(env, ownerId, actorId, idempotencyKey, sourceSha
       stringValue(row, "priority", "normal"),
       typeof row.due_offset_days === "number" ? row.due_offset_days : null,
       null
-    ]
+    ],
+    restoreGate
   );
   appendInsertStatements(
     env,
@@ -7241,6 +8256,7 @@ function buildRestoreStatements(env, ownerId, actorId, idempotencyKey, sourceSha
     ["owner_id", "organization_display_name", "contact_label", "timezone"],
     rowsFor(datasets, "admin_account_profiles"),
     (row) => [ownerId, stringValue(row, "organization_display_name"), stringValue(row, "contact_label"), stringValue(row, "timezone")],
+    restoreGate,
     true
   );
   appendInsertStatements(
@@ -7250,6 +8266,7 @@ function buildRestoreStatements(env, ownerId, actorId, idempotencyKey, sourceSha
     ["owner_id", "theme", "density", "date_format", "default_landing_view"],
     rowsFor(datasets, "admin_preferences"),
     (row) => [ownerId, stringValue(row, "theme"), stringValue(row, "density"), stringValue(row, "date_format"), stringValue(row, "default_landing_view")],
+    restoreGate,
     true
   );
   appendInsertStatements(
@@ -7265,29 +8282,20 @@ function buildRestoreStatements(env, ownerId, actorId, idempotencyKey, sourceSha
       numberValue(row, "in_app_security"),
       numberValue(row, "in_app_automation")
     ],
+    restoreGate,
     true
   );
-  const receipt = {
-    id: crypto.randomUUID(),
-    owner_id: ownerId,
-    idempotency_key: idempotencyKey,
-    source_sha256: sourceSha256,
-    result_json: JSON.stringify({ ...result, replayed: false })
-  };
-  statements.unshift(env.DB.prepare(
-    "INSERT INTO backup_restore_receipts (id, owner_id, idempotency_key, source_sha256, result_json) VALUES (?, ?, ?, ?, ?)"
-  ).bind(receipt.id, receipt.owner_id, receipt.idempotency_key, receipt.source_sha256, receipt.result_json));
   statements.push(env.DB.prepare(
-    "INSERT OR IGNORE INTO admin_memberships (owner_id, subject_id, role, status, created_by) VALUES (?, ?, 'owner', 'active', ?)"
-  ).bind(ownerId, actorId, actorId));
+    "INSERT OR IGNORE INTO admin_memberships (owner_id, subject_id, role, status, created_by) SELECT ?, ?, 'owner', 'active', ? WHERE EXISTS (SELECT 1 FROM backup_restore_receipts WHERE owner_id = ? AND idempotency_key = ? AND source_sha256 = ?)"
+  ).bind(ownerId, actorId, actorId, ownerId, idempotencyKey, sourceSha256));
   statements.push(env.DB.prepare(
-    "INSERT INTO admin_audit_events (id, owner_id, actor_id, event_type, target_type, target_id, details_json) VALUES (?, ?, ?, 'backup.v2.restored', 'backup', ?, ?)"
+    "INSERT INTO admin_audit_events (id, owner_id, actor_id, event_type, target_type, target_id, details_json) SELECT ?, ?, ?, 'backup.v2.restored', 'backup', ?, ? WHERE EXISTS (SELECT 1 FROM backup_restore_receipts WHERE owner_id = ? AND idempotency_key = ? AND source_sha256 = ?)"
   ).bind(crypto.randomUUID(), ownerId, actorId, sourceSha256, JSON.stringify({
     idempotency_key: idempotencyKey,
     total_records: result.total_records,
     restored: result.restored,
     new_ids_generated: result.new_ids_generated
-  })));
+  }), ownerId, idempotencyKey, sourceSha256));
   return statements;
 }
 __name(buildRestoreStatements, "buildRestoreStatements");
@@ -7333,8 +8341,7 @@ async function restoreBackupV2(env, ownerId, actorId, idempotencyKey, approvalId
   };
   const approval = await getUsableActionApproval(env, approvalInput);
   if (!approval) throw new Error("backup_restore_approval_required");
-  const consumed = await consumeActionApproval(env, { ...approvalInput, approverId: approval.approverId });
-  if (!consumed) throw new Error("backup_restore_approval_consumed");
+  const approvalNowIso = (/* @__PURE__ */ new Date()).toISOString();
   const datasets = envelope.datasets;
   const idMaps = makeIdMaps(datasets);
   const restored = Object.fromEntries(
@@ -7353,16 +8360,23 @@ async function restoreBackupV2(env, ownerId, actorId, idempotencyKey, approvalId
     new_ids_generated: Object.values(idMaps).reduce((total, map) => total + map.size, 0),
     replayed: false
   };
-  const statements = buildRestoreStatements(env, ownerId, actorId, idempotencyKey, sourceSha256, datasets, idMaps, result);
+  const statements = buildRestoreStatements(env, ownerId, actorId, idempotencyKey, sourceSha256, datasets, idMaps, result, {
+    id: approvalId,
+    approverId: approval.approverId,
+    nowIso: approvalNowIso
+  });
   if (statements.length > 100) throw new Error("backup_restore_statement_limit_exceeded");
   try {
     await env.DB.batch(statements);
-    return result;
   } catch (error) {
     const racedReceipt = await findReceipt(env, ownerId, idempotencyKey);
     if (racedReceipt) return replayResult(racedReceipt, sourceSha256);
     throw error;
   }
+  const committedReceipt = await findReceipt(env, ownerId, idempotencyKey);
+  if (!committedReceipt) throw new Error("backup_restore_approval_consumed");
+  if (committedReceipt.source_sha256 !== sourceSha256) throw new Error("backup_idempotency_conflict");
+  return result;
 }
 __name(restoreBackupV2, "restoreBackupV2");
 
@@ -7908,49 +8922,6 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
       return json({ error: "The approval service is unavailable; the credential change was blocked." }, 503);
     }
   }, "authorizeCredentialChange");
-  const authorizeDestructiveWorkspaceAction = /* @__PURE__ */ __name(async (action, targetType, targetId) => {
-    if (actorRole !== "owner" || !actorSubject) {
-      return json({ error: "Only an active workspace owner may request this destructive action.", code: "workspace_owner_required" }, 403);
-    }
-    try {
-      const decision = await authorizeActionExecution({
-        ownerId,
-        actorId: actorSubject,
-        connectionOwnerId: ownerId,
-        connectionStatus: "connected",
-        grantedCapabilities: ["workspace:project_delete"],
-        requiredCapability: "workspace:project_delete",
-        action,
-        targetType,
-        targetId,
-        risk: "destructive",
-        environment: "other",
-        approvalId: request4.headers.get("X-Action-Approval-Id"),
-        flags: {
-          stagingWritesEnabled: false,
-          productionWritesEnabled: false,
-          externalExecutionEnabled: false,
-          paidAiEnabled: false
-        }
-      }, {
-        evaluate: evaluateActionPolicy,
-        getApproval: /* @__PURE__ */ __name((approvalInput) => getUsableActionApproval(env, approvalInput), "getApproval"),
-        consumeApproval: /* @__PURE__ */ __name((approvalInput) => consumeActionApproval(env, approvalInput), "consumeApproval")
-      });
-      if (decision.allowed) return null;
-      const messages = {
-        explicit_approval_required: "A separate active Owner must approve this exact project deletion before it can proceed.",
-        approval_mismatch: "The approval does not match this requester, project, action, or destructive-risk classification.",
-        approval_expired: "The project deletion approval has expired. Request a new approval.",
-        approval_already_consumed: "This project deletion approval has already been consumed and cannot be replayed.",
-        owner_mismatch: "The approval belongs to a different workspace.",
-        capability_not_granted: "The required project deletion capability is not granted."
-      };
-      return json({ error: messages[decision.reasonCode] ?? "The project deletion was blocked by the approval policy.", code: decision.reasonCode }, 403);
-    } catch {
-      return json({ error: "The destructive-action approval service is unavailable. The project was not deleted." }, 503);
-    }
-  }, "authorizeDestructiveWorkspaceAction");
   if (!["GET", "HEAD", "OPTIONS"].includes(request4.method)) {
     if (!isSameOriginJson(request4, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
     const bodyLimit = path === "/api/import/preview" ? 5 * 1024 * 1024 : path === "/api/import/restore" ? 6 * 1024 * 1024 : 1048576;
@@ -8360,6 +9331,25 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
         task_run_idempotency_conflict: "This idempotency key is already used for a different task run."
       };
       return json({ error: messages[code] ?? "The manual run could not be recorded." }, code === "task_run_task_not_found" ? 404 : 400);
+    }
+  }
+  const taskRunRetryMatch = path.match(/^\/api\/task-runs\/([\w-]+)\/retry$/);
+  if (taskRunRetryMatch && request4.method === "POST") {
+    try {
+      const run = await retryFailedTaskRun(env, ownerId, actorSubject, taskRunRetryMatch[1]);
+      return json({ run });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        task_run_not_found: "Task run not found.",
+        task_run_execution_disabled: "Only manual task runs can be retried. Agent and automation execution remain disabled.",
+        task_run_retry_not_failed: "Only failed manual runs can be retried.",
+        task_run_retry_limit_reached: "The maximum of five manual attempts has been reached.",
+        task_run_task_not_found: "Task not found.",
+        task_run_task_terminal: "Completed or cancelled tasks cannot be retried."
+      };
+      const status = code === "task_run_not_found" || code === "task_run_task_not_found" ? 404 : code === "task_run_execution_disabled" ? 403 : code === "task_run_retry_not_failed" || code === "task_run_retry_limit_reached" || code === "task_run_task_terminal" ? 409 : 500;
+      return json({ error: messages[code] ?? "The failed task run could not be retried." }, status);
     }
   }
   const taskRunEventsMatch = path.match(/^\/api\/task-runs\/([\w-]+)\/events$/);
@@ -8806,6 +9796,27 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
       return json({ error: code === "ai_provider_connection_not_found" ? "AI provider connection not found." : "The AI provider credential could not be revoked." }, 404);
     }
   }
+  const aiProviderVerifyMatch = path.match(/^\/api\/ai-provider-connections\/([\w-]+)\/verify$/);
+  if (aiProviderVerifyMatch && request4.method === "POST") {
+    const connectionId = aiProviderVerifyMatch[1];
+    const target = await env.DB.prepare("SELECT id FROM ai_provider_connections WHERE id = ? AND owner_id = ?").bind(connectionId, ownerId).first();
+    if (!target) return json({ error: "AI provider connection not found." }, 404);
+    const blocked = await authorizeCredentialChange("ai_provider.connection.verify", "ai_provider_connection", connectionId);
+    if (blocked) return blocked;
+    try {
+      const verification = await verifyAIProviderConnection(env, ownerId, actorSubject, connectionId);
+      return json({ verification });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        ai_provider_connection_not_found: "AI provider connection not found.",
+        ai_provider_verification_unsupported: "Cloudflare Workers AI verification requires its separately authorized Worker binding.",
+        ai_provider_custom_endpoint_verification_unsupported: "Custom provider endpoints are not contacted by credential verification.",
+        ai_provider_credential_invalid: "The stored provider credential is invalid."
+      };
+      return json({ error: messages[code] ?? "The provider credential could not be verified." }, 400);
+    }
+  }
   if (request4.method === "POST" && path === "/api/ai-model-profiles") {
     const body = await readSmallJson(request4);
     if (!body) return json({ error: "A valid AI model profile is required." }, 400);
@@ -8865,6 +9876,10 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
   if (aiRoutingPreviewMatch && request4.method === "GET") {
     const preview = await previewAIRoutingProfile(env, ownerId, aiRoutingPreviewMatch[1]);
     return preview ? json({ preview }) : json({ error: "AI routing profile not found." }, 404);
+  }
+  if (request4.method === "GET" && path === "/api/automations/analytics") {
+    const requestedDays = Number(new URL(request4.url).searchParams.get("days") ?? 30);
+    return json(await getAutomationPerformanceAnalytics(env, ownerId, requestedDays));
   }
   if (request4.method === "GET" && path === "/api/automations") {
     return json({ workflows: await listAutomationWorkflows(env, ownerId) });
@@ -9035,6 +10050,26 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
         automation_status_conflict: "The workflow changed in another request. Refresh and try again."
       };
       return json({ error: messages[code] ?? "The workflow status could not be updated." }, code === "automation_status_conflict" ? 409 : 400);
+    }
+  }
+  const automationDependencyAnalysisMatch = path.match(/^\/api\/automations\/([\w-]+)\/dependency-analysis$/);
+  if (automationDependencyAnalysisMatch && request4.method === "GET") {
+    try {
+      return json(await getAutomationDependencyAnalysis(env, ownerId, automationDependencyAnalysisMatch[1]));
+    } catch (error) {
+      if (error instanceof Error && error.message === "automation_workflow_not_found") return json({ error: "Automation workflow not found." }, 404);
+      return json({ error: "Workflow dependencies could not be analyzed." }, 400);
+    }
+  }
+  const automationScheduleConflictsMatch = path.match(/^\/api\/automations\/([\w-]+)\/schedule-conflicts$/);
+  if (automationScheduleConflictsMatch && request4.method === "GET") {
+    try {
+      return json(await getAutomationScheduleConflicts(env, ownerId, automationScheduleConflictsMatch[1]));
+    } catch (error) {
+      if (error instanceof Error && error.message === "automation_workflow_not_found") {
+        return json({ error: "Automation workflow not found." }, 404);
+      }
+      return json({ error: "Schedule conflicts could not be analyzed." }, 500);
     }
   }
   const automationTriggersMatch = path.match(/^\/api\/automations\/([\w-]+)\/triggers$/);
@@ -9771,6 +10806,41 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
     } catch {
       return json({ error: "The Knowledge search index verification could not be completed." }, 503);
     }
+  }
+  if (request4.method === "GET" && path === "/api/knowledge/history-analysis") {
+    const requestedDays = Number(new URL(request4.url).searchParams.get("days") ?? 30);
+    return json({ analysis: await getKnowledgeHistoryAnalysis(env, ownerId, requestedDays) });
+  }
+  if (request4.method === "GET" && path === "/api/knowledge/graph") {
+    return json({ graph: await getKnowledgeRelationshipGraph(env, ownerId) });
+  }
+  if (request4.method === "POST" && path === "/api/knowledge/relationships") {
+    const body = await readSmallJson(request4, 4096);
+    if (!body) return json({ error: "A valid Knowledge relationship is required." }, 400);
+    try {
+      const relationship = await createKnowledgeRelationship(env, ownerId, actorSubject, {
+        sourceDocumentId: cleanText(body.source_document_id, 128),
+        targetDocumentId: cleanText(body.target_document_id, 128),
+        relationshipType: cleanText(body.relationship_type, 32),
+        description: cleanText(body.description, 501)
+      });
+      return json({ relationship }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        knowledge_relationship_type_invalid: "Choose a supported relationship type.",
+        knowledge_relationship_documents_invalid: "Choose two different Knowledge documents.",
+        knowledge_relationship_description_invalid: "Relationship description must be 500 characters or fewer.",
+        knowledge_document_not_found: "Both documents must exist in your workspace."
+      };
+      const status = code === "knowledge_document_not_found" ? 404 : 400;
+      return json({ error: messages[code] ?? "The Knowledge relationship could not be created." }, status);
+    }
+  }
+  const knowledgeRelationshipMatch = path.match(/^\/api\/knowledge\/relationships\/([\w-]+)$/);
+  if (knowledgeRelationshipMatch && request4.method === "DELETE") {
+    const removed = await deleteKnowledgeRelationship(env, ownerId, actorSubject, knowledgeRelationshipMatch[1]);
+    return removed ? json({ deleted: true }) : json({ error: "Knowledge relationship not found." }, 404);
   }
   if (request4.method === "GET" && path === "/api/knowledge") {
     try {
@@ -10950,45 +12020,26 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
   }
   if (projectMatch && request4.method === "DELETE") {
     const id = projectMatch[1];
-    const project = await env.DB.prepare(
-      "SELECT id, name, kind, status FROM projects WHERE id = ? AND owner_id = ?"
-    ).bind(id, ownerId).first();
-    if (!project) return json({ error: "Project not found." }, 404);
-    const [children, shortcuts, dependencies, linkedResources, linkedTasks] = await Promise.all([
-      env.DB.prepare("SELECT COUNT(*) AS total FROM projects WHERE parent_id = ? AND owner_id = ?").bind(id, ownerId).first(),
-      env.DB.prepare("SELECT COUNT(*) AS total FROM shortcuts WHERE project_id = ?").bind(id).first(),
-      env.DB.prepare("SELECT COUNT(*) AS total FROM project_dependencies WHERE owner_id = ? AND (project_id = ? OR depends_on_project_id = ?)").bind(ownerId, id, id).first(),
-      env.DB.prepare("SELECT COUNT(*) AS total FROM resource_inventory WHERE owner_id = ? AND workspace_id = ?").bind(ownerId, id).first(),
-      env.DB.prepare("SELECT COUNT(*) AS total FROM tasks WHERE owner_id = ? AND workspace_id = ?").bind(ownerId, id).first()
-    ]);
-    if ((children?.total ?? 0) > 0) {
-      return json({ error: "Move or delete child workspaces before deleting this workspace.", code: "project_has_children" }, 409);
-    }
-    if ((shortcuts?.total ?? 0) > 0 || (dependencies?.total ?? 0) > 0 || (linkedResources?.total ?? 0) > 0 || (linkedTasks?.total ?? 0) > 0) {
-      return json({
-        error: "Unlink this project's shortcuts, dependencies, provider resources, and tasks before deleting it. No related records or associations were removed.",
-        code: "project_has_associations",
-        shortcuts: shortcuts?.total ?? 0,
-        dependencies: dependencies?.total ?? 0,
-        linked_resources: linkedResources?.total ?? 0,
-        linked_tasks: linkedTasks?.total ?? 0
-      }, 409);
-    }
-    const blocked = await authorizeDestructiveWorkspaceAction("project.delete", "project", id);
-    if (blocked) return blocked;
     try {
-      const results = await env.DB.batch([
-        env.DB.prepare(
-          "INSERT INTO admin_audit_events (id, owner_id, actor_id, event_type, target_type, target_id, details_json) SELECT ?, ?, ?, 'project.deleted', 'project', p.id, json_object('project_name', p.name, 'project_kind', p.kind, 'project_status', p.status, 'approval_id', ?) FROM projects p WHERE p.id = ? AND p.owner_id = ?"
-        ).bind(crypto.randomUUID(), ownerId, actorSubject, request4.headers.get("X-Action-Approval-Id"), id, ownerId),
-        env.DB.prepare("DELETE FROM projects WHERE id = ? AND owner_id = ?").bind(id, ownerId)
-      ]);
-      if ((results[1]?.meta.changes ?? 0) !== 1) {
-        return json({ error: "Project not found or already deleted. No deletion was performed by this request." }, 404);
-      }
-      return json({ ok: true, deleted: true, audit_recorded: (results[0]?.meta.changes ?? 0) === 1 });
-    } catch {
-      return json({ error: "Project deletion was blocked by a database relationship or audit safeguard. No partial deletion was committed." }, 409);
+      const result = await deleteProjectWithApproval(env, {
+        ownerId,
+        actorId: actorSubject,
+        projectId: id,
+        approvalId: request4.headers.get("X-Action-Approval-Id") ?? ""
+      });
+      return json({ ok: true, deleted: result });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        project_not_found: "Project not found.",
+        project_delete_approval_required: "A separate active workspace Owner must approve this exact project deletion before it can proceed.",
+        project_delete_approval_invalid: "No valid, unexpired, unused destructive approval matches this exact project and requester.",
+        project_delete_relationship_conflict: "Move or delete child workspaces before deleting this workspace. Also reassign assigned tasks and linked resources, or remove project dependencies before deletion.",
+        project_delete_conflict: "The project changed before deletion could complete. Refresh and review its relationships.",
+        project_delete_audit_failed: "The project deletion audit record could not be confirmed. Verify the project and audit history before retrying."
+      };
+      const status = code === "project_not_found" ? 404 : code === "project_delete_relationship_conflict" || code === "project_delete_conflict" ? 409 : code === "project_delete_approval_required" || code === "project_delete_approval_invalid" ? 403 : 503;
+      return json({ error: messages[code] ?? "Project deletion could not be completed safely.", code: code || "project_delete_unavailable" }, status);
     }
   }
   if (request4.method === "POST" && path === "/api/shortcuts") {
@@ -11205,6 +12256,77 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
       return json({ error: "Notification preferences could not be saved." }, 400);
     }
   }
+  if (request4.method === "GET" && path === "/api/admin/access-reviews") {
+    try {
+      return json({ reviews: await listAccessReviews(env, ownerId, actorSubject) });
+    } catch {
+      return json({ error: "Access reviews require an active Owner or Administrator membership." }, 403);
+    }
+  }
+  if (request4.method === "POST" && path === "/api/admin/access-reviews") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid access review title is required." }, 400);
+    try {
+      const review = await createAccessReview(env, ownerId, actorSubject, {
+        title: cleanText(body.title, 161),
+        dueAt: typeof body.due_at === "string" ? cleanText(body.due_at, 80) : null
+      });
+      return json(review, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      return json({
+        error: code === "access_review_title_invalid" ? "Enter a title of 1\u2013160 characters." : code === "access_review_due_date_invalid" ? "Choose a valid review due date." : code === "access_review_member_limit_exceeded" ? "This workspace has more than 500 memberships; split the review into smaller governed scopes." : code === "access_review_no_members" ? "No reviewable workspace memberships were found." : "Access review creation requires an active Owner or Administrator membership."
+      }, code === "access_review_permission_denied" ? 403 : 400);
+    }
+  }
+  const accessReviewDetailMatch = path.match(/^\/api\/admin\/access-reviews\/([\w-]+)$/);
+  if (request4.method === "GET" && accessReviewDetailMatch) {
+    try {
+      const review = await getAccessReview(env, ownerId, actorSubject, accessReviewDetailMatch[1]);
+      return review ? json(review) : json({ error: "Access review not found." }, 404);
+    } catch {
+      return json({ error: "Access reviews require an active Owner or Administrator membership." }, 403);
+    }
+  }
+  const accessReviewDecisionMatch = path.match(/^\/api\/admin\/access-reviews\/([\w-]+)\/items\/([\w-]+)$/);
+  if (request4.method === "PATCH" && accessReviewDecisionMatch) {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid access review decision is required." }, 400);
+    try {
+      await recordAccessReviewDecision(
+        env,
+        ownerId,
+        actorSubject,
+        accessReviewDecisionMatch[1],
+        accessReviewDecisionMatch[2],
+        {
+          decision: cleanText(body.decision, 20),
+          decisionRole: body.decision_role == null ? null : cleanText(body.decision_role, 20),
+          notes: cleanText(body.notes, 1001)
+        }
+      );
+      const review = await getAccessReview(env, ownerId, actorSubject, accessReviewDecisionMatch[1]);
+      return review ? json(review) : json({ error: "Access review not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      return json({
+        error: code === "access_review_item_not_found_or_closed" ? "This review item is unavailable or its review is already complete." : code === "access_review_notes_invalid" ? "Review notes must be 1,000 characters or fewer." : code === "access_review_decision_role_invalid" ? "Choose a valid role only when recommending a role change." : "Access review decisions require an active Owner or Administrator membership."
+      }, code === "access_review_permission_denied" ? 403 : 400);
+    }
+  }
+  const accessReviewCompleteMatch = path.match(/^\/api\/admin\/access-reviews\/([\w-]+)\/complete$/);
+  if (request4.method === "POST" && accessReviewCompleteMatch) {
+    try {
+      await completeAccessReview(env, ownerId, actorSubject, accessReviewCompleteMatch[1]);
+      const review = await getAccessReview(env, ownerId, actorSubject, accessReviewCompleteMatch[1]);
+      return review ? json(review) : json({ error: "Access review not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      return json({
+        error: code === "access_review_incomplete_or_not_found" ? "Resolve every review item before completion." : "Only an active Owner can complete an access review."
+      }, code === "access_review_owner_required" ? 403 : 409);
+    }
+  }
   return json({ error: "Not found." }, 404);
 }
 __name(handleApi, "handleApi");
@@ -11215,8 +12337,8 @@ var isOwnerOnlyOperation = /* @__PURE__ */ __name((method, path) => {
   const verb = method.toUpperCase();
   if (path === "/api/github/installations/start" || path === "/api/github/installations/callback") return true;
   if (path === "/api/organization/bootstrap") return true;
+  if (/^\/api\/admin\/access-reviews\/[\w-]+\/complete$/.test(path)) return true;
   if (path === "/api/organization/legacy-data-migration/apply") return true;
-  if (verb === "DELETE" && /^\/api\/projects\/[\w-]+$/.test(path)) return true;
   if (path === "/api/import" && verb !== "GET") return true;
   if (path.startsWith("/api/import/restore")) return true;
   if (/^\/api\/approvals\/[^/]+\/decision$/.test(path)) return true;
@@ -11241,6 +12363,7 @@ var isViewerAllowedOperation = /* @__PURE__ */ __name((method, path) => method.t
 var isAdministratorOperation = /* @__PURE__ */ __name((method, path) => {
   const verb = method.toUpperCase();
   if (path === "/api/admin" || path === "/api/admin/overview") return true;
+  if (path === "/api/admin/access-reviews" || /^\/api\/admin\/access-reviews\/[\w-]+(?:\/items\/[\w-]+)?$/.test(path)) return true;
   if (path === "/api/announcements" && !isReadMethod(verb)) return true;
   if (/^\/api\/announcements\/[\w-]+$/.test(path) && !isReadMethod(verb)) return true;
   if (/^\/api\/announcements\/[\w-]+\/(?:publish|archive|events)$/.test(path)) return true;
@@ -11264,6 +12387,7 @@ var OPERATOR_MUTATIONS = [
   ["POST", /^\/api\/task-templates\/[\w-]+\/tasks$/],
   ["POST", /^\/api\/tasks\/[\w-]+\/comments$/],
   ["POST", /^\/api\/tasks\/[\w-]+\/runs$/],
+  ["POST", /^\/api\/task-runs\/[\w-]+\/retry$/],
   ["PATCH", /^\/api\/task-runs\/[\w-]+$/],
   ["POST", /^\/api\/tasks\/[\w-]+\/dependencies$/],
   ["PATCH", /^\/api\/tasks\/[\w-]+$/],
@@ -11329,8 +12453,10 @@ function authorizeWorkspaceRoute(method, path, role) {
 __name(authorizeWorkspaceRoute, "authorizeWorkspaceRoute");
 
 // src/index.ts
-import indexHtml from "./d17ef16dbd09a9052c44c90e782ffa469abd46eb-index.html";
-import appJs from "./470b2f4df6d3cdee4ec80a77bac138cfbe57d975-app.js.txt";
+import indexHtml from "./75b4ac1b2dd5d2a6f28e2f79cbdc5ece086a4cec-index.html";
+import invitationHtml from "./7f62181a95133290350618ac47755da131ae01b7-invitation.html";
+import invitationJs from "./b37b0b70559efaf6a4ba7b869258d40bf379736c-invitation.js.txt";
+import appJs from "./a0d50f8c6bb9510a2f5ceed4b2aa04a775db0192-app.js.txt";
 import stylesCss from "./1a29827ce8970192c75093a92b21f39893a055dc-styles.css.txt";
 import serviceWorker from "./329f05688b0504943f63baa16a24a5ad6fd93a2c-sw.js.txt";
 var securityHeaders = {
@@ -11361,6 +12487,12 @@ var secure = /* @__PURE__ */ __name((response) => {
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }, "secure");
 var staticAsset = /* @__PURE__ */ __name((pathname) => {
+  if (pathname === "/invite" || pathname === "/invite.html") {
+    return new Response(invitationHtml, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+  }
+  if (pathname === "/invitation.js") {
+    return new Response(invitationJs, { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" } });
+  }
   if (pathname === "/" || pathname === "/index.html") {
     return new Response(indexHtml, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=300" } });
   }
@@ -11408,8 +12540,57 @@ var index_default = {
     if (url.pathname === "/cloudflare-auth/session") {
       const accessIdentity = await authenticate(request4, env);
       if (!accessIdentity) return secure(Response.json({ error: "Cloudflare Access authentication required." }, { status: 401, headers: { "Cache-Control": "no-store" } }));
-      const workspaceIdentity = await resolveCloudflareAccessWorkspaceIdentity(env, accessIdentity);
-      if (!workspaceIdentity) return secure(Response.json({ error: "This Cloudflare account identity is not authorized for the workspace." }, { status: 403, headers: { "Cache-Control": "no-store" } }));
+      if (!["GET", "POST"].includes(request4.method)) return secure(Response.json({ error: "Method not allowed." }, { status: 405, headers: { "Cache-Control": "no-store" } }));
+      let invitationToken = "";
+      if (request4.method === "POST") {
+        if (request4.headers.get("Origin") !== url.origin || (request4.headers.get("Content-Type") ?? "").toLowerCase().split(";")[0]?.trim() !== "application/json") {
+          return secure(Response.json({ error: "Same-origin JSON is required." }, { status: 403, headers: { "Cache-Control": "no-store" } }));
+        }
+        const declaredLength = Number(request4.headers.get("Content-Length") ?? 0);
+        if (declaredLength > 8192) return secure(Response.json({ error: "The invitation request is too large." }, { status: 413, headers: { "Cache-Control": "no-store" } }));
+        try {
+          const raw = await request4.text();
+          if (!raw || new TextEncoder().encode(raw).byteLength > 8192) throw new Error("invalid_body");
+          const body = JSON.parse(raw);
+          invitationToken = typeof body.invitation_token === "string" ? body.invitation_token.trim() : "";
+        } catch {
+          return secure(Response.json({ error: "A valid invitation token is required." }, { status: 400, headers: { "Cache-Control": "no-store" } }));
+        }
+      }
+      const githubIdentity = await authenticateGitHubSession(request4, env);
+      let workspaceIdentity = githubIdentity ? await resolveCloudflareAccessWorkspaceIdentity(env, accessIdentity) : null;
+      if (githubIdentity && (!workspaceIdentity || workspaceIdentity.role !== "owner")) {
+        workspaceIdentity = await linkCloudflareAccessWorkspaceIdentity(env, accessIdentity, githubIdentity);
+      }
+      if (!workspaceIdentity && request4.method === "POST" && invitationToken) {
+        if (!accessIdentity.email) return secure(Response.json({ error: "The signed-in identity has no verified email claim." }, { status: 403, headers: { "Cache-Control": "no-store" } }));
+        const cloudflareMembership = await verifyCloudflareAccountMembership(env, accessIdentity.email);
+        if (cloudflareMembership.status !== "active") {
+          return secure(Response.json({
+            error: cloudflareMembership.status === "not_member" ? "This identity is not an accepted member of the configured X\xFBQ Cloudflare account." : "Cloudflare account membership verification is temporarily unavailable. Access is blocked until it can be verified.",
+            code: cloudflareMembership.status === "not_member" ? "cloudflare_account_membership_required" : "cloudflare_membership_verification_unavailable"
+          }, { status: cloudflareMembership.status === "not_member" ? 403 : 503, headers: { "Cache-Control": "no-store" } }));
+        }
+        try {
+          await acceptOrganizationInvitation(env, {
+            token: invitationToken,
+            authenticatedSubject: accessIdentity.sub,
+            authenticatedEmail: accessIdentity.email,
+            identityProvider: "cloudflare_access",
+            providerSubjectId: accessIdentity.sub
+          });
+        } catch {
+          return secure(Response.json({ error: "The invitation is invalid, expired, already used, or does not match this signed-in identity." }, { status: 403, headers: { "Cache-Control": "no-store" } }));
+        }
+        workspaceIdentity = await resolveCloudflareAccessWorkspaceIdentity(env, accessIdentity);
+      }
+      if (!workspaceIdentity) workspaceIdentity = await resolveCloudflareAccessWorkspaceIdentity(env, accessIdentity);
+      if (!workspaceIdentity && request4.method === "GET") {
+        return secure(new Response(null, { status: 302, headers: { Location: "/invite", "Cache-Control": "no-store" } }));
+      }
+      if (!workspaceIdentity) return secure(Response.json({
+        error: "This identity has no active workspace membership. Use a valid invitation or link this Access identity while signed in as a verified GitHub Organization Owner."
+      }, { status: 403, headers: { "Cache-Control": "no-store" } }));
       return secure(await createCloudflareAccessSession(env, workspaceIdentity));
     }
     if (url.pathname === "/auth/logout") {

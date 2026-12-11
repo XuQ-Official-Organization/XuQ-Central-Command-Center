@@ -388,6 +388,20 @@
           <div class="integration-summary-card"><span>DRY-RUN PLANS</span><strong>—</strong></div>
           <div class="integration-summary-card"><span>APPROVAL-BLOCKED</span><strong>—</strong></div>
         </div>
+        <section class="integration-block" aria-labelledby="automation-analytics-title">
+          <div class="integration-block-heading"><div><h3 id="automation-analytics-title">Automation performance analytics</h3><p>Owner-scoped, read-only reporting over workflow definitions and dry-run plans. These metrics do not represent executed work or live runtime performance.</p></div></div>
+          <div id="automation-analytics" class="integration-summary">
+            <div class="integration-summary-card"><span>DRY-RUN PLANS · 30 DAYS</span><strong>—</strong></div>
+            <div class="integration-summary-card"><span>CANCELLED PLANS</span><strong>—</strong></div>
+            <div class="integration-summary-card"><span>APPROVAL-REQUIRED</span><strong>—</strong></div>
+            <div class="integration-summary-card"><span>BLOCKED STEPS</span><strong>—</strong></div>
+          </div>
+          <div class="integration-block-heading"><div><h4>Daily plan trend</h4></div></div>
+          <div id="automation-analytics-trend" class="automation-version-list"><div class="loading">Loading analytics…</div></div>
+          <div class="integration-block-heading"><div><h4>Risk distribution</h4></div></div>
+          <div id="automation-analytics-risk" class="automation-version-list"><div class="loading">Loading risk distribution…</div></div>
+        </section>
+
         <section class="integration-block" aria-labelledby="automation-create-title">
           <div class="integration-block-heading"><div><h3 id="automation-create-title">Define workflow</h3><p>Steps are declarative records. They are not executed by saving or planning.</p></div></div>
           <form id="automation-form" class="automation-form">
@@ -528,6 +542,42 @@
           <div class="integration-block-heading"><div><h3 id="knowledge-freshness-title">Documentation freshness</h3><p>Published documents only. Review is suggested at 60 days; 90 days is marked stale. This is a reminder heuristic, not a claim that content is incorrect.</p></div></div>
           <div id="knowledge-freshness-summary" class="integration-summary"><div class="loading">Loading freshness report…</div></div>
           <div id="knowledge-freshness-list" class="integration-list"><div class="loading">Checking published document age…</div></div>
+        </section>
+<section class="integration-block" aria-labelledby="knowledge-freshness-title">
+          <div class="integration-block-heading"><div><h3 id="knowledge-freshness-title">Documentation freshness</h3><p>Published documents only. Review is suggested at 60 days; 90 days is marked stale. This is a reminder heuristic, not a claim that content is incorrect.</p></div></div>
+          <div id="knowledge-freshness-summary" class="integration-summary"><div class="loading">Loading freshness report…</div></div>
+          <div id="knowledge-freshness-list" class="integration-list"><div class="loading">Checking published document age…</div></div>
+        </section>
+        <section class="integration-block" aria-labelledby="knowledge-graph-title">
+          <div class="integration-block-heading"><div><h3 id="knowledge-graph-title">Knowledge relationship graph</h3><p>Connect documents with explicit, auditable relationships. Links are owner-scoped and do not infer facts or fetch external sources.</p></div></div>
+          <form id="knowledge-relationship-form" class="automation-form">
+            <label>Source document<select id="knowledge-relationship-source" name="source_document_id" required><option value="">Choose source document</option></select></label>
+            <label>Relationship type<select name="relationship_type"><option value="related">Related to</option><option value="depends_on">Depends on</option><option value="supersedes">Supersedes</option><option value="supports">Supports</option><option value="contradicts">Contradicts</option></select></label>
+            <label>Target document<select id="knowledge-relationship-target" name="target_document_id" required><option value="">Choose target document</option></select></label>
+            <label>Description<input name="description" maxlength="500" placeholder="Optional reason for this relationship"></label>
+            <button class="primary-button" type="submit">＋ Add relationship</button>
+          </form>
+          <div id="knowledge-graph" class="integration-list"><div class="loading">Loading Knowledge relationships…</div></div>
+        </section>
+        <section class="integration-block" aria-labelledby="knowledge-history-title">
+          <div class="integration-block-heading">
+            <div><h3 id="knowledge-history-title">Historical pattern analysis</h3><p>Descriptive trends from immutable document versions and audit events. This view does not predict future changes or infer missing knowledge.</p></div>
+            <label class="chart-range-label" for="knowledge-history-days">HISTORY WINDOW<select id="knowledge-history-days"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select></label>
+          </div>
+          <div id="knowledge-history-summary" class="integration-summary">
+            <div class="integration-summary-card"><span>VERSIONS</span><strong>—</strong></div>
+            <div class="integration-summary-card"><span>EDITED DOCUMENTS</span><strong>—</strong></div>
+            <div class="integration-summary-card"><span>EVENTS</span><strong>—</strong></div>
+            <div class="integration-summary-card"><span>STALE DOCUMENTS · 90D</span><strong>—</strong></div>
+          </div>
+          <div class="integration-block-heading"><div><h4>Version activity by day</h4></div></div>
+          <div id="knowledge-history-trend" class="automation-version-list"><div class="loading">Loading history…</div></div>
+          <div class="integration-block-heading"><div><h4>Event patterns</h4></div></div>
+          <div id="knowledge-history-events" class="automation-version-list"><div class="loading">Loading event patterns…</div></div>
+          <div class="integration-block-heading"><div><h4>Most changed documents</h4></div></div>
+          <div id="knowledge-history-changed" class="automation-version-list"><div class="loading">Loading document history…</div></div>
+          <div class="integration-block-heading"><div><h4>Stale published or draft documents</h4></div></div>
+          <div id="knowledge-history-stale" class="automation-version-list"><div class="loading">Checking document freshness…</div></div>
         </section>
         <div class="task-summary"><span id="knowledge-count">0 documents</span><span>Each content edit creates an immutable version.</span></div>
         <div id="knowledge-list" class="knowledge-list"><div class="loading">Loading Knowledge library…</div></div>
@@ -990,7 +1040,17 @@
             </form>
             <div id="admin-announcements-list" class="integration-list"><div class="loading">Loading announcement drafts…</div></div>
           </section>
-          <section class="integration-block admin-card" aria-labelledby="admin-roles-title">
+<section class="integration-block admin-card" aria-labelledby="admin-access-reviews-title">
+            <div class="integration-block-heading"><div><h3 id="admin-access-reviews-title">Access Reviews</h3><p>Snapshot workspace memberships, record retain/revoke/role-change recommendations, and keep an immutable review history. Decisions do not change access by themselves.</p></div></div>
+            <form id="access-review-create-form" class="admin-form access-review-create-form">
+              <label>Review title<input name="title" maxlength="160" required placeholder="e.g. Quarterly access review"></label>
+              <label>Due date<input name="due_at" type="date"></label>
+              <button class="primary-button" type="submit">Start access review</button>
+            </form>
+            <div id="admin-access-reviews-list" class="integration-list" aria-live="polite"><div class="loading">Loading access reviews…</div></div>
+            <div id="admin-access-review-detail" class="access-review-detail" aria-live="polite"></div>
+          </section>
+                    <section class="integration-block admin-card" aria-labelledby="admin-roles-title">
             <div class="integration-block-heading"><div><h3 id="admin-roles-title">Roles & permissions</h3><p>Reference model only. No additional members can sign in through this control plane yet.</p></div></div>
             <div id="admin-roles" class="admin-roles"></div>
             <div id="admin-members" class="admin-members"></div>
