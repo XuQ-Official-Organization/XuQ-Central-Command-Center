@@ -13,7 +13,7 @@ This section supersedes older dated status blocks below for repository-candidate
 - **Revocation regression:** Cloudflare Access invitation acceptance rejects revoked external identity mappings; it does not reactivate them, consume the invitation, or append an acceptance audit event. Regression coverage is included in the 647-test suite.
 - **Identity/RBAC candidate:** Cloudflare Access JWTs are checked against the accepted Cloudflare account-member directory; newly discovered members receive Viewer; membership is rechecked every 60 seconds; removal revokes stale sessions and creates audit evidence. GitHub Organization Owners receive a separate Owner-scoped GitHub session; linking the same person's Cloudflare Access identity preserves its existing role or creates Viewer and never inherits Owner. Invitation acceptance has a pre-session flow. Approval queues and legacy migration previews are Owner-only; audit/security exports, credential/provider/agent-governance status reads and organization audit views are Administrator-only; Operators may request approvals; unknown mutations fail closed.
 - **Cloudflare runtime prerequisite:** `CLOUDFLARE_ACCOUNT_ID` Worker variable and `CLOUDFLARE_MEMBERSHIP_API_TOKEN` Worker secret with **Account Settings Read** are not configured. Agent Lee must confirm account scope and credential lifecycle; no secret or setting was changed. The candidate intentionally fails closed without them.
-- **Capability matrix:** 177 Partial, 47 Unverified, and 0 Verified rows (224 total). These 224 baseline rows are not a scope ceiling.
+- **Capability matrix:** 178 Partial, 46 Unverified, and 0 Verified rows (224 total). These 224 baseline rows are not a scope ceiling.
 - **Production state:** current Worker version, traffic allocation, D1 state, Access role mapping and authenticated runtime were not re-verified during this code-only continuation.
 - **Release decision:** **Full Production Release remains incomplete.** No PR merge, production deployment, staging/production database write, Worker setting/secret change, paid AI activation or external MCP execution was performed.
 
@@ -27,7 +27,7 @@ This section supersedes older dated status blocks below for repository-candidate
 - **Knowledge graph limits:** links are explicitly authored, not AI-inferred; no external crawling, cross-workspace graph, or force-directed visualization is claimed. Capability #87 is Partial.
 - **Capability matrix after this candidate-only change:** 176 Partial, 48 Unverified, 0 Verified (224 total). Migration 0040 is repository code only; no staging or production migration has been applied.
 - **Knowledge historical pattern analysis:** added owner-scoped, read-only aggregation of immutable document versions and append-only events, including daily edit activity, event-type frequency, most-changed documents and non-archived documents older than 90 days. The reporting window is bounded to 7–90 days; lists are capped. No forecasting, AI inference or remediation is claimed.
-- **Capability matrix after this candidate-only change:** 177 Partial, 47 Unverified, 0 Verified (224 total). Capability #95 is Partial for descriptive history analysis; semantic knowledge-gap inference and predictive analysis remain open.
+- **Capability matrix after this candidate-only change:** 178 Partial, 46 Unverified, 0 Verified (224 total). Capability #95 is Partial for descriptive history analysis; semantic knowledge-gap inference and predictive analysis remain open.
 ## Immediate continuation gates
 
 - [ ] Agent Lee confirms the authoritative Cloudflare account and that the account-member API token can use **Account Settings Read** only.
@@ -671,7 +671,7 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 - [x] Audited capabilities 65, 66, 68, 69, 70, 73, 74, 75 and 76 against Central Agent, Task Engine, AI Workforce, Orchestrator and Automation services, APIs, D1 schemas, policy gates and regression suites; recorded the implemented foundations as Partial.
 - [x] Confirmed Central Agent intake creates canonical tasks atomically and idempotently, but does not perform AI reasoning or autonomous execution.
 - [x] Confirmed task dependencies, priorities, manual run records, approval gates, selected compare-and-swap conflict handling, workflow plans and domain event histories exist with owner-scoped safeguards.
-- [x] Kept intelligent task routing, task retry/recovery and execution budget management unverified; no intelligent routing engine, retry/recovery worker or execution budget ledger is implemented.
+- [x] Kept intelligent task routing and execution budget management unverified; bounded manual task retry records are Partial, while automatic retry/recovery workers and execution budgets remain unimplemented.
 - [x] Historical matrix totals recorded after this earlier audit: 150 Partial, 74 Unverified, 0 Verified (224 total).
 - [ ] Implement and independently review governed execution, retry/recovery, budgets and cross-system routing only after owner approval and security gates; do not activate autonomous execution prematurely.
 
