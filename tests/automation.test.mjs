@@ -316,3 +316,62 @@ test("Automation dependency migration preserves existing run-step rows and const
   assert.match(migration, /ALTER TABLE automation_run_steps ADD COLUMN dependency_json TEXT NOT NULL DEFAULT '\[\]' CHECK\(json_valid\(dependency_json\)\)/);
   assert.match(migration, /DEFAULT '\[\]'/);
 });
+
+
+test("Automation performance analytics are read-only, owner-scoped, and bounded to a 90-day window", async () => {
+  const service = await loadService();
+  const queries = [];
+  const env = { DB: { prepare(sql) {
+    const query = { sql, bindings: [] };
+    return {
+      bind(...values) { query.bindings = values; queries.push(query); return this; },
+      async all() {
+        if (sql.includes("FROM automation_workflows")) return { results: [
+          { status: "ready", count: 2 }, { status: "draft", count: 1 }
+        ] };
+        if (sql.includes("FROM automation_run_steps")) return { results: [
+          { risk_level: "read", status: "planned", count: 3 },
+          { risk_level: "provider_write", status: "blocked", count: 2 }
+        ] };
+        if (sql.includes("date(created_at)")) return { results: [
+          { day: "2026-12-10", total: 2, planned: 1, cancelled: 1 }
+        ] };
+        return { results: [] };
+      },
+      async first() {
+        return { total: 2, planned: 1, cancelled: 1, approval_required: 1 };
+      }
+    };
+  } } };
+  const result = await service.getAutomationPerformanceAnalytics(env, "owner-analytics", 365);
+  assert.equal(result.window_days, 90);
+  assert.deepEqual(result.workflows, { total: 3, draft: 1, ready: 2, paused: 0, archived: 0 });
+  assert.deepEqual(result.runs, { total: 2, planned: 1, cancelled: 1, approval_required: 1 });
+  assert.equal(result.steps.total, 5);
+  assert.equal(result.steps.blocked, 2);
+  assert.deepEqual(result.steps.by_risk, [
+    { risk_level: "provider_write", count: 2, blocked: 2 },
+    { risk_level: "read", count: 3, blocked: 0 }
+  ]);
+  assert.equal(result.daily[0].day, "2026-12-10");
+  assert.ok(queries.length >= 4);
+  assert.ok(queries.every((query) => query.bindings[0] === "owner-analytics"));
+  assert.ok(queries.filter((query) => query.bindings.length > 1).every((query) => query.bindings[1] === "-90 days"));
+  assert.ok(queries.every((query) => /owner_id = \?/.test(query.sql)));
+});
+
+test("Automation performance analytics API and UI disclose dry-run-only metrics", async () => {
+  const [api, html, app, appSource] = await Promise.all([
+    readFile(new URL("../src/api.ts", import.meta.url), "utf8"),
+    readFile(new URL("../public/index.html", import.meta.url), "utf8"),
+    readFile(new URL("../public/app.js", import.meta.url), "utf8"),
+    readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8")
+  ]);
+  assert.ok(api.includes("/api/automations/analytics"));
+  assert.ok(api.includes("getAutomationPerformanceAnalytics(env, ownerId"));
+  assert.ok(html.includes('id="automation-analytics-title"'));
+  assert.ok(html.includes("These metrics do not represent executed work"));
+  assert.ok(app.includes("/api/automations/analytics?days=30"));
+  assert.ok(app.includes("BLOCKED STEPS"));
+  assert.equal(app, appSource);
+});
