@@ -6,7 +6,9 @@ import { readFile } from "node:fs/promises";
 const APP_ORIGIN = "https://xuq-central-command-center.xuq-official.workers.dev";
 let moduleCounter = 0;
 const load = async () => {
-  const source = await readFile(new URL("../src/cloudflare-access-session.ts", import.meta.url), "utf8");
+  const source = (await readFile(new URL("../src/cloudflare-access-session.ts", import.meta.url), "utf8"))
+    .replace('import { verifyCloudflareAccountMembership } from "./cloudflare-account-membership";',
+      'const verifyCloudflareAccountMembership = async () => globalThis.__cloudflareMembershipVerification ?? ({ status: "unavailable" });');
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
   }).outputText;
@@ -17,7 +19,7 @@ const parseCookie = (header, name) => {
   return match?.[1] ?? "";
 };
 const makeDb = () => {
-  const store = { cloudflareSession: null, githubRevoked: false, cloudflareRevoked: false };
+  const store = { cloudflareSession: null, githubRevoked: false, cloudflareRevoked: false, identityVerificationInvalidated: false, auditEvents: [] };
   const DB = {
     prepare(sql) {
       const statement = {
@@ -35,6 +37,7 @@ const makeDb = () => {
               role: "operator",
               membership_status: "active",
               identity_status: "active",
+              identity_verified_at: new Date().toISOString(),
               organization_status: "active",
               revoked_at: null
             };
@@ -55,6 +58,14 @@ const makeDb = () => {
         }
       };
       return statement;
+    },
+    async batch(statements) {
+      for (const statement of statements) {
+        if (statement.sql.includes("UPDATE cloudflare_access_sessions")) store.cloudflareRevoked = true;
+        if (statement.sql.includes("INSERT INTO organization_audit_events")) store.auditEvents.push(statement.values);
+        if (statement.sql.includes("UPDATE organization_external_identities") && statement.sql.includes("datetime")) store.identityVerificationInvalidated = true;
+      }
+      return statements.map(() => ({ meta: { changes: 1 } }));
     }
   };
   return { env: { DB }, store };
@@ -124,6 +135,29 @@ test("Cloudflare session rejects a provider-subject mapping that points to anoth
   });
   store.cloudflareSession.identity_subject = "different-actor";
   assert.equal(await service.authenticateCloudflareAccessSession(request, env), null);
+});
+
+test("Cloudflare account-member removal revokes stale sessions and writes an audit event; outages fail closed without revocation", async () => {
+  for (const status of ["not_member", "unavailable"]) {
+    const { env, store } = makeDb();
+    const service = await load();
+    const created = await service.createCloudflareAccessSession(env, {
+      workspaceId: "xuq-central-command-center", actorSubject: "cloudflare-subject-1",
+      provider: "cloudflare_access", role: "viewer", email: "member@example.com"
+    });
+    const sessionId = parseCookie(created.headers.get("Set-Cookie"), "xuq_cloudflare_session");
+    const request = new Request(APP_ORIGIN + "/api/projects", { headers: { Cookie: "xuq_cloudflare_session=" + sessionId } });
+    store.cloudflareSession.identity_verified_at = new Date(Date.now() - 120_000).toISOString();
+    globalThis.__cloudflareMembershipVerification = { status };
+    try {
+      assert.equal(await service.authenticateCloudflareAccessSession(request, env), null);
+      assert.equal(store.cloudflareRevoked, status === "not_member");
+      assert.equal(store.auditEvents.length, status === "not_member" ? 1 : 0);
+      assert.equal(store.identityVerificationInvalidated, status === "not_member");
+    } finally {
+      delete globalThis.__cloudflareMembershipVerification;
+    }
+  }
 });
 
 test("same-origin logout revokes both provider sessions and clears both cookies", async () => {

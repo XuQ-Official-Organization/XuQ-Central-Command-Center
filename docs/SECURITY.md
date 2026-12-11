@@ -81,6 +81,16 @@ Disconnect deletes the locally encrypted PAT and marks the connection disconnect
 The current Vercel adapter accepts a Vercel access token only through the protected same-origin Worker API, verifies the authenticated user and accessible teams, and stores the token only through the AES-256-GCM credential vault. The adapter uses GET requests only for user, team, and project inventory. It returns normalized metadata and read/inspect capabilities; it does not create deployments, change projects, read environment-variable values, or perform provider mutations. The current flow uses a manually supplied access token; OAuth authorization-code exchange, refresh-token rotation, and provider-side revocation are not implemented. Use a read-only token with the narrowest available scope. No token or encryption secret has been configured by this change.
 
 
+## In-app notification security boundary
+
+- Notifications are stored per workspace and active recipient subject; inbox reads and read-state mutations are always filtered by the authenticated workspace and actor subject.
+- Approval-request notifications are sent only to other active workspace Owners, never to the requester. Monitoring alerts for new open warning/critical incidents are sent to other active Owners, Administrators and Operators. The workspace approval/security notification preferences are checked before recipient discovery.
+- Notification creation is deduplicated by workspace, recipient, and event key. Notification content and identity are immutable; read actions are recorded in a separate append-only event table.
+- Workspace announcements can be drafted, edited while draft, published or archived only by Owners/Administrators. Active membership is checked in SQLite for authors and publishers; published content is immutable, event history is append-only, and announcement notifications are sent only to other active workspace members.
+- Task creation and update alerts are deduplicated by the immutable task-event ID and sent only to other active workspace members when the workspace task-notification preference is enabled.
+- Notification read and read-all routes are self-service operations. They cannot read, mark, or mutate another member's notifications.
+- The current implementation delivers in-app task create/update, approval-request, open warning/critical monitoring-incident, and published-announcement alerts. Task, automation, security-event, incident-resolution/escalation routing, per-user preferences, email, and push delivery are not enabled.
+
 ## Task Engine execution boundary
 
 The Task Engine stores owner-scoped tasks, dependencies, append-only task events, and future run records. The current API supports task registration and status changes only. It does not dispatch agents, run automations, or execute provider operations. Task-run rows are a schema foundation; no task execution endpoint is enabled. Any future execution path must pass the central risk policy and exact-target one-time approval gate before it can run.

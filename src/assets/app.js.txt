@@ -170,7 +170,7 @@ const safeRecent = () => {
   catch { return []; }
 };
 const safeCollapsed = () => { try { const value=JSON.parse(localStorage.getItem("xuq-central-command-center-collapsed") || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } };
-const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, mcpRegistry: null, adminData: null, agents: [], agentAssignments: [], agentEvents: [], agentEventOffset: 0, agentEventsHasMore: false, orchestrationPlans: [], analytics: null, analyticsSnapshots: [], monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare", commandOverview: null, globalSearchIndex: null, globalSearchPromise: null, globalSearchFetchedAt: 0, pendingBackupV2Restore: null, githubPullRequests: null };
+const state = { projects: [], tasks: [], taskTemplates: [], centralAgent: null, aiOffices: [], aiOfficeData: {}, aiOfficeHandoffs: [], aiOfficeAgents: [], aiOfficeTasks: [], aiOfficeKnowledge: [], aiOfficePlans: [], conversations: [], messengerAgents: [], messengerTasks: [], messengerOffices: [], messengerPlans: [], selectedConversationId: null, activeConversation: null, automationWorkflows: [], automationRuns: {}, automationVersions: {}, aiProviders: null, mcpRegistry: null, adminData: null, agents: [], agentAssignments: [], agentEvents: [], agentEventOffset: 0, agentEventsHasMore: false, orchestrationPlans: [], analytics: null, analyticsSnapshots: [], monitoring: null, knowledge: [], view: "all", query: "", category: "", environment: "", kind: "", status: "", recent: safeRecent(), collapsed: safeCollapsed(), integrationData: null, approvalData: null, notifications: [], notificationUnreadCount: 0, announcements: [], canManageAnnouncements: false, editingAnnouncementId: null, resourceOffset: 0, pendingProviderToken: "", pendingProviderKey: "cloudflare", commandOverview: null, globalSearchIndex: null, globalSearchPromise: null, globalSearchFetchedAt: 0, pendingBackupV2Restore: null, githubPullRequests: null };
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#project-grid");
 const notice = $("#notice");
@@ -680,6 +680,7 @@ const load = async () => {
   try {
     const data = await api("/api/projects");
     state.projects = Array.isArray(data.projects) ? data.projects : [];
+    void loadNotifications();
     render();
     if (["all","favorites","recent"].includes(state.view)) void loadCommandOverview();
     return true;
@@ -2022,7 +2023,7 @@ const loadAIProviders = async () => {
       const provider = (result.catalog || []).find((item)=>item.key===connection.provider_key);
       const credential = connection.provider_key === "cloudflare_workers_ai" ? '<div class="field-help">Uses a Worker binding; no API key is accepted.</div>' :
         '<form class="ai-provider-credential-form" data-ai-provider-credential="'+escapeHtml(connection.id)+'"><label>API credential<input name="credential" type="password" autocomplete="new-password" maxlength="16384" required placeholder="Enter credential to store encrypted"></label><button class="mini-button" type="submit">'+(connection.credential_ref?"Rotate encrypted credential":"Store encrypted credential")+'</button></form>';
-      return '<article class="ai-provider-connection-card"><div class="ai-provider-card-heading"><div><strong>'+escapeHtml(connection.display_name)+'</strong><small>'+escapeHtml(provider?.name || connection.provider_key)+' · '+escapeHtml(connection.account_label || "No account label")+'</small></div><span class="integration-state state-'+escapeHtml(connection.status)+'">'+escapeHtml(connection.status.toUpperCase())+'</span></div><div class="ai-provider-card-meta"><span>Credential: '+(connection.credential_ref?"Encrypted and stored":"Not stored")+'</span><span>Execution: DISABLED</span></div>'+credential+(connection.credential_ref?'<button class="mini-button" type="button" data-revoke-ai-provider-credential="'+escapeHtml(connection.id)+'">Revoke credential</button>':'')+'</article>';
+      return '<article class="ai-provider-connection-card"><div class="ai-provider-card-heading"><div><strong>'+escapeHtml(connection.display_name)+'</strong><small>'+escapeHtml(provider?.name || connection.provider_key)+' · '+escapeHtml(connection.account_label || "No account label")+'</small></div><span class="integration-state state-'+escapeHtml(connection.status)+'">'+escapeHtml(connection.status.toUpperCase())+'</span></div><div class="ai-provider-card-meta"><span>Credential: '+(connection.credential_ref?"Encrypted and stored":"Not stored")+'</span><span>Execution: DISABLED</span></div>'+credential+(connection.credential_ref && connection.provider_key !== "cloudflare_workers_ai" && !connection.base_url?'<button class="mini-button" type="button" data-verify-ai-provider-credential="'+escapeHtml(connection.id)+'">Verify credential · metadata only</button>':'')+(connection.credential_ref?'<button class="mini-button" type="button" data-revoke-ai-provider-credential="'+escapeHtml(connection.id)+'">Revoke credential</button>':'')+'</article>';
     }).join("") : '<div class="integration-empty">No AI provider connections configured.</div>';
     const connectionOptions = connections.map((item)=>'<option value="'+escapeHtml(item.id)+'">'+escapeHtml(item.display_name)+' · '+escapeHtml(item.provider_key)+'</option>').join("");
     $("#ai-model-profile-form").elements.connection_id.innerHTML = '<option value="">Choose a connection</option>'+connectionOptions;
@@ -2151,6 +2152,7 @@ const loadOrganization = async () => {
   try {
     const result = await api("/api/admin");
     state.adminData = result;
+    void loadAnnouncements();
     const profile = result.profile || {};
     const members = result.members || [];
     const roles = (result.roles || []).reduce((groups, item) => {
@@ -2162,19 +2164,19 @@ const loadOrganization = async () => {
     $("#organization-summary").innerHTML = [
       ["MEMBERSHIP RECORDS", members.length],
       ["DEFINED ROLES", roles.length],
-      ["MEMBER MANAGEMENT", result.membership_management_enabled ? "ENABLED" : "NOT AVAILABLE"]
+      ["LEGACY MEMBERSHIP SUMMARY", result.membership_management_enabled ? "ENABLED" : "READ ONLY"]
     ].map(([label,value])=>'<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
     $("#organization-profile").innerHTML = '<article class="integration-row"><div><strong>'+escapeHtml(profile.organization_display_name || "Organization name not set")+'</strong><small>Timezone: '+escapeHtml(profile.timezone || "Not configured")+' · Contact: '+escapeHtml(profile.contact_label || "Not configured")+'</small></div><span class="integration-state state-catalog">OWNER SCOPE</span></article>';
     $("#organization-members").innerHTML = members.length ? members.map((member)=>
       '<article class="integration-row"><div><strong>'+(member.role === "owner" ? "Workspace owner" : "Workspace member")+'</strong><small>Membership created '+escapeHtml(member.created_at || "date unavailable")+'</small></div><span class="integration-state state-'+(member.status==="active"?"healthy":"attention")+'">'+escapeHtml(String(member.role).toUpperCase())+' · '+escapeHtml(String(member.status).toUpperCase())+'</span></article>'
     ).join("") : '<div class="integration-empty">No membership records are available.</div>';
     $("#organization-membership-status").textContent = result.membership_management_enabled
-      ? "Membership lifecycle controls are available."
-      : "The shared organization tenant and trusted dynamic member directory are still required. Invitation APIs remain unavailable until the canonical organization and owner membership are provisioned; delivery is manual and full tenant route authorization remains required.";
+      ? "Legacy membership lifecycle controls are available."
+      : "This panel is a read-only legacy owner-scoped summary. Use the active organization selector above to manage canonical tenant members, roles, invitations and audit history. Invitation delivery is manual.";
     $("#organization-roles").innerHTML = roles.length ? roles.map((group)=>
       '<article class="integration-row"><div><strong>'+escapeHtml(group.role.toUpperCase())+'</strong><small>'+escapeHtml(group.permissions.join(" · "))+'</small></div><span class="integration-state state-catalog">'+escapeHtml(group.permissions.length)+' PERMISSIONS</span></article>'
     ).join("") : '<div class="integration-empty">No role permissions are configured.</div>';
-    notice.textContent = "Organization profile and current owner-scoped membership loaded. This is not yet a shared multi-member organization.";
+    notice.textContent = "Legacy owner-scoped profile loaded. Select an active canonical organization above to manage tenant members, roles, invitations and audit history.";
   } catch (error) {
     notice.textContent = error.message + " Organization data could not be loaded.";
     $("#organization-profile").textContent = "Organization profile unavailable.";
@@ -2321,6 +2323,67 @@ const loadOrganizationMembers = async () => {
     audit.textContent = "Organization audit events are unavailable until tenant access is authorized.";
   }
 };
+const renderAnnouncements = () => {
+  const renderRows = (items, allowActions) => items.length ? items.map((item) => {
+    const status = String(item.status || "published").toUpperCase();
+    const actions = allowActions && state.canManageAnnouncements
+      ? '<div class="announcement-actions">'+(item.status === "draft" ? '<button class="secondary-button" type="button" data-announcement-action="edit" data-announcement-id="'+escapeHtml(item.id)+'">Edit</button><button class="secondary-button" type="button" data-announcement-action="publish" data-announcement-id="'+escapeHtml(item.id)+'">Publish</button>' : '')+(item.status !== "archived" ? '<button class="secondary-button" type="button" data-announcement-action="archive" data-announcement-id="'+escapeHtml(item.id)+'">Archive</button>' : '')+'</div>'
+      : '<span class="integration-state state-active">'+escapeHtml(status)+'</span>';
+    return '<article class="notification-row announcement-row"><div class="notification-copy"><span class="notification-category">'+escapeHtml(status)+'</span><strong>'+escapeHtml(item.title)+'</strong><p>'+escapeHtml(item.body || "")+'</p><small>'+escapeHtml(item.published_at || item.updated_at || item.created_at || "")+'</small></div>'+actions+'</article>';
+  }).join("") : '<div class="integration-empty">'+(allowActions && state.canManageAnnouncements ? "No announcements yet. Create a draft in Administration." : "No workspace announcements have been published.")+'</div>';
+  const published = state.announcements.filter((item) => item.status === "published");
+  $("#announcements-list").innerHTML = renderRows(published, false);
+  $("#admin-announcements-list").innerHTML = renderRows(state.announcements, true);
+};
+
+const loadAnnouncements = async () => {
+  try {
+    const result = await api("/api/announcements");
+    state.announcements = Array.isArray(result.announcements) ? result.announcements : [];
+    state.canManageAnnouncements = result.can_manage === true;
+    renderAnnouncements();
+  } catch (error) {
+    state.announcements = [];
+    state.canManageAnnouncements = false;
+    renderAnnouncements();
+    const target = state.view === "admin" ? $("#admin-notice") : $("#notifications-notice");
+    if (!target.textContent) target.textContent = error.message || "Announcements are unavailable.";
+  }
+};
+
+const renderNotifications = () => {
+  const unread = Number(state.notificationUnreadCount || 0);
+  for (const selector of ["#notifications-count", "#nav-notification-count"]) {
+    const badge = $(selector);
+    badge.textContent = unread > 99 ? "99+" : String(unread);
+    badge.hidden = unread === 0;
+  }
+  $("#notifications-unread-summary").textContent = String(unread);
+  $("#notifications-total-summary").textContent = String(state.notifications.length);
+  const list = $("#notifications-list");
+  list.innerHTML = state.notifications.length ? state.notifications.map((item) => {
+    const unreadItem = !item.read_at;
+    return '<article class="notification-row '+(unreadItem ? "notification-unread" : "")+'"><div class="notification-copy"><span class="notification-category">'+escapeHtml(String(item.category || "system").toUpperCase())+'</span><strong>'+escapeHtml(item.title)+'</strong><p>'+escapeHtml(item.message || "")+'</p><small>'+escapeHtml(item.created_at || "")+'</small></div>'+(unreadItem ? '<button class="secondary-button" type="button" data-notification-read="'+escapeHtml(item.id)+'">Mark read</button>' : '<span class="integration-state state-active">READ</span>')+'</article>';
+  }).join("") : '<div class="integration-empty">No notifications yet. New approval requests and warning/critical monitoring incidents will appear here.</div>';
+};
+
+const loadNotifications = async () => {
+  const notice = $("#notifications-notice");
+  try {
+    const result = await api("/api/notifications");
+    state.notifications = Array.isArray(result.notifications) ? result.notifications : [];
+    state.notificationUnreadCount = Number(result.unread_count || 0);
+    notice.textContent = "";
+    renderNotifications();
+    void loadAnnouncements();
+  } catch (error) {
+    state.notifications = [];
+    state.notificationUnreadCount = 0;
+    renderNotifications();
+    notice.textContent = error.message || "Notifications are unavailable.";
+  }
+};
+
 const loadAdmin = async () => {
   const notice = $("#admin-notice");
   try {
@@ -2342,6 +2405,7 @@ const loadAdmin = async () => {
     notificationForm.elements.approvals.checked = Number(notifications.in_app_approvals) === 1;
     notificationForm.elements.security.checked = Number(notifications.in_app_security) === 1;
     notificationForm.elements.automation.checked = Number(notifications.in_app_automation) === 1;
+    notificationForm.elements.announcements.checked = Number(notifications.in_app_announcements) === 1;
     $("#admin-roles").innerHTML = (result.roles || []).reduce((groups, item) => {
       const existing = groups.find((group) => group.role === item.role);
       if (existing) existing.permissions.push(item.permission_key);
@@ -2383,9 +2447,20 @@ const loadSecurity = async () => {
     {module:"AI Offices",state:"COORDINATION METADATA",detail:"Office membership, resource links, and handoffs are stored; cross-application execution is not enabled.",view:"ai-offices"}
   ];
   $("#security-capability-boundaries").innerHTML=capabilityBoundaries.map((item)=>'<article class="security-control-card"><div><strong>'+escapeHtml(item.module)+'</strong><small>'+escapeHtml(item.detail)+'</small></div><span class="security-state unknown">'+escapeHtml(item.state)+'</span><button class="mini-button" type="button" data-security-view="'+escapeHtml(item.view)+'" aria-label="Open '+escapeHtml(item.module)+'">↗</button></article>').join("");
-  const [operationsResult,adminResult,approvalsResult,connectionsResult,mcpResult,monitoringResult,auditResult,approvalEventsResult,vaultResult]=await Promise.allSettled([
+  const correlationWindow = Number($("#security-correlation-window")?.value || 24);
+  const correlationMinimum = Number($("#security-correlation-minimum")?.value || 3);
+  const correlationResult = await api("/api/security/events?window_hours=" + correlationWindow + "&minimum_events=" + correlationMinimum).catch((error) => ({ error: error.message }));
+  const correlatedContainer = $("#security-correlated-events");
+  if (correlatedContainer) {
+    if (correlationResult.error) correlatedContainer.innerHTML = '<div class="command-empty">Correlated security events are unavailable: '+escapeHtml(correlationResult.error)+'</div>';
+    else {
+      const correlated = correlationResult.events || [];
+      correlatedContainer.innerHTML = correlated.length ? correlated.map((item) => '<div class="command-activity-row"><span class="command-activity-dot attention"></span><div><strong>'+escapeHtml(item.action)+' · '+escapeHtml(item.result.toUpperCase())+'</strong><small>'+escapeHtml([item.target_type,item.target_id,item.provider_key,item.event_count+" events",item.actor_count+" actors"].filter(Boolean).join(" · "))+'</small></div><span class="command-activity-kind">'+escapeHtml(item.last_seen_at || "Correlated")+'</span><button class="mini-button" type="button" data-security-create-incident data-action="'+escapeHtml(item.action)+'" data-target-type="'+escapeHtml(item.target_type)+'" data-target-id="'+escapeHtml(item.target_id || "")+'" data-provider-key="'+escapeHtml(item.provider_key || "")+'" data-result="'+escapeHtml(item.result)+'" aria-label="Open security incident">Open incident</button></div>').join("") : '<div class="command-empty">No repeated failed or denied audit events meet this threshold in the selected window.</div>';
+    }
+  }
+  const [operationsResult,adminResult,approvalsResult,connectionsResult,mcpResult,monitoringResult,auditResult,approvalEventsResult,vaultResult,securityIncidentsResult]=await Promise.allSettled([
     api("/api/operations"),api("/api/admin"),api("/api/approvals"),api("/api/provider-connections"),
-    api("/api/mcp"),api("/api/monitoring/overview"),api("/api/audit-events"),api("/api/approval-events"),api("/api/security/credential-vault-status")
+    api("/api/mcp"),api("/api/monitoring/overview"),api("/api/audit-events"),api("/api/approval-events"),api("/api/security/credential-vault-status"),api("/api/security/incidents")
   ]);
   const vault = vaultResult.status === "fulfilled" ? vaultResult.value.credential_vault : null;
   const vaultTotal = Number(vault?.total_credentials || 0);
@@ -2436,7 +2511,16 @@ const loadSecurity = async () => {
   if(approvalEventsResult.status==="fulfilled")for(const item of approvalEventsResult.value.events||[]){const detail=item.details||{};activityRows.push({title:detail.action||item.event_type||"Approval event",detail:["Approval",detail.target_type,detail.target_id,item.event_type].filter(Boolean).join(" · "),created_at:item.created_at,kind:"APPROVAL"});}
   activityRows.sort((a,b)=>Date.parse(b.created_at||0)-Date.parse(a.created_at||0));
   activity.innerHTML=activityRows.length?activityRows.slice(0,8).map((item)=>'<div class="command-activity-row"><span class="command-activity-dot"></span><div><strong>'+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.detail||item.created_at||"Security event")+'</small></div><span class="command-activity-kind">'+escapeHtml(item.kind)+'</span></div>').join(""):'<div class="command-empty">No security audit events have been recorded yet.</div>';
-  const failures=[operationsResult,adminResult,approvalsResult,connectionsResult,mcpResult,monitoringResult,auditResult,approvalEventsResult].filter((item)=>item.status==="rejected").length;
+  const securityIncidents = securityIncidentsResult.status === "fulfilled" ? securityIncidentsResult.value.incidents || [] : [];
+  const incidentsContainer = $("#security-incidents");
+  const activeSecurityMembers = (admin?.members || []).filter((member) => member.status === "active");
+  if (incidentsContainer) incidentsContainer.innerHTML = securityIncidents.length ? securityIncidents.map((incident) => {
+    const memberOptions = '<option value="">Unassigned</option>' + activeSecurityMembers.map((member) =>
+      '<option value="'+escapeHtml(member.subject_id)+'" '+(member.subject_id === incident.assigned_to_subject ? "selected" : "")+'>'+escapeHtml(member.subject_id+' · '+member.role)+'</option>'
+    ).join("");
+    return '<article class="security-control-card"><div><strong>'+escapeHtml(incident.summary)+'</strong><small>'+escapeHtml([incident.status.toUpperCase(),incident.severity.toUpperCase(),incident.occurrence_count+" events",incident.issue_code].join(" · "))+'</small><small>Assigned: '+escapeHtml(incident.assigned_to_subject || "Unassigned")+' · Last seen: '+escapeHtml(incident.last_seen_at)+'</small><div class="security-incident-response-controls"><select data-security-assignee data-incident-id="'+escapeHtml(incident.id)+'" aria-label="Assign security incident">'+memberOptions+'</select><button class="mini-button" type="button" data-security-assign data-incident-id="'+escapeHtml(incident.id)+'">Assign</button><input type="text" maxlength="2000" data-security-note-input data-incident-id="'+escapeHtml(incident.id)+'" aria-label="Investigation note" placeholder="Add investigation note"><button class="mini-button" type="button" data-security-add-note data-incident-id="'+escapeHtml(incident.id)+'">Add note</button></div></div><span class="security-state '+(incident.severity === "critical" ? "attention" : "unknown")+'">'+escapeHtml(incident.status.toUpperCase())+'</span><div class="security-incident-actions">'+(incident.status === "open" ? '<button class="mini-button" type="button" data-security-incident-status="acknowledged" data-incident-id="'+escapeHtml(incident.id)+'">Acknowledge</button>' : '')+(incident.status !== "resolved" ? '<button class="mini-button" type="button" data-security-incident-status="resolved" data-incident-id="'+escapeHtml(incident.id)+'">Resolve</button>' : '')+'<button class="mini-button" type="button" data-security-incident-history data-incident-id="'+escapeHtml(incident.id)+'">History</button></div><div id="security-incident-history-'+escapeHtml(incident.id)+'" class="command-recent-activity" hidden></div></article>';
+  }).join("") : '<div class="command-empty">No security incidents have been opened from correlated audit events.</div>';
+  const failures=[operationsResult,adminResult,approvalsResult,connectionsResult,mcpResult,monitoringResult,auditResult,approvalEventsResult,securityIncidentsResult].filter((item)=>item.status==="rejected").length;
   notice.textContent=failures?failures+" security data source(s) unavailable. This is a partial view, not a security certification.":"Read-only security overview refreshed. This view is operational visibility, not an independent security certification.";
 };
 const filterSecurity = () => {
@@ -2470,6 +2554,7 @@ const setView = (view) => {
   const github = view === "github";
   const integrations = view === "integrations";
   const approvals = view === "approvals";
+  const notifications = view === "notifications";
   const tasks = view === "tasks";
   const workforce = view === "workforce";
   const orchestrator = view === "orchestrator";
@@ -2495,6 +2580,7 @@ const setView = (view) => {
   $("#github-section").hidden = !github;
   $("#integrations-section").hidden = !integrations;
   $("#approvals-section").hidden = !approvals;
+  $("#notifications-section").hidden = !notifications;
   $("#task-section").hidden = !tasks;
   $("#workforce-section").hidden = !workforce;
   $("#orchestrator-section").hidden = !orchestrator;
@@ -2510,7 +2596,7 @@ const setView = (view) => {
   $("#mcp-section").hidden = !mcp;
   $("#admin-section").hidden = !admin;
   $("#security-section").hidden = !security;
-  $("#add-project").hidden = organization || github || integrations || approvals || tasks || workforce || orchestrator || analytics || monitoring || emergency || knowledge || centralAgent || aiOffices || messenger || automation || aiProviders || mcp || admin || security;
+  $("#add-project").hidden = organization || github || integrations || approvals || notifications || tasks || workforce || orchestrator || analytics || monitoring || emergency || knowledge || centralAgent || aiOffices || messenger || automation || aiProviders || mcp || admin || security;
   $("#add-task").hidden = !tasks;
   $("#add-agent").hidden = !workforce;
   $("#add-orchestration-plan").hidden = !orchestrator;
@@ -2525,6 +2611,7 @@ const setView = (view) => {
   if (github) { loadGitHubWorkspace(); return; }
   if (integrations) { loadIntegrations(); return; }
   if (approvals) { loadApprovals(); return; }
+  if (notifications) { loadNotifications(); return; }
   if (tasks) { loadTasks(); return; }
   if (workforce) { loadWorkforce(); return; }
   if (orchestrator) { loadOrchestrator(); return; }
@@ -2618,7 +2705,7 @@ const render = () => {
 window.__xuqLoadView = (view) => {
   const loaders = {
     organization: loadOrganization, github: loadGitHubWorkspace, integrations: loadIntegrations,
-    approvals: loadApprovals, tasks: loadTasks, workforce: loadWorkforce, orchestrator: loadOrchestrator,
+    approvals: loadApprovals, notifications: loadNotifications, tasks: loadTasks, workforce: loadWorkforce, orchestrator: loadOrchestrator,
     analytics: loadAnalytics, monitoring: loadMonitoring, emergency: loadEmergencyOperations, knowledge: loadKnowledge,
     "central-agent": loadCentralAgent, "ai-offices": loadAIOffices, messenger: loadMessenger,
     automation: loadAutomation, "ai-providers": loadAIProviders, mcp: loadMCPRegistry,
@@ -2760,6 +2847,32 @@ $("#organization-invitation-accept-form").addEventListener("submit", async (even
     $("#organization-invitation-accept-notice").textContent = error.message;
   } finally { button.disabled = false; }
 });
+$("#notifications-button").addEventListener("click", () => setView("notifications"));
+$("#refresh-notifications").addEventListener("click", () => { void loadNotifications(); });
+$("#mark-all-notifications-read").addEventListener("click", async () => {
+  const button = $("#mark-all-notifications-read");
+  button.disabled = true;
+  try {
+    await api("/api/notifications/read-all", { method: "POST", body: JSON.stringify({}) });
+    await loadNotifications();
+  } catch (error) {
+    $("#notifications-notice").textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+$("#notifications-list").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-notification-read]");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    await api("/api/notifications/"+encodeURIComponent(button.dataset.notificationRead)+"/read", { method: "POST", body: JSON.stringify({}) });
+    await loadNotifications();
+  } catch (error) {
+    $("#notifications-notice").textContent = error.message;
+    button.disabled = false;
+  }
+});
 $("#refresh-admin").addEventListener("click", loadAdmin);
 $("#export-audit-events").addEventListener("click", async (event) => {
   const button = event.currentTarget;
@@ -2787,6 +2900,88 @@ $("#export-audit-events").addEventListener("click", async (event) => {
   }
 });
 $("#refresh-security").addEventListener("click", loadSecurity);
+$("#refresh-security-correlation").addEventListener("click", loadSecurity);
+$("#security-correlated-events").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-security-create-incident]");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    await api("/api/security/incidents", { method: "POST", body: JSON.stringify({
+      action: button.dataset.action, target_type: button.dataset.targetType,
+      target_id: button.dataset.targetId || null, provider_key: button.dataset.providerKey || null,
+      result: button.dataset.result,
+      window_hours: Number($("#security-correlation-window").value || 24),
+      minimum_events: Number($("#security-correlation-minimum").value || 3)
+    }) });
+    await loadSecurity();
+  } catch (error) {
+    showNotice("security-notice", error.message, "error");
+    button.disabled = false;
+  }
+});
+$("#security-incidents").addEventListener("click", async (event) => {
+  const assignButton = event.target.closest("[data-security-assign]");
+  const noteButton = event.target.closest("[data-security-add-note]");
+  const historyButton = event.target.closest("[data-security-incident-history]");
+  if (assignButton) {
+    const id = assignButton.dataset.incidentId;
+    const select = $("#security-incidents [data-security-assignee][data-incident-id=\""+id+"\"]");
+    assignButton.disabled = true;
+    try {
+      await api("/api/security/incidents/" + encodeURIComponent(id) + "/assign", {
+        method: "POST", body: JSON.stringify({ assigned_to_subject: select?.value || null })
+      });
+      await loadSecurity();
+    } catch (error) {
+      showNotice("security-notice", error.message, "error");
+      assignButton.disabled = false;
+    }
+    return;
+  }
+  if (noteButton) {
+    const id = noteButton.dataset.incidentId;
+    const input = $("#security-incidents [data-security-note-input][data-incident-id=\""+id+"\"]");
+    noteButton.disabled = true;
+    try {
+      await api("/api/security/incidents/" + encodeURIComponent(id) + "/notes", {
+        method: "POST", body: JSON.stringify({ note: input?.value || "" })
+      });
+      await loadSecurity();
+    } catch (error) {
+      showNotice("security-notice", error.message, "error");
+      noteButton.disabled = false;
+    }
+    return;
+  }
+  if (historyButton) {
+    const id = historyButton.dataset.incidentId;
+    const container = $("#security-incident-history-" + id);
+    historyButton.disabled = true;
+    try {
+      const response = await api("/api/security/incidents/" + encodeURIComponent(id) + "/events");
+      container.hidden = false;
+      container.innerHTML = (response.events || []).map((item) => '<div class="command-activity-row"><div><strong>'+escapeHtml(item.event_type)+'</strong><small>'+escapeHtml(item.details?.note || JSON.stringify(item.details || {}))+'</small><small>'+escapeHtml(item.actor_id || "")+' · '+escapeHtml(item.created_at || "")+'</small></div></div>').join("") || '<div class="command-empty">No response history recorded.</div>';
+    } catch (error) {
+      showNotice("security-notice", error.message, "error");
+    } finally {
+      historyButton.disabled = false;
+    }
+    return;
+  }
+
+  const button = event.target.closest("[data-security-incident-status]");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    await api("/api/security/incidents/" + encodeURIComponent(button.dataset.incidentId), {
+      method: "PATCH", body: JSON.stringify({ status: button.dataset.securityIncidentStatus })
+    });
+    await loadSecurity();
+  } catch (error) {
+    showNotice("security-notice", error.message, "error");
+    button.disabled = false;
+  }
+});
 $("#refresh-knowledge").addEventListener("click", loadKnowledge);
 $("#knowledge-index-maintain").addEventListener("click", maintainKnowledgeIndex);
 $("#knowledge-status-filter").addEventListener("change", loadKnowledge);
@@ -3255,6 +3450,72 @@ $("#admin-preferences-form").addEventListener("submit", async (event) => {
   } catch (error) { $("#admin-notice").textContent = error.message; }
   finally { button.disabled = false; }
 });
+$("#announcement-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    const editingId = form.elements.announcement_id.value;
+    await api(editingId ? "/api/announcements/"+encodeURIComponent(editingId) : "/api/announcements", {
+      method: editingId ? "PATCH" : "POST",
+      body: JSON.stringify({ title: form.elements.title.value, body: form.elements.body.value })
+    });
+    form.reset();
+    state.editingAnnouncementId = null;
+    $("#announcement-form").querySelector('button[type="submit"]').textContent = "Save announcement draft";
+    $("#announcement-cancel-edit").hidden = true;
+    $("#admin-notice").textContent = editingId ? "Announcement draft updated." : "Announcement draft saved. Publish it when ready.";
+    await loadAnnouncements();
+  } catch (error) {
+    $("#admin-notice").textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+const handleAnnouncementAction = async (event) => {
+  const button = event.target.closest("[data-announcement-action]");
+  if (!button) return;
+  const action = button.dataset.announcementAction;
+  const id = button.dataset.announcementId;
+  if (action === "edit") {
+    const item = state.announcements.find((announcement) => announcement.id === id);
+    if (!item) return;
+    const form = $("#announcement-form");
+    form.elements.announcement_id.value = item.id;
+    form.elements.title.value = item.title;
+    form.elements.body.value = item.body;
+    state.editingAnnouncementId = item.id;
+    $("#announcement-form").querySelector('button[type="submit"]').textContent = "Update announcement draft";
+    $("#announcement-cancel-edit").hidden = false;
+    form.scrollIntoView({ behavior: "smooth", block: "center" });
+    form.elements.title.focus();
+    return;
+  }
+  button.disabled = true;
+  try {
+    await api("/api/announcements/"+encodeURIComponent(id)+"/"+action, {
+      method: "POST", body: JSON.stringify({})
+    });
+    $("#admin-notice").textContent = action === "publish" ? "Announcement published to active workspace members." : "Announcement archived.";
+    await loadAnnouncements();
+    await loadNotifications();
+  } catch (error) {
+    $("#admin-notice").textContent = error.message;
+    button.disabled = false;
+  }
+};
+$("#announcement-cancel-edit").addEventListener("click", () => {
+  const form = $("#announcement-form");
+  form.reset();
+  state.editingAnnouncementId = null;
+  $("#announcement-form").querySelector('button[type="submit"]').textContent = "Save announcement draft";
+  $("#announcement-cancel-edit").hidden = true;
+});
+$("#admin-announcements-list").addEventListener("click", handleAnnouncementAction);
+$("#announcements-list").addEventListener("click", handleAnnouncementAction);
+
 $("#admin-notifications-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
@@ -3263,10 +3524,11 @@ $("#admin-notifications-form").addEventListener("submit", async (event) => {
   try {
     const data = {
       tasks: form.elements.tasks.checked, approvals: form.elements.approvals.checked,
-      security: form.elements.security.checked, automation: form.elements.automation.checked
+      security: form.elements.security.checked, automation: form.elements.automation.checked,
+      announcements: form.elements.announcements.checked
     };
     await api("/api/admin/notifications", { method: "PATCH", body: JSON.stringify(data) });
-    $("#admin-notice").textContent = "In-app notification preferences saved. No email or push delivery was configured.";
+    $("#admin-notice").textContent = "Workspace notification preferences saved. No email or push delivery was configured.";
     await loadAdmin();
   } catch (error) { $("#admin-notice").textContent = error.message; }
   finally { button.disabled = false; }
@@ -3318,6 +3580,38 @@ $("#ai-provider-connections").addEventListener("click", async (event) => {
   try {
     await api("/api/ai-provider-connections/"+encodeURIComponent(button.dataset.revokeAiProviderCredential)+"/credential", { method: "DELETE", headers: await approvalHeadersFor("ai_provider.credential.revoke", "ai_provider_connection", button.dataset.revokeAiProviderCredential) });
     $("#ai-providers-notice").textContent = "Encrypted credential revoked. Model execution remains disabled.";
+    await loadAIProviders();
+  } catch (error) { $("#ai-providers-notice").textContent = error.message; }
+  finally { button.disabled = false; }
+});
+
+$("#ai-provider-connections").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-verify-ai-provider-credential]");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    const approvalHeaders = await approvalHeadersFor(
+      "ai_provider.connection.verify",
+      "ai_provider_connection",
+      button.dataset.verifyAiProviderCredential,
+      {
+        createIfMissing: true,
+        justification: "Verify the stored provider credential using its official metadata catalog only; no inference, model execution, or paid generation."
+      }
+    );
+    if (!approvalHeaders) {
+      $("#ai-providers-notice").textContent = "Owner approval requested or already pending. A different active Owner must approve this exact metadata-only verification before the provider is contacted.";
+      await loadApprovals();
+      return;
+    }
+    const result = await api("/api/ai-provider-connections/"+encodeURIComponent(button.dataset.verifyAiProviderCredential)+"/verify", {
+      method: "POST",
+      headers: approvalHeaders
+    });
+    const verification = result.verification || {};
+    $("#ai-providers-notice").textContent = verification.verified
+      ? "Provider credential verified through its metadata catalog. No model inference or execution was performed."
+      : "Provider verification did not succeed: "+(verification.reason || "provider unavailable")+". Model execution remains disabled.";
     await loadAIProviders();
   } catch (error) { $("#ai-providers-notice").textContent = error.message; }
   finally { button.disabled = false; }
