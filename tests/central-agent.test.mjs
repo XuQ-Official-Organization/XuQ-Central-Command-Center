@@ -260,3 +260,32 @@ test("Central Agent intake and task/audit records roll back together when the fi
     database.close();
   }
 });
+
+test("Central Agent profile reads never create or mutate a missing profile", async () => {
+  const service = await loadService();
+  const statements = [];
+  const env = { DB: {
+    prepare(sql) {
+      const statement = { sql, values: [], bind(...values) { this.values = values; return this; },
+        async first() {
+          statements.push({ method: "first", sql: this.sql, values: this.values });
+          assert.ok(this.sql.trimStart().toUpperCase().startsWith("SELECT"));
+          return null;
+        },
+        async run() {
+          statements.push({ method: "run", sql: this.sql, values: this.values });
+          throw new Error("profile reads must not write");
+        }
+      };
+      return statement;
+    }
+  }};
+  const profile = await service.getCentralAgentProfile(env, "owner-read-only");
+  assert.equal(profile.owner_id, "owner-read-only");
+  assert.equal(profile.display_name, "Central Agent");
+  assert.equal(profile.operating_mode, "manual_only");
+  assert.equal(JSON.parse(profile.system_boundaries_json).may_use_paid_ai, false);
+  assert.equal(statements.length, 1);
+  assert.equal(statements[0].method, "first");
+  assert.deepEqual(statements[0].values, ["owner-read-only"]);
+});
