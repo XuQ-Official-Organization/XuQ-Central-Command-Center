@@ -70,6 +70,8 @@ test("incremental upgrade preserves existing production-baseline workspace recor
     assert.ok(database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get("project_dependencies"));
     assert.ok(database.prepare("PRAGMA table_info(automation_run_steps)").all().some((column) => column.name === "dependency_json"));
     assert.ok(database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'knowledge_relationships'").get());
+    assert.ok(database.prepare("PRAGMA table_info(task_runs)").all().some((column) => column.name === "retry_of_run_id"));
+    assert.ok(database.prepare("PRAGMA table_info(task_runs)").all().some((column) => column.name === "attempt_number"));
     assert.deepEqual(database.prepare("PRAGMA foreign_key_check").all(), []);
   } finally {
     database.close();
