@@ -2464,6 +2464,37 @@ const loadNotifications = async () => {
   }
 };
 
+
+const renderAccessReviewList = (reviews = []) => {
+  const list = $("#admin-access-reviews-list");
+  list.innerHTML = reviews.length ? reviews.map((review) =>
+    '<article class="integration-list-row"><div><strong>'+escapeHtml(review.title)+'</strong><small>'+escapeHtml(review.status)+' · '+Number(review.item_count || 0)+' members · '+Number(review.pending_count || 0)+' pending</small></div><button class="secondary-button" type="button" data-access-review-open="'+escapeHtml(review.id)+'">Review details</button></article>'
+  ).join("") : '<div class="integration-empty">No access reviews yet. Start a review to snapshot current workspace memberships.</div>';
+};
+const loadAccessReviews = async () => {
+  const list = $("#admin-access-reviews-list");
+  try {
+    const result = await api("/api/admin/access-reviews");
+    renderAccessReviewList(Array.isArray(result.reviews) ? result.reviews : []);
+  } catch (error) {
+    list.innerHTML = '<div class="integration-empty">'+escapeHtml(error.message || "Access reviews are unavailable.")+'</div>';
+  }
+};
+const loadAccessReviewDetail = async (reviewId) => {
+  const panel = $("#admin-access-review-detail");
+  panel.innerHTML = '<div class="loading">Loading access review…</div>';
+  try {
+    const review = await api("/api/admin/access-reviews/" + encodeURIComponent(reviewId));
+    const cycle = review.cycle || {};
+    panel.innerHTML = '<div class="access-review-detail-heading"><h4>'+escapeHtml(cycle.title || "Access review")+'</h4><p>'+escapeHtml(cycle.status || "")+' · '+Number(review.pending_count || 0)+' pending · '+Number(review.drift_count || 0)+' membership changes since snapshot</p></div>' +
+      (review.items || []).map((item) => '<form class="access-review-item admin-form" data-access-review-item="'+escapeHtml(item.id)+'" data-review-id="'+escapeHtml(cycle.id)+'"><div><strong>'+escapeHtml(item.subject_id)+'</strong><small>Snapshot: '+escapeHtml(item.snapshot_role)+' / '+escapeHtml(item.snapshot_status)+' · Current: '+escapeHtml(item.current_role || "missing")+' / '+escapeHtml(item.current_status || "missing")+(item.changed_since_snapshot || item.member_missing ? ' · CHANGED' : '')+'</small></div><label>Decision<select name="decision"><option value="retain" '+(item.decision==="retain"?"selected":"")+'>Retain</option><option value="revoke" '+(item.decision==="revoke"?"selected":"")+'>Recommend revoke</option><option value="change_role" '+(item.decision==="change_role"?"selected":"")+'>Recommend role change</option><option value="follow_up" '+(item.decision==="follow_up"?"selected":"")+'>Follow up</option></select></label><label>Recommended role<select name="decision_role"><option value="">Not applicable</option>'+["owner","administrator","operator","viewer"].map((role)=>'<option value="'+role+'" '+(item.decision_role===role?"selected":"")+'>'+role+'</option>').join("")+'</select></label><label>Notes<textarea name="notes" maxlength="1000" rows="2">'+escapeHtml(item.notes || "")+'</textarea></label><button class="secondary-button" type="submit" '+(cycle.status!=="in_progress"?"disabled":"")+'>Save decision</button></form>').join("") +
+      '<div class="access-review-events"><h5>Immutable review history</h5>'+((review.events || []).map((event)=>'<p><strong>'+escapeHtml(event.event_type)+'</strong> · '+escapeHtml(event.actor_subject)+' · '+escapeHtml(event.created_at)+'</p>').join("") || '<p>No events recorded.</p>')+'</div>' +
+      (review.can_complete ? '<button class="primary-button" type="button" data-access-review-complete="'+escapeHtml(cycle.id)+'">Complete review (Owner)</button>' : "");
+  } catch (error) {
+    panel.textContent = error.message || "Access review details could not be loaded.";
+  }
+};
+
 const loadAdmin = async () => {
   const notice = $("#admin-notice");
   try {
@@ -2499,6 +2530,7 @@ const loadAdmin = async () => {
       '<div class="integration-list-row"><div><strong>'+escapeHtml(event.event_type)+'</strong><small>'+escapeHtml(event.target_type)+' · '+escapeHtml(event.created_at)+'</small></div><span class="integration-state state-active">RECORDED</span></div>'
     ).join("") || '<div class="integration-empty">No administrative changes recorded.</div>';
     notice.textContent = result.membership_management_enabled ? "" : "Role definitions are read-only. Member invitations and delegated access are not enabled.";
+    void loadAccessReviews();
   } catch (error) { notice.textContent = error.message + " Confirm migration 0022 is available."; }
 };
 const loadSecurity = async () => {
