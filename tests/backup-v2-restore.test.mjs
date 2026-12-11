@@ -71,7 +71,7 @@ function createEnv({ receipt = null, failBatch = false, receiptAfterBatch = null
             return {
               ...statement,
               async first() {
-                if (sql.includes("FROM organization_memberships")) {
+                if (sql.startsWith("SELECT 1 AS allowed FROM organization_memberships")) {
                   return values[1] === "approval-owner" || values[0] === values[1] ? { allowed: 1 } : null;
                 }
                 if (sql.includes("FROM action_approvals")) {
