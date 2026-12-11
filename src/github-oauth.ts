@@ -56,6 +56,7 @@ interface SessionRow {
   last_verified_at: string | null;
   identity_status: string;
   membership_status: string;
+  membership_role: string;
   organization_status: string;
 }
 
