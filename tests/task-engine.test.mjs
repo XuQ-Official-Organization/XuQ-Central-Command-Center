@@ -23,7 +23,7 @@ test("Task Engine schema provides owner-scoped tasks, dependencies, runs, and ap
   assert.match(runSql, /task_run_events_owner_insert/);
   assert.match(runSql, /task_run_events_no_update/);
   assert.match(runSql, /task_run_events_no_delete/);
-  const retrySql = await readFile(new URL("../migrations/0040_task_retry_recovery.sql", import.meta.url), "utf8");
+  const retrySql = await readFile(new URL("../migrations/0042_task_retry_recovery.sql", import.meta.url), "utf8");
   assert.match(retrySql, /retry_of_run_id TEXT REFERENCES task_runs\(id\)/);
   assert.match(retrySql, /attempt_number INTEGER NOT NULL DEFAULT 1 CHECK\(attempt_number BETWEEN 1 AND 5\)/);
   assert.match(retrySql, /task_runs_retry_parent_owner_insert/);
