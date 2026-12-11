@@ -25,6 +25,7 @@ import type { AgentOperatingMode, AgentType, AgentStatus, AssignmentStatus } fro
 import { serializeAuditEventsCsv } from "./operations/audit-export";
 import { listCorrelatedSecurityEvents } from "./operations/security-event-correlation-service";
 import { backfillKnowledgeSearchIndex, createKnowledgeDocument, getKnowledgeDocument, getKnowledgeFreshnessReport, getKnowledgeSearchIndexStatus, listKnowledgeDocuments, listKnowledgeEvents, listKnowledgeVersions, restoreKnowledgeVersion, updateKnowledgeDocument, verifyKnowledgeSearchIndex } from "./operations/knowledge-service";
+import { getKnowledgeHistoryAnalysis } from "./operations/knowledge-history-analysis";
 import { getAnalyticsOverview, getProjectAnalytics } from "./operations/analytics-service";
 import { captureAnalyticsSnapshot, listAnalyticsSnapshots } from "./operations/analytics-snapshot-service";
 import { getMonitoringOverview } from "./operations/monitoring-service";
@@ -2047,6 +2048,16 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
   if (request.method === "GET" && path === "/api/knowledge/freshness") {
     return json({ freshness: await getKnowledgeFreshnessReport(env, ownerId) });
   }
+
+  if (request.method === "GET" && path === "/api/knowledge/history-analysis") {
+    const requestedDays = Number(url.searchParams.get("days") ?? 30);
+    try {
+      return json(await getKnowledgeHistoryAnalysis(env, ownerId, requestedDays));
+    } catch {
+      return json({ error: "Knowledge history analysis is unavailable." }, 503);
+    }
+  }
+
 
   if (request.method === "GET" && path === "/api/knowledge/index/status") {
     try {
