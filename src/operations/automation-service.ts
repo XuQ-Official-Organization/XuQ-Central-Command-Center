@@ -54,22 +54,39 @@ export function analyzeAutomationDependencies(steps: Array<{ depends_on?: number
     }
     return [...deps].sort((a, b) => a - b);
   });
-  const remaining = new Set(steps.map((_, index) => index + 1));
-  const order: number[] = [];
-  while (remaining.size) {
-    const next = [...remaining].filter((number) => incoming[number - 1].every((dep) => !remaining.has(dep))).sort((a, b) => a - b)[0];
-    if (!next) throw new Error("automation_dependency_cycle");
-    remaining.delete(next);
-    order.push(next);
+  const remainingDependencies = incoming.map((deps) => new Set(deps));
+  const dependents: number[][] = Array.from({ length: steps.length }, () => []);
+  for (let number = 1; number <= steps.length; number += 1) {
+    for (const dependency of incoming[number - 1]) dependents[dependency - 1].push(number);
   }
+  // Stable Kahn queue: initially ready steps keep their original order; newly
+  // unblocked steps are appended instead of re-sorting the entire ready set.
+  const ready = incoming.map((deps, index) => deps.length === 0 ? index + 1 : 0).filter((number) => number > 0);
+  const order: number[] = [];
+  while (ready.length) {
+    const next = ready.shift()!;
+    order.push(next);
+    for (const dependent of dependents[next - 1]) {
+      const pending = remainingDependencies[dependent - 1];
+      pending.delete(next);
+      if (pending.size === 0) ready.push(dependent);
+    }
+  }
+  if (order.length !== steps.length) throw new Error("automation_dependency_cycle");
   const byNumber = new Map(order.map((number) => [number, steps[number - 1]]));
   const blocked = new Set<number>();
   const analysisSteps = order.map((number) => {
     const deps = incoming[number - 1];
     const blockedDependency = deps.find((dep) => blocked.has(dep) || (byNumber.get(dep)?.risk_level ?? "read") !== "read");
-    const status = blockedDependency || (byNumber.get(number)?.risk_level ?? "read") !== "read" ? "blocked" as const : "ready" as const;
+    const ownRiskRequiresApproval = (byNumber.get(number)?.risk_level ?? "read") !== "read";
+    const status = blockedDependency || ownRiskRequiresApproval ? "blocked" as const : "ready" as const;
     if (status === "blocked") blocked.add(number);
-    return { step_number: number, depends_on: deps, status, reason: blockedDependency ? "Depends on a step requiring approval or blocked by a prerequisite." : null };
+    const reason = blockedDependency
+      ? "Depends on a step requiring approval or blocked by a prerequisite."
+      : ownRiskRequiresApproval
+        ? "This step requires approval and remains blocked in dry-run analysis."
+        : null;
+    return { step_number: number, depends_on: deps, status, reason };
   });
   return { step_count: steps.length, execution_order: order, steps: analysisSteps, valid: true };
 }
