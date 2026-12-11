@@ -324,7 +324,7 @@ test("Knowledge relationships validate endpoints and atomically append audit eve
         }
       };
     },
-    async batch(statements) { batches.push(statements); return []; }
+    async batch(statements) { batches.push(statements); return statements.map(() => ({ meta: { changes: 1 } })); }
   } };
   const created = await service.createKnowledgeRelationship(env, "owner-graph", "actor-1", {
     sourceDocumentId: "doc-a", targetDocumentId: "doc-b", relationshipType: "supports", description: " Evidence link "
@@ -369,6 +369,7 @@ test("Knowledge relationship graph API, role policy, and UI remain owner-scoped 
   assert.ok(app.includes("knowledge.relationship.created"));
   assert.equal(app, appSource);
   assert.match(migration, /knowledge_relationships_owner_insert/);
+  assert.match(migration, /knowledge_relationships_no_update/);
   assert.match(migration, /source\.owner_id = NEW\.owner_id/);
   assert.match(migration, /target\.owner_id = NEW\.owner_id/);
 });
