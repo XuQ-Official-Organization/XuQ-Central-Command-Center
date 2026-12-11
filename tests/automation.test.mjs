@@ -88,7 +88,7 @@ test("Automation steps validate owner-scoped canonical Task, Agent, and Orchestr
 
 test("Automation APIs expose workflow definition, disabled triggers, dry-run plans, and cancellation only", async () => {
   const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
-  for (const route of ["/api/automations", "automationRunsMatch", "automationStatusMatch", "automationTriggersMatch", "automationRunStepsMatch", "automationRunCancelMatch", "automationEventsMatch"]) {
+  for (const route of ["/api/automations", "/api/automations/analytics", "automationRunsMatch", "automationStatusMatch", "automationTriggersMatch", "automationRunStepsMatch", "automationRunCancelMatch", "automationEventsMatch"]) {
     assert.ok(api.includes(route), "Missing Automation API route: " + route);
   }
   assert.ok(api.includes("createAutomationWorkflow(env, ownerId, actorSubject"));
@@ -162,4 +162,60 @@ test("Automation workflow, trigger, status, and cancellation changes commit audi
     assert.ok(body.includes("env.DB.batch(["), `${name} must use an atomic D1 batch`);
     assert.ok(body.includes("automation_events"), `${name} must write its audit event in the batch`);
   }
+});
+
+
+test("Automation performance analytics clamps the reporting window and scopes every aggregate to the active owner", async () => {
+  const service = await loadService();
+  const calls = [];
+  const env = { DB: { prepare(sql) {
+    const query = {
+      sql,
+      bindings: [],
+      bind(...values) { this.bindings = values; calls.push({ sql, bindings: values }); return this; },
+      async all() {
+        if (sql.includes("FROM automation_workflows")) {
+          return { results: [{ status: "ready", count: 2 }, { status: "paused", count: 1 }] };
+        }
+        if (sql.includes("FROM automation_run_steps")) {
+          return { results: [
+            { risk_level: "high", status: "blocked", count: 2 },
+            { risk_level: "read", status: "planned", count: 3 }
+          ] };
+        }
+        if (sql.includes("GROUP BY date(created_at)")) {
+          return { results: [
+            { day: "2026-12-10", total: 2, planned: 1, cancelled: 1 },
+            { day: "2026-12-09", total: 1, planned: 1, cancelled: 0 }
+          ] };
+        }
+        throw new Error("Unexpected analytics query: " + sql);
+      },
+      async first() {
+        return { total: 5, planned: 3, cancelled: 2, approval_required: 1 };
+      }
+    };
+    return query;
+  } } };
+  const result = await service.getAutomationPerformanceAnalytics(env, "owner-a", 365);
+  assert.equal(result.window_days, 90);
+  assert.deepEqual(result.workflows, { total: 3, draft: 0, ready: 2, paused: 1, archived: 0 });
+  assert.deepEqual(result.runs, { total: 5, planned: 3, cancelled: 2, approval_required: 1 });
+  assert.deepEqual(result.steps, {
+    total: 5, planned: 3, blocked: 2, cancelled: 0,
+    by_risk: [
+      { risk_level: "high", count: 2, blocked: 2 },
+      { risk_level: "read", count: 3, blocked: 0 }
+    ]
+  });
+  assert.deepEqual(result.daily.map((day) => day.day), ["2026-12-09", "2026-12-10"]);
+  assert.equal(calls.length, 4);
+  for (const call of calls) {
+    assert.match(call.sql, /owner_id = \?/);
+    assert.equal(call.bindings[0], "owner-a");
+  }
+  assert.deepEqual(calls[1].bindings, ["owner-a", "-90 days"]);
+  assert.deepEqual(calls[2].bindings, ["owner-a", "-90 days"]);
+  assert.deepEqual(calls[3].bindings, ["owner-a", "-90 days"]);
+  assert.match(calls[2].sql, /r\.id = s\.run_id AND r\.owner_id = s\.owner_id/);
 });
