@@ -225,12 +225,25 @@ test("completed consolidation remains complete after an authorized project delet
     assert.equal(applied.applied, true);
     assert.equal(applied.preview.status, "complete");
 
-    database.prepare("DELETE FROM projects WHERE id = (SELECT id FROM projects WHERE owner_id = ? AND name = 'XûQ' LIMIT 1)").run(workspace);
+    database.prepare("DELETE FROM projects WHERE id = 'legacy-0' AND owner_id = ?").run(workspace);
+    const unaudited = await service.getSharedWorkspaceMigrationPreview({ DB });
+    assert.equal(unaudited.status, "blocked", JSON.stringify(unaudited.notes));
+    assert.match(unaudited.notes.join(" "), /without matching project-deletion audit evidence/);
+    assert.equal(unaudited.historicalProjectBaselineCount, 17);
+    assert.equal(unaudited.projectDeletionAuditCount, 0);
+
+    database.prepare(
+      "INSERT INTO admin_audit_events (id, owner_id, actor_id, event_type, target_type, target_id, details_json) VALUES ('project-delete-audit', ?, ?, 'project.deleted', 'project', 'legacy-0', '{}')"
+    ).run(workspace, actor);
+    database.prepare(
+      "INSERT INTO admin_audit_events (id, owner_id, actor_id, event_type, target_type, target_id, details_json) VALUES ('project-delete-audit-duplicate', ?, ?, 'project.deleted', 'project', 'legacy-0', '{}')"
+    ).run(workspace, actor);
     const after = await service.getSharedWorkspaceMigrationPreview({ DB });
     assert.equal(after.status, "complete", JSON.stringify(after.notes));
     assert.equal(after.projectCount, 16);
     assert.equal(after.projects.length, 16);
     assert.equal(after.duplicateNameGroups.length, 7);
+    assert.equal(after.projectDeletionAuditCount, 1);
     assert.equal(after.legacyRows, 0);
     assert.equal(after.unexpectedRows, 0);
     assert.equal(database.prepare("SELECT COUNT(*) AS n FROM organization_legacy_owner_partitions WHERE organization_id = ?").get(workspace).n, 2);
