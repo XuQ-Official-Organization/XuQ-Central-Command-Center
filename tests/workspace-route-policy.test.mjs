@@ -66,6 +66,11 @@ const routeCases = [
   ["PATCH", "/api/admin/profile", "administrator"],
   ["PATCH", "/api/admin/preferences", "administrator"],
   ["PATCH", "/api/admin/notifications", "administrator"],
+  ["GET", "/api/admin/access-reviews", "administrator"],
+  ["POST", "/api/admin/access-reviews", "administrator"],
+  ["GET", "/api/admin/access-reviews/review-1", "administrator"],
+  ["PATCH", "/api/admin/access-reviews/review-1/items/item-1", "administrator"],
+  ["POST", "/api/admin/access-reviews/review-1/complete", "owner"],
 
   // Operator workflow actions remain available; sensitive execution is separately gated.
   ["POST", "/api/organization-invitations/accept", "viewer"],
