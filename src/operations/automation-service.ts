@@ -295,6 +295,15 @@ const automationScheduleKey = (config: AutomationScheduleConfig): string =>
   [config.frequency, config.time_utc,
     config.frequency === "weekly" ? config.day_of_week : "",
     config.frequency === "monthly" ? config.day_of_month : ""].join("|");
+const automationSchedulesOverlap = (a: AutomationScheduleConfig, b: AutomationScheduleConfig): boolean => {
+  if (a.time_utc !== b.time_utc) return false;
+  if (a.frequency === "daily" || b.frequency === "daily") return true;
+  if (a.frequency === "weekly" && b.frequency === "weekly") return a.day_of_week === b.day_of_week;
+  if (a.frequency === "monthly" && b.frequency === "monthly") return a.day_of_month === b.day_of_month;
+  // Every monthly day (1–28) falls on each weekday over the Gregorian cycle,
+  // so a weekly and monthly recurrence at the same UTC minute eventually overlap.
+  return true;
+};
 export const findAutomationScheduleConflicts = (
   triggers: AutomationScheduleTriggerRecord[], workflowId?: string
 ): { conflicts: AutomationScheduleConflict[]; invalid_schedule_count: number; conflict_count: number; conflicts_truncated: boolean } => {
@@ -306,31 +315,29 @@ export const findAutomationScheduleConflicts = (
   }).sort((a, b) => a.trigger.id.localeCompare(b.trigger.id));
   const groups = new Map<string, typeof normalized>();
   for (const item of normalized) {
-    const group = groups.get(item.key) ?? [];
+    const group = groups.get(item.config.time_utc) ?? [];
     group.push(item);
-    groups.set(item.key, group);
+    groups.set(item.config.time_utc, group);
   }
   const conflicts: AutomationScheduleConflict[] = [];
   let conflict_count = 0;
-  for (const [key, group] of [...groups.entries()].sort(([a], [b]) => a.localeCompare(b))) {
-    if (workflowId) {
-      const targetCount = group.filter((item) => item.trigger.workflow_id === workflowId).length;
-      conflict_count += targetCount * (group.length - targetCount) + targetCount * (targetCount - 1) / 2;
-    } else {
-      conflict_count += group.length * (group.length - 1) / 2;
-    }
-    for (let i = 0; i < group.length && conflicts.length < 100; i += 1) {
-      for (let j = i + 1; j < group.length && conflicts.length < 100; j += 1) {
+  for (const [time, group] of [...groups.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    for (let i = 0; i < group.length; i += 1) {
+      for (let j = i + 1; j < group.length; j += 1) {
         const a = group[i]!;
         const b = group[j]!;
+        if (!automationSchedulesOverlap(a.config, b.config)) continue;
         if (workflowId && a.trigger.workflow_id !== workflowId && b.trigger.workflow_id !== workflowId) continue;
-        conflicts.push({
-          schedule_key: key,
-          frequency: a.config.frequency,
-          time_utc: a.config.time_utc,
-          trigger_a: { id: a.trigger.id, workflow_id: a.trigger.workflow_id, workflow_name: a.trigger.workflow_name },
-          trigger_b: { id: b.trigger.id, workflow_id: b.trigger.workflow_id, workflow_name: b.trigger.workflow_name }
-        });
+        conflict_count += 1;
+        if (conflicts.length < 100) {
+          conflicts.push({
+            schedule_key: [a.key, b.key].sort().join("~"),
+            frequency: a.config.frequency,
+            time_utc: time,
+            trigger_a: { id: a.trigger.id, workflow_id: a.trigger.workflow_id, workflow_name: a.trigger.workflow_name },
+            trigger_b: { id: b.trigger.id, workflow_id: b.trigger.workflow_id, workflow_name: b.trigger.workflow_name }
+          });
+        }
       }
     }
   }

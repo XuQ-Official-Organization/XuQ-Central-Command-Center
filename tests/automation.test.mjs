@@ -209,6 +209,24 @@ test("Automation schedule conflict analysis detects exact recurrence collisions 
   assert.equal(large.conflicts_truncated, true);
 });
 
+test("Automation schedule analysis detects real cross-frequency overlaps but excludes disjoint weekly and monthly recurrences", async () => {
+  const service = await loadService();
+  const rows = [
+    { id: "daily", workflow_id: "daily", workflow_name: "Daily", config_json: '{"frequency":"daily","time_utc":"09:00"}' },
+    { id: "weekly", workflow_id: "weekly", workflow_name: "Weekly Monday", config_json: '{"frequency":"weekly","time_utc":"09:00","day_of_week":1}' },
+    { id: "monthly", workflow_id: "monthly", workflow_name: "Monthly first", config_json: '{"frequency":"monthly","time_utc":"09:00","day_of_month":1}' },
+    { id: "weekly-other", workflow_id: "weekly-other", workflow_name: "Weekly Tuesday", config_json: '{"frequency":"weekly","time_utc":"09:00","day_of_week":2}' },
+    { id: "monthly-other", workflow_id: "monthly-other", workflow_name: "Monthly second", config_json: '{"frequency":"monthly","time_utc":"09:00","day_of_month":2}' }
+  ];
+  const result = service.findAutomationScheduleConflicts(rows);
+  const pairs = result.conflicts.map((item) => [item.trigger_a.id, item.trigger_b.id].sort().join(":"));
+  assert.equal(result.conflict_count, 8);
+  assert.ok(pairs.includes("daily:weekly"));
+  assert.ok(pairs.includes("daily:monthly"));
+  assert.ok(pairs.includes("monthly:weekly"));
+  assert.ok(!pairs.includes("weekly:weekly-other"));
+  assert.ok(!pairs.includes("monthly:monthly-other"));
+});
 test("Automation schedule conflict API analysis remains owner-scoped and reports only conflicts involving the requested workflow", async () => {
   const service = await loadService();
   const rows = [
