@@ -990,7 +990,17 @@
             </form>
             <div id="admin-announcements-list" class="integration-list"><div class="loading">Loading announcement drafts…</div></div>
           </section>
-          <section class="integration-block admin-card" aria-labelledby="admin-roles-title">
+<section class="integration-block admin-card" aria-labelledby="admin-access-reviews-title">
+            <div class="integration-block-heading"><div><h3 id="admin-access-reviews-title">Access Reviews</h3><p>Snapshot workspace memberships, record retain/revoke/role-change recommendations, and keep an immutable review history. Decisions do not change access by themselves.</p></div></div>
+            <form id="access-review-create-form" class="admin-form access-review-create-form">
+              <label>Review title<input name="title" maxlength="160" required placeholder="e.g. Quarterly access review"></label>
+              <label>Due date<input name="due_at" type="date"></label>
+              <button class="primary-button" type="submit">Start access review</button>
+            </form>
+            <div id="admin-access-reviews-list" class="integration-list" aria-live="polite"><div class="loading">Loading access reviews…</div></div>
+            <div id="admin-access-review-detail" class="access-review-detail" aria-live="polite"></div>
+          </section>
+                    <section class="integration-block admin-card" aria-labelledby="admin-roles-title">
             <div class="integration-block-heading"><div><h3 id="admin-roles-title">Roles & permissions</h3><p>Reference model only. No additional members can sign in through this control plane yet.</p></div></div>
             <div id="admin-roles" class="admin-roles"></div>
             <div id="admin-members" class="admin-members"></div>
