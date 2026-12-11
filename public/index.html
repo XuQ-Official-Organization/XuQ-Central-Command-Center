@@ -542,6 +542,17 @@
           <div id="knowledge-freshness-summary" class="integration-summary"><div class="loading">Loading freshness report…</div></div>
           <div id="knowledge-freshness-list" class="integration-list"><div class="loading">Checking published document age…</div></div>
         </section>
+        <section class="integration-block" aria-labelledby="knowledge-graph-title">
+          <div class="integration-block-heading"><div><h3 id="knowledge-graph-title">Knowledge relationship graph</h3><p>Connect documents with explicit, auditable relationships. Links are owner-scoped and do not infer facts or fetch external sources.</p></div></div>
+          <form id="knowledge-relationship-form" class="automation-form">
+            <label>Source document<select id="knowledge-relationship-source" name="source_document_id" required><option value="">Choose source document</option></select></label>
+            <label>Relationship type<select name="relationship_type"><option value="related">Related to</option><option value="depends_on">Depends on</option><option value="supersedes">Supersedes</option><option value="supports">Supports</option><option value="contradicts">Contradicts</option></select></label>
+            <label>Target document<select id="knowledge-relationship-target" name="target_document_id" required><option value="">Choose target document</option></select></label>
+            <label>Description<input name="description" maxlength="500" placeholder="Optional reason for this relationship"></label>
+            <button class="primary-button" type="submit">＋ Add relationship</button>
+          </form>
+          <div id="knowledge-graph" class="integration-list"><div class="loading">Loading Knowledge relationships…</div></div>
+        </section>
         <div class="task-summary"><span id="knowledge-count">0 documents</span><span>Each content edit creates an immutable version.</span></div>
         <div id="knowledge-list" class="knowledge-list"><div class="loading">Loading Knowledge library…</div></div>
       </section>
