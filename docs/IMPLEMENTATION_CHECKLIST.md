@@ -1,6 +1,6 @@
-# Current verified continuation — 2026-12-10
+# Current verified continuation — 2026-12-11 (Automation analysis candidate)
 
-This section supersedes older dated status blocks below for repository-candidate status. Historical production snapshots are retained for traceability and are not fresh production verification.
+This section supersedes older dated status blocks below for repository-candidate status. Historical production snapshots are retained for traceability and are not fresh production verification. The Automation extension below is a draft stacked candidate and is not yet exact-head validated.
 
 - **Product / repository:** XûQ Central Command Center — `XuQ-Official-Organization/XuQ-Central-Command-Center`.
 - **PR #150:** open, draft, unmerged; branch `feat/in-app-notification-center`.
@@ -13,10 +13,14 @@ This section supersedes older dated status blocks below for repository-candidate
 - **Revocation regression:** Cloudflare Access invitation acceptance rejects revoked external identity mappings; it does not reactivate them, consume the invitation, or append an acceptance audit event. Regression coverage is included in the 647-test suite.
 - **Identity/RBAC candidate:** Cloudflare Access JWTs are checked against the accepted Cloudflare account-member directory; newly discovered members receive Viewer; membership is rechecked every 60 seconds; removal revokes stale sessions and creates audit evidence. GitHub Organization Owners receive a separate Owner-scoped GitHub session; linking the same person's Cloudflare Access identity preserves its existing role or creates Viewer and never inherits Owner. Invitation acceptance has a pre-session flow. Approval queues and legacy migration previews are Owner-only; audit/security exports, credential/provider/agent-governance status reads and organization audit views are Administrator-only; Operators may request approvals; unknown mutations fail closed.
 - **Cloudflare runtime prerequisite:** `CLOUDFLARE_ACCOUNT_ID` Worker variable and `CLOUDFLARE_MEMBERSHIP_API_TOKEN` Worker secret with **Account Settings Read** are not configured. Agent Lee must confirm account scope and credential lifecycle; no secret or setting was changed. The candidate intentionally fails closed without them.
-- **Capability matrix:** 173 Partial, 51 Unverified, and 0 Verified rows (224 total). These 224 baseline rows are not a scope ceiling.
+- **Capability matrix:** 174 Partial, 50 Unverified, and 0 Verified rows (224 total). These 224 baseline rows are not a scope ceiling.
 - **Production state:** current Worker version, traffic allocation, D1 state, Access role mapping and authenticated runtime were not re-verified during this code-only continuation.
 - **Release decision:** **Full Production Release remains incomplete.** No PR merge, production deployment, staging/production database write, Worker setting/secret change, paid AI activation or external MCP execution was performed.
 
+- **Clean integration candidate PR #163:** current-main-based snapshot; exact head `4545c66435dfb4c5bae056643e0329e226870c44`; TypeScript passed, **655/655 tests passed**, browser syntax/formatting passed, dependency audit and full-history secret scan passed, and Worker/static-assets dry-run build artifact passed. No merge or deployment.
+- **Automation extension candidate:** schedule conflict detection and dependency graph analysis are being ported onto the clean PR #163 candidate. Migration 0039 is additive and preserves existing run-step rows with a default empty dependency list. This extension remains pending exact-head CI/security/build validation.
+- **Automation safety boundary:** schedule checks and dependency analysis are read-only; triggers remain disabled, all run plans remain dry-run, and no workflow step, paid AI or external MCP tool is executed.
+- **Capability matrix after this candidate-only change:** 174 Partial, 50 Unverified, 0 Verified (224 total). Capability #106 is Partial for bounded UTC recurrence collision analysis and dependency-graph validation only; timezone/DST, duration overlap and authenticated runtime acceptance remain open.
 ## Immediate continuation gates
 
 - [ ] Agent Lee confirms the authoritative Cloudflare account and that the account-member API token can use **Account Settings Read** only.
