@@ -3629,7 +3629,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     }
   }
 
-  const accessReviewDetailMatch = path.match(/^\\/api\\/admin\\/access-reviews\\/([\\w-]+)$/);
+  const accessReviewDetailMatch = path.match(/^\/api\/admin\/access-reviews\/([\w-]+)$/);
   if (request.method === "GET" && accessReviewDetailMatch) {
     try {
       const review = await getAccessReview(env, ownerId, actorSubject, accessReviewDetailMatch[1]!);
@@ -3639,7 +3639,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     }
   }
 
-  const accessReviewDecisionMatch = path.match(/^\\/api\\/admin\\/access-reviews\\/([\\w-]+)\\/items\\/([\\w-]+)$/);
+  const accessReviewDecisionMatch = path.match(/^\/api\/admin\/access-reviews\/([\w-]+)\/items\/([\w-]+)$/);
   if (request.method === "PATCH" && accessReviewDecisionMatch) {
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid access review decision is required." }, 400);
@@ -3663,7 +3663,7 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     }
   }
 
-  const accessReviewCompleteMatch = path.match(/^\\/api\\/admin\\/access-reviews\\/([\\w-]+)\\/complete$/);
+  const accessReviewCompleteMatch = path.match(/^\/api\/admin\/access-reviews\/([\w-]+)\/complete$/);
   if (request.method === "POST" && accessReviewCompleteMatch) {
     try {
       await completeAccessReview(env, ownerId, actorSubject, accessReviewCompleteMatch[1]!);
