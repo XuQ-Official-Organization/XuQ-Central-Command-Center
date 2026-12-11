@@ -313,6 +313,7 @@ test("Knowledge relationships validate endpoints and atomically append audit eve
     prepare(sql) {
       const query = { sql, values: [] };
       return {
+        sql,
         bind(...values) { query.values = values; queries.push(query); return this; },
         async first() {
           if (sql.startsWith("SELECT id FROM knowledge_documents")) return { id: query.values[0] };
