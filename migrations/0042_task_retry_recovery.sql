@@ -1,11 +1,19 @@
 PRAGMA foreign_keys = ON;
 
-ALTER TABLE task_runs ADD COLUMN retry_of_run_id TEXT REFERENCES task_runs(id) ON DELETE SET NULL;
+ALTER TABLE task_runs ADD COLUMN retry_of_run_id TEXT REFERENCES task_runs(id) ON DELETE RESTRICT;
 ALTER TABLE task_runs ADD COLUMN attempt_number INTEGER NOT NULL DEFAULT 1 CHECK(attempt_number BETWEEN 1 AND 5);
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_task_runs_owner_retry_attempt
   ON task_runs(owner_id, retry_of_run_id, attempt_number)
   WHERE retry_of_run_id IS NOT NULL;
+
+
+CREATE TRIGGER IF NOT EXISTS task_runs_retry_root_attempt_insert
+BEFORE INSERT ON task_runs
+WHEN NEW.retry_of_run_id IS NULL AND NEW.attempt_number <> 1
+BEGIN
+  SELECT RAISE(ABORT, 'task run root attempt must start at one');
+END;
 
 CREATE TRIGGER IF NOT EXISTS task_runs_retry_parent_owner_insert
 BEFORE INSERT ON task_runs
