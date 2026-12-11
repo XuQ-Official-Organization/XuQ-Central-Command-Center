@@ -284,6 +284,74 @@ test("admin control-plane overview is restricted to administrators and owners", 
 });
 
 
+test("every literal API route in the handler denies Viewer mutations unless explicitly public-safe", async () => {
+  const { authorizeWorkspaceRoute } = await load();
+  const apiSource = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const routePaths = [...new Set(
+    [...apiSource.matchAll(/\bpath\s*(?:===|\.startsWith\()\s*["'](\/api\/[^"']+)["']/g)]
+      .map((match) => match[1])
+  )];
+  assert.ok(routePaths.length >= 60, `API route inventory unexpectedly shrank: ${routePaths.length}`);
+
+  const viewerMutationAllowlist = new Set([
+    "POST /api/import/preview",
+    "POST /api/organization-invitations/accept"
+  ]);
+
+  for (const path of routePaths) {
+    for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+      const decision = authorizeWorkspaceRoute(method, path, "viewer");
+      const key = method + " " + path;
+      assert.equal(
+        decision.allowed,
+        viewerMutationAllowlist.has(key),
+        `${key} must be denied to Viewer unless explicitly listed as a safe exception; reason=${decision.reason}`
+      );
+    }
+    assert.equal(authorizeWorkspaceRoute("GET", path, "owner").allowed, true);
+  }
+});
+
+test("dynamic sensitive routes enforce owner and administrator boundaries", async () => {
+  const { authorizeWorkspaceRoute } = await load();
+  const ownerOnly = [
+    ["PUT", "/api/mcp/servers/server-1/credential"],
+    ["POST", "/api/mcp-servers/server-1/revoke"],
+    ["POST", "/api/mcp-servers/server-1/tools"],
+    ["PUT", "/api/ai-provider-connections/connection-1/credential"],
+    ["DELETE", "/api/projects/project-1"],
+    ["POST", "/api/provider-connections/connection-1/check"],
+    ["POST", "/api/approvals/approval-1/decision"]
+  ];
+  for (const [method, path] of ownerOnly) {
+    for (const role of ["administrator", "operator", "viewer"]) {
+      assert.equal(
+        authorizeWorkspaceRoute(method, path, role).reason,
+        "owner_required",
+        `${role} must not perform owner-only ${method} ${path}`
+      );
+    }
+    assert.equal(authorizeWorkspaceRoute(method, path, "owner").allowed, true);
+  }
+
+  const administratorOnly = [
+    ["DELETE", "/api/organizations/org-123456789012/invitations/invite-1"],
+    ["PATCH", "/api/organizations/org-123456789012/members/member-1"]
+  ];
+  for (const [method, path] of administratorOnly) {
+    assert.equal(authorizeWorkspaceRoute(method, path, "owner").allowed, true);
+    assert.equal(authorizeWorkspaceRoute(method, path, "administrator").allowed, true);
+    for (const role of ["operator", "viewer"]) {
+      assert.equal(
+        authorizeWorkspaceRoute(method, path, role).reason,
+        "administrator_required",
+        `${role} must not perform administrator-only ${method} ${path}`
+      );
+    }
+  }
+});
+
+
 test("legacy workspace migration preview is Owner-only", async () => {
   const { authorizeWorkspaceRoute } = await load();
   for (const role of ["viewer", "operator", "administrator"]) {
