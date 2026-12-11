@@ -212,7 +212,7 @@ test("approval decision atomically rechecks active Owner membership after the pr
   });
   assert.equal(state.membershipLookups, 1);
   assert.equal(decided, false);
-  assert.match(state.updateSql, /EXISTS \\(SELECT 1 FROM organization_memberships WHERE organization_id = \\? AND subject_id = \\? AND role = 'owner' AND status = 'active'\\)/);
+  assert.match(state.updateSql, /EXISTS \(SELECT 1 FROM organization_memberships WHERE organization_id = \? AND subject_id = \? AND role = 'owner' AND status = 'active'\)/);
   assert.deepEqual(state.updateValues.slice(-2), ["workspace-1", "owner-2"]);
 });
 
@@ -226,6 +226,6 @@ test("approval consumption atomically refuses an approver revoked after the pref
   });
   assert.equal(state.membershipLookups, 1);
   assert.equal(consumed, false);
-  assert.match(state.updateSql, /EXISTS \\(SELECT 1 FROM organization_memberships WHERE organization_id = \\? AND subject_id = \\? AND role = 'owner' AND status = 'active'\\)/);
+  assert.match(state.updateSql, /EXISTS \(SELECT 1 FROM organization_memberships WHERE organization_id = \? AND subject_id = \? AND role = 'owner' AND status = 'active'\)/);
   assert.deepEqual(state.updateValues.slice(-2), ["workspace-1", "owner-2"]);
 });
