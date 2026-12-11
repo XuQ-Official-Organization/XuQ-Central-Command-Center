@@ -374,3 +374,64 @@ test("Knowledge relationship graph API, role policy, and UI remain owner-scoped 
   assert.match(migration, /source\.owner_id = NEW\.owner_id/);
   assert.match(migration, /target\.owner_id = NEW\.owner_id/);
 });
+
+
+test("Knowledge historical pattern analysis is bounded, descriptive, and owner-scoped", async () => {
+  const source = await readFile(new URL("../src/operations/knowledge-service.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const service = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+  const queries = [];
+  const env = { DB: { prepare(sql) {
+    const query = { sql, values: [] };
+    return {
+      bind(...values) { query.values = values; queries.push(query); return this; },
+      async first() {
+        if (sql.includes("FROM knowledge_versions")) return { total_versions: 5, edited_documents: 2 };
+        if (sql.includes("FROM knowledge_events")) return { total_events: 9 };
+        return { active_documents: 4, stale_documents: 1 };
+      },
+      async all() {
+        if (sql.includes("FROM knowledge_versions v JOIN")) return { results: [
+          { document_id: "doc-a", title: "Runbook", versions: 4, last_changed: "2026-12-10" }
+        ] };
+        if (sql.includes("GROUP BY date(created_at)")) return { results: [
+          { day: "2026-12-10", versions: 3, documents_edited: 2 }
+        ] };
+        if (sql.includes("GROUP BY event_type")) return { results: [
+          { event_type: "knowledge.document.updated", count: 7 }
+        ] };
+        return { results: [
+          { id: "doc-stale", title: "Old runbook", status: "published", updated_at: "2026-07-01" }
+        ] };
+      }
+    };
+  } } };
+  const analysis = await service.getKnowledgeHistoryAnalysis(env, "owner-history", 365);
+  assert.equal(analysis.window_days, 90);
+  assert.deepEqual(analysis.summary, {
+    total_versions: 5, edited_documents: 2, total_events: 9, active_documents: 4, stale_documents: 1
+  });
+  assert.equal(analysis.daily[0].versions, 3);
+  assert.equal(analysis.event_types[0].count, 7);
+  assert.equal(analysis.most_changed[0].title, "Runbook");
+  assert.equal(analysis.stale[0].id, "doc-stale");
+  assert.ok(queries.every((query) => query.values[0] === "owner-history"));
+  assert.ok(queries.filter((query) => query.values.length > 1).every((query) => query.values[1] === "-90 days"));
+  assert.ok(queries.every((query) => /owner_id = \?/.test(query.sql)));
+});
+
+test("Knowledge historical analysis API and UI disclose descriptive, non-predictive history", async () => {
+  const [api, html, app] = await Promise.all([
+    readFile(new URL("../src/api.ts", import.meta.url), "utf8"),
+    readFile(new URL("../public/index.html", import.meta.url), "utf8"),
+    readFile(new URL("../public/app.js", import.meta.url), "utf8")
+  ]);
+  assert.ok(api.includes("/api/knowledge/history-analysis"));
+  assert.ok(api.includes("getKnowledgeHistoryAnalysis(env, ownerId"));
+  assert.ok(html.includes('id="knowledge-history-title"'));
+  assert.ok(html.includes("does not predict future changes"));
+  assert.ok(app.includes("/api/knowledge/history-analysis?days="));
+  assert.ok(app.includes("knowledge-history-stale"));
+});
