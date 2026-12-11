@@ -358,3 +358,18 @@ test("AI provider credential verification is Owner-only", async () => {
     assert.equal(authorizeWorkspaceRoute("POST", path, role).reason, "owner_required");
   }
 });
+
+
+test("Knowledge relationship graph reads are available to all workspace roles while writes require an operator or higher", async () => {
+  const { authorizeWorkspaceRoute } = await load();
+  assert.equal(authorizeWorkspaceRoute("GET", "/api/knowledge/graph", "viewer").allowed, true);
+  for (const [method, route] of [
+    ["POST", "/api/knowledge/relationships"],
+    ["DELETE", "/api/knowledge/relationships/relationship-1"]
+  ]) {
+    assert.equal(authorizeWorkspaceRoute(method, route, "owner").allowed, true);
+    assert.equal(authorizeWorkspaceRoute(method, route, "administrator").allowed, true);
+    assert.equal(authorizeWorkspaceRoute(method, route, "operator").allowed, true);
+    assert.equal(authorizeWorkspaceRoute(method, route, "viewer").reason, "read_only_role");
+  }
+});
