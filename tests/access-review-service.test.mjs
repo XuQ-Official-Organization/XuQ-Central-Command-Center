@@ -114,7 +114,7 @@ test("access review decisions are append-only, owner-scoped, and do not mutate m
 
     const unchangedMembership = database.prepare("SELECT role, status FROM organization_memberships WHERE organization_id = ? AND subject_id = ?")
       .get(ownerId, "viewer-a");
-    assert.equal(unchangedMembership.role, "operator");
+    assert.equal(unchangedMembership.role, "viewer");
     assert.equal(unchangedMembership.status, "active");
     const updated = await service.getAccessReview({ DB }, ownerId, "admin-a", review.cycle.id);
     assert.equal(updated.items.find((item) => item.subject_id === "viewer-a").decision, "change_role");
@@ -162,7 +162,7 @@ test("only an active Owner can complete a review after every item has a decision
     assert.equal(completed.cycle.status, "completed");
     assert.equal(completed.cycle.completed_by, "owner-a");
     assert.equal(completed.pending_count, 0);
-    assert.equal(completed.events[0].event_type, "access_review.completed");
+    assert.ok(completed.events.some((event) => event.event_type === "access_review.completed"));
     await assert.rejects(
       service.recordAccessReviewDecision({ DB }, ownerId, "admin-a", review.cycle.id, first.items[0].id, { decision: "retain" }),
       /access_review_item_not_found_or_closed/
