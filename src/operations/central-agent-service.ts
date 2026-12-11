@@ -25,14 +25,23 @@ const DEFAULT_BOUNDARIES = {
 };
 
 export async function getCentralAgentProfile(env: Env, ownerId: string): Promise<CentralAgentProfile> {
-  await env.DB.prepare(
-    "INSERT OR IGNORE INTO central_agent_profiles (owner_id, system_boundaries_json) VALUES (?, ?)"
-  ).bind(ownerId, JSON.stringify(DEFAULT_BOUNDARIES)).run();
   const profile = await env.DB.prepare(
     "SELECT * FROM central_agent_profiles WHERE owner_id = ?"
   ).bind(ownerId).first<CentralAgentProfile>();
-  if (!profile) throw new Error("central_agent_profile_unavailable");
-  return profile;
+  if (profile) return profile;
+
+  // A context read must never initialize or mutate production state. The schema
+  // already defines these same defaults, so return an in-memory profile until
+  // an explicit setup flow creates a persisted record.
+  const timestamp = new Date().toISOString();
+  return {
+    owner_id: ownerId,
+    display_name: "Central Agent",
+    operating_mode: "manual_only",
+    system_boundaries_json: JSON.stringify(DEFAULT_BOUNDARIES),
+    created_at: timestamp,
+    updated_at: timestamp
+  };
 }
 
 export async function getCentralAgentContext(env: Env, ownerId: string): Promise<Record<string, unknown>> {
