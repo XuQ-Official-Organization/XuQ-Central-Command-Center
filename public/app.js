@@ -1277,20 +1277,6 @@ const maintainKnowledgeIndex = async () => {
     button.disabled = false;
   }
 };
-const renderKnowledgeFreshness = (report) => {
-  const summary = report.summary || {};
-  $("#knowledge-freshness-summary").innerHTML = [
-    ["PUBLISHED", summary.total_documents || 0],
-    ["FRESH", summary.fresh_documents || 0],
-    ["REVIEW SOON · 60+ DAYS", summary.aging_documents || 0],
-    ["STALE · 90+ DAYS", summary.stale_documents || 0]
-  ].map(([label,value]) => '<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
-  const items = report.review_queue || [];
-  $("#knowledge-freshness-list").innerHTML = items.length ? items.map((item) =>
-    '<article class="integration-row"><div><strong>'+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.source_type)+' · Version '+escapeHtml(item.current_version)+' · Updated '+escapeHtml(item.updated_at)+'</small><small>'+escapeHtml(item.days_since_update)+' days since update · '+escapeHtml(item.freshness.toUpperCase())+'</small></div><button class="secondary-button" type="button" data-knowledge-edit="'+escapeHtml(item.id)+'">Review document</button></article>'
-  ).join("") : '<div class="integration-empty">No published documents need a freshness review.</div>';
-  if (report.review_queue_truncated) $("#knowledge-freshness-list").insertAdjacentHTML("beforeend", '<p class="field-help">Showing the 25 oldest documents in the review queue. Summary counts include all published documents.</p>');
-};
 const loadKnowledgeHistoryAnalysis = async () => {
   const days = Number($("#knowledge-history-days").value || 30);
   const result = await api("/api/knowledge/history-analysis?days=" + encodeURIComponent(days));
