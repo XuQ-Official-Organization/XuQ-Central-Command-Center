@@ -69,7 +69,7 @@ export async function getAccessReview(
     ).bind(ownerId, reviewId).all<Record<string, unknown>>()
   ]);
 
-  const normalizedItems = items.results.map((item) => ({
+  const normalizedItems: Array<Record<string, unknown> & { member_missing: boolean; changed_since_snapshot: boolean }> = items.results.map((item) => ({
     ...item,
     member_missing: item.current_subject_id == null,
     changed_since_snapshot: item.current_subject_id != null &&
