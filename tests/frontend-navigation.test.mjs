@@ -749,6 +749,6 @@ test("Automation performance analytics is reachable, owner-scoped, read-only and
   assert.ok(apiSource.includes("getAutomationPerformanceAnalytics(env, ownerId, requestedDays)"));
   assert.ok(js.includes("data-analyze-automation-dependencies"));
   assert.ok(js.includes("data-check-automation-schedules"));
-  assert.match(html, /Triggers remain disabled/);
+  assert.match(html, /Execution disabled · Triggers disabled/);
   assert.equal(publicJs, js, "published browser bundle matches the canonical source asset");
 });
