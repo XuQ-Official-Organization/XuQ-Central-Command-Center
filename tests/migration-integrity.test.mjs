@@ -32,6 +32,27 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
     const violations = database.prepare("PRAGMA foreign_key_check").all();
     assert.deepEqual(violations, [], "fresh schema must have no foreign-key violations");
 
+    database.prepare("INSERT INTO tasks (id, owner_id, title) VALUES (?, ?, ?)")
+      .run("retry-lineage-task", "retry-lineage-owner", "Retry lineage test");
+    database.prepare(
+      "INSERT INTO task_runs (id, owner_id, task_id, execution_mode, status) VALUES (?, ?, ?, 'manual', 'failed')"
+    ).run("retry-lineage-parent", "retry-lineage-owner", "retry-lineage-task");
+    database.prepare(
+      "INSERT INTO task_runs (id, owner_id, task_id, execution_mode, status, retry_of_run_id, attempt_number) VALUES (?, ?, ?, 'manual', 'queued', ?, 2)"
+    ).run("retry-lineage-child", "retry-lineage-owner", "retry-lineage-task", "retry-lineage-parent");
+    assert.throws(
+      () => database.prepare("DELETE FROM task_runs WHERE id = ?").run("retry-lineage-parent"),
+      /FOREIGN KEY constraint failed/,
+      "a retry parent cannot be deleted and silently orphan its immutable child lineage"
+    );
+    assert.throws(
+      () => database.prepare(
+        "INSERT INTO task_runs (id, owner_id, task_id, execution_mode, status, attempt_number) VALUES (?, ?, ?, 'manual', 'queued', 2)"
+      ).run("retry-lineage-invalid-root", "retry-lineage-owner", "retry-lineage-task"),
+      /task run root attempt must start at one/,
+      "a root run must always be attempt one"
+    );
+
     const migrationTables = database.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
     ).all().map((row) => row.name);
