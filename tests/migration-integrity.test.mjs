@@ -9,7 +9,7 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
     .filter((name) => /^\d{4}_[a-z0-9_]+\.sql$/.test(name))
     .sort();
 
-  assert.equal(names.length, 41, "migration sequence should include all 41 checked-in migrations");
+  assert.equal(names.length, 42, "migration sequence should include all 42 checked-in migrations");
   assert.deepEqual(names, names.map((name, index) => {
     const expected = String(index + 1).padStart(4, "0");
     assert.equal(name.slice(0, 4), expected, "migration numbering must be contiguous");
@@ -80,6 +80,13 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
       assert.ok(database.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name = ?").get(trigger), trigger + " must exist");
     }
 
+    const retryMigration = await readFile(new URL("../migrations/0042_task_retry_recovery.sql", import.meta.url), "utf8");
+    assert.match(retryMigration, /retry_of_run_id TEXT REFERENCES task_runs\(id\)/);
+    assert.match(retryMigration, /attempt_number INTEGER NOT NULL DEFAULT 1 CHECK\(attempt_number BETWEEN 1 AND 5\)/);
+    assert.match(retryMigration, /task_runs_retry_parent_owner_insert/);
+    assert.match(retryMigration, /task_runs_retry_metadata_immutable/);
+    assert.ok(database.prepare("PRAGMA table_info(task_runs)").all().some((column) => column.name === "retry_of_run_id"));
+    assert.ok(database.prepare("PRAGMA table_info(task_runs)").all().some((column) => column.name === "attempt_number"));
     database.prepare("INSERT INTO analytics_snapshots (id, owner_id, captured_at, metrics_json, capture_source) VALUES (?, ?, ?, ?, ?)")
       .run("snapshot-scheduled-a", "owner-a", "2026-12-09T00:17:00.000Z", "{}", "scheduled");
     assert.throws(
