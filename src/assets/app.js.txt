@@ -1291,6 +1291,24 @@ const renderKnowledgeFreshness = (report) => {
   ).join("") : '<div class="integration-empty">No published documents need a freshness review.</div>';
   if (report.review_queue_truncated) $("#knowledge-freshness-list").insertAdjacentHTML("beforeend", '<p class="field-help">Showing the 25 oldest documents in the review queue. Summary counts include all published documents.</p>');
 };
+const loadKnowledgeGraph = async () => {
+  const result = await api("/api/knowledge/graph");
+  const graph = result.graph || {};
+  const nodes = Array.isArray(graph.nodes) ? graph.nodes : [];
+  const edges = Array.isArray(graph.edges) ? graph.edges : [];
+  const options = nodes.map((node) => '<option value="'+escapeHtml(node.id)+'">'+escapeHtml(node.title)+' · '+escapeHtml(node.status)+'</option>').join("");
+  $("#knowledge-relationship-source").innerHTML = '<option value="">Choose source document</option>'+options;
+  $("#knowledge-relationship-target").innerHTML = '<option value="">Choose target document</option>'+options;
+  const form = $("#knowledge-relationship-form");
+  const submit = form.querySelector('button[type="submit"]');
+  if (submit) submit.disabled = nodes.length < 2;
+  $("#knowledge-graph").innerHTML = edges.length ? edges.map((edge) =>
+    '<article class="integration-row"><div><strong>'+escapeHtml(edge.source_title)+' → '+escapeHtml(edge.target_title)+'</strong><small>'+escapeHtml(edge.relationship_type.replaceAll("_"," ").toUpperCase())+(edge.description?' · '+escapeHtml(edge.description):'')+'</small><small>Created '+escapeHtml(edge.created_at)+'</small></div><button class="mini-button" type="button" data-delete-knowledge-relationship="'+escapeHtml(edge.id)+'">Remove link</button></article>'
+  ).join("") : '<div class="integration-empty">No relationships yet. Choose two documents to create an explicit link.</div>';
+  if (graph.nodes_truncated || graph.edges_truncated) {
+    $("#knowledge-graph").insertAdjacentHTML("beforeend", '<p class="field-help">This graph is bounded to 200 documents and 500 relationships. Refine the document library or load a narrower workspace before interpreting it as complete.</p>');
+  }
+};
 const loadKnowledge = async () => {
   const notice = $("#knowledge-notice");
   try {
@@ -1299,6 +1317,8 @@ const loadKnowledge = async () => {
     const result = await api("/api/knowledge?limit=100&q="+query+(status?"&status="+encodeURIComponent(status):""));
     state.knowledge = result.documents || [];
     renderKnowledge();
+    try { await loadKnowledgeGraph(); }
+    catch (graphError) { $("#knowledge-graph").innerHTML = '<div class="integration-empty">Knowledge graph unavailable: '+escapeHtml(graphError.message)+'</div>'; }
     notice.textContent = "";
     try {
       const freshness = await api("/api/knowledge/freshness");
@@ -4016,6 +4036,45 @@ $("#knowledge-form").addEventListener("submit", async (event) => {
     form.reset();
     await loadKnowledge();
   } catch (error) { $("#knowledge-notice").textContent = error.message; }
+});
+$("#knowledge-relationship-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  if (button) button.disabled = true;
+  try {
+    await api("/api/knowledge/relationships", {
+      method: "POST",
+      body: JSON.stringify({
+        source_document_id: data.source_document_id,
+        target_document_id: data.target_document_id,
+        relationship_type: data.relationship_type,
+        description: data.description
+      })
+    });
+    form.reset();
+    $("#knowledge-notice").textContent = "Knowledge relationship created and recorded in both documents' append-only event histories.";
+    await loadKnowledgeGraph();
+  } catch (error) {
+    $("#knowledge-notice").textContent = error.message;
+  } finally {
+    if (button) button.disabled = false;
+  }
+});
+$("#knowledge-graph").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-delete-knowledge-relationship]");
+  if (!button) return;
+  if (!window.confirm("Remove this relationship? The relationship removal will remain in both documents' event histories.")) return;
+  button.disabled = true;
+  try {
+    await api("/api/knowledge/relationships/" + encodeURIComponent(button.dataset.deleteKnowledgeRelationship), { method: "DELETE" });
+    $("#knowledge-notice").textContent = "Knowledge relationship removed; both document event histories were preserved.";
+    await loadKnowledgeGraph();
+  } catch (error) {
+    $("#knowledge-notice").textContent = error.message;
+    button.disabled = false;
+  }
 });
 const renderKnowledgeVersionHistory = (documentId, versions) => {
   const current = state.knowledge.find((item) => item.id === documentId);
