@@ -7,10 +7,8 @@ import { createGitHubAdapter, listGitHubActionsArtifacts, listGitHubBranches, li
 import { createGitHubInstallationToken, fetchGitHubInstallation } from "./integrations/github-app-auth";
 import { createSupabaseAdapter, verifySupabaseToken } from "./integrations/supabase-adapter";
 import { createVercelAdapter, verifyVercelToken } from "./integrations/vercel-adapter";
-import { consumeActionApproval, createActionApproval, decideActionApproval, getUsableActionApproval } from "./operations/approval-service";
+import { createActionApproval, decideActionApproval } from "./operations/approval-service";
 import { deleteProjectWithApproval } from "./operations/project-deletion-service";
-import { authorizeActionExecution } from "./operations/action-execution-gate";
-import { evaluateActionPolicy } from "./operations/action-policy";
 import { authorizeControlPlaneChange } from "./operations/control-plane-authorization";
 import { acceptOrganizationInvitation, createOrganizationInvitation, listOrganizationInvitations, revokeOrganizationInvitation } from "./operations/organization-invitation-service";
 import { bootstrapXuqOrganization } from "./operations/organization-bootstrap-service";
