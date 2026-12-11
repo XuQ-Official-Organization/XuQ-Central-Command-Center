@@ -135,11 +135,12 @@ test("workspace deletion is blocked while child workspaces exist", async () => {
   const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
   const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
   assert.match(api, /Move or delete child workspaces before deleting this workspace/);
-  assert.match(api, /authorizeDestructiveWorkspaceAction\("project\.delete", "project", id\)/);
+  assert.match(api, /deleteProjectWithApproval\(env/);
+  assert.match(api, /project_delete_relationship_conflict/);
   assert.match(api, /X-Action-Approval-Id/);
-  assert.match(api, /INSERT INTO admin_audit_events/);
-  assert.match(api, /FROM resource_inventory WHERE owner_id = \? AND workspace_id = \?/);
-  assert.match(api, /FROM tasks WHERE owner_id = \? AND workspace_id = \?/);
+  assert.match(api, /INSERT INTO audit_events/);
+  assert.match(api, /FROM resource_inventory WHERE workspace_id = \? AND owner_id = \?/);
+  assert.match(api, /FROM tasks WHERE workspace_id = \? AND owner_id = \?/);
   assert.match(app, /direct child workspace/);
   assert.match(app, /approvalHeadersFor\(\s*"project\.delete"/);
   assert.match(app, /riskLevel: "destructive"/);
