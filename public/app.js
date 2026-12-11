@@ -2499,6 +2499,7 @@ const loadAdmin = async () => {
       '<div class="integration-list-row"><div><strong>'+escapeHtml(event.event_type)+'</strong><small>'+escapeHtml(event.target_type)+' · '+escapeHtml(event.created_at)+'</small></div><span class="integration-state state-active">RECORDED</span></div>'
     ).join("") || '<div class="integration-empty">No administrative changes recorded.</div>';
     notice.textContent = result.membership_management_enabled ? "" : "Role definitions are read-only. Member invitations and delegated access are not enabled.";
+    void loadAccessReviews();
   } catch (error) { notice.textContent = error.message + " Confirm migration 0022 is available."; }
 };
 const renderAccessReviews = () => {
