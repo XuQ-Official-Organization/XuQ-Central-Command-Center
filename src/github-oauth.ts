@@ -1,12 +1,7 @@
 import type { Env, AccessIdentity, WorkspaceRole } from "./types";
+import { verifyCloudflareAccountMembership } from "./cloudflare-account-membership";
 
 const WORKSPACE_ID = "xuq-central-command-center";
-// These two verified Cloudflare Access identities are designated workspace Owners.
-// The email claim is trusted only after authenticate() validates the Access JWT signature.
-const CLOUDFLARE_WORKSPACE_OWNER_EMAILS = new Set([
-  "elianssotero11@gmail.com",
-  "xuq.official@gmail.com"
-]);
 const APP_ORIGIN = "https://xuq-central-command-center.xuq-official.workers.dev";
 const CALLBACK_URI = APP_ORIGIN + "/auth/github/callback";
 const OAUTH_STATE_TTL_SECONDS = 600;
@@ -35,6 +30,12 @@ interface GitHubUser {
 interface GitHubMembership {
   state?: string;
   role?: string;
+}
+
+interface GitHubEmail {
+  email: string;
+  primary: boolean;
+  verified: boolean;
 }
 
 interface OAuthTokenResponse {
@@ -222,24 +223,39 @@ const createOrRefreshWorkspaceOwner = async (
   if (!organization || organization.status !== "active") throw new Error("workspace_unavailable");
 
   const existingIdentity = await env.DB.prepare(
-    "SELECT subject_id FROM organization_external_identities WHERE organization_id = ? AND provider = 'github' AND provider_subject_id = ? LIMIT 1"
-  ).bind(WORKSPACE_ID, String(user.id)).first<{ subject_id: string }>();
-  if (existingIdentity && existingIdentity.subject_id !== actorSubject) {
-    throw new Error("github_identity_mapping_conflict");
+    "SELECT subject_id, status FROM organization_external_identities WHERE organization_id = ? AND provider = 'github' AND provider_subject_id = ? LIMIT 1"
+  ).bind(WORKSPACE_ID, String(user.id)).first<{ subject_id: string; status: string }>();
+  if (existingIdentity && (existingIdentity.subject_id !== actorSubject || existingIdentity.status !== "active")) {
+    throw new Error("github_identity_mapping_blocked");
+  }
+
+  const existingMembership = await env.DB.prepare(
+    "SELECT role, status FROM organization_memberships WHERE organization_id = ? AND subject_id = ? LIMIT 1"
+  ).bind(WORKSPACE_ID, actorSubject).first<{ role: string; status: string }>();
+  if (existingMembership && existingMembership.status !== "active") {
+    throw new Error("github_membership_blocked");
+  }
+
+  // A verified GitHub Organization Owner may be elevated, but sign-in must never
+  // reactivate a suspended/revoked application membership or identity mapping.
+  await env.DB.prepare(
+    "INSERT INTO organization_memberships (organization_id, subject_id, role, status, joined_at) VALUES (?, ?, 'owner', 'active', CURRENT_TIMESTAMP) ON CONFLICT(organization_id, subject_id) DO UPDATE SET role = 'owner', joined_at = COALESCE(organization_memberships.joined_at, CURRENT_TIMESTAMP), updated_at = CURRENT_TIMESTAMP WHERE organization_memberships.status = 'active'"
+  ).bind(WORKSPACE_ID, actorSubject).run();
+  const verifiedMembership = await env.DB.prepare(
+    "SELECT role, status FROM organization_memberships WHERE organization_id = ? AND subject_id = ? LIMIT 1"
+  ).bind(WORKSPACE_ID, actorSubject).first<{ role: string; status: string }>();
+  if (!verifiedMembership || verifiedMembership.role !== "owner" || verifiedMembership.status !== "active") {
+    throw new Error("github_membership_blocked");
   }
 
   await env.DB.prepare(
-    "INSERT INTO organization_memberships (organization_id, subject_id, role, status, joined_at) VALUES (?, ?, 'owner', 'active', CURRENT_TIMESTAMP) ON CONFLICT(organization_id, subject_id) DO UPDATE SET role = 'owner', status = 'active', joined_at = COALESCE(organization_memberships.joined_at, CURRENT_TIMESTAMP), updated_at = CURRENT_TIMESTAMP"
-  ).bind(WORKSPACE_ID, actorSubject).run();
-
-  await env.DB.prepare(
-    "INSERT INTO organization_external_identities (organization_id, provider, provider_subject_id, subject_id, status, verified_at) VALUES (?, 'github', ?, ?, 'active', CURRENT_TIMESTAMP) ON CONFLICT(provider, provider_subject_id) DO UPDATE SET status = 'active', verified_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP"
+    "INSERT INTO organization_external_identities (organization_id, provider, provider_subject_id, subject_id, status, verified_at) VALUES (?, 'github', ?, ?, 'active', CURRENT_TIMESTAMP) ON CONFLICT(provider, provider_subject_id) DO UPDATE SET verified_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE organization_external_identities.status = 'active' AND organization_external_identities.subject_id = excluded.subject_id"
   ).bind(WORKSPACE_ID, String(user.id), actorSubject).run();
   const mappedIdentity = await env.DB.prepare(
-    "SELECT subject_id FROM organization_external_identities WHERE organization_id = ? AND provider = 'github' AND provider_subject_id = ? LIMIT 1"
-  ).bind(WORKSPACE_ID, String(user.id)).first<{ subject_id: string }>();
-  if (mappedIdentity?.subject_id !== actorSubject) {
-    throw new Error("github_identity_mapping_conflict");
+    "SELECT subject_id, status FROM organization_external_identities WHERE organization_id = ? AND provider = 'github' AND provider_subject_id = ? LIMIT 1"
+  ).bind(WORKSPACE_ID, String(user.id)).first<{ subject_id: string; status: string }>();
+  if (mappedIdentity?.subject_id !== actorSubject || mappedIdentity.status !== "active") {
+    throw new Error("github_identity_mapping_blocked");
   }
 
   await env.DB.prepare(
@@ -266,7 +282,7 @@ export async function handleGitHubOAuthStart(request: Request, env: Env): Promis
     const authorization = new URL("https://github.com/login/oauth/authorize");
     authorization.searchParams.set("client_id", config.clientId);
     authorization.searchParams.set("redirect_uri", CALLBACK_URI);
-    authorization.searchParams.set("scope", "read:org");
+    authorization.searchParams.set("scope", "read:org user:email");
     authorization.searchParams.set("state", state);
     authorization.searchParams.set("code_challenge", challenge);
     authorization.searchParams.set("code_challenge_method", "S256");
@@ -340,13 +356,13 @@ export async function handleGitHubOAuthCallback(request: Request, env: Env): Pro
       "INSERT INTO organization_sessions (session_hash, organization_id, provider, provider_subject_id, actor_subject, access_token_ciphertext, access_token_iv, expires_at, last_verified_at) VALUES (?, ?, 'github', ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)"
     ).bind(sessionHash, WORKSPACE_ID, String(user.id), actorSubject, encrypted.ciphertext, encrypted.iv, expiresAt).run();
 
-    return redirect("/", [
+    return redirect("/cloudflare-auth/session", [
       clearStateCookie(),
       setSessionCookie(sessionId, tokenTtl)
     ]);
   } catch (error) {
     const codeValue = error instanceof Error ? error.message : "";
-    const destination = codeValue === "github_identity_not_owner" || codeValue === "github_identity_not_authorized"
+    const destination = ["github_identity_not_owner", "github_identity_not_authorized", "github_identity_mapping_blocked", "github_membership_blocked"].includes(codeValue)
       ? "/?auth=denied"
       : codeValue === "github_identity_upstream_unavailable"
         ? "/?auth=upstream_error"
@@ -364,11 +380,11 @@ export async function authenticateGitHubSession(request: Request, env: Env): Pro
   try {
     const sessionHash = await sha256Hex(sessionId);
     const session = await env.DB.prepare(
-      "SELECT s.organization_id, s.provider_subject_id, s.actor_subject, s.access_token_ciphertext, s.access_token_iv, s.expires_at, s.last_verified_at, e.status AS identity_status, m.status AS membership_status, o.status AS organization_status FROM organization_sessions s JOIN organization_external_identities e ON e.provider = s.provider AND e.provider_subject_id = s.provider_subject_id AND e.organization_id = s.organization_id AND e.subject_id = s.actor_subject JOIN organization_memberships m ON m.organization_id = s.organization_id AND m.subject_id = s.actor_subject JOIN organizations o ON o.id = s.organization_id WHERE s.session_hash = ? AND s.provider = 'github' AND s.revoked_at IS NULL AND s.expires_at > CURRENT_TIMESTAMP LIMIT 1"
+      "SELECT s.organization_id, s.provider_subject_id, s.actor_subject, s.access_token_ciphertext, s.access_token_iv, s.expires_at, s.last_verified_at, e.status AS identity_status, m.role AS membership_role, m.status AS membership_status, o.status AS organization_status FROM organization_sessions s JOIN organization_external_identities e ON e.provider = s.provider AND e.provider_subject_id = s.provider_subject_id AND e.organization_id = s.organization_id AND e.subject_id = s.actor_subject JOIN organization_memberships m ON m.organization_id = s.organization_id AND m.subject_id = s.actor_subject JOIN organizations o ON o.id = s.organization_id WHERE s.session_hash = ? AND s.provider = 'github' AND s.revoked_at IS NULL AND s.expires_at > CURRENT_TIMESTAMP LIMIT 1"
     ).bind(sessionHash).first<SessionRow>();
 
     if (!session || session.identity_status !== "active" || session.membership_status !== "active" ||
-        session.organization_status !== "active" || session.organization_id !== WORKSPACE_ID) return null;
+        session.organization_status !== "active" || session.membership_role !== "owner" || session.organization_id !== WORKSPACE_ID) return null;
 
     const lastVerifiedAt = session.last_verified_at ? Date.parse(session.last_verified_at.replace(" ", "T") + (session.last_verified_at.includes("Z") ? "" : "Z")) : 0;
     if (!Number.isFinite(lastVerifiedAt) || Date.now() - lastVerifiedAt > MEMBERSHIP_RECHECK_MS) {
@@ -427,57 +443,114 @@ export async function handleGitHubOAuthLogout(request: Request, env: Env): Promi
   return redirect("/", [clearSessionCookie()]);
 }
 
+const CLOUDFLARE_MEMBERSHIP_RECHECK_MS = 60 * 1000;
+const hasFreshCloudflareMembershipVerification = (value: string | null | undefined): boolean => {
+  if (!value) return false;
+  const timestamp = Date.parse(value.includes("T") ? value : value.replace(" ", "T") + "Z");
+  const age = Date.now() - timestamp;
+  return Number.isFinite(timestamp) && age >= 0 && age < CLOUDFLARE_MEMBERSHIP_RECHECK_MS;
+};
+
 export async function resolveCloudflareAccessWorkspaceIdentity(
-  env: Env,
-  identity: AccessIdentity
+  env: Env, identity: AccessIdentity
 ): Promise<WorkspaceIdentity | null> {
   const subject = identity.sub.trim();
-  if (!subject || subject.length > 255) return null;
-
+  const email = typeof identity.email === "string" ? identity.email.trim().toLowerCase() : "";
+  if (!subject || subject.length > 255 || !email) return null;
   try {
-    let organization = await env.DB.prepare(
-      "SELECT id, status FROM organizations WHERE id = ? LIMIT 1"
-    ).bind(WORKSPACE_ID).first<{ id: string; status: string }>();
-
-    // Only a verified GitHub Organization Owner may create the canonical
-    // workspace. Cloudflare Access members can join only after it exists.
+    const organization = await env.DB.prepare("SELECT id, status FROM organizations WHERE id = ? LIMIT 1")
+      .bind(WORKSPACE_ID).first<{ id: string; status: string }>();
     if (!organization || organization.status !== "active") return null;
-
-    const existingIdentity = await env.DB.prepare(
-      "SELECT subject_id FROM organization_external_identities WHERE organization_id = ? AND provider = 'cloudflare_access' AND provider_subject_id = ? LIMIT 1"
-    ).bind(WORKSPACE_ID, subject).first<{ subject_id: string }>();
-    if (existingIdentity && existingIdentity.subject_id !== subject) return null;
-
-    const existing = await env.DB.prepare(
+    const externalIdentity = await env.DB.prepare(
+      "SELECT subject_id, status, verified_at FROM organization_external_identities WHERE organization_id = ? AND provider = 'cloudflare_access' AND provider_subject_id = ? LIMIT 1"
+    ).bind(WORKSPACE_ID, subject).first<{ subject_id: string; status: string; verified_at: string | null }>();
+    if (externalIdentity && (externalIdentity.subject_id !== subject || externalIdentity.status !== "active")) return null;
+    const currentMembership = await env.DB.prepare(
       "SELECT role, status FROM organization_memberships WHERE organization_id = ? AND subject_id = ? LIMIT 1"
     ).bind(WORKSPACE_ID, subject).first<{ role: string; status: string }>();
-    if (existing && existing.status !== "active") return null;
-
-    const normalizedEmail = typeof identity.email === "string" ? identity.email.trim().toLowerCase() : "";
-    const designatedOwner = CLOUDFLARE_WORKSPACE_OWNER_EMAILS.has(normalizedEmail);
-    await env.DB.prepare(
-      "INSERT INTO organization_memberships (organization_id, subject_id, role, status, joined_at) VALUES (?, ?, ?, 'active', CURRENT_TIMESTAMP) ON CONFLICT(organization_id, subject_id) DO UPDATE SET role = CASE WHEN ? = 1 THEN 'owner' ELSE organization_memberships.role END, status = 'active', updated_at = CURRENT_TIMESTAMP"
-    ).bind(WORKSPACE_ID, subject, designatedOwner ? "owner" : "operator", designatedOwner ? 1 : 0).run();
-
-    await env.DB.prepare(
-      "INSERT INTO organization_external_identities (organization_id, provider, provider_subject_id, subject_id, status, verified_at) VALUES (?, 'cloudflare_access', ?, ?, 'active', CURRENT_TIMESTAMP) ON CONFLICT(provider, provider_subject_id) DO NOTHING"
-    ).bind(WORKSPACE_ID, subject, subject).run();
-
-    const linked = await env.DB.prepare(
-      "SELECT e.subject_id AS identity_subject, e.status AS identity_status, m.role, m.status AS membership_status FROM organization_external_identities e JOIN organization_memberships m ON m.organization_id = e.organization_id AND m.subject_id = e.subject_id WHERE e.organization_id = ? AND e.provider = 'cloudflare_access' AND e.provider_subject_id = ? AND e.subject_id = ? LIMIT 1"
-    ).bind(WORKSPACE_ID, subject, subject).first<{ identity_subject: string; identity_status: string; role: string; membership_status: string }>();
-    if (!linked || linked.identity_status !== "active" || linked.membership_status !== "active" ||
+    if (currentMembership && currentMembership.status !== "active") return null;
+    if (!externalIdentity || !hasFreshCloudflareMembershipVerification(externalIdentity.verified_at)) {
+      const verification = await verifyCloudflareAccountMembership(env, email);
+      if (verification.status !== "active") return null;
+      if (!externalIdentity) {
+        await env.DB.batch([
+          env.DB.prepare("INSERT INTO organization_memberships (organization_id, subject_id, role, status, joined_at) VALUES (?, ?, 'viewer', 'active', CURRENT_TIMESTAMP) ON CONFLICT(organization_id, subject_id) DO NOTHING")
+            .bind(WORKSPACE_ID, subject),
+          env.DB.prepare("INSERT INTO organization_external_identities (organization_id, provider, provider_subject_id, subject_id, status, verified_at) SELECT ?, 'cloudflare_access', ?, ?, 'active', CURRENT_TIMESTAMP WHERE EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id = ? AND subject_id = ? AND status = 'active') ON CONFLICT(provider, provider_subject_id) DO NOTHING")
+            .bind(WORKSPACE_ID, subject, subject, WORKSPACE_ID, subject),
+          env.DB.prepare("INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, target_subject, details_json) SELECT ?, ?, ?, 'organization.membership.cloudflare_account_member_verified', ?, ? WHERE EXISTS (SELECT 1 FROM organization_external_identities WHERE organization_id = ? AND provider = 'cloudflare_access' AND provider_subject_id = ? AND subject_id = ? AND status = 'active') AND EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id = ? AND subject_id = ? AND role = 'owner' AND status = 'active')")
+            .bind(crypto.randomUUID(), WORKSPACE_ID, subject, subject, JSON.stringify({ provider: "cloudflare_access", account_member_id: verification.member.membershipId, cloudflare_user_id: verification.member.userId }), WORKSPACE_ID, subject, subject)
+        ]);
+      } else {
+        const refreshed = await env.DB.prepare("UPDATE organization_external_identities SET verified_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE organization_id = ? AND provider = 'cloudflare_access' AND provider_subject_id = ? AND subject_id = ? AND status = 'active'")
+          .bind(WORKSPACE_ID, subject, subject).run();
+        if (Number(refreshed.meta?.changes ?? 0) !== 1) return null;
+      }
+    }
+    const linked = await env.DB.prepare("SELECT e.subject_id, e.status AS identity_status, m.role, m.status AS membership_status FROM organization_external_identities e JOIN organization_memberships m ON m.organization_id = e.organization_id AND m.subject_id = e.subject_id WHERE e.organization_id = ? AND e.provider = 'cloudflare_access' AND e.provider_subject_id = ? LIMIT 1")
+      .bind(WORKSPACE_ID, subject).first<{ subject_id: string; identity_status: string; role: string; membership_status: string }>();
+    if (!linked || linked.subject_id !== subject || linked.identity_status !== "active" || linked.membership_status !== "active" ||
         !["owner", "administrator", "operator", "viewer"].includes(linked.role)) return null;
+    return { workspaceId: WORKSPACE_ID, actorSubject: subject, provider: "cloudflare_access",
+      role: linked.role as WorkspaceIdentity["role"], email, ...(identity.name ? { name: identity.name } : {}) };
+  } catch { return null; }
+}
 
-    return {
-      workspaceId: WORKSPACE_ID,
-      actorSubject: subject,
-      provider: "cloudflare_access",
-      role: linked.role as WorkspaceIdentity["role"],
-      ...(identity.email ? { email: identity.email } : {}),
-      ...(identity.name ? { name: identity.name } : {})
-    };
-  } catch {
-    return null;
-  }
+/** Link an Access subject only while a live GitHub session proves Organization Owner status. */
+export async function linkCloudflareAccessWorkspaceIdentity(
+  env: Env, accessIdentity: AccessIdentity, verifiedGithubIdentity: WorkspaceIdentity
+): Promise<WorkspaceIdentity | null> {
+  const subject = accessIdentity.sub.trim();
+  const email = typeof accessIdentity.email === "string" ? accessIdentity.email.trim().toLowerCase() : "";
+  if (!subject || subject.length > 255 || !email || verifiedGithubIdentity.provider !== "github" ||
+      verifiedGithubIdentity.workspaceId !== WORKSPACE_ID || verifiedGithubIdentity.role !== "owner" ||
+      !/^github:\d{1,20}$/.test(verifiedGithubIdentity.actorSubject)) return null;
+  try {
+    const organization = await env.DB.prepare("SELECT id, status FROM organizations WHERE id = ? LIMIT 1")
+      .bind(WORKSPACE_ID).first<{ id: string; status: string }>();
+    if (!organization || organization.status !== "active") return null;
+    const owner = await env.DB.prepare("SELECT role, status FROM organization_memberships WHERE organization_id = ? AND subject_id = ? LIMIT 1")
+      .bind(WORKSPACE_ID, verifiedGithubIdentity.actorSubject).first<{ role: string; status: string }>();
+    if (!owner || owner.role !== "owner" || owner.status !== "active") return null;
+    const mapped = await env.DB.prepare("SELECT subject_id, status, verified_at FROM organization_external_identities WHERE organization_id = ? AND provider = 'cloudflare_access' AND provider_subject_id = ? LIMIT 1")
+      .bind(WORKSPACE_ID, subject).first<{ subject_id: string; status: string; verified_at: string | null }>();
+    if (mapped && (mapped.subject_id !== subject || mapped.status !== "active")) return null;
+    const current = await env.DB.prepare("SELECT role, status FROM organization_memberships WHERE organization_id = ? AND subject_id = ? LIMIT 1")
+      .bind(WORKSPACE_ID, subject).first<{ role: string; status: string }>();
+    if (current && current.status !== "active") return null;
+
+    // Confirm the GitHub Owner and Cloudflare Access proofs identify the same
+    // person; a privileged GitHub session must not elevate another browser user.
+    const githubSession = await env.DB.prepare(
+      "SELECT s.access_token_ciphertext, s.access_token_iv FROM organization_sessions s JOIN organization_memberships m ON m.organization_id = s.organization_id AND m.subject_id = s.actor_subject JOIN organizations o ON o.id = s.organization_id WHERE s.organization_id = ? AND s.provider = 'github' AND s.actor_subject = ? AND s.revoked_at IS NULL AND s.expires_at > CURRENT_TIMESTAMP AND m.role = 'owner' AND m.status = 'active' AND o.status = 'active' LIMIT 1"
+    ).bind(WORKSPACE_ID, verifiedGithubIdentity.actorSubject).first<{ access_token_ciphertext: string; access_token_iv: string }>();
+    const config = getOAuthConfig(env);
+    if (!githubSession || !config) return null;
+    const githubToken = await decryptAccessToken(githubSession.access_token_ciphertext, githubSession.access_token_iv, config.clientSecret);
+    const githubEmails = await requestGitHubJson<GitHubEmail[]>("https://api.github.com/user/emails", githubToken);
+    const verifiedPrimaryEmail = Array.isArray(githubEmails)
+      ? githubEmails.find((entry) => entry.primary === true && entry.verified === true && typeof entry.email === "string")
+      : undefined;
+    if (!verifiedPrimaryEmail || verifiedPrimaryEmail.email.trim().toLowerCase() !== email) return null;
+
+    if (!mapped || !hasFreshCloudflareMembershipVerification(mapped.verified_at)) {
+      const verification = await verifyCloudflareAccountMembership(env, email);
+      if (verification.status !== "active") return null;
+    }
+    const results = await env.DB.batch([
+      env.DB.prepare("INSERT INTO organization_memberships (organization_id, subject_id, role, status, joined_at) SELECT ?, ?, 'viewer', 'active', CURRENT_TIMESTAMP WHERE EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id = ? AND subject_id = ? AND role = 'owner' AND status = 'active') ON CONFLICT(organization_id, subject_id) DO NOTHING")
+        .bind(WORKSPACE_ID, subject, WORKSPACE_ID, verifiedGithubIdentity.actorSubject),
+      env.DB.prepare("INSERT INTO organization_external_identities (organization_id, provider, provider_subject_id, subject_id, status, verified_at) SELECT ?, 'cloudflare_access', ?, ?, 'active', CURRENT_TIMESTAMP WHERE EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id = ? AND subject_id = ? AND status = 'active') AND EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id = ? AND subject_id = ? AND role = 'owner' AND status = 'active') ON CONFLICT(provider, provider_subject_id) DO UPDATE SET verified_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE organization_external_identities.organization_id = excluded.organization_id AND organization_external_identities.subject_id = excluded.subject_id AND organization_external_identities.status = 'active'")
+        .bind(WORKSPACE_ID, subject, subject, WORKSPACE_ID, subject, WORKSPACE_ID, verifiedGithubIdentity.actorSubject),
+      env.DB.prepare("INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, target_subject, details_json) SELECT ?, ?, ?, 'organization.identity.cloudflare_owner_linked', ?, ? WHERE EXISTS (SELECT 1 FROM organization_external_identities WHERE organization_id = ? AND provider = 'cloudflare_access' AND provider_subject_id = ? AND subject_id = ? AND status = 'active')")
+        .bind(crypto.randomUUID(), WORKSPACE_ID, verifiedGithubIdentity.actorSubject, subject, JSON.stringify({ provider: "cloudflare_access", verified_by: "github_organization_owner" }), WORKSPACE_ID, subject, subject, WORKSPACE_ID, verifiedGithubIdentity.actorSubject)
+    ]);
+    if (Number(results[1]?.meta?.changes ?? 0) !== 1 || Number(results[2]?.meta?.changes ?? 0) !== 1) return null;
+    const linked = await env.DB.prepare("SELECT e.subject_id, e.status AS identity_status, m.role, m.status AS membership_status FROM organization_external_identities e JOIN organization_memberships m ON m.organization_id = e.organization_id AND m.subject_id = e.subject_id WHERE e.organization_id = ? AND e.provider = 'cloudflare_access' AND e.provider_subject_id = ? LIMIT 1")
+      .bind(WORKSPACE_ID, subject).first<{ subject_id: string; identity_status: string; role: string; membership_status: string }>();
+    if (!linked || linked.subject_id !== subject || linked.identity_status !== "active" || linked.membership_status !== "active" || !["owner", "administrator", "operator", "viewer"].includes(linked.role)) return null;
+    // Linking records the verified identity pair; the live GitHub Owner session, not the Cloudflare membership row, grants Owner privileges.
+    return { workspaceId: WORKSPACE_ID, actorSubject: subject, provider: "cloudflare_access", role: linked.role as WorkspaceIdentity["role"], email,
+      ...(accessIdentity.name ? { name: accessIdentity.name } : {}) };
+  } catch { return null; }
 }
