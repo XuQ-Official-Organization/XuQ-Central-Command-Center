@@ -2548,8 +2548,7 @@ $("#access-review-create-form").addEventListener("submit", async (event) => {
     form.reset();
     $("#admin-notice").textContent = "Access review created. Decisions are recommendations and do not change membership access.";
     await loadAccessReviews();
-    if (result.id) await loadAccessReviewDetail(result.id);
-    else if (result.review && result.review.id) await loadAccessReviewDetail(result.review.id);
+    if (result.cycle && result.cycle.id) await loadAccessReviewDetail(result.cycle.id);
   } catch (error) { $("#admin-notice").textContent = error.message; }
   finally { button.disabled = false; }
 });
