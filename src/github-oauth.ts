@@ -55,6 +55,7 @@ interface SessionRow {
   expires_at: string;
   last_verified_at: string | null;
   identity_status: string;
+  membership_role: string;
   membership_status: string;
   organization_status: string;
 }
