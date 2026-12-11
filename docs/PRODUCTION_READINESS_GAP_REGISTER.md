@@ -1,19 +1,19 @@
 
-## Latest production release status — 2026-12-09
+## Historical production release snapshot — 2026-12-09 (not a current verification)
 
 Production migrations 0032 and 0033 are applied and verified. Worker version 17 (81f63c65-e7b4-480d-be01-e3af58630ff5) is deployed at 100% traffic (f92f9d29-223e-4768-a392-add43435927d) from main SHA 50c1994270b21727c11d0831dff972e38c891c6e. D1 ledger is at 0033; governance tables and single-workspace unique index are present; foreign-key check returned no violations. Existing Worker bindings and secrets were preserved. External authenticated runtime smoke tests remain pending because the connector environment cannot access the workers.dev hostname; owner must complete browser login and core acceptance checks. Do not describe the entire 224-capability product as complete. Paid AI, agent execution, automation dispatch, and external MCP remain disabled. Full evidence is in docs/PRODUCTION_RELEASE_PREFLIGHT_2026-12-09.md.
-> **LATEST LIVE RELEASE PREFLIGHT — 2026-12-09:** Current `main` HEAD is `50c1994270b21727c11d0831dff972e38c891c6e`. PRs #91, #111, #112, and #113 are merged; PRs #97 and #69 remain open and must not be merged wholesale. Exact-main CI/build/security runs `48107331923`, `48107331601`, and `48107331587` all succeeded. The current production Worker is version 16 at 100% traffic and does not contain the latest main default-deny route policy; its exact source SHA is unproven. Production D1 has 79 tables and migrations 0001–0031 applied; 0032 and 0033 are pending. Read-only checks show one organization, two active memberships, 17 projects, zero agent profiles, no foreign-key violations; full `integrity_check` was blocked by `SQLITE_AUTH`. Backup/restore verification, migrations, deployment, GitHub-owner edge reachability, and authenticated runtime acceptance remain open. See [Production Release Preflight](PRODUCTION_RELEASE_PREFLIGHT_2026-12-09.md) for exact evidence and gates. No production changes were made.
+> **HISTORICAL LIVE RELEASE PREFLIGHT — 2026-12-09 (superseded; reverify before release):** Current `main` HEAD is `50c1994270b21727c11d0831dff972e38c891c6e`. PRs #91, #111, #112, and #113 are merged; PRs #97 and #69 remain open and must not be merged wholesale. Exact-main CI/build/security runs `48107331923`, `48107331601`, and `48107331587` all succeeded. The current production Worker is version 16 at 100% traffic and does not contain the latest main default-deny route policy; its exact source SHA is unproven. Production D1 has 79 tables and migrations 0001–0031 applied; 0032 and 0033 are pending. Read-only checks show one organization, two active memberships, 17 projects, zero agent profiles, no foreign-key violations; full `integrity_check` was blocked by `SQLITE_AUTH`. Backup/restore verification, migrations, deployment, GitHub-owner edge reachability, and authenticated runtime acceptance remain open. See [Production Release Preflight](PRODUCTION_RELEASE_PREFLIGHT_2026-12-09.md) for exact evidence and gates. No production changes were made.
 
 ---
 
 # XûQ Central Command Center — Production Readiness Gap Register
 
-> **Count reconciliation — 2026-12-09:** The canonical matrix currently has 224 capability rows: 167 Partial, 57 Unverified, 0 Verified. Older audit narratives elsewhere in this document may contain dated runtime findings; do not use their old counts or commit baselines as current without revalidation. The live main HEAD at this handoff is `dcaf08bae624789daab5c3df2deba7794ecfd7d8`.
+ > **Current combined candidate reconciliation — 2026-12-10:** The feature matrix contains 224 capabilities: 177 Partial, 47 Unverified, 0 Verified. Draft PR #150 on `feat/in-app-notification-center` contains the notification, security correlation/incident and scheduled analytics candidate work. Draft PR #154 is a stacked follow-up against `main` containing PR #150 plus the shared-tenant identity, Cloudflare account-member verification, invitation onboarding, separate GitHub Owner/Cloudflare Viewer sessions, and stricter role-route policy. Neither PR is merged or deployed; PR #154 must not be merged before PR #150. Current production Worker/D1 status has not been reverified in this candidate work; Agent Lee must complete a read-only preflight before release actions. Production runtime evidence must not be inferred from candidate CI.
 
 
 **Purpose:** Consolidated, evidence-based register of the remaining work required to bring the complete XûQ Central Command Center to production readiness.  
 **Repository:** `XuQ-Official-Organization/XuQ-Central-Command-Center`  
-**Baseline branch reviewed:** `main` at `dcaf08bae624789daab5c3df2deba7794ecfd7d8` (handoff snapshot 2026-12-09)  
+**Baseline branch reviewed:** `main` at `aa12c4859aede844c8c513d609ae3bd5c3c00805` (2026-12-10 candidate base)  
 **Source of truth:** [Master Feature Catalog](MASTER_FEATURE_CATALOG.md) and [Feature Implementation Matrix](FEATURE_IMPLEMENTATION_MATRIX.md).  
 **Status:** Open work register — this document does not certify production readiness.
 
@@ -24,8 +24,8 @@ Production migrations 0032 and 0033 are applied and verified. Worker version 17 
 | Measure | Snapshot |
 |---|---:|
 | Baseline capabilities | 224 |
-| Partial | 167 |
-| Unverified | 57 |
+| Partial | 173 |
+| Unverified | 51 |
 | Verified in source matrix | 0 |
 | Domains | 20 |
 
@@ -39,7 +39,8 @@ The 224 capabilities are the committed initial baseline, not a scope ceiling. No
 - [ ] Correct the UI auth-state inconsistency where Sign in and Sign out controls appear simultaneously.
 - [ ] Resolve Cloudflare Access coverage so the intended dynamic GitHub Organization Owner authorization path is reachable; the recorded policy protected the Worker hostname and checked Cloudflare account membership.
 - [ ] Review the two Access applications associated with the Worker; determine canonical coverage and remove conflicting/overlapping policy behavior only after approval.
-- [ ] Implement and verify dynamic GitHub Organization Owner authorization, organization membership lifecycle, tenant identity, tenant isolation, and route-wide RBAC.
+- [x] Stage the shared-tenant identity candidate in draft PR #154: GitHub Organization Owner verification, Cloudflare account-member checks, pre-session invitation acceptance, separate GitHub Owner and Cloudflare Viewer role boundaries, and central route-policy enforcement.
+- [ ] Configure the least-privilege Cloudflare account-member credential only after Agent Lee confirms account scope and permission; then verify both Owner accounts, multi-user Android/desktop flows, revocation, and cross-tenant isolation.
 - [ ] Verify MFA requirements and least-privilege administrative access. The audit recorded a privileged-access/MFA concern; no settings were changed.
 - [ ] Test expiry, revocation, CSRF, unauthorized access, privilege escalation, and multi-user isolation.
 
@@ -197,8 +198,8 @@ The entries below reproduce the current matrix's per-capability status, evidence
 - **Database/integration:** Migration 0022 stores owner-scoped notification preferences; no delivery/outbox store established
 - **Security/audit:** Owner-scoped preference reads/writes; UI explicitly states email and push delivery are not configured
 - **Tests:** `tests/admin-control-plane.test.mjs` and `tests/administration.test.mjs` cover preference schema, validation, API and UI wiring
-- **Runtime/release evidence:** Preference persistence is source/test covered; no notification generation, inbox, delivery channels, retries, subscriptions or authenticated runtime acceptance.
-- **Blocker / next action:** Notification preferences exist only; global notification creation, delivery and inbox workflows remain unimplemented.
+- **Runtime/release evidence:** Preference persistence is source/test covered; task, approval, incident, announcement and Automation lifecycle notification generation plus recipient-scoped inbox are implemented; failed provider health checks emit best-effort security alerts to other active Owners/Administrators; bounded owner-scoped correlation of failed/denied audit events is available in the Security UI. Full incident response, broader event sources, external delivery channels, retries, subscriptions and authenticated runtime acceptance remain incomplete.
+- **Blocker / next action:** Recipient-scoped in-app notification and inbox workflows now exist; complete event coverage, per-user preferences, external delivery and authenticated runtime acceptance remain incomplete.
 
 #### 12. Operational Timeline — Partial
 
@@ -1207,7 +1208,7 @@ The entries below reproduce the current matrix's per-capability status, evidence
 - **Runtime/release evidence:** No real-time transport, presence, push/email delivery or authenticated production acceptance.
 - **Blocker / next action:** Persistent internal conversation foundation exists; real-time delivery and live acceptance remain incomplete.
 
-#### 110. Internal Notifications — Unverified
+#### 110. Internal Notifications — Partial
 
 - **Frontend:** —
 - **Backend/API:** —
@@ -1277,7 +1278,7 @@ The entries below reproduce the current matrix's per-capability status, evidence
 - **Runtime/release evidence:** No export, retention controls, search across all messages or authenticated production acceptance.
 - **Blocker / next action:** Immutable conversation history exists; full communication archive, search and retention governance remain incomplete.
 
-#### 117. Notification Preferences — Unverified
+#### 117. Notification Preferences — Partial
 
 - **Frontend:** —
 - **Backend/API:** —

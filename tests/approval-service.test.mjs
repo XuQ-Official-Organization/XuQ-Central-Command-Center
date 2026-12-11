@@ -23,11 +23,12 @@ const fakeEnv = (options = {}) => {
           async run() { calls.push({ sql: this.sql, values: this.values }); return { meta: { changes: options.changes ?? 1 } }; },
           async first() {
             calls.push({ sql: this.sql, values: this.values });
-            if (/FROM organization_memberships/.test(this.sql)) {
+            if (/FROM action_approvals/.test(this.sql)) return options.row ?? null;
+            if (this.sql.startsWith("SELECT 1 AS allowed FROM organization_memberships")) {
               const activeOwnerId = options.activeOwnerId ?? this.values[0];
               return this.values[1] === activeOwnerId ? { allowed: 1 } : null;
             }
-            return options.row ?? null;
+            return null;
           }
         };
         return statement;

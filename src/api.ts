@@ -14,7 +14,7 @@ import { authorizeControlPlaneChange } from "./operations/control-plane-authoriz
 import { acceptOrganizationInvitation, createOrganizationInvitation, listOrganizationInvitations, revokeOrganizationInvitation } from "./operations/organization-invitation-service";
 import { bootstrapXuqOrganization } from "./operations/organization-bootstrap-service";
 import { listActiveOrganizationMemberships, resolveActiveOrganizationMembership, resolveUniqueActiveOrganizationMembership, listOrganizationAuditEvents, listOrganizationMembers, updateOrganizationMembership } from "./operations/organization-membership-service";
-import { addTaskDependency, createManualTaskRun, createTask, listTaskDependencies, listTaskEvents, listTaskRunEvents, listTaskRuns, listTasks, updateTask, updateTaskRunStatus } from "./operations/task-service";
+import { addTaskDependency, createManualTaskRun, createTask, listTaskDependencies, listTaskEvents, listTaskRunEvents, listTaskRuns, listTasks, retryFailedTaskRun, updateTask, updateTaskRunStatus } from "./operations/task-service";
 import { getProjectImpactReport, listProjectDependencies, replaceProjectDependencies } from "./operations/project-dependency-service";
 import type { TaskPriority, TaskRunStatus, TaskStatus } from "./operations/task-service";
 import { createTaskComment, createTaskFromTemplate, createTaskTemplateFromTask, deleteTaskTemplate, listTaskComments, listTaskTemplates } from "./operations/task-enhancements-service";
@@ -23,29 +23,34 @@ import { createAgentRecoveryCase, createAgentTrustAssessment, createAgentVersion
 import type { AgentPermissionKey, AgentPermissionStatus, AgentRecoveryStatus } from "./operations/agent-governance-service";
 import type { AgentOperatingMode, AgentType, AgentStatus, AssignmentStatus } from "./operations/agent-service";
 import { serializeAuditEventsCsv } from "./operations/audit-export";
-import { backfillKnowledgeSearchIndex, createKnowledgeDocument, getKnowledgeDocument, getKnowledgeFreshnessReport, getKnowledgeSearchIndexStatus, listKnowledgeDocuments, listKnowledgeEvents, listKnowledgeVersions, restoreKnowledgeVersion, updateKnowledgeDocument, verifyKnowledgeSearchIndex } from "./operations/knowledge-service";
+import { listCorrelatedSecurityEvents } from "./operations/security-event-correlation-service";
+import { backfillKnowledgeSearchIndex, createKnowledgeDocument, createKnowledgeRelationship, deleteKnowledgeRelationship, getKnowledgeDocument, getKnowledgeFreshnessReport, getKnowledgeHistoryAnalysis, getKnowledgeRelationshipGraph, getKnowledgeSearchIndexStatus, listKnowledgeDocuments, listKnowledgeEvents, listKnowledgeVersions, restoreKnowledgeVersion, updateKnowledgeDocument, verifyKnowledgeSearchIndex } from "./operations/knowledge-service";
 import { getAnalyticsOverview, getProjectAnalytics } from "./operations/analytics-service";
 import { captureAnalyticsSnapshot, listAnalyticsSnapshots } from "./operations/analytics-snapshot-service";
 import { getMonitoringOverview } from "./operations/monitoring-service";
-import { evaluateMonitoringIncidents, listMonitoringIncidents, listMonitoringIncidentEvents, updateMonitoringIncident } from "./operations/monitoring-incident-service";
+import { addSecurityIncidentNote, assignSecurityIncident, createSecurityIncidentFromCorrelatedEvent, evaluateMonitoringIncidents, listMonitoringIncidents, listSecurityIncidents, listMonitoringIncidentEvents, updateMonitoringIncident } from "./operations/monitoring-incident-service";
 import type { MonitoringIncidentStatus } from "./operations/monitoring-incident-service";
 import { createOrchestrationPlan, listOrchestrationEvents, listOrchestrationPlans, simulateOrchestrationPlan, updateOrchestrationPlanStatus } from "./operations/orchestration-service";
 import type { OrchestrationStatus } from "./operations/orchestration-service";
-import type { KnowledgeSourceType, KnowledgeStatus } from "./operations/knowledge-service";
+import type { KnowledgeRelationshipType, KnowledgeSourceType, KnowledgeStatus } from "./operations/knowledge-service";
 import { hasBoundedJsonBody, isSameOriginJson } from "./security/request-guards";
 import { getCentralAgentContext, getCentralAgentProfile, listCentralAgentIntakes, submitCentralAgentIntake } from "./operations/central-agent-service";
 import { addAIOfficeMember, createAIOffice, createAIOfficeHandoff, listAIOfficeEvents, listAIOfficeMembers, listAIOfficeResources, listAIOffices, listAIOfficeHandoffs, linkAIOfficeResource, updateAIOfficeHandoffStatus, updateAIOfficeMemberStatus, updateAIOfficeStatus } from "./operations/ai-office-service";
 import type { AIOfficeHandoffStatus, AIOfficeMembershipStatus, AIOfficeResourceType, AIOfficeRole, AIOfficeStatus } from "./operations/ai-office-service";
 import { createConversation, listConversations, listConversationEvents, listConversationMessages, markConversationRead, sendConversationMessage, updateConversationStatus } from "./operations/messenger-service";
-import { cancelAutomationRun, createAutomationTrigger, createAutomationVersion, createAutomationWorkflow, listAutomationVersions, listAutomationEvents, listAutomationRunSteps, listAutomationRuns, listAutomationWorkflows, planAutomationRun, updateAutomationWorkflowStatus } from "./operations/automation-service";
+import { cancelAutomationRun, createAutomationTrigger, createAutomationVersion, createAutomationWorkflow, getAutomationDependencyAnalysis, getAutomationPerformanceAnalytics, getAutomationScheduleConflicts, listAutomationVersions, listAutomationEvents, listAutomationRunSteps, listAutomationRuns, listAutomationWorkflows, planAutomationRun, updateAutomationWorkflowStatus } from "./operations/automation-service";
 import type { AutomationStepInput, AutomationTriggerType, AutomationWorkflowStatus } from "./operations/automation-service";
-import { createAIModelProfile, createAIProviderConnection, createAIRoutingProfile, listAIProviderControlPlane, previewAIRoutingProfile, revokeAIProviderCredential, storeAIProviderCredential } from "./ai/providers/service";
+import { createAIModelProfile, createAIProviderConnection, createAIRoutingProfile, listAIProviderControlPlane, previewAIRoutingProfile, revokeAIProviderCredential, storeAIProviderCredential, verifyAIProviderConnection } from "./ai/providers/service";
 import { getAIProviderDefinition } from "./ai/providers/registry";
 import type { AIProviderKey } from "./ai/providers/registry";
 import type { ConversationContextType, ConversationStatus } from "./operations/messenger-service";
 import { createMCPServer, listMCPRegistry, previewMCPTool, registerMCPToolMetadata, revokeMCPServerCredential, revokeMCPServer, storeMCPServerCredential, updateMCPServerReview } from "./operations/mcp-registry-service";
 import type { MCPServerStatus, MCPToolRisk, MCPTransport, MCPTrustLevel } from "./operations/mcp-registry-service";
 import { getAdminControlPlane, updateAdminNotifications, updateAdminPreferences, updateAdminProfile } from "./operations/admin-service";
+import { completeAccessReview, createAccessReview, getAccessReview, listAccessReviews, recordAccessReviewDecision } from "./operations/access-review-service";
+import type { AccessReviewDecision, AccessReviewRole } from "./operations/access-review-service";
+import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
+import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
 import { enforceApiRateLimit } from "./security/rate-limit";
 import { buildBackupV2Envelope } from "./operations/backup-v2-export";
@@ -536,6 +541,19 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         workspaceId,
         dueAt
       });
+      try {
+        const event = await env.DB.prepare(
+          "SELECT id, event_type FROM task_events WHERE owner_id = ? AND task_id = ? AND actor_id = ? ORDER BY created_at DESC, id DESC LIMIT 1"
+        ).bind(ownerId, task.id, actorSubject).first<{ id: string; event_type: string }>();
+        if (event && (event.event_type === "task.created" || event.event_type === "task.updated")) {
+          await createTaskNotifications(env, {
+            ownerId, actorSubject, taskId: task.id, taskEventId: event.id,
+            eventType: event.event_type, title: task.title, status: task.status, priority: task.priority
+          });
+        }
+      } catch {
+        // Task creation must remain available if optional in-app notification delivery fails.
+      }
       return json({ task }, 201);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -644,6 +662,28 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     }
   }
 
+  const taskRunRetryMatch = path.match(/^\/api\/task-runs\/([\w-]+)\/retry$/);
+  if (taskRunRetryMatch && request.method === "POST") {
+    try {
+      const run = await retryFailedTaskRun(env, ownerId, actorSubject, taskRunRetryMatch[1]);
+      return json({ run });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        task_run_not_found: "Task run not found.",
+        task_run_execution_disabled: "Only manual task runs can be retried. Agent and automation execution remain disabled.",
+        task_run_retry_not_failed: "Only failed manual runs can be retried.",
+        task_run_retry_limit_reached: "The maximum of five manual attempts has been reached.",
+        task_run_task_not_found: "Task not found.",
+        task_run_task_terminal: "Completed or cancelled tasks cannot be retried."
+      };
+      const status = code === "task_run_not_found" || code === "task_run_task_not_found" ? 404
+        : code === "task_run_execution_disabled" ? 403
+        : code === "task_run_retry_not_failed" || code === "task_run_retry_limit_reached" || code === "task_run_task_terminal" ? 409 : 500;
+      return json({ error: messages[code] ?? "The failed task run could not be retried." }, status);
+    }
+  }
+
   const taskRunEventsMatch = path.match(/^\/api\/task-runs\/([\w-]+)\/events$/);
   if (taskRunEventsMatch && request.method === "GET") {
     const run = await env.DB.prepare("SELECT id FROM task_runs WHERE id = ? AND owner_id = ?")
@@ -740,6 +780,21 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     }
     try {
       const task = await updateTask(env, ownerId, actorSubject, taskMatch[1], input);
+      if (task) {
+        try {
+          const event = await env.DB.prepare(
+            "SELECT id, event_type FROM task_events WHERE owner_id = ? AND task_id = ? AND actor_id = ? ORDER BY created_at DESC, id DESC LIMIT 1"
+          ).bind(ownerId, task.id, actorSubject).first<{ id: string; event_type: string }>();
+          if (event && event.event_type === "task.updated") {
+            await createTaskNotifications(env, {
+              ownerId, actorSubject, taskId: task.id, taskEventId: event.id,
+              eventType: "task.updated", title: task.title, status: task.status, priority: task.priority
+            });
+          }
+        } catch {
+          // Task updates must remain committed if optional in-app notification delivery fails.
+        }
+      }
       return task ? json({ task }) : json({ error: "Task not found." }, 404);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -768,6 +823,13 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
   if (request.method === "POST" && path === "/api/monitoring/evaluate") {
     try {
       const result = await evaluateMonitoringIncidents(env, ownerId, actorSubject);
+      try {
+        await createMonitoringIncidentNotifications(env, {
+          ownerId, actorSubject, incidents: result.incidents
+        });
+      } catch {
+        // Monitoring evaluation must remain available if notification storage is unavailable.
+      }
       return json(result);
     } catch {
       return json({ error: "Monitoring evaluation could not be recorded. Confirm migration 0013 is available." }, 503);
@@ -787,8 +849,20 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid incident status is required." }, 400);
     try {
+      const previous = await env.DB.prepare(
+        "SELECT id, issue_code, severity, status, summary FROM monitoring_incidents WHERE id = ? AND owner_id = ?"
+      ).bind(monitoringIncidentMatch[1], ownerId).first<{ id: string; issue_code: string; severity: string; status: string; summary: string }>();
       const incident = await updateMonitoringIncident(env, ownerId, actorSubject,
         monitoringIncidentMatch[1], cleanText(body.status, 20) as MonitoringIncidentStatus);
+      if (incident && previous && incident.status !== previous.status) {
+        try {
+          await createMonitoringIncidentStatusNotifications(env, {
+            ownerId, actorSubject, incident, previousStatus: previous.status
+          });
+        } catch {
+          // Incident state and its append-only event remain authoritative if optional notifications fail.
+        }
+      }
       return incident ? json({ incident }) : json({ error: "Monitoring incident not found." }, 404);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -1058,6 +1132,30 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     }
   }
 
+
+  const aiProviderVerifyMatch = path.match(/^\/api\/ai-provider-connections\/([\w-]+)\/verify$/);
+  if (aiProviderVerifyMatch && request.method === "POST") {
+    const connectionId = aiProviderVerifyMatch[1];
+    const target = await env.DB.prepare("SELECT id FROM ai_provider_connections WHERE id = ? AND owner_id = ?")
+      .bind(connectionId, ownerId).first<{ id: string }>();
+    if (!target) return json({ error: "AI provider connection not found." }, 404);
+    const blocked = await authorizeCredentialChange("ai_provider.connection.verify", "ai_provider_connection", connectionId);
+    if (blocked) return blocked;
+    try {
+      const verification = await verifyAIProviderConnection(env, ownerId, actorSubject, connectionId);
+      return json({ verification });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        ai_provider_connection_not_found: "AI provider connection not found.",
+        ai_provider_verification_unsupported: "Cloudflare Workers AI verification requires its separately authorized Worker binding.",
+        ai_provider_custom_endpoint_verification_unsupported: "Custom provider endpoints are not contacted by credential verification.",
+        ai_provider_credential_invalid: "The stored provider credential is invalid."
+      };
+      return json({ error: messages[code] ?? "The provider credential could not be verified." }, 400);
+    }
+  }
+
   if (request.method === "POST" && path === "/api/ai-model-profiles") {
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid AI model profile is required." }, 400);
@@ -1123,6 +1221,11 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     return preview ? json({ preview }) : json({ error: "AI routing profile not found." }, 404);
   }
 
+  if (request.method === "GET" && path === "/api/automations/analytics") {
+    const requestedDays = Number(new URL(request.url).searchParams.get("days") ?? 30);
+    return json(await getAutomationPerformanceAnalytics(env, ownerId, requestedDays));
+  }
+
   if (request.method === "GET" && path === "/api/automations") {
     return json({ workflows: await listAutomationWorkflows(env, ownerId) });
   }
@@ -1138,6 +1241,16 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         description: cleanText(body.description, 2001),
         steps
       });
+      try {
+        await createAutomationNotifications(env, {
+          ownerId, actorSubject, eventKey: "workflow:" + String(workflow.id) + ":created",
+          eventType: "automation.workflow.created", targetType: "automation_workflow",
+          targetId: String(workflow.id), title: "Automation workflow created",
+          message: String(workflow.name ?? "A new automation workflow was created.")
+        });
+      } catch {
+        // Workflow creation must remain committed if optional notification delivery fails.
+      }
       return json({ workflow }, 201);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -1181,6 +1294,16 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     if (!body) return json({ error: "A valid dry-run planning request is required." }, 400);
     try {
       const run = await planAutomationRun(env, ownerId, actorSubject, automationRunsMatch[1], cleanText(body.idempotency_key, 129));
+      try {
+        await createAutomationNotifications(env, {
+          ownerId, actorSubject, eventKey: "run:" + String(run.id) + ":planned",
+          eventType: "automation.run.planned", targetType: "automation_run",
+          targetId: String(run.id), title: "Automation dry-run planned",
+          message: "A dry-run plan was recorded. No workflow steps were executed."
+        });
+      } catch {
+        // Dry-run planning must remain committed if optional notification delivery fails.
+      }
       return json({ run }, 201);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -1253,6 +1376,19 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     if (!body) return json({ error: "A valid workflow status is required." }, 400);
     try {
       const workflow = await updateAutomationWorkflowStatus(env, ownerId, actorSubject, automationStatusMatch[1], cleanText(body.status, 20) as AutomationWorkflowStatus);
+      if (workflow) {
+        try {
+          await createAutomationNotifications(env, {
+            ownerId, actorSubject,
+            eventKey: "workflow:" + String(workflow.id) + ":status:" + String(workflow.status) + ":" + String(workflow.updated_at ?? ""),
+            eventType: "automation.workflow.status.changed", targetType: "automation_workflow",
+            targetId: String(workflow.id), title: "Automation workflow status changed",
+            message: String(workflow.name ?? workflow.id) + " · " + String(workflow.status)
+          });
+        } catch {
+          // Workflow status changes must remain committed if optional notification delivery fails.
+        }
+      }
       return workflow ? json({ workflow }) : json({ error: "Automation workflow not found." }, 404);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -1265,6 +1401,27 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     }
   }
 
+  const automationDependencyAnalysisMatch = path.match(/^\/api\/automations\/([\w-]+)\/dependency-analysis$/);
+  if (automationDependencyAnalysisMatch && request.method === "GET") {
+    try { return json(await getAutomationDependencyAnalysis(env, ownerId, automationDependencyAnalysisMatch[1])); }
+    catch (error) {
+      if (error instanceof Error && error.message === "automation_workflow_not_found") return json({ error: "Automation workflow not found." }, 404);
+      return json({ error: "Workflow dependencies could not be analyzed." }, 400);
+    }
+  }
+
+  const automationScheduleConflictsMatch = path.match(/^\/api\/automations\/([\w-]+)\/schedule-conflicts$/);
+  if (automationScheduleConflictsMatch && request.method === "GET") {
+    try {
+      return json(await getAutomationScheduleConflicts(env, ownerId, automationScheduleConflictsMatch[1]));
+    } catch (error) {
+      if (error instanceof Error && error.message === "automation_workflow_not_found") {
+        return json({ error: "Automation workflow not found." }, 404);
+      }
+      return json({ error: "Schedule conflicts could not be analyzed." }, 500);
+    }
+  }
+
   const automationTriggersMatch = path.match(/^\/api\/automations\/([\w-]+)\/triggers$/);
   if (automationTriggersMatch && request.method === "POST") {
     const body = await readSmallJson(request);
@@ -1273,12 +1430,23 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       const trigger = await createAutomationTrigger(env, ownerId, actorSubject, automationTriggersMatch[1],
         cleanText(body.trigger_type, 20) as AutomationTriggerType,
         body.config && typeof body.config === "object" && !Array.isArray(body.config) ? body.config as Record<string, unknown> : {});
+      try {
+        await createAutomationNotifications(env, {
+          ownerId, actorSubject, eventKey: "trigger:" + String(trigger.id) + ":created",
+          eventType: "automation.trigger.created", targetType: "automation_trigger",
+          targetId: String(trigger.id), title: "Automation trigger recorded",
+          message: String(trigger.trigger_type ?? "manual") + " trigger recorded; execution remains disabled."
+        });
+      } catch {
+        // Trigger creation must remain committed if optional notification delivery fails.
+      }
       return json({ trigger }, 201);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
       const messages: Record<string, string> = {
         automation_trigger_invalid: "Choose manual, schedule, or event trigger type.",
         automation_trigger_config_invalid: "Trigger configuration must be 2,000 characters or fewer.",
+        automation_schedule_config_invalid: "Schedule triggers require a valid daily, weekly, or monthly UTC recurrence definition.",
         automation_workflow_not_found: "Automation workflow not found."
       };
       return json({ error: messages[code] ?? "The disabled trigger could not be recorded." }, 400);
@@ -1297,6 +1465,18 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
   if (automationRunCancelMatch && request.method === "POST") {
     try {
       const run = await cancelAutomationRun(env, ownerId, actorSubject, automationRunCancelMatch[1]);
+      if (run && run.status === "cancelled") {
+        try {
+          await createAutomationNotifications(env, {
+            ownerId, actorSubject, eventKey: "run:" + String(run.id) + ":cancelled",
+            eventType: "automation.run.cancelled", targetType: "automation_run",
+            targetId: String(run.id), title: "Automation dry-run cancelled",
+            message: "The planned dry-run was cancelled. No workflow steps were executed."
+          });
+        } catch {
+          // Run cancellation must remain committed if optional notification delivery fails.
+        }
+      }
       return run ? json({ run }) : json({ error: "Automation run not found." }, 404);
     } catch {
       return json({ error: "The automation run changed in another request. Refresh and try again." }, 409);
@@ -1977,6 +2157,45 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     }
   }
 
+  if (request.method === "GET" && path === "/api/knowledge/history-analysis") {
+    const requestedDays = Number(new URL(request.url).searchParams.get("days") ?? 30);
+    return json({ analysis: await getKnowledgeHistoryAnalysis(env, ownerId, requestedDays) });
+  }
+
+  if (request.method === "GET" && path === "/api/knowledge/graph") {
+    return json({ graph: await getKnowledgeRelationshipGraph(env, ownerId) });
+  }
+
+  if (request.method === "POST" && path === "/api/knowledge/relationships") {
+    const body = await readSmallJson(request, 4096);
+    if (!body) return json({ error: "A valid Knowledge relationship is required." }, 400);
+    try {
+      const relationship = await createKnowledgeRelationship(env, ownerId, actorSubject, {
+        sourceDocumentId: cleanText(body.source_document_id, 128),
+        targetDocumentId: cleanText(body.target_document_id, 128),
+        relationshipType: cleanText(body.relationship_type, 32) as KnowledgeRelationshipType,
+        description: cleanText(body.description, 501)
+      });
+      return json({ relationship }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        knowledge_relationship_type_invalid: "Choose a supported relationship type.",
+        knowledge_relationship_documents_invalid: "Choose two different Knowledge documents.",
+        knowledge_relationship_description_invalid: "Relationship description must be 500 characters or fewer.",
+        knowledge_document_not_found: "Both documents must exist in your workspace."
+      };
+      const status = code === "knowledge_document_not_found" ? 404 : 400;
+      return json({ error: messages[code] ?? "The Knowledge relationship could not be created." }, status);
+    }
+  }
+
+  const knowledgeRelationshipMatch = path.match(/^\/api\/knowledge\/relationships\/([\w-]+)$/);
+  if (knowledgeRelationshipMatch && request.method === "DELETE") {
+    const removed = await deleteKnowledgeRelationship(env, ownerId, actorSubject, knowledgeRelationshipMatch[1]);
+    return removed ? json({ deleted: true }) : json({ error: "Knowledge relationship not found." }, 404);
+  }
+
   if (request.method === "GET" && path === "/api/knowledge") {
     try {
       const query = cleanText(url.searchParams.get("q"), 121);
@@ -2096,6 +2315,107 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     return json({ providers: listProviderDefinitions() });
   }
 
+  if (request.method === "GET" && path === "/api/announcements") {
+    const canManage = actorRole === "owner" || actorRole === "administrator";
+    try {
+      return json({ announcements: await listAnnouncements(env, ownerId, canManage), can_manage: canManage });
+    } catch {
+      return json({ error: "Announcements are unavailable until migration 0037 is applied." }, 503);
+    }
+  }
+
+  if (request.method === "POST" && path === "/api/announcements") {
+    if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request, 12000);
+    if (!body) return json({ error: "A valid announcement is required." }, 400);
+    try {
+      const announcement = await createAnnouncement(
+        env, ownerId, actorSubject, cleanText(body.title, 160), cleanText(body.body, 4000)
+      );
+      return json({ announcement }, 201);
+    } catch {
+      return json({ error: "The announcement draft could not be created." }, 400);
+    }
+  }
+
+  const announcementEventsMatch = path.match(/^\/api\/announcements\/([\w-]+)\/events$/);
+  if (announcementEventsMatch && request.method === "GET") {
+    const announcement = await env.DB.prepare(
+      "SELECT id FROM organization_announcements WHERE id = ? AND owner_id = ?"
+    ).bind(announcementEventsMatch[1], ownerId).first<{ id: string }>();
+    if (!announcement) return json({ error: "Announcement not found." }, 404);
+    return json({ events: await listAnnouncementEvents(env, ownerId, announcement.id) });
+  }
+
+  const announcementActionMatch = path.match(/^\/api\/announcements\/([\w-]+)\/(publish|archive)$/);
+  if (announcementActionMatch && request.method === "POST") {
+    if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    try {
+      const announcement = announcementActionMatch[2] === "publish"
+        ? await publishAnnouncement(env, ownerId, actorSubject, announcementActionMatch[1]!)
+        : await archiveAnnouncement(env, ownerId, actorSubject, announcementActionMatch[1]!);
+      if (!announcement) return json({ error: "The announcement is not in a state that allows this action." }, 409);
+      if (announcementActionMatch[2] === "publish") {
+        try {
+          await createAnnouncementNotifications(env, {
+            ownerId, actorSubject, announcementId: announcement.id,
+            title: announcement.title, body: announcement.body
+          });
+        } catch {
+          // Publishing remains committed if optional in-app delivery is unavailable.
+        }
+      }
+      return json({ announcement });
+    } catch {
+      return json({ error: "The announcement action could not be completed." }, 400);
+    }
+  }
+
+  const announcementMatch = path.match(/^\/api\/announcements\/([\w-]+)$/);
+  if (announcementMatch && request.method === "PATCH") {
+    if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request, 12000);
+    if (!body) return json({ error: "A valid announcement update is required." }, 400);
+    try {
+      const announcement = await updateAnnouncement(
+        env, ownerId, actorSubject, announcementMatch[1]!,
+        cleanText(body.title, 160), cleanText(body.body, 4000)
+      );
+      return announcement
+        ? json({ announcement })
+        : json({ error: "Only a draft announcement can be edited." }, 409);
+    } catch {
+      return json({ error: "The announcement draft could not be updated." }, 400);
+    }
+  }
+
+  if (request.method === "GET" && path === "/api/notifications") {
+    try {
+      return json(await listInAppNotifications(env, ownerId, actorSubject));
+    } catch {
+      return json({ error: "Notifications are unavailable until migration 0036 is applied." }, 503);
+    }
+  }
+
+  if (request.method === "POST" && path === "/api/notifications/read-all") {
+    try {
+      const updated = await markAllInAppNotificationsRead(env, ownerId, actorSubject);
+      return json({ ok: true, updated });
+    } catch {
+      return json({ error: "Notifications could not be marked as read." }, 503);
+    }
+  }
+
+  const notificationReadMatch = path.match(/^\/api\/notifications\/([\w-]+)\/read$/);
+  if (notificationReadMatch && request.method === "POST") {
+    try {
+      const changed = await markInAppNotificationRead(env, ownerId, actorSubject, notificationReadMatch[1]!);
+      return json({ ok: true, changed });
+    } catch {
+      return json({ error: "Notification could not be marked as read." }, 503);
+    }
+  }
+
   if (request.method === "GET" && path === "/api/approvals") {
     const result = await env.DB.prepare(
       "SELECT id, requester_id, approver_id, action, target_type, target_id, provider_key, risk_level, environment, justification, status, requested_at, decided_at, expires_at, consumed_at, consumed_by, decision_reason FROM action_approvals WHERE owner_id = ? ORDER BY requested_at DESC LIMIT 100"
@@ -2136,7 +2456,16 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         "SELECT id FROM action_approvals WHERE owner_id = ? AND requester_id = ? AND action = ? AND target_type = ? AND target_id = ? AND provider_key IS ? AND risk_level = ? AND environment = ? AND status = 'pending' AND expires_at > ? ORDER BY requested_at DESC LIMIT 1"
       ).bind(ownerId, actorSubject, action, targetType, targetId, providerKey, riskLevel, environment, nowIso)
         .first<{ id: string }>();
-      if (existingPending) return json({ id: existingPending.id, status: "pending", reused: true });
+      if (existingPending) {
+        try {
+          await createApprovalNotifications(env, {
+            ownerId, requesterSubject: actorSubject, approvalId: existingPending.id, action, targetType, targetId
+          });
+        } catch {
+          // Retry notification delivery without changing the pending approval.
+        }
+        return json({ id: existingPending.id, status: "pending", reused: true });
+      }
 
       const providerConnectionApproval =
         action === "provider.connection.create" &&
@@ -2155,6 +2484,13 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         justification: cleanText(body.justification, 500),
         ...(providerConnectionApproval ? { ttlMs: 30 * 60 * 1000 } : {})
       });
+      try {
+        await createApprovalNotifications(env, {
+          ownerId, requesterSubject: actorSubject, approvalId: id, action, targetType, targetId
+        });
+      } catch {
+        // Notification delivery is best-effort and must never block approval creation.
+      }
       return json({ id, status: "pending", reused: false }, 201);
     } catch (error) {
       return json({ error: error instanceof Error && error.message === "approval_request_invalid" ? "Complete the action and target details." : "The approval request could not be created." }, 400);
@@ -2484,8 +2820,8 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
   if (checkConnectionMatch && request.method === "POST") {
     if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
     const connection = await env.DB.prepare(
-      "SELECT id, provider_key, external_account_id, credential_ref FROM provider_connections WHERE id = ? AND owner_id = ?"
-    ).bind(checkConnectionMatch[1], ownerId).first<{ id: string; provider_key: string; external_account_id: string; credential_ref: string | null }>();
+      "SELECT id, provider_key, display_name, external_account_id, credential_ref FROM provider_connections WHERE id = ? AND owner_id = ?"
+    ).bind(checkConnectionMatch[1], ownerId).first<{ id: string; provider_key: string; display_name: string; external_account_id: string; credential_ref: string | null }>();
     if (!connection) return json({ error: "Provider connection not found." }, 404);
     const context = {
       ownerId, connectionId: connection.id, providerKey: connection.provider_key,
@@ -2533,6 +2869,21 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
       ).bind(crypto.randomUUID(), ownerId, actorSubject, "provider.connection.health_check", "provider_connection", connection.id, connection.provider_key, health.status === "connected" ? "succeeded" : "failed", JSON.stringify({ status: health.status, message_code: health.messageCode ?? null }))
     ]);
+    if (health.status !== "connected") {
+      try {
+        const day = String(health.checkedAt).slice(0, 10);
+        await createSecurityEventNotifications(env, {
+          ownerId, actorSubject,
+          eventKey: "provider-health:" + connection.id + ":" + String(health.messageCode ?? health.status) + ":" + day,
+          eventType: "security.provider_connection.health_check_failed",
+          targetType: "provider_connection", targetId: connection.id,
+          title: "Provider connection check failed",
+          message: connection.display_name + " (" + connection.provider_key + ") failed its health check. Review the connection and credential status."
+        });
+      } catch {
+        // Security notification delivery is best-effort; the audit record remains authoritative.
+      }
+    }
     return json({ status: health.status, checked_at: health.checkedAt });
   }
 
@@ -2753,6 +3104,142 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       "SELECT id, actor_id, action, target_type, target_id, provider_key, result, correlation_id, created_at FROM audit_events WHERE owner_id = ? ORDER BY created_at DESC, id DESC LIMIT 50"
     ).bind(ownerId).all<Record<string, unknown>>();
     return json({ events: result.results });
+  }
+
+  if (request.method === "GET" && path === "/api/security/events") {
+    const requestedHours = Number(url.searchParams.get("window_hours") ?? 24);
+    const requestedMinimum = Number(url.searchParams.get("minimum_events") ?? 3);
+    if (!Number.isSafeInteger(requestedHours) || requestedHours < 1 || requestedHours > 168 ||
+        !Number.isSafeInteger(requestedMinimum) || requestedMinimum < 2 || requestedMinimum > 20) {
+      return json({ error: "Choose a correlation window from 1 to 168 hours and a minimum event count from 2 to 20." }, 400);
+    }
+    try {
+      const events = await listCorrelatedSecurityEvents(env, ownerId, requestedHours, requestedMinimum);
+      return json({ events, window_hours: requestedHours, minimum_events: requestedMinimum });
+    } catch {
+      return json({ error: "Correlated security events are unavailable until the audit schema is ready." }, 503);
+    }
+  }
+
+  if (request.method === "GET" && path === "/api/security/incidents") {
+    try {
+      return json({ incidents: await listSecurityIncidents(env, ownerId) });
+    } catch {
+      return json({ error: "Security incident records are unavailable. Confirm monitoring incident migration 0013 is applied." }, 503);
+    }
+  }
+
+  if (request.method === "POST" && path === "/api/security/incidents") {
+    if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A correlated security event is required to open an incident." }, 400);
+    const result = body.result === "failed" || body.result === "denied" ? body.result : "";
+    const action = cleanText(body.action, 120);
+    const targetType = cleanText(body.target_type, 100);
+    const targetId = body.target_id === null || body.target_id === undefined ? null : cleanText(body.target_id, 240);
+    const providerKey = body.provider_key === null || body.provider_key === undefined ? null : cleanText(body.provider_key, 64);
+    const windowHours = Number(body.window_hours ?? 24);
+    const minimumEvents = Number(body.minimum_events ?? 3);
+    if (!result || !action || !targetType) return json({ error: "The source event action, target type and failed/denied result are required." }, 400);
+    try {
+      const incident = await createSecurityIncidentFromCorrelatedEvent(env, ownerId, actorSubject, {
+        action, target_type: targetType, target_id: targetId, provider_key: providerKey,
+        result, window_hours: windowHours, minimum_events: minimumEvents
+      });
+      try {
+        await createMonitoringIncidentNotifications(env, { ownerId, actorSubject, incidents: [incident] });
+      } catch {
+        // Incident and append-only evidence remain authoritative if optional notification delivery fails.
+      }
+      return json({ incident }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        security_incident_correlation_bounds_invalid: "Choose a correlation window from 1 to 168 hours and a minimum event count from 2 to 20.",
+        security_incident_source_not_correlated: "This event group no longer meets the selected correlation threshold. Refresh the Security view and retry.",
+        security_incident_create_failed: "The security incident could not be recorded."
+      };
+      return json({ error: messages[code] ?? "The security incident could not be created." }, code === "security_incident_source_not_correlated" ? 409 : 400);
+    }
+  }
+
+  const securityIncidentEventsMatch = path.match(/^\/api\/security\/incidents\/([\w-]+)\/events$/);
+  if (securityIncidentEventsMatch && request.method === "GET") {
+    const incident = await env.DB.prepare("SELECT id FROM monitoring_incidents WHERE id = ? AND owner_id = ? AND issue_code LIKE 'security:%'")
+      .bind(securityIncidentEventsMatch[1], ownerId).first<{ id: string }>();
+    if (!incident) return json({ error: "Security incident not found." }, 404);
+    return json({ events: await listMonitoringIncidentEvents(env, ownerId, incident.id) });
+  }
+
+  const securityIncidentAssignMatch = path.match(/^\/api\/security\/incidents\/([\w-]+)\/assign$/);
+  if (securityIncidentAssignMatch && request.method === "POST") {
+    if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request);
+    if (!body || !Object.prototype.hasOwnProperty.call(body, "assigned_to_subject")) {
+      return json({ error: "Choose an active workspace member or null to unassign." }, 400);
+    }
+    const assignee = body.assigned_to_subject === null || body.assigned_to_subject === ""
+      ? null : cleanText(body.assigned_to_subject, 256);
+    if (body.assigned_to_subject && !assignee) return json({ error: "The assignee identity is invalid." }, 400);
+    try {
+      const incident = await assignSecurityIncident(env, ownerId, actorSubject, securityIncidentAssignMatch[1], assignee);
+      return incident ? json({ incident }) : json({ error: "Security incident not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        security_incident_assignee_not_active: "The assignee must be an active member of this workspace.",
+        security_incident_assignment_closed: "Resolved security incidents cannot be reassigned.",
+        security_incident_assignment_conflict: "The incident changed in another request. Refresh and retry."
+      };
+      return json({ error: messages[code] ?? "The security incident assignment could not be updated." }, code === "security_incident_assignment_conflict" ? 409 : 400);
+    }
+  }
+
+  const securityIncidentNoteMatch = path.match(/^\/api\/security\/incidents\/([\w-]+)\/notes$/);
+  if (securityIncidentNoteMatch && request.method === "POST") {
+    if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request);
+    const rawNote = body && typeof body.note === "string" ? body.note.trim() : "";
+    if (rawNote.length > 2000) return json({ error: "Investigation notes must be 2,000 characters or fewer." }, 400);
+    const note = rawNote ? cleanText(rawNote, 2000) : "";
+    if (!note) return json({ error: "Enter an investigation note of up to 2,000 characters." }, 400);
+    try {
+      const event = await addSecurityIncidentNote(env, ownerId, actorSubject, securityIncidentNoteMatch[1], note);
+      return event ? json({ event }, 201) : json({ error: "Security incident not found." }, 404);
+    } catch {
+      return json({ error: "The investigation note could not be recorded." }, 400);
+    }
+  }
+
+  const securityIncidentMatch = path.match(/^\/api\/security\/incidents\/([\w-]+)$/);
+  if (securityIncidentMatch && request.method === "PATCH") {
+    if (!isSameOriginJson(request, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request);
+    if (!body || !["acknowledged", "resolved"].includes(String(body.status))) {
+      return json({ error: "Choose acknowledged or resolved for the security incident." }, 400);
+    }
+    const previous = await env.DB.prepare(
+      "SELECT id, issue_code, severity, status, summary FROM monitoring_incidents WHERE id = ? AND owner_id = ? AND issue_code LIKE 'security:%'"
+    ).bind(securityIncidentMatch[1], ownerId).first<{ id: string; issue_code: string; severity: string; status: string; summary: string }>();
+    if (!previous) return json({ error: "Security incident not found." }, 404);
+    try {
+      const incident = await updateMonitoringIncident(env, ownerId, actorSubject, securityIncidentMatch[1], body.status as MonitoringIncidentStatus);
+      if (incident && incident.status !== previous.status) {
+        try {
+          await createMonitoringIncidentStatusNotifications(env, { ownerId, actorSubject, incident, previousStatus: previous.status });
+        } catch {
+          // Security incident state and event history remain authoritative if notification delivery fails.
+        }
+      }
+      return incident ? json({ incident }) : json({ error: "Security incident not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        monitoring_incident_transition_invalid: "That security incident status transition is not allowed.",
+        monitoring_incident_status_conflict: "The security incident changed in another request. Refresh and retry."
+      };
+      return json({ error: messages[code] ?? "The security incident could not be updated." }, 409);
+    }
   }
 
   if (request.method === "GET" && path === "/api/security/credential-vault-status") {
@@ -3123,14 +3610,94 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
 
   if (request.method === "PATCH" && path === "/api/admin/notifications") {
     const body = await readSmallJson(request);
-    if (!body || [body.tasks, body.approvals, body.security, body.automation].some((value) => typeof value !== "boolean")) return json({ error: "All in-app notification settings must be boolean values." }, 400);
+    if (!body || [body.tasks, body.approvals, body.security, body.automation, body.announcements].some((value) => typeof value !== "boolean")) return json({ error: "All in-app notification settings must be boolean values." }, 400);
     try {
       const notifications = await updateAdminNotifications(env, ownerId, actorSubject, {
         tasks: body.tasks === true, approvals: body.approvals === true,
-        security: body.security === true, automation: body.automation === true
+        security: body.security === true, automation: body.automation === true,
+        announcements: body.announcements === true
       });
       return json({ notifications });
     } catch { return json({ error: "Notification preferences could not be saved." }, 400); }
+  }
+
+
+  if (request.method === "GET" && path === "/api/admin/access-reviews") {
+    try {
+      return json({ reviews: await listAccessReviews(env, ownerId, actorSubject) });
+    } catch {
+      return json({ error: "Access reviews require an active Owner or Administrator membership." }, 403);
+    }
+  }
+
+  if (request.method === "POST" && path === "/api/admin/access-reviews") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid access review title is required." }, 400);
+    try {
+      const review = await createAccessReview(env, ownerId, actorSubject, {
+        title: cleanText(body.title, 161),
+        dueAt: typeof body.due_at === "string" ? cleanText(body.due_at, 80) : null
+      });
+      return json(review, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      return json({
+        error: code === "access_review_title_invalid" ? "Enter a title of 1–160 characters."
+          : code === "access_review_due_date_invalid" ? "Choose a valid review due date."
+          : code === "access_review_member_limit_exceeded" ? "This workspace has more than 500 memberships; split the review into smaller governed scopes."
+          : code === "access_review_no_members" ? "No reviewable workspace memberships were found."
+          : "Access review creation requires an active Owner or Administrator membership."
+      }, code === "access_review_permission_denied" ? 403 : 400);
+    }
+  }
+
+  const accessReviewDetailMatch = path.match(/^\/api\/admin\/access-reviews\/([\w-]+)$/);
+  if (request.method === "GET" && accessReviewDetailMatch) {
+    try {
+      const review = await getAccessReview(env, ownerId, actorSubject, accessReviewDetailMatch[1]!);
+      return review ? json(review) : json({ error: "Access review not found." }, 404);
+    } catch {
+      return json({ error: "Access reviews require an active Owner or Administrator membership." }, 403);
+    }
+  }
+
+  const accessReviewDecisionMatch = path.match(/^\/api\/admin\/access-reviews\/([\w-]+)\/items\/([\w-]+)$/);
+  if (request.method === "PATCH" && accessReviewDecisionMatch) {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid access review decision is required." }, 400);
+    try {
+      await recordAccessReviewDecision(env, ownerId, actorSubject,
+        accessReviewDecisionMatch[1]!, accessReviewDecisionMatch[2]!, {
+          decision: cleanText(body.decision, 20) as AccessReviewDecision,
+          decisionRole: body.decision_role == null ? null : cleanText(body.decision_role, 20) as AccessReviewRole,
+          notes: cleanText(body.notes, 1001)
+        });
+      const review = await getAccessReview(env, ownerId, actorSubject, accessReviewDecisionMatch[1]!);
+      return review ? json(review) : json({ error: "Access review not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      return json({
+        error: code === "access_review_item_not_found_or_closed" ? "This review item is unavailable or its review is already complete."
+          : code === "access_review_notes_invalid" ? "Review notes must be 1,000 characters or fewer."
+          : code === "access_review_decision_role_invalid" ? "Choose a valid role only when recommending a role change."
+          : "Access review decisions require an active Owner or Administrator membership."
+      }, code === "access_review_permission_denied" ? 403 : 400);
+    }
+  }
+
+  const accessReviewCompleteMatch = path.match(/^\/api\/admin\/access-reviews\/([\w-]+)\/complete$/);
+  if (request.method === "POST" && accessReviewCompleteMatch) {
+    try {
+      await completeAccessReview(env, ownerId, actorSubject, accessReviewCompleteMatch[1]!);
+      const review = await getAccessReview(env, ownerId, actorSubject, accessReviewCompleteMatch[1]!);
+      return review ? json(review) : json({ error: "Access review not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      return json({
+        error: code === "access_review_incomplete_or_not_found" ? "Resolve every review item before completion."
+          : "Only an active Owner can complete an access review."
+      }, code === "access_review_owner_required" ? 403 : 409);
+    }
   }
 
   return json({ error: "Not found." }, 404);

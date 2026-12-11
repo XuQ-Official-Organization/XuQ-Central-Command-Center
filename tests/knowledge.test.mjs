@@ -262,3 +262,176 @@ test("Knowledge freshness report scopes both aggregate counts and review queue t
   assert.ok(calls.every((call) => call.bindings.includes("owner-1")));
 });
 
+
+
+test("Knowledge relationship graph is bounded, owner-scoped, and excludes edges outside its visible node set", async () => {
+  const source = await readFile(new URL("../src/operations/knowledge-service.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const service = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+  const queries = [];
+  const env = { DB: { prepare(sql) {
+    return {
+      bind(...values) { queries.push({ sql, values }); return this; },
+      async all() {
+        if (sql.includes("FROM knowledge_documents WHERE owner_id")) {
+          return { results: Array.from({ length: 201 }, (_, index) => ({
+            id: "doc-" + (index + 1), title: "Document " + (index + 1), status: "published",
+            source_type: "note", updated_at: "2026-12-11"
+          })) };
+        }
+        return { results: Array.from({ length: 501 }, (_, index) => ({
+          id: "edge-" + index, source_document_id: "doc-1", source_title: "Document 1",
+          target_document_id: index < 500 ? "doc-2" : "doc-201", target_title: "Target",
+          relationship_type: "related", description: "", created_at: "2026-12-11"
+        })) };
+      }
+    };
+  } } };
+  const graph = await service.getKnowledgeRelationshipGraph(env, "owner-graph", 999, 999);
+  assert.equal(graph.nodes.length, 200);
+  assert.equal(graph.edges.length, 500);
+  assert.equal(graph.nodes_truncated, true);
+  assert.equal(graph.edges_truncated, true);
+  assert.ok(queries.every((query) => query.values[0] === "owner-graph"));
+  assert.deepEqual(queries.map((query) => query.values[1]), [201, 501]);
+  assert.ok(queries[1].sql.includes("source.owner_id = r.owner_id"));
+  assert.ok(queries[1].sql.includes("target.owner_id = r.owner_id"));
+  assert.ok(graph.edges.every((edge) => edge.target_document_id !== "doc-201"));
+});
+
+test("Knowledge relationships validate endpoints and atomically append audit events on create and delete", async () => {
+  const source = await readFile(new URL("../src/operations/knowledge-service.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const service = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+  const batches = [];
+  const queries = [];
+  const env = { DB: {
+    prepare(sql) {
+      const query = { sql, values: [] };
+      return {
+        sql,
+        bind(...values) { query.values = values; queries.push(query); return this; },
+        async first() {
+          if (sql.startsWith("SELECT id FROM knowledge_documents")) return { id: query.values[0] };
+          if (sql.startsWith("SELECT id, source_document_id")) return {
+            id: query.values[0], source_document_id: "doc-a", target_document_id: "doc-b",
+            relationship_type: "supports", description: "Evidence link"
+          };
+          return null;
+        }
+      };
+    },
+    async batch(statements) { batches.push(statements); return statements.map(() => ({ meta: { changes: 1 } })); }
+  } };
+  const created = await service.createKnowledgeRelationship(env, "owner-graph", "actor-1", {
+    sourceDocumentId: "doc-a", targetDocumentId: "doc-b", relationshipType: "supports", description: " Evidence link "
+  });
+  assert.equal(created.source_document_id, "doc-a");
+  assert.equal(created.description, "Evidence link");
+  assert.equal(batches[0].length, 3);
+  assert.ok(batches[0][0].sql.includes("INSERT INTO knowledge_relationships"));
+  assert.ok(batches[0][1].sql.includes("knowledge.relationship.created"));
+  assert.ok(batches[0][2].sql.includes("knowledge.relationship.created"));
+  assert.ok(queries.every((query) => query.values.includes("owner-graph")));
+  await assert.rejects(service.createKnowledgeRelationship(env, "owner-graph", "actor-1", {
+    sourceDocumentId: "doc-a", targetDocumentId: "doc-a", relationshipType: "related"
+  }), /knowledge_relationship_documents_invalid/);
+  await assert.rejects(service.createKnowledgeRelationship(env, "owner-graph", "actor-1", {
+    sourceDocumentId: "doc-a", targetDocumentId: "doc-b", relationshipType: "executes"
+  }), /knowledge_relationship_type_invalid/);
+  const removed = await service.deleteKnowledgeRelationship(env, "owner-graph", "actor-1", created.id);
+  assert.equal(removed, true);
+  assert.equal(batches[1].length, 3);
+  assert.ok(batches[1][0].sql.includes("knowledge.relationship.deleted"));
+  assert.ok(batches[1][2].sql.includes("DELETE FROM knowledge_relationships WHERE id = ? AND owner_id = ?"));
+});
+
+test("Knowledge relationship graph API, role policy, and UI remain owner-scoped and auditable", async () => {
+  const [api, policy, html, app, appSource, migration] = await Promise.all([
+    readFile(new URL("../src/api.ts", import.meta.url), "utf8"),
+    readFile(new URL("../src/security/workspace-route-policy.ts", import.meta.url), "utf8"),
+    readFile(new URL("../public/index.html", import.meta.url), "utf8"),
+    readFile(new URL("../public/app.js", import.meta.url), "utf8"),
+    readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8"),
+    readFile(new URL("../migrations/0040_knowledge_relationship_graph.sql", import.meta.url), "utf8")
+  ]);
+  assert.ok(api.includes("/api/knowledge/graph"));
+  assert.ok(api.includes("/api/knowledge/relationships"));
+  assert.ok(api.includes("getKnowledgeRelationshipGraph(env, ownerId)"));
+  assert.ok(policy.includes("OPERATOR_MUTATIONS"));
+  assert.ok(policy.includes("knowledge") && policy.includes("relationships"));
+  assert.ok(html.includes('id="knowledge-relationship-form"'));
+  assert.ok(html.includes('id="knowledge-graph"'));
+  assert.ok(app.includes("/api/knowledge/relationships"));
+  assert.ok(app.includes("created and recorded in both documents"));
+  assert.equal(app, appSource);
+  assert.match(migration, /knowledge_relationships_owner_insert/);
+  assert.match(migration, /knowledge_relationships_no_update/);
+  assert.match(migration, /source\.owner_id = NEW\.owner_id/);
+  assert.match(migration, /target\.owner_id = NEW\.owner_id/);
+});
+
+
+test("Knowledge historical pattern analysis is bounded, descriptive, and owner-scoped", async () => {
+  const source = await readFile(new URL("../src/operations/knowledge-service.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const service = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+  const queries = [];
+  const env = { DB: { prepare(sql) {
+    const query = { sql, values: [] };
+    return {
+      bind(...values) { query.values = values; queries.push(query); return this; },
+      async first() {
+        if (sql.includes("FROM knowledge_versions")) return { total_versions: 5, edited_documents: 2 };
+        if (sql.includes("FROM knowledge_events")) return { total_events: 9 };
+        return { active_documents: 4, stale_documents: 1 };
+      },
+      async all() {
+        if (sql.includes("FROM knowledge_versions v JOIN")) return { results: [
+          { document_id: "doc-a", title: "Runbook", versions: 4, last_changed: "2026-12-10" }
+        ] };
+        if (sql.includes("GROUP BY date(created_at)")) return { results: [
+          { day: "2026-12-10", versions: 3, documents_edited: 2 }
+        ] };
+        if (sql.includes("GROUP BY event_type")) return { results: [
+          { event_type: "knowledge.document.updated", count: 7 }
+        ] };
+        return { results: [
+          { id: "doc-stale", title: "Old runbook", status: "published", updated_at: "2026-07-01" }
+        ] };
+      }
+    };
+  } } };
+  const analysis = await service.getKnowledgeHistoryAnalysis(env, "owner-history", 365);
+  assert.equal(analysis.window_days, 90);
+  assert.deepEqual(analysis.summary, {
+    total_versions: 5, edited_documents: 2, total_events: 9, active_documents: 4, stale_documents: 1
+  });
+  assert.equal(analysis.daily[0].versions, 3);
+  assert.equal(analysis.event_types[0].count, 7);
+  assert.equal(analysis.most_changed[0].title, "Runbook");
+  assert.equal(analysis.stale[0].id, "doc-stale");
+  assert.ok(queries.every((query) => query.values[0] === "owner-history"));
+  assert.ok(queries.filter((query) => query.values.length > 1).every((query) => query.values[1] === "-90 days"));
+  assert.ok(queries.every((query) => /owner_id = \?/.test(query.sql)));
+});
+
+test("Knowledge historical analysis API and UI disclose descriptive, non-predictive history", async () => {
+  const [api, html, app] = await Promise.all([
+    readFile(new URL("../src/api.ts", import.meta.url), "utf8"),
+    readFile(new URL("../public/index.html", import.meta.url), "utf8"),
+    readFile(new URL("../public/app.js", import.meta.url), "utf8")
+  ]);
+  assert.ok(api.includes("/api/knowledge/history-analysis"));
+  assert.ok(api.includes("getKnowledgeHistoryAnalysis(env, ownerId"));
+  assert.ok(html.includes('id="knowledge-history-title"'));
+  assert.ok(html.includes("does not predict future changes"));
+  assert.ok(app.includes("/api/knowledge/history-analysis?days="));
+  assert.ok(app.includes("knowledge-history-stale"));
+});

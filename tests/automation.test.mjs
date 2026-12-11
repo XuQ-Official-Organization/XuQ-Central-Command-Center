@@ -163,3 +163,215 @@ test("Automation workflow, trigger, status, and cancellation changes commit audi
     assert.ok(body.includes("automation_events"), `${name} must write its audit event in the batch`);
   }
 });
+
+
+test("Automation schedule definitions are strict, UTC-only, and bounded to unambiguous calendar recurrences", async () => {
+  const service = await loadService();
+  assert.deepEqual(service.normalizeAutomationScheduleConfig({ frequency: "daily", time_utc: "09:05" }), {
+    frequency: "daily", time_utc: "09:05"
+  });
+  assert.deepEqual(service.normalizeAutomationScheduleConfig({ frequency: "weekly", time_utc: "09:05", day_of_week: 1 }), {
+    frequency: "weekly", time_utc: "09:05", day_of_week: 1
+  });
+  assert.deepEqual(service.normalizeAutomationScheduleConfig({ frequency: "monthly", time_utc: "09:05", day_of_month: 28 }), {
+    frequency: "monthly", time_utc: "09:05", day_of_month: 28
+  });
+  for (const invalid of [
+    {}, { frequency: "daily", time_utc: "24:00" }, { frequency: "daily", time_utc: "9:05" },
+    { frequency: "weekly", time_utc: "09:00", day_of_week: 7 },
+    { frequency: "monthly", time_utc: "09:00", day_of_month: 29 },
+    { frequency: "daily", time_utc: "09:00", timezone: "Asia/Manila" },
+    { frequency: "daily", time_utc: "09:00", day_of_week: 1 }
+  ]) assert.throws(() => service.normalizeAutomationScheduleConfig(invalid), /automation_schedule_config_invalid/);
+});
+
+test("Automation schedule conflict analysis detects exact recurrence collisions and ignores non-overlapping schedules", async () => {
+  const service = await loadService();
+  const result = service.findAutomationScheduleConflicts([
+    { id: "trigger-a", workflow_id: "workflow-a", workflow_name: "Daily reports", config_json: JSON.stringify({ frequency: "daily", time_utc: "09:00" }) },
+    { id: "trigger-b", workflow_id: "workflow-b", workflow_name: "Morning digest", config_json: JSON.stringify({ frequency: "daily", time_utc: "09:00" }) },
+    { id: "trigger-c", workflow_id: "workflow-c", workflow_name: "Evening digest", config_json: JSON.stringify({ frequency: "daily", time_utc: "18:00" }) },
+    { id: "trigger-d", workflow_id: "workflow-d", workflow_name: "Monday check", config_json: JSON.stringify({ frequency: "weekly", time_utc: "09:00", day_of_week: 1 }) },
+    { id: "trigger-invalid", workflow_id: "workflow-x", workflow_name: "Legacy schedule", config_json: "{}" }
+  ]);
+  assert.equal(result.conflicts.length, 1);
+  assert.equal(result.conflict_count, 1);
+  assert.equal(result.conflicts_truncated, false);
+  assert.equal(result.conflicts[0].trigger_a.workflow_id, "workflow-a");
+  assert.equal(result.conflicts[0].trigger_b.workflow_id, "workflow-b");
+  assert.equal(result.invalid_schedule_count, 1);
+  const large = service.findAutomationScheduleConflicts(Array.from({ length: 40 }, (_, index) => ({
+    id: "bulk-" + String(index).padStart(3, "0"), workflow_id: "workflow-" + index, workflow_name: "Workflow " + index,
+    config_json: JSON.stringify({ frequency: "daily", time_utc: "09:00" })
+  })));
+  assert.equal(large.conflict_count, 780);
+  assert.equal(large.conflicts.length, 100);
+  assert.equal(large.conflicts_truncated, true);
+});
+
+test("Automation schedule conflict API analysis remains owner-scoped and reports only conflicts involving the requested workflow", async () => {
+  const service = await loadService();
+  const rows = [
+    { id: "a", workflow_id: "workflow-a", workflow_name: "A", config_json: '{"frequency":"daily","time_utc":"08:00"}' },
+    { id: "b", workflow_id: "workflow-b", workflow_name: "B", config_json: '{"frequency":"daily","time_utc":"08:00"}' },
+    { id: "c", workflow_id: "workflow-c", workflow_name: "C", config_json: '{"frequency":"daily","time_utc":"08:00"}' }
+  ];
+  const queries = [];
+  const env = { DB: { prepare(sql) {
+    return { bind(...values) { queries.push({ sql, values }); return this; },
+      async first() { return { id: "workflow-a" }; },
+      async all() { return { results: rows }; } };
+  } } };
+  const result = await service.getAutomationScheduleConflicts(env, "owner-1", "workflow-a");
+  assert.equal(result.conflicts.length, 2);
+  assert.equal(result.conflict_count, 2);
+  assert.equal(result.analysis_truncated, false);
+  assert.equal(result.scanned_schedule_count, 3);
+  assert.ok(queries.every((query) => query.values.includes("owner-1")));
+  assert.ok(queries.some((query) => query.sql.includes("t.owner_id = ?") && query.sql.includes("ORDER BY CASE WHEN t.workflow_id = ?") && query.sql.includes("LIMIT 1001")));
+  assert.equal(result.invalid_schedule_count, 0);
+});
+
+test("Automation schedule trigger creation rejects malformed recurrence definitions before database writes", async () => {
+  const service = await loadService();
+  const env = { DB: { prepare() { throw new Error("database_should_not_be_called"); } } };
+  await assert.rejects(
+    service.createAutomationTrigger(env, "owner-1", "actor-1", "workflow-1", "schedule", { frequency: "daily", time_utc: "25:00" }),
+    /automation_schedule_config_invalid/
+  );
+});
+
+test("Automation schedule conflict endpoint and UI control are wired without enabling scheduled execution", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.ok(api.includes("/schedule-conflicts"));
+  assert.ok(api.includes("/dependency-analysis"));
+  assert.ok(api.includes("getAutomationScheduleConflicts"));
+  assert.ok(api.includes("automation_schedule_config_invalid"));
+  assert.ok(app.includes("data-check-automation-schedules"));
+  assert.ok(app.includes("/schedule-conflicts"));
+  assert.ok(app.includes("Triggers remain disabled."));
+  assert.ok(app.includes("Scheduling and event execution remain off."));
+});
+
+test("Automation schedule conflict analysis bounds workspace scans and discloses truncation", async () => {
+  const service = await loadService();
+  const rows = Array.from({ length: 1001 }, (_, index) => ({
+    id: "trigger-" + String(index).padStart(4, "0"), workflow_id: index === 0 ? "workflow-target" : "workflow-other",
+    workflow_name: "Workflow " + index, config_json: JSON.stringify({ frequency: "daily", time_utc: "09:00" })
+  }));
+  const env = { DB: { prepare(sql) {
+    return { bind() { return this; }, async first() { return { id: "workflow-target" }; }, async all() { return { results: rows }; } };
+  } } };
+  const result = await service.getAutomationScheduleConflicts(env, "owner-1", "workflow-target");
+  assert.equal(result.analysis_truncated, true);
+  assert.equal(result.scanned_schedule_count, 1000);
+  assert.equal(result.conflicts_truncated, true);
+  assert.equal(result.conflicts.length, 100);
+  assert.equal(result.conflict_count, 999);
+});
+
+test("Automation schedule conflict count is scoped to the selected workflow", async () => {
+  const service = await loadService();
+  const schedules = [
+    { id: "a1", workflow_id: "target", workflow_name: "Target", config_json: '{"frequency":"daily","time_utc":"09:00"}' },
+    { id: "a2", workflow_id: "target", workflow_name: "Target", config_json: '{"frequency":"daily","time_utc":"09:00"}' },
+    { id: "b1", workflow_id: "other-a", workflow_name: "Other A", config_json: '{"frequency":"daily","time_utc":"09:00"}' },
+    { id: "c1", workflow_id: "other-b", workflow_name: "Other B", config_json: '{"frequency":"daily","time_utc":"09:00"}' }
+  ];
+  const all = service.findAutomationScheduleConflicts(schedules);
+  const selected = service.findAutomationScheduleConflicts(schedules, "target");
+  assert.equal(all.conflict_count, 6);
+  assert.equal(selected.conflict_count, 5);
+  assert.equal(selected.conflicts.length, 5);
+  assert.ok(selected.conflicts.every((item) => item.trigger_a.workflow_id === "target" || item.trigger_b.workflow_id === "target"));
+});
+
+test("Automation dependency analysis validates references, rejects cycles, and computes deterministic order", async () => {
+  const service = await loadService();
+  const result = service.analyzeAutomationDependencies([
+    { risk_level: "read", depends_on: [] },
+    { risk_level: "read", depends_on: [1] },
+    { risk_level: "read", depends_on: [] },
+    { risk_level: "read", depends_on: [2, 3] }
+  ]);
+  assert.deepEqual(result.execution_order, [1, 3, 2, 4]);
+  assert.deepEqual(result.steps.map((step) => step.step_number), [1, 3, 2, 4]);
+  assert.ok(result.steps.every((step) => step.status === "ready"));
+  assert.throws(() => service.analyzeAutomationDependencies([{ depends_on: [2] }, { depends_on: [1] }]), /automation_dependency_cycle/);
+  assert.throws(() => service.analyzeAutomationDependencies([{ depends_on: [1] }]), /automation_dependencies_invalid/);
+  assert.throws(() => service.analyzeAutomationDependencies([{ depends_on: [3] }]), /automation_dependencies_invalid/);
+  const blocked = service.analyzeAutomationDependencies([
+    { risk_level: "provider_write", depends_on: [] },
+    { risk_level: "read", depends_on: [1] }
+  ]);
+  assert.equal(blocked.steps[0].status, "blocked");
+  assert.match(blocked.steps[0].reason, /requires approval/);
+  assert.equal(blocked.steps[1].status, "blocked");
+  assert.match(blocked.steps[1].reason, /Depends on a step/);
+});
+
+test("Automation dependency migration preserves existing run-step rows and constrains dependency JSON", async () => {
+  const migration = await readFile(new URL("../migrations/0039_automation_dependencies.sql", import.meta.url), "utf8");
+  assert.match(migration, /ALTER TABLE automation_run_steps ADD COLUMN dependency_json TEXT NOT NULL DEFAULT '\[\]' CHECK\(json_valid\(dependency_json\)\)/);
+  assert.match(migration, /DEFAULT '\[\]'/);
+});
+
+
+test("Automation performance analytics are read-only, owner-scoped, and bounded to a 90-day window", async () => {
+  const service = await loadService();
+  const queries = [];
+  const env = { DB: { prepare(sql) {
+    const query = { sql, bindings: [] };
+    return {
+      bind(...values) { query.bindings = values; queries.push(query); return this; },
+      async all() {
+        if (sql.includes("FROM automation_workflows")) return { results: [
+          { status: "ready", count: 2 }, { status: "draft", count: 1 }
+        ] };
+        if (sql.includes("FROM automation_run_steps")) return { results: [
+          { risk_level: "read", status: "planned", count: 3 },
+          { risk_level: "provider_write", status: "blocked", count: 2 }
+        ] };
+        if (sql.includes("date(created_at)")) return { results: [
+          { day: "2026-12-10", total: 2, planned: 1, cancelled: 1 }
+        ] };
+        return { results: [] };
+      },
+      async first() {
+        return { total: 2, planned: 1, cancelled: 1, approval_required: 1 };
+      }
+    };
+  } } };
+  const result = await service.getAutomationPerformanceAnalytics(env, "owner-analytics", 365);
+  assert.equal(result.window_days, 90);
+  assert.deepEqual(result.workflows, { total: 3, draft: 1, ready: 2, paused: 0, archived: 0 });
+  assert.deepEqual(result.runs, { total: 2, planned: 1, cancelled: 1, approval_required: 1 });
+  assert.equal(result.steps.total, 5);
+  assert.equal(result.steps.blocked, 2);
+  assert.deepEqual(result.steps.by_risk, [
+    { risk_level: "provider_write", count: 2, blocked: 2 },
+    { risk_level: "read", count: 3, blocked: 0 }
+  ]);
+  assert.equal(result.daily[0].day, "2026-12-10");
+  assert.ok(queries.length >= 4);
+  assert.ok(queries.every((query) => query.bindings[0] === "owner-analytics"));
+  assert.ok(queries.filter((query) => query.bindings.length > 1).every((query) => query.bindings[1] === "-90 days"));
+  assert.ok(queries.every((query) => /owner_id = \?/.test(query.sql)));
+});
+
+test("Automation performance analytics API and UI disclose dry-run-only metrics", async () => {
+  const [api, html, app, appSource] = await Promise.all([
+    readFile(new URL("../src/api.ts", import.meta.url), "utf8"),
+    readFile(new URL("../public/index.html", import.meta.url), "utf8"),
+    readFile(new URL("../public/app.js", import.meta.url), "utf8"),
+    readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8")
+  ]);
+  assert.ok(api.includes("/api/automations/analytics"));
+  assert.ok(api.includes("getAutomationPerformanceAnalytics(env, ownerId"));
+  assert.ok(html.includes('id="automation-analytics-title"'));
+  assert.ok(html.includes("These metrics do not represent executed work"));
+  assert.ok(app.includes("/api/automations/analytics?days=30"));
+  assert.ok(app.includes("BLOCKED STEPS"));
+  assert.equal(app, appSource);
+});

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import ts from "typescript";
 
 test("Administration schema defines owner-scoped profile, preferences, role permissions, and audit records", async () => {
   const sql = await readFile(new URL("../migrations/0022_administration_control_plane.sql", import.meta.url), "utf8");
@@ -17,6 +18,8 @@ test("Administration schema defines owner-scoped profile, preferences, role perm
   assert.match(sql, /admin_audit_events_no_update/);
   assert.match(sql, /admin_audit_events_no_delete/);
   assert.match(sql, /role permission definitions are immutable/);
+  const announcementMigration = await readFile(new URL("../migrations/0037_organization_announcements.sql", import.meta.url), "utf8");
+  assert.match(announcementMigration, /ADD COLUMN in_app_announcements/);
 });
 
 test("Administration services seed only the authenticated owner and validate bounded preferences", async () => {
@@ -30,6 +33,7 @@ test("Administration services seed only the authenticated owner and validate bou
   assert.match(service, /admin\.profile\.updated/);
   assert.match(service, /admin\.preferences\.updated/);
   assert.match(service, /admin\.notifications\.updated/);
+  assert.match(service, /in_app_announcements/);
   assert.match(service, /membership_management_enabled: false/);
   assert.doesNotMatch(service, /inviteMember|sendEmail|fetch\(/i);
 });
@@ -46,7 +50,8 @@ test("Administration APIs expose only owner-scoped profile and preference update
   // Administration currently exposes owner profile/preferences only; no role, membership,
   // invitation, secret, or security-policy mutation endpoint may be inferred as available.
   assert.doesNotMatch(api, /\/api\/admin\/(members|roles|invitations|security|secrets)(?:\/|"|\?)/);
-  assert.doesNotMatch(api, /request\.method === "(?:POST|PUT|DELETE)" && path === "\/api\/admin/);
+  assert.match(api, /request\.method === "POST" && path === "\/api\/admin\/access-reviews"/);
+  assert.doesNotMatch(api, /request\.method === "(?:POST|PUT|DELETE)" && path === "\/api\/admin\/(?:members|roles|invitations|security|secrets)(?:\/|")/);
 });
 
 test("Administration view is wired into the Android-responsive workspace and synchronized source assets", async () => {
@@ -62,8 +67,10 @@ test("Administration view is wired into the Android-responsive workspace and syn
   assert.match(html, /id="admin-profile-form"/);
   assert.match(html, /id="admin-preferences-form"/);
   assert.match(html, /id="admin-notifications-form"/);
+  assert.match(html, /name="announcements"/);
   assert.match(app, /const loadAdmin/);
   assert.match(app, /api\("\/api\/admin"\)/);
+  assert.match(app, /notificationForm\.elements\.announcements/);
   assert.match(app, /state\.view === "admin"/);
   assert.equal(app, appAsset);
   assert.equal(css, cssAsset);
@@ -79,4 +86,55 @@ test("shared-workspace admin audit actors are checked against canonical organiza
   assert.match(sql, /m\.subject_id = NEW\.actor_id/);
   assert.match(sql, /m\.status = 'active'/);
   assert.match(sql, /administrative audit actor must be an active workspace member/);
+});
+
+test("Administration control-plane reads never create default records or mutate D1", async () => {
+  const source = await readFile(new URL("../src/operations/admin-service.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const service = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+  const statements = [];
+  const env = { DB: {
+    prepare(sql) {
+      const statement = {
+        sql, values: [],
+        bind(...values) { this.values = values; return this; },
+        async first() {
+          statements.push({ method: "first", sql: this.sql, values: this.values });
+          assert.ok(this.sql.trimStart().toUpperCase().startsWith("SELECT"));
+          return null;
+        },
+        async all() {
+          statements.push({ method: "all", sql: this.sql, values: this.values });
+          assert.ok(this.sql.trimStart().toUpperCase().startsWith("SELECT"));
+          return { results: [] };
+        },
+        async run() {
+          statements.push({ method: "run", sql: this.sql, values: this.values });
+          throw new Error("Administration reads must not write");
+        }
+      };
+      return statement;
+    },
+    async batch() {
+      throw new Error("Administration reads must not execute D1 batches");
+    }
+  }};
+
+  const result = await service.getAdminControlPlane(env, "owner-read-only");
+  assert.equal(result.profile.organization_display_name, "XûQ");
+  assert.equal(result.profile.timezone, "UTC");
+  assert.equal(result.preferences.theme, "system");
+  assert.equal(result.preferences.default_landing_view, "all");
+  assert.equal(result.notifications.in_app_tasks, 1);
+  assert.equal(result.notifications.in_app_security, 1);
+  assert.equal(result.notifications.in_app_announcements, 1);
+  assert.deepEqual(result.members, []);
+  assert.deepEqual(result.roles, []);
+  assert.deepEqual(result.events, []);
+  assert.equal(result.membership_management_enabled, false);
+  assert.equal(statements.length, 6);
+  assert.ok(statements.every((item) => item.method !== "run"));
+  assert.ok(statements.every((item) => item.values.includes("owner-read-only") || item.method === "all"));
 });
