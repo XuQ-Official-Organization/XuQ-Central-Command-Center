@@ -9,7 +9,7 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
     .filter((name) => /^\d{4}_[a-z0-9_]+\.sql$/.test(name))
     .sort();
 
-  assert.equal(names.length, 40, "migration sequence should include all 40 checked-in migrations");
+  assert.equal(names.length, 41, "migration sequence should include all 41 checked-in migrations");
   assert.deepEqual(names, names.map((name, index) => {
     const expected = String(index + 1).padStart(4, "0");
     assert.equal(name.slice(0, 4), expected, "migration numbering must be contiguous");
@@ -63,6 +63,22 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
     assert.ok(database.prepare("PRAGMA table_info(automation_run_steps)").all().some((column) => column.name === "dependency_json"));
     assert.ok(database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'knowledge_relationships'").get());
     assert.ok(database.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_knowledge_relationships_owner_source'").get());
+    for (const table of ["access_review_cycles", "access_review_items", "access_review_events"]) {
+      assert.ok(migrationTables.includes(table), table + " must exist");
+    }
+    for (const trigger of [
+      "access_review_cycles_owner_insert",
+      "access_review_cycles_update_guard",
+      "access_review_cycles_no_delete",
+      "access_review_items_owner_insert",
+      "access_review_items_update_guard",
+      "access_review_items_no_delete",
+      "access_review_events_owner_insert",
+      "access_review_events_no_update",
+      "access_review_events_no_delete"
+    ]) {
+      assert.ok(database.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name = ?").get(trigger), trigger + " must exist");
+    }
 
     database.prepare("INSERT INTO analytics_snapshots (id, owner_id, captured_at, metrics_json, capture_source) VALUES (?, ?, ?, ?, ?)")
       .run("snapshot-scheduled-a", "owner-a", "2026-12-09T00:17:00.000Z", "{}", "scheduled");
