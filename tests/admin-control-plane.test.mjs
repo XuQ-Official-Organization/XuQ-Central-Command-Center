@@ -97,12 +97,12 @@ test("Administration control-plane reads never create default records or mutate 
         bind(...values) { this.values = values; return this; },
         async first() {
           statements.push({ method: "first", sql: this.sql, values: this.values });
-          assert.match(this.sql.trimStart(), /^SELECT\b/i);
+          assert.ok(this.sql.trimStart().toUpperCase().startsWith("SELECT"));
           return null;
         },
         async all() {
           statements.push({ method: "all", sql: this.sql, values: this.values });
-          assert.match(this.sql.trimStart(), /^SELECT\b/i);
+          assert.ok(this.sql.trimStart().toUpperCase().startsWith("SELECT"));
           return { results: [] };
         },
         async run() {
