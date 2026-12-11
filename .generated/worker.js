@@ -4741,14 +4741,19 @@ var DEFAULT_BOUNDARIES = {
   may_use_paid_ai: false
 };
 async function getCentralAgentProfile(env, ownerId) {
-  await env.DB.prepare(
-    "INSERT OR IGNORE INTO central_agent_profiles (owner_id, system_boundaries_json) VALUES (?, ?)"
-  ).bind(ownerId, JSON.stringify(DEFAULT_BOUNDARIES)).run();
   const profile = await env.DB.prepare(
     "SELECT * FROM central_agent_profiles WHERE owner_id = ?"
   ).bind(ownerId).first();
-  if (!profile) throw new Error("central_agent_profile_unavailable");
-  return profile;
+  if (profile) return profile;
+  const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+  return {
+    owner_id: ownerId,
+    display_name: "Central Agent",
+    operating_mode: "manual_only",
+    system_boundaries_json: JSON.stringify(DEFAULT_BOUNDARIES),
+    created_at: timestamp,
+    updated_at: timestamp
+  };
 }
 __name(getCentralAgentProfile, "getCentralAgentProfile");
 async function getCentralAgentContext(env, ownerId) {
@@ -6043,7 +6048,6 @@ var ensureAdminRecords = /* @__PURE__ */ __name(async (env, ownerId) => {
   ]);
 }, "ensureAdminRecords");
 async function getAdminControlPlane(env, ownerId) {
-  await ensureAdminRecords(env, ownerId);
   const [profile, preferences, notifications, members, roles, events] = await Promise.all([
     env.DB.prepare("SELECT organization_display_name, contact_label, timezone, created_at, updated_at FROM admin_account_profiles WHERE owner_id = ?").bind(ownerId).first(),
     env.DB.prepare("SELECT theme, density, date_format, default_landing_view, updated_at FROM admin_preferences WHERE owner_id = ?").bind(ownerId).first(),
@@ -6052,10 +6056,29 @@ async function getAdminControlPlane(env, ownerId) {
     env.DB.prepare("SELECT role, permission_key FROM admin_role_permissions ORDER BY role, permission_key").all(),
     env.DB.prepare("SELECT id, actor_id, event_type, target_type, details_json, created_at FROM admin_audit_events WHERE owner_id = ? ORDER BY created_at DESC LIMIT 100").bind(ownerId).all()
   ]);
+  const timestamp = (/* @__PURE__ */ new Date()).toISOString();
   return {
-    profile,
-    preferences,
-    notifications,
+    profile: profile ?? {
+      organization_display_name: "X\xFBQ",
+      contact_label: "",
+      timezone: "UTC",
+      created_at: timestamp,
+      updated_at: timestamp
+    },
+    preferences: preferences ?? {
+      theme: "system",
+      density: "comfortable",
+      date_format: "YYYY-MM-DD",
+      default_landing_view: "all",
+      updated_at: timestamp
+    },
+    notifications: notifications ?? {
+      in_app_tasks: 1,
+      in_app_approvals: 1,
+      in_app_security: 1,
+      in_app_automation: 1,
+      updated_at: timestamp
+    },
     members: members.results,
     roles: roles.results,
     events: events.results.map((event) => {
@@ -7547,6 +7570,12 @@ async function getSharedWorkspaceMigrationPreview(env) {
       env.DB.prepare(
         "SELECT COUNT(*) AS count FROM organization_legacy_owner_partitions WHERE organization_id = ?"
       ).bind(WORKSPACE_ID3),
+      env.DB.prepare(
+        "SELECT row_counts_json, migrated_at FROM organization_legacy_owner_partitions WHERE organization_id = ? ORDER BY source_label"
+      ).bind(WORKSPACE_ID3),
+      env.DB.prepare(
+        "SELECT COUNT(DISTINCT audit.target_id) AS count FROM admin_audit_events audit WHERE audit.owner_id = ? AND audit.event_type = 'project.deleted' AND audit.target_type = 'project' AND audit.created_at >= (SELECT MAX(migrated_at) FROM organization_legacy_owner_partitions WHERE organization_id = ?) AND NOT EXISTS (SELECT 1 FROM projects current WHERE current.id = audit.target_id AND current.owner_id = audit.owner_id)"
+      ).bind(WORKSPACE_ID3, WORKSPACE_ID3),
       env.DB.prepare("SELECT id, status FROM organizations WHERE id = ? LIMIT 1").bind(WORKSPACE_ID3)
     ];
     const results = await env.DB.batch(statements);
@@ -7567,7 +7596,18 @@ async function getSharedWorkspaceMigrationPreview(env) {
     const markerRow = results[OWNER_SCOPED_TABLES.length + 3]?.results?.[0];
     const shortcutCount = count(shortcutRow?.count);
     const completedPartitions = count(markerRow?.count);
-    const organization = results[OWNER_SCOPED_TABLES.length + 4]?.results?.[0];
+    const partitionMetadata = results[OWNER_SCOPED_TABLES.length + 4]?.results ?? [];
+    const historicalProjectBaselineCount = partitionMetadata.reduce((total, marker) => {
+      try {
+        const rowCounts = JSON.parse(marker.row_counts_json ?? "{}");
+        return total + count(rowCounts.projects);
+      } catch {
+        return total;
+      }
+    }, 0);
+    const deletionAuditRow = results[OWNER_SCOPED_TABLES.length + 5]?.results?.[0];
+    const projectDeletionAuditCount = count(deletionAuditRow?.count);
+    const organization = results[OWNER_SCOPED_TABLES.length + 6]?.results?.[0];
     const rateLimitOwnership = await env.DB.prepare(
       "SELECT SUM(CASE WHEN owner_id IN (?, ?) THEN 1 ELSE 0 END) AS legacy_rows, SUM(CASE WHEN owner_id <> ? THEN 1 ELSE 0 END) AS unexpected_rows FROM api_rate_limit_buckets"
     ).bind(LEGACY_PARTITIONS[0].id, LEGACY_PARTITIONS[1].id, WORKSPACE_ID3).first();
@@ -7598,11 +7638,15 @@ async function getSharedWorkspaceMigrationPreview(env) {
     if (shortcutCount !== 0 || resourceInventoryRows !== 0) {
       notes.push("Shortcut or resource inventory rows are present and require a refreshed migration review.");
     }
+    const unaccountedProjectDeletions = Math.max(0, historicalProjectBaselineCount - projectCount - projectDeletionAuditCount);
+    if (completedPartitions === 2 && unaccountedProjectDeletions > 0) {
+      notes.push(`The consolidated project inventory is below its recorded baseline by ${unaccountedProjectDeletions} project(s) without matching project-deletion audit evidence.`);
+    }
     const canonicalBaselinePreserved = tableCounts.every(
       (item) => item.canonicalRows >= (EXPECTED_CANONICAL_BASELINE[item.table] ?? 0)
     );
     const migrationComplete = Boolean(
-      completedPartitions === 2 && legacyRows === 0 && canonicalRows >= controlPlaneRows && unexpectedRows === 0 && canonicalBaselinePreserved && controlPlaneRows === 7 && projects.length === projectCount
+      completedPartitions === 2 && legacyRows === 0 && canonicalRows >= controlPlaneRows && unexpectedRows === 0 && canonicalBaselinePreserved && controlPlaneRows === 7 && projects.length === projectCount && unaccountedProjectDeletions === 0
     );
     if (completedPartitions === 2 && !migrationComplete) {
       if (projects.length !== projectCount) {
@@ -7629,6 +7673,8 @@ async function getSharedWorkspaceMigrationPreview(env) {
       tableCounts,
       projects,
       duplicateNameGroups,
+      historicalProjectBaselineCount,
+      projectDeletionAuditCount,
       shortcutCount,
       completedPartitions,
       rateLimitLegacyRows,
@@ -7640,6 +7686,8 @@ async function getSharedWorkspaceMigrationPreview(env) {
       fingerprint: await fingerprint(fingerprintValue),
       safeToApply,
       projectCount,
+      historicalProjectBaselineCount,
+      projectDeletionAuditCount,
       duplicateNameGroups,
       controlPlaneRows,
       legacyRows,
@@ -7658,6 +7706,8 @@ async function getSharedWorkspaceMigrationPreview(env) {
       fingerprint: null,
       safeToApply: false,
       projectCount: 0,
+      historicalProjectBaselineCount: 0,
+      projectDeletionAuditCount: 0,
       duplicateNameGroups: [],
       controlPlaneRows: 0,
       legacyRows: 0,
