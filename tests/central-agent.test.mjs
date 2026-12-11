@@ -270,7 +270,7 @@ test("Central Agent profile reads never create or mutate a missing profile", asy
       const statement = { sql, values: [], bind(...values) { this.values = values; return this; },
         async first() {
           statements.push({ method: "first", sql: this.sql, values: this.values });
-          assert.match(this.sql.trimStart(), /^SELECT\b/i);
+          assert.ok(this.sql.trimStart().toUpperCase().startsWith("SELECT"));
           return null;
         },
         async run() {
