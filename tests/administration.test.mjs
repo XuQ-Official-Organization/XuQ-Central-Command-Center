@@ -15,6 +15,8 @@ test("Administration schema defines immutable role permissions, owner protection
   assert.match(sql, /admin_audit_events_no_delete/);
   assert.match(sql, /'owner','\*'/);
   assert.doesNotMatch(sql, /invite_token|password_hash|session_cookie/i);
+  const announcementMigration = await readFile(new URL("../migrations/0037_organization_announcements.sql", import.meta.url), "utf8");
+  assert.match(announcementMigration, /ADD COLUMN in_app_announcements/);
 });
 
 test("Administration service is owner-scoped and exposes only profile, preferences, notifications, roles, members, and audit", async () => {
@@ -29,6 +31,7 @@ test("Administration service is owner-scoped and exposes only profile, preferenc
   assert.match(service, /admin\.profile\.updated/);
   assert.match(service, /admin\.preferences\.updated/);
   assert.match(service, /admin\.notifications\.updated/);
+  assert.match(service, /in_app_announcements/);
   assert.ok(!service.includes("await audit("), "audit writes must not be a separate operation");
 });
 
@@ -41,6 +44,7 @@ test("Administration APIs expose owner-scoped profile, preferences, and in-app n
   assert.ok(api.includes("updateAdminProfile(env, ownerId, actorSubject"));
   assert.ok(api.includes("updateAdminPreferences(env, ownerId, actorSubject"));
   assert.ok(api.includes("updateAdminNotifications(env, ownerId, actorSubject"));
+  assert.ok(api.includes("body.announcements"));
   assert.doesNotMatch(api, /\/api\/admin\/members|\/api\/admin\/invite|\/api\/admin\/sessions/);
 });
 
@@ -57,6 +61,8 @@ test("Administration UI wires profile, preferences, notification, role, member, 
   assert.ok(html.includes('id="admin-profile-form"'));
   assert.ok(html.includes('id="admin-preferences-form"'));
   assert.ok(html.includes('id="admin-notifications-form"'));
+  assert.ok(html.includes('name="announcements"'));
+  assert.ok(app.includes("notificationForm.elements.announcements"));
   assert.ok(app.includes("const loadAdmin = async"));
   assert.ok(app.includes('api("/api/admin")'));
   assert.ok(app.includes('api("/api/admin/profile"'));

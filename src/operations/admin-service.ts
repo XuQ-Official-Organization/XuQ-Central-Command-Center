@@ -23,7 +23,7 @@ export async function getAdminControlPlane(env: Env, ownerId: string): Promise<R
   const [profile, preferences, notifications, members, roles, events] = await Promise.all([
     env.DB.prepare("SELECT organization_display_name, contact_label, timezone, created_at, updated_at FROM admin_account_profiles WHERE owner_id = ?").bind(ownerId).first<Record<string, unknown>>(),
     env.DB.prepare("SELECT theme, density, date_format, default_landing_view, updated_at FROM admin_preferences WHERE owner_id = ?").bind(ownerId).first<Record<string, unknown>>(),
-    env.DB.prepare("SELECT in_app_tasks, in_app_approvals, in_app_security, in_app_automation, updated_at FROM admin_notification_preferences WHERE owner_id = ?").bind(ownerId).first<Record<string, unknown>>(),
+    env.DB.prepare("SELECT in_app_tasks, in_app_approvals, in_app_security, in_app_automation, in_app_announcements, updated_at FROM admin_notification_preferences WHERE owner_id = ?").bind(ownerId).first<Record<string, unknown>>(),
     env.DB.prepare("SELECT subject_id, role, status, created_at, updated_at FROM organization_memberships WHERE organization_id = ? ORDER BY created_at").bind(ownerId).all<Record<string, unknown>>(),
     env.DB.prepare("SELECT role, permission_key FROM admin_role_permissions ORDER BY role, permission_key").all<Record<string, unknown>>(),
     env.DB.prepare("SELECT id, actor_id, event_type, target_type, details_json, created_at FROM admin_audit_events WHERE owner_id = ? ORDER BY created_at DESC LIMIT 100").bind(ownerId).all<Record<string, unknown>>()
@@ -86,20 +86,20 @@ export async function updateAdminPreferences(
 
 export async function updateAdminNotifications(
   env: Env, ownerId: string, actorId: string,
-  input: { tasks: boolean; approvals: boolean; security: boolean; automation: boolean }
+  input: { tasks: boolean; approvals: boolean; security: boolean; automation: boolean; announcements: boolean }
 ): Promise<Record<string, unknown>> {
-  if ([input.tasks, input.approvals, input.security, input.automation].some((value) => typeof value !== "boolean")) {
+  if ([input.tasks, input.approvals, input.security, input.automation, input.announcements].some((value) => typeof value !== "boolean")) {
     throw new Error("admin_notifications_invalid");
   }
   await ensureAdminRecords(env, ownerId);
   await env.DB.batch([
     env.DB.prepare(
-      "UPDATE admin_notification_preferences SET in_app_tasks = ?, in_app_approvals = ?, in_app_security = ?, in_app_automation = ?, updated_at = CURRENT_TIMESTAMP WHERE owner_id = ?"
-    ).bind(Number(input.tasks), Number(input.approvals), Number(input.security), Number(input.automation), ownerId),
+      "UPDATE admin_notification_preferences SET in_app_tasks = ?, in_app_approvals = ?, in_app_security = ?, in_app_automation = ?, in_app_announcements = ?, updated_at = CURRENT_TIMESTAMP WHERE owner_id = ?"
+    ).bind(Number(input.tasks), Number(input.approvals), Number(input.security), Number(input.automation), Number(input.announcements), ownerId),
     auditStatement(env, ownerId, actorId, "admin.notifications.updated", "notification_preferences", {
-      tasks: input.tasks, approvals: input.approvals, security: input.security, automation: input.automation
+      tasks: input.tasks, approvals: input.approvals, security: input.security, automation: input.automation, announcements: input.announcements
     })
   ]);
-  return await env.DB.prepare("SELECT in_app_tasks, in_app_approvals, in_app_security, in_app_automation, updated_at FROM admin_notification_preferences WHERE owner_id = ?")
+  return await env.DB.prepare("SELECT in_app_tasks, in_app_approvals, in_app_security, in_app_automation, in_app_announcements, updated_at FROM admin_notification_preferences WHERE owner_id = ?")
     .bind(ownerId).first<Record<string, unknown>>() ?? {};
 }

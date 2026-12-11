@@ -17,6 +17,8 @@ test("Administration schema defines owner-scoped profile, preferences, role perm
   assert.match(sql, /admin_audit_events_no_update/);
   assert.match(sql, /admin_audit_events_no_delete/);
   assert.match(sql, /role permission definitions are immutable/);
+  const announcementMigration = await readFile(new URL("../migrations/0037_organization_announcements.sql", import.meta.url), "utf8");
+  assert.match(announcementMigration, /ADD COLUMN in_app_announcements/);
 });
 
 test("Administration services seed only the authenticated owner and validate bounded preferences", async () => {
@@ -30,6 +32,7 @@ test("Administration services seed only the authenticated owner and validate bou
   assert.match(service, /admin\.profile\.updated/);
   assert.match(service, /admin\.preferences\.updated/);
   assert.match(service, /admin\.notifications\.updated/);
+  assert.match(service, /in_app_announcements/);
   assert.match(service, /membership_management_enabled: false/);
   assert.doesNotMatch(service, /inviteMember|sendEmail|fetch\(/i);
 });
@@ -62,8 +65,10 @@ test("Administration view is wired into the Android-responsive workspace and syn
   assert.match(html, /id="admin-profile-form"/);
   assert.match(html, /id="admin-preferences-form"/);
   assert.match(html, /id="admin-notifications-form"/);
+  assert.match(html, /name="announcements"/);
   assert.match(app, /const loadAdmin/);
   assert.match(app, /api\("\/api\/admin"\)/);
+  assert.match(app, /notificationForm\.elements\.announcements/);
   assert.match(app, /state\.view === "admin"/);
   assert.equal(app, appAsset);
   assert.equal(css, cssAsset);

@@ -10,6 +10,7 @@ test("mutation rate limiting uses distinct bounded policies for credentials, app
   }).outputText;
   const module = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
   assert.deepEqual(module.classifyMutationRoute("/api/ai-provider-connections/abc/credential"), { routeKey: "credential", limit: 8 });
+  assert.deepEqual(module.classifyMutationRoute("/api/ai-provider-connections/abc/verify"), { routeKey: "credential", limit: 8 });
   assert.deepEqual(module.classifyMutationRoute("/api/approvals/abc/decision"), { routeKey: "approval", limit: 20 });
   assert.deepEqual(module.classifyMutationRoute("/api/admin/preferences"), { routeKey: "administration", limit: 30 });
   assert.deepEqual(module.classifyMutationRoute("/api/mcp/servers"), { routeKey: "mcp_registry", limit: 20 });

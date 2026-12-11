@@ -105,18 +105,36 @@ export async function captureScheduledAnalyticsSnapshots(
 ): Promise<{ organizations: number; captured: number; failed: number }> {
   const scheduledAt = new Date(scheduledTime);
   if (!Number.isFinite(scheduledAt.getTime())) throw new Error("analytics_snapshot_schedule_time_invalid");
-  const organizations = await env.DB.prepare(
-    "SELECT id FROM organizations WHERE status = 'active' ORDER BY id LIMIT 100"
-  ).all<{ id: string }>();
+  // Keyset pagination avoids silently skipping workspaces beyond the first
+  // page and remains stable when organization IDs are inserted between pages.
+  const pageSize = 100;
+  let afterId = "";
+  let organizationCount = 0;
   let captured = 0;
   let failed = 0;
-  for (const organization of organizations.results) {
-    try {
-      await captureAnalyticsSnapshot(env, organization.id, "scheduled", scheduledAt.getTime());
-      captured += 1;
-    } catch {
-      failed += 1;
+  while (true) {
+    const page = await env.DB.prepare(
+      "SELECT id FROM organizations WHERE status = 'active' AND id > ? ORDER BY id LIMIT ?"
+    ).bind(afterId, pageSize).all<{ id: string }>();
+    if (page.results.length === 0) break;
+
+    const nextAfterId = page.results[page.results.length - 1]?.id;
+    if (!nextAfterId || nextAfterId <= afterId) {
+      throw new Error("analytics_snapshot_pagination_cursor_invalid");
     }
+    organizationCount += page.results.length;
+
+    for (const organization of page.results) {
+      try {
+        await captureAnalyticsSnapshot(env, organization.id, "scheduled", scheduledAt.getTime());
+        captured += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+
+    afterId = nextAfterId;
+    if (page.results.length < pageSize) break;
   }
-  return { organizations: organizations.results.length, captured, failed };
+  return { organizations: organizationCount, captured, failed };
 }
