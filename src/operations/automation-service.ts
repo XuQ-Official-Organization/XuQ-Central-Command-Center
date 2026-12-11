@@ -28,6 +28,7 @@ export interface AutomationStepInput {
   condition?: Record<string, unknown>;
   timeout_ms?: number;
   retry_limit?: number;
+  depends_on?: number[];
 }
 interface NormalizedStep {
   action_type: string;
@@ -36,10 +37,45 @@ interface NormalizedStep {
   condition: Record<string, unknown>;
   timeout_ms: number;
   retry_limit: number;
+  depends_on: number[];
+}
+export interface AutomationDependencyAnalysis {
+  step_count: number;
+  execution_order: number[];
+  steps: Array<{ step_number: number; depends_on: number[]; status: "ready" | "blocked"; reason: string | null }>;
+  valid: boolean;
+}
+export function analyzeAutomationDependencies(steps: Array<{ depends_on?: number[]; risk_level?: AutomationRisk }>): AutomationDependencyAnalysis {
+  if (!Array.isArray(steps) || steps.length < 1 || steps.length > 25) throw new Error("automation_steps_invalid");
+  const incoming = steps.map((step, index) => {
+    const deps = step.depends_on ?? [];
+    if (!Array.isArray(deps) || deps.length > 24 || deps.some((dep) => !Number.isInteger(dep) || dep < 1 || dep > steps.length || dep === index + 1) || new Set(deps).size !== deps.length) {
+      throw new Error("automation_dependencies_invalid");
+    }
+    return [...deps].sort((a, b) => a - b);
+  });
+  const remaining = new Set(steps.map((_, index) => index + 1));
+  const order: number[] = [];
+  while (remaining.size) {
+    const next = [...remaining].filter((number) => incoming[number - 1].every((dep) => !remaining.has(dep))).sort((a, b) => a - b)[0];
+    if (!next) throw new Error("automation_dependency_cycle");
+    remaining.delete(next);
+    order.push(next);
+  }
+  const byNumber = new Map(order.map((number) => [number, steps[number - 1]]));
+  const blocked = new Set<number>();
+  const analysisSteps = order.map((number) => {
+    const deps = incoming[number - 1];
+    const blockedDependency = deps.find((dep) => blocked.has(dep) || (byNumber.get(dep)?.risk_level ?? "read") !== "read");
+    const status = blockedDependency || (byNumber.get(number)?.risk_level ?? "read") !== "read" ? "blocked" as const : "ready" as const;
+    if (status === "blocked") blocked.add(number);
+    return { step_number: number, depends_on: deps, status, reason: blockedDependency ? "Depends on a step requiring approval or blocked by a prerequisite." : null };
+  });
+  return { step_count: steps.length, execution_order: order, steps: analysisSteps, valid: true };
 }
 const normalizeSteps = (input: AutomationStepInput[]): NormalizedStep[] => {
   if (!Array.isArray(input) || input.length < 1 || input.length > 25) throw new Error("automation_steps_invalid");
-  return input.map((step) => {
+  const normalized = input.map((step) => {
     if (!step || typeof step.action_type !== "string" || !Object.hasOwn(ACTION_RISKS, step.action_type)) {
       throw new Error("automation_action_invalid");
     }
@@ -56,9 +92,12 @@ const normalizeSteps = (input: AutomationStepInput[]): NormalizedStep[] => {
       payload,
       condition,
       timeout_ms: timeout,
-      retry_limit: retries
+      retry_limit: retries,
+      depends_on: step.depends_on === undefined ? [] : Array.isArray(step.depends_on) ? step.depends_on : (() => { throw new Error("automation_dependencies_invalid"); })()
     };
   });
+  analyzeAutomationDependencies(normalized);
+  return normalized;
 };
 const validateAutomationReferences = async (env: Env, ownerId: string, steps: NormalizedStep[]): Promise<void> => {
   for (const step of steps) {
@@ -115,7 +154,7 @@ export async function createAutomationWorkflow(
   if (description.length > 2000) throw new Error("automation_description_invalid");
   const steps = normalizeSteps(input.steps);
   await validateAutomationReferences(env, ownerId, steps);
-  const definition = { schema_version: 1, steps };
+  const definition = { schema_version: 2, steps };
   const definitionJson = JSON.stringify(definition);
   const definitionHash = await hashDefinition(definitionJson);
   const workflowId = crypto.randomUUID();
@@ -156,7 +195,7 @@ export async function createAutomationVersion(
   if (!["draft", "paused"].includes(workflow.status)) throw new Error("automation_version_requires_paused_workflow");
   const steps = normalizeSteps(stepInputs);
   await validateAutomationReferences(env, ownerId, steps);
-  const definitionJson = JSON.stringify({ schema_version: 1, steps });
+  const definitionJson = JSON.stringify({ schema_version: 2, steps });
   const definitionHash = await hashDefinition(definitionJson);
   const nextVersion = workflow.current_version + 1;
   const versionId = crypto.randomUUID();
@@ -207,12 +246,154 @@ export async function updateAutomationWorkflowStatus(
     .bind(workflowId, ownerId).first<Record<string, unknown>>();
 }
 
+export interface AutomationScheduleConfig {
+  frequency: "daily" | "weekly" | "monthly";
+  time_utc: string;
+  day_of_week?: number;
+  day_of_month?: number;
+}
+export interface AutomationScheduleTriggerRecord {
+  id: string;
+  workflow_id: string;
+  workflow_name: string;
+  config_json: string;
+}
+export interface AutomationScheduleConflict {
+  schedule_key: string;
+  frequency: AutomationScheduleConfig["frequency"];
+  time_utc: string;
+  trigger_a: { id: string; workflow_id: string; workflow_name: string };
+  trigger_b: { id: string; workflow_id: string; workflow_name: string };
+}
+export const normalizeAutomationScheduleConfig = (value: unknown): AutomationScheduleConfig => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("automation_schedule_config_invalid");
+  const config = value as Record<string, unknown>;
+  const allowed = ["frequency", "time_utc", "day_of_week", "day_of_month"];
+  if (Object.keys(config).some((key) => !allowed.includes(key))) throw new Error("automation_schedule_config_invalid");
+  if (!["daily", "weekly", "monthly"].includes(String(config.frequency))) throw new Error("automation_schedule_config_invalid");
+  if (typeof config.time_utc !== "string" || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(config.time_utc)) {
+    throw new Error("automation_schedule_config_invalid");
+  }
+  const normalized: AutomationScheduleConfig = {
+    frequency: config.frequency as AutomationScheduleConfig["frequency"],
+    time_utc: config.time_utc
+  };
+  if (normalized.frequency === "weekly") {
+    if (!Number.isInteger(config.day_of_week) || Number(config.day_of_week) < 0 || Number(config.day_of_week) > 6 ||
+      config.day_of_month !== undefined) throw new Error("automation_schedule_config_invalid");
+    normalized.day_of_week = Number(config.day_of_week);
+  } else if (normalized.frequency === "monthly") {
+    if (!Number.isInteger(config.day_of_month) || Number(config.day_of_month) < 1 || Number(config.day_of_month) > 28 ||
+      config.day_of_week !== undefined) throw new Error("automation_schedule_config_invalid");
+    normalized.day_of_month = Number(config.day_of_month);
+  } else if (config.day_of_week !== undefined || config.day_of_month !== undefined) {
+    throw new Error("automation_schedule_config_invalid");
+  }
+  return normalized;
+};
+const automationScheduleKey = (config: AutomationScheduleConfig): string =>
+  [config.frequency, config.time_utc,
+    config.frequency === "weekly" ? config.day_of_week : "",
+    config.frequency === "monthly" ? config.day_of_month : ""].join("|");
+const automationSchedulesOverlap = (a: AutomationScheduleConfig, b: AutomationScheduleConfig): boolean => {
+  if (a.time_utc !== b.time_utc) return false;
+  if (a.frequency === "daily" || b.frequency === "daily") return true;
+  if (a.frequency === "weekly" && b.frequency === "weekly") return a.day_of_week === b.day_of_week;
+  if (a.frequency === "monthly" && b.frequency === "monthly") return a.day_of_month === b.day_of_month;
+  // Every monthly day (1–28) falls on each weekday over the Gregorian cycle,
+  // so a weekly and monthly recurrence at the same UTC minute eventually overlap.
+  return true;
+};
+export const findAutomationScheduleConflicts = (
+  triggers: AutomationScheduleTriggerRecord[], workflowId?: string
+): { conflicts: AutomationScheduleConflict[]; invalid_schedule_count: number; conflict_count: number; conflicts_truncated: boolean } => {
+  const normalized = triggers.flatMap((trigger) => {
+    try {
+      const config = normalizeAutomationScheduleConfig(JSON.parse(trigger.config_json));
+      return [{ trigger, config, key: automationScheduleKey(config) }];
+    } catch { return []; }
+  }).sort((a, b) => a.trigger.id.localeCompare(b.trigger.id));
+  const groups = new Map<string, typeof normalized>();
+  for (const item of normalized) {
+    const group = groups.get(item.config.time_utc) ?? [];
+    group.push(item);
+    groups.set(item.config.time_utc, group);
+  }
+  const conflicts: AutomationScheduleConflict[] = [];
+  let conflict_count = 0;
+  for (const [time, group] of [...groups.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    for (let i = 0; i < group.length; i += 1) {
+      for (let j = i + 1; j < group.length; j += 1) {
+        const a = group[i]!;
+        const b = group[j]!;
+        if (!automationSchedulesOverlap(a.config, b.config)) continue;
+        if (workflowId && a.trigger.workflow_id !== workflowId && b.trigger.workflow_id !== workflowId) continue;
+        conflict_count += 1;
+        if (conflicts.length < 100) {
+          conflicts.push({
+            schedule_key: [a.key, b.key].sort().join("~"),
+            frequency: a.config.frequency,
+            time_utc: time,
+            trigger_a: { id: a.trigger.id, workflow_id: a.trigger.workflow_id, workflow_name: a.trigger.workflow_name },
+            trigger_b: { id: b.trigger.id, workflow_id: b.trigger.workflow_id, workflow_name: b.trigger.workflow_name }
+          });
+        }
+      }
+    }
+  }
+  return {
+    conflicts,
+    invalid_schedule_count: triggers.length - normalized.length,
+    conflict_count,
+    conflicts_truncated: conflict_count > conflicts.length
+  };
+};
+export async function getAutomationScheduleConflicts(
+  env: Env, ownerId: string, workflowId: string
+): Promise<{
+  conflicts: AutomationScheduleConflict[];
+  conflict_count: number;
+  conflicts_truncated: boolean;
+  analysis_truncated: boolean;
+  scanned_schedule_count: number;
+  invalid_schedule_count: number;
+}> {
+  const workflow = await env.DB.prepare("SELECT id FROM automation_workflows WHERE id = ? AND owner_id = ?")
+    .bind(workflowId, ownerId).first<{ id: string }>();
+  if (!workflow) throw new Error("automation_workflow_not_found");
+  const result = await env.DB.prepare(
+    "SELECT t.id, t.workflow_id, w.name AS workflow_name, t.config_json FROM automation_triggers t JOIN automation_workflows w ON w.id = t.workflow_id AND w.owner_id = t.owner_id WHERE t.owner_id = ? AND t.trigger_type = 'schedule' ORDER BY CASE WHEN t.workflow_id = ? THEN 0 ELSE 1 END, t.id LIMIT 1001"
+  ).bind(ownerId, workflowId).all<AutomationScheduleTriggerRecord>();
+  const rows = result.results ?? [];
+  const analysisTruncated = rows.length > 1000;
+  const analysis = findAutomationScheduleConflicts(rows.slice(0, 1000), workflowId);
+  return {
+    conflicts: analysis.conflicts,
+    conflict_count: analysis.conflict_count,
+    conflicts_truncated: analysis.conflicts_truncated,
+    analysis_truncated: analysisTruncated,
+    scanned_schedule_count: Math.min(rows.length, 1000),
+    invalid_schedule_count: analysis.invalid_schedule_count
+  };
+}
+export async function getAutomationDependencyAnalysis(env: Env, ownerId: string, workflowId: string): Promise<AutomationDependencyAnalysis> {
+  const workflow = await env.DB.prepare(
+    "SELECT v.definition_json FROM automation_workflows w JOIN automation_versions v ON v.owner_id = w.owner_id AND v.workflow_id = w.id AND v.version_number = w.current_version WHERE w.id = ? AND w.owner_id = ?"
+  ).bind(workflowId, ownerId).first<{ definition_json: string }>();
+  if (!workflow) throw new Error("automation_workflow_not_found");
+  let parsed: { steps?: AutomationStepInput[] };
+  try { parsed = JSON.parse(workflow.definition_json); } catch { throw new Error("automation_definition_invalid"); }
+  const steps = normalizeSteps(parsed.steps ?? []);
+  return analyzeAutomationDependencies(steps);
+}
+
 export async function createAutomationTrigger(
   env: Env, ownerId: string, actorId: string, workflowId: string,
   triggerType: AutomationTriggerType, config: Record<string, unknown>
 ): Promise<Record<string, unknown>> {
   if (!["manual", "schedule", "event"].includes(triggerType)) throw new Error("automation_trigger_invalid");
   if (JSON.stringify(config).length > 2000) throw new Error("automation_trigger_config_invalid");
+  if (triggerType === "schedule") normalizeAutomationScheduleConfig(config);
   const workflow = await env.DB.prepare("SELECT id FROM automation_workflows WHERE id = ? AND owner_id = ?")
     .bind(workflowId, ownerId).first<{ id: string }>();
   if (!workflow) throw new Error("automation_workflow_not_found");
@@ -251,6 +432,8 @@ export async function planAutomationRun(
   try { parsed = JSON.parse(workflow.definition_json); } catch { throw new Error("automation_definition_invalid"); }
   const steps = normalizeSteps(parsed.steps ?? []);
   await validateAutomationReferences(env, ownerId, steps);
+  const dependencyAnalysis = analyzeAutomationDependencies(steps);
+  const dependencyStatusByNumber = new Map(dependencyAnalysis.steps.map((step) => [step.step_number, step.status]));
   const requiresApproval = steps.some((step) => step.risk_level !== "read");
   const runId = crypto.randomUUID();
   const statements = [
@@ -258,9 +441,9 @@ export async function planAutomationRun(
       "INSERT INTO automation_runs (id, owner_id, workflow_id, version_id, version_number, status, execution_mode, idempotency_key, step_count, requires_approval, created_by) VALUES (?, ?, ?, ?, ?, 'planned', 'dry_run', ?, ?, ?, ?)"
     ).bind(runId, ownerId, workflowId, workflow.version_id, workflow.current_version, key, steps.length, requiresApproval ? 1 : 0, actorId),
     ...steps.map((step, index) => env.DB.prepare(
-      "INSERT INTO automation_run_steps (id, owner_id, run_id, step_number, action_type, risk_level, timeout_ms, retry_limit, condition_json, payload_json, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      "INSERT INTO automation_run_steps (id, owner_id, run_id, step_number, action_type, risk_level, timeout_ms, retry_limit, condition_json, payload_json, dependency_json, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
     ).bind(crypto.randomUUID(), ownerId, runId, index + 1, step.action_type, step.risk_level, step.timeout_ms, step.retry_limit,
-      JSON.stringify(step.condition), JSON.stringify(step.payload), step.risk_level === "read" ? "planned" : "blocked")),
+      JSON.stringify(step.condition), JSON.stringify(step.payload), JSON.stringify(step.depends_on), dependencyStatusByNumber.get(index + 1) === "ready" ? "planned" : "blocked")),
     env.DB.prepare(
       "INSERT INTO automation_events (id, owner_id, workflow_id, run_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, 'automation.run.planned', ?)"
     ).bind(crypto.randomUUID(), ownerId, workflowId, runId, actorId, JSON.stringify({ step_count: steps.length, requires_approval: requiresApproval, execution_mode: "dry_run" }))

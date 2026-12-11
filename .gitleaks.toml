@@ -1,0 +1,26 @@
+# Exact path + exact-pattern allowlists for reviewed non-secret scanner matches.
+# Conditions are ANDed: both the named file and the specific non-secret marker must match.
+# No credential value, private-key body, or broad directory exclusion is allowlisted.
+[[allowlists]]
+description = "Public GitHub OAuth client identifier in a test fixture; paired fake secret is a placeholder"
+condition = "AND"
+paths = ["^tests/github-oauth\\.test\\.mjs$"]
+regexes = ["Ov23liponwjMJbbRsdBz"]
+
+[[allowlists]]
+description = "PEM envelope is assembled around an ephemeral runtime-generated key in the test"
+condition = "AND"
+paths = ["^tests/github-app-auth\\.test\\.mjs$"]
+regexes = ["-----BEGIN PRIVATE KEY-----"]
+
+[[allowlists]]
+description = "PEM header appears only as a parser regular-expression delimiter"
+condition = "AND"
+paths = ["^src/integrations/github-app-auth\\.ts$"]
+regexes = ["\\^-----BEGIN PRIVATE KEY-----"]
+
+[[allowlists]]
+description = "Generated bundle contains the same PEM parser regular-expression delimiter"
+condition = "AND"
+paths = ["^\\.generated/worker\\.js$"]
+regexes = ["\\^-----BEGIN PRIVATE KEY-----"]

@@ -1,36 +1,33 @@
-# Current verified continuation — 2026-12-09 (Worker v31)
+# Current verified continuation — 2026-12-11
 
-This entry supersedes the older v26 snapshot below. Historical evidence is retained for traceability; use this section for current release state.
+This is the current repository-candidate status. Historical sections below are retained for traceability; old branch SHAs, test counts, and production claims are not current verification.
 
-- **Product / repository:** XûQ Central Command Center — `XuQ-Official-Organization/XuQ-Central-Command-Center`.
-- **Main source commit:** `417225d701896d6944b8cbd426eb9fe51a23f6c6` (PR #140 merge); latest `main` HEAD is generated-artifact commit `e26ee53844084b4a5e46518e77225558f84e1c1d`.
-- **Latest production Worker:** `xuq-central-command-center`, version **31**, version ID `2b94224e-14e0-43bd-ba35-baf826da1490`, deployment `b88b9f6f-9fb0-4fa4-8649-2083a5732d8f`, **100% traffic**. Version 31 annotation points to PR #140 merge commit `417225d701896d6944b8cbd426eb9fe51a23f6c6`.
-- **PR #140:** [Restrict administration overview to admin roles](https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/140) — merged. It prevents Viewer/Operator from reading Administration overview membership and audit data.
-- **Exact-commit CI evidence:** [CI run 48303474590](https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/actions/runs/48303474590), [Repository Security run 48303474692](https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/actions/runs/48303474692), and [Production build artifact run 48303474516](https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/actions/runs/48303474516) all completed successfully on `417225d701896d6944b8cbd426eb9fe51a23f6c6`. CI steps include typecheck, full test suite, browser JavaScript syntax and whitespace validation; security includes dependency audit and full-history secret scan; production build generated a Worker artifact without deploying it.
-- **Repository inventory:** 73 test files; 20 capability domains; 224 baseline capabilities. The canonical matrix currently reports **167 Partial, 57 Unverified, 0 Verified**. The 224 are not a scope ceiling; the catalog permits additional stable-ID capabilities.
-- **Authentication evidence:** a credential-less browser smoke test of `/`, `/api/health`, `/api/projects`, and `/cloudflare-auth/session` reached Cloudflare Access for all four routes. It did not validate the protected application or API payloads.
-- **Production Access / session evidence:** Cloudflare Access logs contain an allowed login event for the designated account identity. A read-only D1 query found the latest local Cloudflare session created at **10:34 UTC**, expiring at **11:04 UTC**; Worker v30 was deployed at **12:20 UTC** and v31 at **12:40 UTC**. Those observed sessions predate the Owner-mapping deployment and carry the old Operator membership. Source and regression tests now map the two designated Cloudflare owner identities to workspace Owner on a new session exchange. **A fresh authenticated sign-in after v31 is still required** before declaring the login/role mapping accepted. No passwords, OTPs, raw session tokens or secret values are recorded here.
-- **Production D1 safety:** the audit query was read-only; Cloudflare reported `changed_db: false` and `rows_written: 0`. No production D1 data was changed in this continuation.
-- **Repository governance:** the `main` branch currently reports branch protection disabled. Do not change repository settings without the required explicit owner approval.
-- **Administration / Organization distinction:** the Organization module has tenant-scoped member and invitation APIs/UI. The Administration overview's `membership_management_enabled: false` is a separate owner-scoped Administration capability; do not simply flip this flag or duplicate Organization membership controls. Verify the intended boundary and UI messaging before changing it.
-- **Agent/plugin cost boundary:** the connected CodeAgent inventory exposes only managed agents that consume wallet credits; no linked free coding agent or Agent Lee Relay identity was found. They were not used. Work so far used connected GitHub, Cloudflare and read-only browser integrations; no paid AI or external MCP execution was enabled.
-- **Release decision:** production deployment is active, but **Full Production Release remains incomplete**. Do not mark the product complete until authenticated Android/desktop acceptance, every capability's applicable evidence, full route-to-handler-to-service-to-SQL authorization review, adversarial tenant isolation, provider lifecycle acceptance, notifications, backup restore drill, security sign-off and post-deployment verification pass.
+- **Repository:** `XuQ-Official-Organization/XuQ-Central-Command-Center`.
+- **Current main:** `f1d3697c698d691ea1d95bfa834f666b14ea27da`.
+- **Shared identity/RBAC + dynamic projects/notifications candidate:** [PR #163](https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/163), exact head `4545c66435dfb4c5bae056643e0329e226870c44`; 1 commit ahead / 0 behind main. CI, typecheck/tests, browser syntax/format, dependency audit, full-history secret scan, and Worker dry-run build/artifact upload all passed on this exact head. Draft, open, unmerged.
+- **Current integration candidate:** [PR #164](https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/164), latest PR #164 head; CI passed 670/670 tests, typecheck, browser syntax/format, dependency audit, full-history secret scan, and Worker dry-run build/artifact upload. Draft and unmerged.
+- **Source PRs:** #150 and #154 remain open on their older divergent branches. #159 includes schedule conflict and dependency-analysis changes; #160 was merged into #159's feature branch, not main. #159's branch is missing migrations 0034–0038 and its migration test still expects 33, so it is not mergeable as-is. PR #164 ports the Automation changes onto the #163 candidate instead.
+- **Duplicate cleanup:** PR #162 was closed because its Git tree was identical to PR #163's tree and parent. No code was merged.
+- **Migration sequence:** candidate carries migrations 0034–0040, with migration 0040 adding manual task-run retry lineage and immutable attempt metadata. Candidate migration integrity expects 40 contiguous migrations. No migration was applied to staging or production.
+- **Capability matrix:** 175 Partial, 49 Unverified, and 0 Verified rows (224 total). No feature is marked Verified from code presence alone.
+- **Cloudflare identity prerequisite:** `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_MEMBERSHIP_API_TOKEN` remain unconfigured. Agent Lee must verify the intended account and minimum Account Settings Read permission before any setting/secret change.
+- **Production state:** Worker version/traffic, D1 state, Access membership mapping, and authenticated runtime have not been re-verified during this continuation.
+- **Release decision:** Full Production Release remains incomplete. No PR merge, production deployment, staging/production database write, Worker setting/secret change, paid AI activation, or external MCP execution was performed.
 
 ## Immediate continuation gates
 
-- [ ] Obtain a fresh Cloudflare Access sign-in after Worker v31; verify the new session resolves to workspace Owner and authenticated APIs load.
-- [ ] Reconcile every route and HTTP method against the role-policy registry and service/SQL authorization.
-- [ ] Add adversarial two-workspace tests for foreign IDs, nested resources, pagination, imports/exports and concurrent role revocation.
-- [ ] Verify all 224 baseline capabilities plus approved additions against frontend, backend, database/integration, authorization/audit, tests, accessibility/responsive behavior, documentation and runtime/release evidence.
+- [ ] Validate PR #164 exact head: full CI, migration integrity/upgrade tests, browser syntax/format, dependency audit, full-history secret scan, and Worker dry-run build.
+- [ ] Review Automation dependency analysis and schedule conflict logic for edge cases; triggers and workflow execution must remain disabled.
+- [ ] Reconcile remaining PRs and capability work against the single current-main integration candidate; do not merge stale/divergent branches.
+- [ ] Agent Lee confirms the authoritative Cloudflare account and Account Settings Read-only token scope.
+- [ ] Obtain separate explicit approval before setting `CLOUDFLARE_ACCOUNT_ID` or adding `CLOUDFLARE_MEMBERSHIP_API_TOKEN` as a Worker secret. Never put the token in chat or repository files.
+- [ ] After approved configuration, perform read-only membership verification for both Owner identities using active Cloudflare membership and active GitHub Organization Owner membership.
+- [ ] Obtain explicit approval for staging writes required for authenticated membership lifecycle tests; do not apply production migrations or deploy.
+- [ ] Complete authenticated Owner, Administrator, Operator and Viewer acceptance on Android and desktop, including invitations, role changes, member removal/re-addition and session revocation.
+- [ ] Complete adversarial cross-tenant tests for foreign IDs, nested resources, pagination, imports/exports and concurrent role revocation.
+- [ ] Verify all 224 baseline capabilities plus approved additions across frontend, backend, database/integrations, authorization/audit, tests, accessibility/responsive behavior, documentation and runtime/release evidence.
 - [ ] Complete provider lifecycle and failure-recovery acceptance without enabling paid AI or external MCP execution.
-- [ ] Complete notifications and communications delivery design/implementation or record an explicit product-owner-approved dependency boundary.
-- [ ] Complete backup restore drill and disaster-recovery acceptance.
-- [ ] Complete independent security review and Android/desktop end-to-end acceptance.
-- [ ] Obtain separate explicit approval before any PR merge, production deployment, production D1/settings/secrets change, staging write, paid AI activation or external MCP execution.
-
----
-
-# Implementation checklist
+- [ ] Complete backup restore drill, independent security review, and post-deployment verification after separately approved release gates.
 
 ## Authoritative continuation snapshot — 2026-12-09 (Worker v26)
 
@@ -50,7 +47,7 @@ This section supersedes older dated status blocks below. Historical inventories 
 - **Authentication entry-point checks:** the GitHub OAuth start route redirects to GitHub login; the Cloudflare session route redirects to the configured Cloudflare Access challenge. Both OAuth secret binding names and Access audience/team-domain binding names are present. The callback now surfaces distinct cancellation, invalid-state, expiry, upstream, non-Owner and unavailable-service messages. These checks do not prove that the owner's Android callback completes or that the browser stores/returns its session cookie.
 - **Authentication/runtime acceptance:** still outstanding in the owner's Android browser. The latest smoke-test browser was deliberately unauthenticated and correctly displayed the sign-in gate. Do not claim the sign-in loop is fixed until the owner completes a sign-in and authenticated workspace APIs load.
 - **PR reconciliation:** PR #97 was closed as superseded after review. Its Organization bootstrap, membership, invitation, credential-vault, GitHub App, Analytics and UI capabilities are present in later mainline implementations; the candidate's global singleton-index migration was not carried forward because main uses a canonical-workspace-only bootstrap invariant. The missing representative tenant-isolation tests were selectively ported and merged in PR #125. PR #69 was closed because its Worker v10 / D1 migration 0023 ledger was obsolete.
-- **Feature catalog:** 224 named capabilities across 20 domains; 224 is the initial baseline, not a ceiling. The current matrix still reports 167 Partial, 57 Unverified, and 0 Verified rows (224 total). This is a scope/readiness assessment, not a full-release certification.
+- **Feature catalog:** 224 named capabilities across 20 domains; 224 is the initial baseline, not a ceiling. The current matrix still reports 171 Partial, 53 Unverified, and 0 Verified rows (224 total). This is a scope/readiness assessment, not a full-release certification.
 - **Remaining product scope:** complete and verify all 20 catalog domains and every original module, including command/control, ecosystem management, GitHub/engineering, cloud/infrastructure, AI workforce, Central Agent, Orchestrator, Task Engine, AI Offices, Messenger, Knowledge, Automation, AI Providers, MCP, Analytics, Monitoring, Administration, Security, integrations/resource graph, notifications, backups/disaster recovery and cross-module workflows.
 - **Known capability boundaries:** agent execution, Central Agent dispatch, AI Office execution, automation triggers, paid AI/model execution and external MCP tool execution remain disabled; provider connections and resource inventory require live authenticated provider acceptance; notifications and external message delivery are not configured. These are not to be marked complete from menus or placeholder panels.
 - **Security posture still requiring review:** account-wide 2FA enforcement is not enabled and Worker query-string redaction remains disabled in the last verified account audit. Do not change account/Worker security settings without separate explicit approval. No paid AI or external MCP execution has been enabled.
@@ -274,7 +271,7 @@ The following source inventory was checked against the active PR branch. The inv
 - [x] Task comment threads support bounded owner-scoped append-only comments and activity events; cascade cleanup remains safe when a parent task is deleted.
 - [x] Task Engine UI exposes template save/create/delete and comment add/read controls with responsive layouts and source-asset regression tests.
 - [x] Task Engine supports combined status, priority, due-date (overdue/upcoming/none), assignment, workspace, and search filters with responsive Android controls and source-sync regression tests.
-- [ ] Cross-module notifications and additional context links remain incomplete.
+- [ ] Cross-module notifications remain incomplete for security events, incident resolution/escalation, additional context links, and external delivery channels.
 - [x] Agent assignment is integrated with the AI Workforce registry; Task Engine cards can propose and update owner-scoped assignments.
 - [x] Manual task-run records, status transitions, idempotency, and append-only run events are implemented; this records manual work only and does not execute agents or automations.
 - [x] Manual task-run status updates now verify `execution_mode = manual` before any transition; agent and automation run records are rejected by the manual endpoint with an explicit disabled-execution response and regression coverage.
@@ -559,7 +556,7 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 
 ## Confirmed module-scope gaps — continue implementation
 
-- [x] **Organization view:** dedicated desktop/mobile Organization view is present and backed by the owner-scoped Administration API, exposing the owner profile, membership records, role catalog and honest membership-management availability state. **Still incomplete:** stable shared-tenant identity, trusted dynamic member directory, invitations/acceptance/suspension/removal, role lifecycle, tenant-wide API enforcement and multi-user acceptance.
+- [x] **Organization view:** dedicated desktop/mobile Organization view is present. PR #154 stages the canonical shared-tenant identity, accepted Cloudflare account-member verification, pre-session invitations, membership lifecycle, separate GitHub Owner/Cloudflare Viewer roles and central route policy. **Still incomplete:** Cloudflare credential configuration, live membership sync/removal acceptance, both Owner accounts' end-to-end verification, adversarial cross-tenant certification and authenticated Android/desktop multi-user acceptance.
 - [x] **GitHub workspace view:** dedicated desktop/mobile GitHub view is present, showing connected organizations, repository inventory and sync summary; existing owner-scoped read-only workflows expose pull requests, branches, commits, CI runs, workflow catalog, default-branch protection inspection, build artifact inventory and Dependabot alerts. **Still incomplete:** repository settings writes, PR review comments/approvals, merge actions, workflow dispatch/cancellation, artifact download/verification, remediation automation and authenticated runtime acceptance.
 - [ ] **GitHub engineering workflows:** pull request intelligence, commit/change tracking, branch management, code ownership, CI/CD monitoring, artifact verification, code-quality intelligence, dependency vulnerability monitoring, technical debt, release provenance, engineering risk, and repository compliance remain unverified/not implemented as a complete workflow.
 - [ ] **Cloudflare management:** current provider adapter discovers Workers and D1 metadata read-only; Worker deployment/configuration and external D1 lifecycle operations are not implemented by that adapter.

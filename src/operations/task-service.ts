@@ -62,6 +62,8 @@ export interface TaskRunRecord {
   finished_at: string | null;
   result_summary: string;
   error_code: string | null;
+  retry_of_run_id?: string | null;
+  attempt_number?: number;
   created_at: string;
   updated_at: string;
 }
@@ -133,6 +135,57 @@ export async function createManualTaskRun(
   ).bind(id, ownerId, taskId).first<TaskRunRecord>();
   if (!run) throw new Error("task_run_create_failed");
   return run;
+}
+
+export const MAX_TASK_RUN_ATTEMPTS = 5;
+
+export async function retryFailedTaskRun(
+  env: Env, ownerId: string, actorId: string, runId: string
+): Promise<TaskRunRecord> {
+  const previous = await env.DB.prepare(
+    "SELECT * FROM task_runs WHERE id = ? AND owner_id = ?"
+  ).bind(runId, ownerId).first<TaskRunRecord>();
+  if (!previous) throw new Error("task_run_not_found");
+  if (previous.execution_mode !== "manual") throw new Error("task_run_execution_disabled");
+  if (previous.status !== "failed") throw new Error("task_run_retry_not_failed");
+  const attemptNumber = Number(previous.attempt_number ?? 1) + 1;
+  if (!Number.isInteger(attemptNumber) || attemptNumber > MAX_TASK_RUN_ATTEMPTS) {
+    throw new Error("task_run_retry_limit_reached");
+  }
+  const existing = await env.DB.prepare(
+    "SELECT * FROM task_runs WHERE owner_id = ? AND retry_of_run_id = ?"
+  ).bind(ownerId, runId).first<TaskRunRecord>();
+  if (existing) return existing;
+  const task = await env.DB.prepare(
+    "SELECT id, status FROM tasks WHERE id = ? AND owner_id = ?"
+  ).bind(previous.task_id, ownerId).first<{ id: string; status: TaskStatus }>();
+  if (!task) throw new Error("task_run_task_not_found");
+  if (task.status === "completed" || task.status === "cancelled") throw new Error("task_run_task_terminal");
+  const retryId = crypto.randomUUID();
+  const retryKey = "task-retry:" + previous.id + ":" + attemptNumber;
+  try {
+    const results = await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO task_runs (id, owner_id, task_id, execution_mode, status, idempotency_key, retry_of_run_id, attempt_number) VALUES (?, ?, ?, 'manual', 'queued', ?, ?, ?)"
+      ).bind(retryId, ownerId, previous.task_id, retryKey, previous.id, attemptNumber),
+      env.DB.prepare(
+        "INSERT INTO task_run_events (id, owner_id, task_id, run_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1"
+      ).bind(crypto.randomUUID(), ownerId, previous.task_id, retryId, actorId, "task_run.retry.created",
+        JSON.stringify({ retry_of_run_id: previous.id, attempt_number: attemptNumber, previous_error_code: previous.error_code }))
+    ]);
+    if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("task_run_retry_create_failed");
+  } catch (error) {
+    const raced = await env.DB.prepare(
+      "SELECT * FROM task_runs WHERE owner_id = ? AND retry_of_run_id = ?"
+    ).bind(ownerId, runId).first<TaskRunRecord>();
+    if (raced) return raced;
+    throw error;
+  }
+  const retry = await env.DB.prepare(
+    "SELECT * FROM task_runs WHERE id = ? AND owner_id = ? AND task_id = ?"
+  ).bind(retryId, ownerId, previous.task_id).first<TaskRunRecord>();
+  if (!retry) throw new Error("task_run_retry_create_failed");
+  return retry;
 }
 
 export async function updateTaskRunStatus(

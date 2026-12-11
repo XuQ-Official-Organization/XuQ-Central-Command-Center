@@ -3,6 +3,10 @@ export interface Env {
   APP_NAME?: string;
   ACCESS_TEAM_DOMAIN?: string;
   ACCESS_AUD?: string;
+  /** Cloudflare account ID used for live Access-account membership verification. */
+  CLOUDFLARE_ACCOUNT_ID?: string;
+  /** Least-privilege Account Settings Read token; store only as a Worker secret. */
+  CLOUDFLARE_MEMBERSHIP_API_TOKEN?: string;
   /** Base64url-encoded 32-byte AES-256 key stored only as a Worker secret. */
   PROVIDER_CREDENTIAL_ENCRYPTION_KEY?: string;
   /** Optional versioned keyring for controlled credential-key rotation. V1 falls back to the legacy binding. */
