@@ -9,7 +9,7 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
     .filter((name) => /^\d{4}_[a-z0-9_]+\.sql$/.test(name))
     .sort();
 
-  assert.equal(names.length, 38, "migration sequence should include all 38 checked-in migrations");
+  assert.equal(names.length, 42, "migration sequence should include all 42 checked-in migrations");
   assert.deepEqual(names, names.map((name, index) => {
     const expected = String(index + 1).padStart(4, "0");
     assert.equal(name.slice(0, 4), expected, "migration numbering must be contiguous");
@@ -31,6 +31,26 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
 
     const violations = database.prepare("PRAGMA foreign_key_check").all();
     assert.deepEqual(violations, [], "fresh schema must have no foreign-key violations");
+
+    database.prepare("INSERT INTO tasks (id, owner_id, title) VALUES (?, ?, ?)")
+      .run("retry-lineage-task", "retry-lineage-owner", "Retry lineage test");
+    database.prepare(
+      "INSERT INTO task_runs (id, owner_id, task_id, execution_mode, status) VALUES (?, ?, ?, 'manual', 'failed')"
+    ).run("retry-lineage-parent", "retry-lineage-owner", "retry-lineage-task");
+    database.prepare(
+      "INSERT INTO task_runs (id, owner_id, task_id, execution_mode, status, retry_of_run_id, attempt_number) VALUES (?, ?, ?, 'manual', 'queued', ?, 2)"
+    ).run("retry-lineage-child", "retry-lineage-owner", "retry-lineage-task", "retry-lineage-parent");
+    assert.throws(
+      () => database.prepare("DELETE FROM task_runs WHERE id = ?").run("retry-lineage-parent"),
+      /FOREIGN KEY constraint failed/,
+      "retry parent records must not be deleted while a child attempt references them"
+    );
+    assert.throws(
+      () => database.prepare(
+        "INSERT INTO task_runs (id, owner_id, task_id, execution_mode, status, attempt_number) VALUES (?, ?, ?, 'manual', 'queued', 2)"
+      ).run("retry-lineage-invalid-root", "retry-lineage-owner", "retry-lineage-task"),
+      /task run root attempt must start at one/
+    );
 
     const migrationTables = database.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
@@ -60,6 +80,13 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
       assert.ok(database.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name = ?").get(trigger), trigger + " must exist");
     }
     assert.ok(database.prepare("PRAGMA table_info(analytics_snapshots)").all().some((column) => column.name === "capture_source"));
+    assert.ok(database.prepare("PRAGMA table_info(automation_run_steps)").all().some((column) => column.name === "dependency_json"));
+    assert.ok(migrationTables.includes("knowledge_relationships"));
+    assert.ok(migrationTables.includes("access_review_cycles"));
+    assert.ok(migrationTables.includes("access_review_items"));
+    assert.ok(migrationTables.includes("access_review_events"));
+    assert.ok(database.prepare("PRAGMA table_info(task_runs)").all().some((column) => column.name === "retry_of_run_id"));
+    assert.ok(database.prepare("PRAGMA table_info(task_runs)").all().some((column) => column.name === "attempt_number"));
 
     database.prepare("INSERT INTO analytics_snapshots (id, owner_id, captured_at, metrics_json, capture_source) VALUES (?, ?, ?, ?, ?)")
       .run("snapshot-scheduled-a", "owner-a", "2026-12-09T00:17:00.000Z", "{}", "scheduled");
@@ -82,6 +109,16 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
         .run("security-incident-foreign-assignee", "xuq-central-command-center", "security:test-foreign", "warning", "open", "Foreign assignee", "owner-from-another-tenant"),
       /security incident assignee must be an active workspace member/
     );
+
+    database.prepare("INSERT INTO monitoring_incidents (id, owner_id, issue_code, severity, status, summary) VALUES (?, ?, ?, ?, ?, ?)")
+      .run("security-incident-inactive-org", "xuq-central-command-center", "security:test-inactive-org", "warning", "open", "Incident in an inactive workspace");
+    database.prepare("UPDATE organizations SET status = 'suspended' WHERE id = ?").run("xuq-central-command-center");
+    assert.throws(
+      () => database.prepare("UPDATE monitoring_incidents SET assigned_to_subject = ? WHERE id = ?")
+        .run("owner-b", "security-incident-inactive-org"),
+      /security incident assignee must be an active workspace member/
+    );
+    database.prepare("UPDATE organizations SET status = 'active' WHERE id = ?").run("xuq-central-command-center");
 
     database.prepare("INSERT INTO in_app_notifications (id, owner_id, recipient_subject, category, event_type, title, message, dedupe_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
       .run("notification-a", "xuq-central-command-center", "owner-b", "approvals", "approval.requested", "Approval requested", "Review a request", "approval:test-a");

@@ -7,14 +7,13 @@ import { createGitHubAdapter, listGitHubActionsArtifacts, listGitHubBranches, li
 import { createGitHubInstallationToken, fetchGitHubInstallation } from "./integrations/github-app-auth";
 import { createSupabaseAdapter, verifySupabaseToken } from "./integrations/supabase-adapter";
 import { createVercelAdapter, verifyVercelToken } from "./integrations/vercel-adapter";
-import { consumeActionApproval, createActionApproval, decideActionApproval, getUsableActionApproval } from "./operations/approval-service";
-import { authorizeActionExecution } from "./operations/action-execution-gate";
-import { evaluateActionPolicy } from "./operations/action-policy";
+import { createActionApproval, decideActionApproval } from "./operations/approval-service";
+import { deleteProjectWithApproval } from "./operations/project-deletion-service";
 import { authorizeControlPlaneChange } from "./operations/control-plane-authorization";
 import { acceptOrganizationInvitation, createOrganizationInvitation, listOrganizationInvitations, revokeOrganizationInvitation } from "./operations/organization-invitation-service";
 import { bootstrapXuqOrganization } from "./operations/organization-bootstrap-service";
 import { listActiveOrganizationMemberships, resolveActiveOrganizationMembership, resolveUniqueActiveOrganizationMembership, listOrganizationAuditEvents, listOrganizationMembers, updateOrganizationMembership } from "./operations/organization-membership-service";
-import { addTaskDependency, createManualTaskRun, createTask, listTaskDependencies, listTaskEvents, listTaskRunEvents, listTaskRuns, listTasks, updateTask, updateTaskRunStatus } from "./operations/task-service";
+import { addTaskDependency, createManualTaskRun, createTask, listTaskDependencies, listTaskEvents, listTaskRunEvents, listTaskRuns, listTasks, retryFailedTaskRun, updateTask, updateTaskRunStatus } from "./operations/task-service";
 import { getProjectImpactReport, listProjectDependencies, replaceProjectDependencies } from "./operations/project-dependency-service";
 import type { TaskPriority, TaskRunStatus, TaskStatus } from "./operations/task-service";
 import { createTaskComment, createTaskFromTemplate, createTaskTemplateFromTask, deleteTaskTemplate, listTaskComments, listTaskTemplates } from "./operations/task-enhancements-service";
@@ -24,7 +23,7 @@ import type { AgentPermissionKey, AgentPermissionStatus, AgentRecoveryStatus } f
 import type { AgentOperatingMode, AgentType, AgentStatus, AssignmentStatus } from "./operations/agent-service";
 import { serializeAuditEventsCsv } from "./operations/audit-export";
 import { listCorrelatedSecurityEvents } from "./operations/security-event-correlation-service";
-import { backfillKnowledgeSearchIndex, createKnowledgeDocument, getKnowledgeDocument, getKnowledgeFreshnessReport, getKnowledgeSearchIndexStatus, listKnowledgeDocuments, listKnowledgeEvents, listKnowledgeVersions, restoreKnowledgeVersion, updateKnowledgeDocument, verifyKnowledgeSearchIndex } from "./operations/knowledge-service";
+import { backfillKnowledgeSearchIndex, createKnowledgeDocument, createKnowledgeRelationship, deleteKnowledgeRelationship, getKnowledgeDocument, getKnowledgeFreshnessReport, getKnowledgeHistoryAnalysis, getKnowledgeRelationshipGraph, getKnowledgeSearchIndexStatus, listKnowledgeDocuments, listKnowledgeEvents, listKnowledgeVersions, restoreKnowledgeVersion, updateKnowledgeDocument, verifyKnowledgeSearchIndex } from "./operations/knowledge-service";
 import { getAnalyticsOverview, getProjectAnalytics } from "./operations/analytics-service";
 import { captureAnalyticsSnapshot, listAnalyticsSnapshots } from "./operations/analytics-snapshot-service";
 import { getMonitoringOverview } from "./operations/monitoring-service";
@@ -32,21 +31,23 @@ import { addSecurityIncidentNote, assignSecurityIncident, createSecurityIncident
 import type { MonitoringIncidentStatus } from "./operations/monitoring-incident-service";
 import { createOrchestrationPlan, listOrchestrationEvents, listOrchestrationPlans, simulateOrchestrationPlan, updateOrchestrationPlanStatus } from "./operations/orchestration-service";
 import type { OrchestrationStatus } from "./operations/orchestration-service";
-import type { KnowledgeSourceType, KnowledgeStatus } from "./operations/knowledge-service";
+import type { KnowledgeRelationshipType, KnowledgeSourceType, KnowledgeStatus } from "./operations/knowledge-service";
 import { hasBoundedJsonBody, isSameOriginJson } from "./security/request-guards";
 import { getCentralAgentContext, getCentralAgentProfile, listCentralAgentIntakes, submitCentralAgentIntake } from "./operations/central-agent-service";
 import { addAIOfficeMember, createAIOffice, createAIOfficeHandoff, listAIOfficeEvents, listAIOfficeMembers, listAIOfficeResources, listAIOffices, listAIOfficeHandoffs, linkAIOfficeResource, updateAIOfficeHandoffStatus, updateAIOfficeMemberStatus, updateAIOfficeStatus } from "./operations/ai-office-service";
 import type { AIOfficeHandoffStatus, AIOfficeMembershipStatus, AIOfficeResourceType, AIOfficeRole, AIOfficeStatus } from "./operations/ai-office-service";
 import { createConversation, listConversations, listConversationEvents, listConversationMessages, markConversationRead, sendConversationMessage, updateConversationStatus } from "./operations/messenger-service";
-import { cancelAutomationRun, createAutomationTrigger, createAutomationVersion, createAutomationWorkflow, listAutomationVersions, listAutomationEvents, listAutomationRunSteps, listAutomationRuns, listAutomationWorkflows, planAutomationRun, updateAutomationWorkflowStatus } from "./operations/automation-service";
+import { cancelAutomationRun, createAutomationTrigger, createAutomationVersion, createAutomationWorkflow, getAutomationDependencyAnalysis, getAutomationPerformanceAnalytics, getAutomationScheduleConflicts, listAutomationVersions, listAutomationEvents, listAutomationRunSteps, listAutomationRuns, listAutomationWorkflows, planAutomationRun, updateAutomationWorkflowStatus } from "./operations/automation-service";
 import type { AutomationStepInput, AutomationTriggerType, AutomationWorkflowStatus } from "./operations/automation-service";
-import { createAIModelProfile, createAIProviderConnection, createAIRoutingProfile, listAIProviderControlPlane, previewAIRoutingProfile, revokeAIProviderCredential, storeAIProviderCredential } from "./ai/providers/service";
+import { createAIModelProfile, createAIProviderConnection, createAIRoutingProfile, listAIProviderControlPlane, previewAIRoutingProfile, revokeAIProviderCredential, storeAIProviderCredential, verifyAIProviderConnection } from "./ai/providers/service";
 import { getAIProviderDefinition } from "./ai/providers/registry";
 import type { AIProviderKey } from "./ai/providers/registry";
 import type { ConversationContextType, ConversationStatus } from "./operations/messenger-service";
 import { createMCPServer, listMCPRegistry, previewMCPTool, registerMCPToolMetadata, revokeMCPServerCredential, revokeMCPServer, storeMCPServerCredential, updateMCPServerReview } from "./operations/mcp-registry-service";
 import type { MCPServerStatus, MCPToolRisk, MCPTransport, MCPTrustLevel } from "./operations/mcp-registry-service";
 import { getAdminControlPlane, updateAdminNotifications, updateAdminPreferences, updateAdminProfile } from "./operations/admin-service";
+import { completeAccessReview, createAccessReview, getAccessReview, listAccessReviews, recordAccessReviewDecision } from "./operations/access-review-service";
+import type { AccessReviewDecision, AccessReviewRole } from "./operations/access-review-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -180,50 +181,6 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       }, 403);
     } catch {
       return json({ error: "The approval service is unavailable; the credential change was blocked." }, 503);
-    }
-  };
-
-  const authorizeDestructiveWorkspaceAction = async (action: string, targetType: string, targetId: string): Promise<Response | null> => {
-    if (actorRole !== "owner" || !actorSubject) {
-      return json({ error: "Only an active workspace owner may request this destructive action.", code: "workspace_owner_required" }, 403);
-    }
-    try {
-      const decision = await authorizeActionExecution({
-        ownerId,
-        actorId: actorSubject,
-        connectionOwnerId: ownerId,
-        connectionStatus: "connected",
-        grantedCapabilities: ["workspace:project_delete"],
-        requiredCapability: "workspace:project_delete",
-        action,
-        targetType,
-        targetId,
-        risk: "destructive",
-        environment: "other",
-        approvalId: request.headers.get("X-Action-Approval-Id"),
-        flags: {
-          stagingWritesEnabled: false,
-          productionWritesEnabled: false,
-          externalExecutionEnabled: false,
-          paidAiEnabled: false
-        }
-      }, {
-        evaluate: evaluateActionPolicy,
-        getApproval: (approvalInput) => getUsableActionApproval(env, approvalInput),
-        consumeApproval: (approvalInput) => consumeActionApproval(env, approvalInput)
-      });
-      if (decision.allowed) return null;
-      const messages: Record<string, string> = {
-        explicit_approval_required: "A separate active Owner must approve this exact project deletion before it can proceed.",
-        approval_mismatch: "The approval does not match this requester, project, action, or destructive-risk classification.",
-        approval_expired: "The project deletion approval has expired. Request a new approval.",
-        approval_already_consumed: "This project deletion approval has already been consumed and cannot be replayed.",
-        owner_mismatch: "The approval belongs to a different workspace.",
-        capability_not_granted: "The required project deletion capability is not granted."
-      };
-      return json({ error: messages[decision.reasonCode] ?? "The project deletion was blocked by the approval policy.", code: decision.reasonCode }, 403);
-    } catch {
-      return json({ error: "The destructive-action approval service is unavailable. The project was not deleted." }, 503);
     }
   };
 
@@ -657,6 +614,28 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         task_run_idempotency_conflict: "This idempotency key is already used for a different task run."
       };
       return json({ error: messages[code] ?? "The manual run could not be recorded." }, code === "task_run_task_not_found" ? 404 : 400);
+    }
+  }
+
+  const taskRunRetryMatch = path.match(/^\/api\/task-runs\/([\w-]+)\/retry$/);
+  if (taskRunRetryMatch && request.method === "POST") {
+    try {
+      const run = await retryFailedTaskRun(env, ownerId, actorSubject, taskRunRetryMatch[1]);
+      return json({ run });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        task_run_not_found: "Task run not found.",
+        task_run_execution_disabled: "Only manual task runs can be retried. Agent and automation execution remain disabled.",
+        task_run_retry_not_failed: "Only failed manual runs can be retried.",
+        task_run_retry_limit_reached: "The maximum of five manual attempts has been reached.",
+        task_run_task_not_found: "Task not found.",
+        task_run_task_terminal: "Completed or cancelled tasks cannot be retried."
+      };
+      const status = code === "task_run_not_found" || code === "task_run_task_not_found" ? 404
+        : code === "task_run_execution_disabled" ? 403
+        : code === "task_run_retry_not_failed" || code === "task_run_retry_limit_reached" || code === "task_run_task_terminal" ? 409 : 500;
+      return json({ error: messages[code] ?? "The failed task run could not be retried." }, status);
     }
   }
 
@@ -1108,6 +1087,30 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     }
   }
 
+
+  const aiProviderVerifyMatch = path.match(/^\/api\/ai-provider-connections\/([\w-]+)\/verify$/);
+  if (aiProviderVerifyMatch && request.method === "POST") {
+    const connectionId = aiProviderVerifyMatch[1];
+    const target = await env.DB.prepare("SELECT id FROM ai_provider_connections WHERE id = ? AND owner_id = ?")
+      .bind(connectionId, ownerId).first<{ id: string }>();
+    if (!target) return json({ error: "AI provider connection not found." }, 404);
+    const blocked = await authorizeCredentialChange("ai_provider.connection.verify", "ai_provider_connection", connectionId);
+    if (blocked) return blocked;
+    try {
+      const verification = await verifyAIProviderConnection(env, ownerId, actorSubject, connectionId);
+      return json({ verification });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        ai_provider_connection_not_found: "AI provider connection not found.",
+        ai_provider_verification_unsupported: "Cloudflare Workers AI verification requires its separately authorized Worker binding.",
+        ai_provider_custom_endpoint_verification_unsupported: "Custom provider endpoints are not contacted by credential verification.",
+        ai_provider_credential_invalid: "The stored provider credential is invalid."
+      };
+      return json({ error: messages[code] ?? "The provider credential could not be verified." }, 400);
+    }
+  }
+
   if (request.method === "POST" && path === "/api/ai-model-profiles") {
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid AI model profile is required." }, 400);
@@ -1171,6 +1174,11 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
   if (aiRoutingPreviewMatch && request.method === "GET") {
     const preview = await previewAIRoutingProfile(env, ownerId, aiRoutingPreviewMatch[1]);
     return preview ? json({ preview }) : json({ error: "AI routing profile not found." }, 404);
+  }
+
+  if (request.method === "GET" && path === "/api/automations/analytics") {
+    const requestedDays = Number(new URL(request.url).searchParams.get("days") ?? 30);
+    return json(await getAutomationPerformanceAnalytics(env, ownerId, requestedDays));
   }
 
   if (request.method === "GET" && path === "/api/automations") {
@@ -1345,6 +1353,27 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         automation_status_conflict: "The workflow changed in another request. Refresh and try again."
       };
       return json({ error: messages[code] ?? "The workflow status could not be updated." }, code === "automation_status_conflict" ? 409 : 400);
+    }
+  }
+
+  const automationDependencyAnalysisMatch = path.match(/^\/api\/automations\/([\w-]+)\/dependency-analysis$/);
+  if (automationDependencyAnalysisMatch && request.method === "GET") {
+    try { return json(await getAutomationDependencyAnalysis(env, ownerId, automationDependencyAnalysisMatch[1])); }
+    catch (error) {
+      if (error instanceof Error && error.message === "automation_workflow_not_found") return json({ error: "Automation workflow not found." }, 404);
+      return json({ error: "Workflow dependencies could not be analyzed." }, 400);
+    }
+  }
+
+  const automationScheduleConflictsMatch = path.match(/^\/api\/automations\/([\w-]+)\/schedule-conflicts$/);
+  if (automationScheduleConflictsMatch && request.method === "GET") {
+    try {
+      return json(await getAutomationScheduleConflicts(env, ownerId, automationScheduleConflictsMatch[1]));
+    } catch (error) {
+      if (error instanceof Error && error.message === "automation_workflow_not_found") {
+        return json({ error: "Automation workflow not found." }, 404);
+      }
+      return json({ error: "Schedule conflicts could not be analyzed." }, 500);
     }
   }
 
@@ -2080,6 +2109,45 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     } catch {
       return json({ error: "The Knowledge search index verification could not be completed." }, 503);
     }
+  }
+
+  if (request.method === "GET" && path === "/api/knowledge/history-analysis") {
+    const requestedDays = Number(new URL(request.url).searchParams.get("days") ?? 30);
+    return json({ analysis: await getKnowledgeHistoryAnalysis(env, ownerId, requestedDays) });
+  }
+
+  if (request.method === "GET" && path === "/api/knowledge/graph") {
+    return json({ graph: await getKnowledgeRelationshipGraph(env, ownerId) });
+  }
+
+  if (request.method === "POST" && path === "/api/knowledge/relationships") {
+    const body = await readSmallJson(request, 4096);
+    if (!body) return json({ error: "A valid Knowledge relationship is required." }, 400);
+    try {
+      const relationship = await createKnowledgeRelationship(env, ownerId, actorSubject, {
+        sourceDocumentId: cleanText(body.source_document_id, 128),
+        targetDocumentId: cleanText(body.target_document_id, 128),
+        relationshipType: cleanText(body.relationship_type, 32) as KnowledgeRelationshipType,
+        description: cleanText(body.description, 501)
+      });
+      return json({ relationship }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        knowledge_relationship_type_invalid: "Choose a supported relationship type.",
+        knowledge_relationship_documents_invalid: "Choose two different Knowledge documents.",
+        knowledge_relationship_description_invalid: "Relationship description must be 500 characters or fewer.",
+        knowledge_document_not_found: "Both documents must exist in your workspace."
+      };
+      const status = code === "knowledge_document_not_found" ? 404 : 400;
+      return json({ error: messages[code] ?? "The Knowledge relationship could not be created." }, status);
+    }
+  }
+
+  const knowledgeRelationshipMatch = path.match(/^\/api\/knowledge\/relationships\/([\w-]+)$/);
+  if (knowledgeRelationshipMatch && request.method === "DELETE") {
+    const removed = await deleteKnowledgeRelationship(env, ownerId, actorSubject, knowledgeRelationshipMatch[1]);
+    return removed ? json({ deleted: true }) : json({ error: "Knowledge relationship not found." }, 404);
   }
 
   if (request.method === "GET" && path === "/api/knowledge") {
@@ -3248,49 +3316,28 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
   }
   if (projectMatch && request.method === "DELETE") {
     const id = projectMatch[1]!;
-    const project = await env.DB.prepare(
-      "SELECT id, name, kind, status FROM projects WHERE id = ? AND owner_id = ?"
-    ).bind(id, ownerId).first<{ id: string; name: string; kind: string; status: string }>();
-    if (!project) return json({ error: "Project not found." }, 404);
-
-    const [children, shortcuts, dependencies, linkedResources, linkedTasks] = await Promise.all([
-      env.DB.prepare("SELECT COUNT(*) AS total FROM projects WHERE parent_id = ? AND owner_id = ?").bind(id, ownerId).first<{ total: number }>(),
-      env.DB.prepare("SELECT COUNT(*) AS total FROM shortcuts WHERE project_id = ?").bind(id).first<{ total: number }>(),
-      env.DB.prepare("SELECT COUNT(*) AS total FROM project_dependencies WHERE owner_id = ? AND (project_id = ? OR depends_on_project_id = ?)").bind(ownerId, id, id).first<{ total: number }>(),
-      env.DB.prepare("SELECT COUNT(*) AS total FROM resource_inventory WHERE owner_id = ? AND workspace_id = ?").bind(ownerId, id).first<{ total: number }>(),
-      env.DB.prepare("SELECT COUNT(*) AS total FROM tasks WHERE owner_id = ? AND workspace_id = ?").bind(ownerId, id).first<{ total: number }>()
-    ]);
-    if ((children?.total ?? 0) > 0) {
-      return json({ error: "Move or delete child workspaces before deleting this workspace.", code: "project_has_children" }, 409);
-    }
-    if ((shortcuts?.total ?? 0) > 0 || (dependencies?.total ?? 0) > 0 ||
-        (linkedResources?.total ?? 0) > 0 || (linkedTasks?.total ?? 0) > 0) {
-      return json({
-        error: "Unlink this project's shortcuts, dependencies, provider resources, and tasks before deleting it. No related records or associations were removed.",
-        code: "project_has_associations",
-        shortcuts: shortcuts?.total ?? 0,
-        dependencies: dependencies?.total ?? 0,
-        linked_resources: linkedResources?.total ?? 0,
-        linked_tasks: linkedTasks?.total ?? 0
-      }, 409);
-    }
-
-    const blocked = await authorizeDestructiveWorkspaceAction("project.delete", "project", id);
-    if (blocked) return blocked;
-
     try {
-      const results = await env.DB.batch([
-        env.DB.prepare(
-          "INSERT INTO admin_audit_events (id, owner_id, actor_id, event_type, target_type, target_id, details_json) SELECT ?, ?, ?, 'project.deleted', 'project', p.id, json_object('project_name', p.name, 'project_kind', p.kind, 'project_status', p.status, 'approval_id', ?) FROM projects p WHERE p.id = ? AND p.owner_id = ?"
-        ).bind(crypto.randomUUID(), ownerId, actorSubject, request.headers.get("X-Action-Approval-Id"), id, ownerId),
-        env.DB.prepare("DELETE FROM projects WHERE id = ? AND owner_id = ?").bind(id, ownerId)
-      ]);
-      if ((results[1]?.meta.changes ?? 0) !== 1) {
-        return json({ error: "Project not found or already deleted. No deletion was performed by this request." }, 404);
-      }
-      return json({ ok: true, deleted: true, audit_recorded: (results[0]?.meta.changes ?? 0) === 1 });
-    } catch {
-      return json({ error: "Project deletion was blocked by a database relationship or audit safeguard. No partial deletion was committed." }, 409);
+      const result = await deleteProjectWithApproval(env, {
+        ownerId,
+        actorId: actorSubject,
+        projectId: id,
+        approvalId: request.headers.get("X-Action-Approval-Id") ?? ""
+      });
+      return json({ ok: true, deleted: result });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        project_not_found: "Project not found.",
+        project_delete_approval_required: "A separate active workspace Owner must approve this exact project deletion before it can proceed.",
+        project_delete_approval_invalid: "No valid, unexpired, unused destructive approval matches this exact project and requester.",
+        project_delete_relationship_conflict: "Move or delete child workspaces before deleting this workspace. Also reassign assigned tasks and linked resources, or remove project dependencies before deletion.",
+        project_delete_conflict: "The project changed before deletion could complete. Refresh and review its relationships.",
+        project_delete_audit_failed: "The project deletion audit record could not be confirmed. Verify the project and audit history before retrying."
+      };
+      const status = code === "project_not_found" ? 404 :
+        code === "project_delete_relationship_conflict" || code === "project_delete_conflict" ? 409 :
+        code === "project_delete_approval_required" || code === "project_delete_approval_invalid" ? 403 : 503;
+      return json({ error: messages[code] ?? "Project deletion could not be completed safely.", code: code || "project_delete_unavailable" }, status);
     }
   }
 
@@ -3506,6 +3553,85 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       return json({ notifications });
     } catch { return json({ error: "Notification preferences could not be saved." }, 400); }
   }
+
+  if (request.method === "GET" && path === "/api/admin/access-reviews") {
+    try {
+      return json({ reviews: await listAccessReviews(env, ownerId, actorSubject) });
+    } catch {
+      return json({ error: "Access reviews require an active Owner or Administrator membership." }, 403);
+    }
+  }
+
+  if (request.method === "POST" && path === "/api/admin/access-reviews") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid access review title is required." }, 400);
+    try {
+      const review = await createAccessReview(env, ownerId, actorSubject, {
+        title: cleanText(body.title, 161),
+        dueAt: typeof body.due_at === "string" ? cleanText(body.due_at, 80) : null
+      });
+      return json(review, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      return json({
+        error: code === "access_review_title_invalid" ? "Enter a title of 1–160 characters."
+          : code === "access_review_due_date_invalid" ? "Choose a valid review due date."
+          : code === "access_review_member_limit_exceeded" ? "This workspace has more than 500 memberships; split the review into smaller governed scopes."
+          : code === "access_review_no_members" ? "No reviewable workspace memberships were found."
+          : "Access review creation requires an active Owner or Administrator membership."
+      }, code === "access_review_permission_denied" ? 403 : 400);
+    }
+  }
+
+  const accessReviewDetailMatch = path.match(/^\/api\/admin\/access-reviews\/([\w-]+)$/);
+  if (request.method === "GET" && accessReviewDetailMatch) {
+    try {
+      const review = await getAccessReview(env, ownerId, actorSubject, accessReviewDetailMatch[1]!);
+      return review ? json(review) : json({ error: "Access review not found." }, 404);
+    } catch {
+      return json({ error: "Access reviews require an active Owner or Administrator membership." }, 403);
+    }
+  }
+
+  const accessReviewDecisionMatch = path.match(/^\/api\/admin\/access-reviews\/([\w-]+)\/items\/([\w-]+)$/);
+  if (request.method === "PATCH" && accessReviewDecisionMatch) {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid access review decision is required." }, 400);
+    try {
+      await recordAccessReviewDecision(env, ownerId, actorSubject,
+        accessReviewDecisionMatch[1]!, accessReviewDecisionMatch[2]!, {
+          decision: cleanText(body.decision, 20) as AccessReviewDecision,
+          decisionRole: body.decision_role == null ? null : cleanText(body.decision_role, 20) as AccessReviewRole,
+          notes: cleanText(body.notes, 1001)
+        });
+      const review = await getAccessReview(env, ownerId, actorSubject, accessReviewDecisionMatch[1]!);
+      return review ? json(review) : json({ error: "Access review not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      return json({
+        error: code === "access_review_item_not_found_or_closed" ? "This review item is unavailable or its review is already complete."
+          : code === "access_review_notes_invalid" ? "Review notes must be 1,000 characters or fewer."
+          : code === "access_review_decision_role_invalid" ? "Choose a valid role only when recommending a role change."
+          : "Access review decisions require an active Owner or Administrator membership."
+      }, code === "access_review_permission_denied" ? 403 : 400);
+    }
+  }
+
+  const accessReviewCompleteMatch = path.match(/^\/api\/admin\/access-reviews\/([\w-]+)\/complete$/);
+  if (request.method === "POST" && accessReviewCompleteMatch) {
+    try {
+      await completeAccessReview(env, ownerId, actorSubject, accessReviewCompleteMatch[1]!);
+      const review = await getAccessReview(env, ownerId, actorSubject, accessReviewCompleteMatch[1]!);
+      return review ? json(review) : json({ error: "Access review not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      return json({
+        error: code === "access_review_incomplete_or_not_found" ? "Resolve every review item before completion."
+          : "Only an active Owner can complete an access review."
+      }, code === "access_review_owner_required" ? 403 : 409);
+    }
+  }
+
 
   return json({ error: "Not found." }, 404);
 }

@@ -38,7 +38,7 @@ export async function getAdminControlPlane(env: Env, ownerId: string): Promise<R
       default_landing_view: "all", updated_at: timestamp
     },
     notifications: notifications ?? {
-      in_app_tasks: 1, in_app_approvals: 1, in_app_security: 1, in_app_automation: 1,
+      in_app_tasks: 1, in_app_approvals: 1, in_app_security: 1, in_app_automation: 1, in_app_announcements: 1,
       updated_at: timestamp
     },
     members: members.results, roles: roles.results,

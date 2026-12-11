@@ -39,7 +39,8 @@ test("project deletion approval uses destructive risk and an exact project targe
   assert.match(app, /riskLevel: "destructive"/);
   assert.match(app, /environment: "other"/);
   assert.match(app, /headers:approvalHeaders/);
-  assert.match(api, /authorizeDestructiveWorkspaceAction\("project\.delete", "project", id\)/);
+  assert.match(api, /deleteProjectWithApproval\(env/);
+  assert.match(api, /X-Action-Approval-Id/);
 });
 
 test("automatically prepared approval requests are owner/requester scoped, deduplicated, and time-limited", async () => {

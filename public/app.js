@@ -724,6 +724,35 @@ const loadIntegrations = async (append = false) => {
       ["INVENTORY RESOURCES",state.integrationData.total],
       ["SYNC JOBS",state.integrationData.sync.length]
     ].map(([label,value])=>'<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
+    const analyticsSummary = $("#automation-analytics");
+    const analyticsTrend = $("#automation-analytics-trend");
+    const analyticsRisk = $("#automation-analytics-risk");
+    let analytics = null;
+    try { analytics = await api("/api/automations/analytics?days=30"); }
+    catch (error) {
+      if (analyticsSummary) analyticsSummary.innerHTML = '<p class="command-data-note">Automation analytics unavailable: '+escapeHtml(error.message)+'</p>';
+      if (analyticsTrend) analyticsTrend.textContent = "Daily trend unavailable.";
+      if (analyticsRisk) analyticsRisk.textContent = "Risk distribution unavailable.";
+    }
+    if (analytics && analyticsSummary) {
+      const cards = [
+        ["PLANS · "+analytics.window_days+" DAYS", analytics.runs.total],
+        ["CANCELLED PLANS", analytics.runs.cancelled],
+        ["APPROVAL-REQUIRED", analytics.runs.approval_required],
+        ["BLOCKED STEPS", analytics.steps.blocked]
+      ];
+      analyticsSummary.innerHTML = cards.map(([label,value])=>'<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
+      if (analyticsTrend) {
+        analyticsTrend.innerHTML = analytics.daily.length
+          ? analytics.daily.map((day)=>'<div class="automation-version-row"><strong>'+escapeHtml(day.day)+'</strong><small>'+escapeHtml(day.total)+' plans · '+escapeHtml(day.planned)+' pending · '+escapeHtml(day.cancelled)+' cancelled</small></div>').join("")
+          : '<p class="field-help">No dry-run plans were recorded in this reporting window.</p>';
+      }
+      if (analyticsRisk) {
+        analyticsRisk.innerHTML = analytics.steps.by_risk.length
+          ? analytics.steps.by_risk.map((risk)=>'<div class="automation-version-row"><strong>'+escapeHtml(risk.risk_level.replaceAll("_"," ").toUpperCase())+'</strong><small>'+escapeHtml(risk.count)+' steps · '+escapeHtml(risk.blocked)+' blocked in dry-run plans</small></div>').join("")
+          : '<p class="field-help">No step records were found in this reporting window.</p>';
+      }
+    }
     renderIntegrationRows($("#provider-catalog"),state.integrationData.providers,"No providers are registered.",(provider)=>{
       const count=state.integrationData.connections.filter((item)=>item.provider_key===provider.key).length;
       const isCloudflare=provider.key==="cloudflare";
@@ -1291,6 +1320,54 @@ const renderKnowledgeFreshness = (report) => {
   ).join("") : '<div class="integration-empty">No published documents need a freshness review.</div>';
   if (report.review_queue_truncated) $("#knowledge-freshness-list").insertAdjacentHTML("beforeend", '<p class="field-help">Showing the 25 oldest documents in the review queue. Summary counts include all published documents.</p>');
 };
+
+const loadKnowledgeHistoryAnalysis = async () => {
+  const days = Number($("#knowledge-history-days").value || 30);
+  const result = await api("/api/knowledge/history-analysis?days=" + encodeURIComponent(days));
+  const analysis = result.analysis || {};
+  const summary = analysis.summary || {};
+  $("#knowledge-history-summary").innerHTML = [
+    ["VERSIONS · "+(analysis.window_days || days)+" DAYS", summary.total_versions || 0],
+    ["EDITED DOCUMENTS", summary.edited_documents || 0],
+    ["AUDIT EVENTS", summary.total_events || 0],
+    ["STALE DOCUMENTS · 90D", summary.stale_documents || 0]
+  ].map(([label,value])=>'<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
+  $("#knowledge-history-trend").innerHTML = (analysis.daily || []).length
+    ? analysis.daily.map((row)=>'<div class="automation-version-row"><strong>'+escapeHtml(row.day)+'</strong><small>'+escapeHtml(row.versions)+' versions · '+escapeHtml(row.documents_edited)+' documents edited</small></div>').join("")
+    : '<p class="field-help">No document versions were recorded in this window.</p>';
+  $("#knowledge-history-events").innerHTML = (analysis.event_types || []).length
+    ? analysis.event_types.map((row)=>'<div class="automation-version-row"><strong>'+escapeHtml(row.event_type.replaceAll("_"," ").replaceAll("."," · ").toUpperCase())+'</strong><small>'+escapeHtml(row.count)+' events</small></div>').join("")
+    : '<p class="field-help">No audit events were recorded in this window.</p>';
+  $("#knowledge-history-changed").innerHTML = (analysis.most_changed || []).length
+    ? analysis.most_changed.map((row)=>'<div class="automation-version-row"><strong>'+escapeHtml(row.title)+'</strong><small>'+escapeHtml(row.versions)+' versions · last changed '+escapeHtml(row.last_changed)+'</small></div>').join("")
+    : '<p class="field-help">No documents changed in this window.</p>';
+  $("#knowledge-history-stale").innerHTML = (analysis.stale || []).length
+    ? analysis.stale.map((row)=>'<div class="automation-version-row"><strong>'+escapeHtml(row.title)+'</strong><small>'+escapeHtml(row.status.toUpperCase())+' · last updated '+escapeHtml(row.updated_at)+'</small></div>').join("")
+    : '<p class="field-help">No non-archived documents are older than 90 days.</p>';
+};
+$("#knowledge-history-days").addEventListener("change", () => {
+  loadKnowledgeHistoryAnalysis().catch((error) => {
+    $("#knowledge-history-trend").textContent = "Historical analysis unavailable: " + error.message;
+  });
+});
+const loadKnowledgeGraph = async () => {
+  const result = await api("/api/knowledge/graph");
+  const graph = result.graph || {};
+  const nodes = Array.isArray(graph.nodes) ? graph.nodes : [];
+  const edges = Array.isArray(graph.edges) ? graph.edges : [];
+  const options = nodes.map((node) => '<option value="'+escapeHtml(node.id)+'">'+escapeHtml(node.title)+' · '+escapeHtml(node.status)+'</option>').join("");
+  $("#knowledge-relationship-source").innerHTML = '<option value="">Choose source document</option>'+options;
+  $("#knowledge-relationship-target").innerHTML = '<option value="">Choose target document</option>'+options;
+  const form = $("#knowledge-relationship-form");
+  const submit = form.querySelector('button[type="submit"]');
+  if (submit) submit.disabled = nodes.length < 2;
+  $("#knowledge-graph").innerHTML = edges.length ? edges.map((edge) =>
+    '<article class="integration-row"><div><strong>'+escapeHtml(edge.source_title)+' → '+escapeHtml(edge.target_title)+'</strong><small>'+escapeHtml(edge.relationship_type.replaceAll("_"," ").toUpperCase())+(edge.description?' · '+escapeHtml(edge.description):'')+'</small><small>Created '+escapeHtml(edge.created_at)+'</small></div><button class="mini-button" type="button" data-delete-knowledge-relationship="'+escapeHtml(edge.id)+'">Remove link</button></article>'
+  ).join("") : '<div class="integration-empty">No relationships yet. Choose two documents to create an explicit link.</div>';
+  if (graph.nodes_truncated || graph.edges_truncated) {
+    $("#knowledge-graph").insertAdjacentHTML("beforeend", '<p class="field-help">This graph is bounded to 200 documents and 500 relationships. Refine the document library or load a narrower workspace before interpreting it as complete.</p>');
+  }
+};
 const loadKnowledge = async () => {
   const notice = $("#knowledge-notice");
   try {
@@ -1299,6 +1376,10 @@ const loadKnowledge = async () => {
     const result = await api("/api/knowledge?limit=100&q="+query+(status?"&status="+encodeURIComponent(status):""));
     state.knowledge = result.documents || [];
     renderKnowledge();
+    try { await loadKnowledgeGraph(); }
+    catch (graphError) { $("#knowledge-graph").innerHTML = '<div class="integration-empty">Knowledge graph unavailable: '+escapeHtml(graphError.message)+'</div>'; }
+    try { await loadKnowledgeHistoryAnalysis(); }
+    catch (historyError) { $("#knowledge-history-trend").textContent = "Historical analysis unavailable: " + historyError.message; }
     notice.textContent = "";
     try {
       const freshness = await api("/api/knowledge/freshness");
@@ -1990,7 +2071,7 @@ const loadAutomation = async () => {
       const runRows = workflowRuns.length ? workflowRuns.map((run)=>
         '<article class="automation-run"><div><strong>Dry-run plan · '+escapeHtml(run.status.toUpperCase())+'</strong><small>Version '+escapeHtml(run.version_number)+' · '+escapeHtml(run.step_count)+' steps · '+escapeHtml(run.created_at)+'</small><small>'+(Number(run.requires_approval)===1?"Approval required before any future execution.":"Read-only plan; no action executed.")+'</small></div><div class="automation-run-actions"><button class="mini-button" type="button" data-inspect-automation-run="'+escapeHtml(run.id)+'">Inspect</button>'+(run.status==="planned"?'<button class="mini-button" type="button" data-cancel-automation-run="'+escapeHtml(run.id)+'">Cancel</button>':'')+'</div><div class="automation-run-steps" data-automation-run-steps="'+escapeHtml(run.id)+'" hidden></div></article>'
       ).join("") : '<div class="integration-empty">No dry-run plans recorded.</div>';
-      return '<article class="automation-workflow-card" data-automation-card="'+escapeHtml(workflow.id)+'"><div class="automation-workflow-heading"><div><span class="agent-type">VERSION '+escapeHtml(workflow.current_version)+'</span><h3>'+escapeHtml(workflow.name)+'</h3><p>'+escapeHtml(workflow.description || "No description provided.")+'</p></div><span class="integration-state state-'+escapeHtml(workflow.status)+'">'+escapeHtml(workflow.status.toUpperCase())+'</span></div>'+(state.automationHistoryPartial?.[workflow.id]?'<p class="command-data-note">Some run or version history is unavailable for this workflow.</p>':'')+'<div class="automation-step-list">'+steps.map((step,index)=>'<div class="automation-step"><span>'+(index+1)+'</span><div><strong>'+escapeHtml(step.action_type)+'</strong><small>'+escapeHtml(step.risk_level)+' · '+escapeHtml(step.timeout_ms)+' ms · '+escapeHtml(step.retry_limit)+' retries</small></div><span class="integration-state '+(step.risk_level==="read"?"state-connected":"state-blocked")+'">'+(step.risk_level==="read"?"PLAN":"BLOCKED")+'</span></div>').join("")+'</div><div class="automation-workflow-controls"><label><span>WORKFLOW STATUS</span><select data-automation-status="'+escapeHtml(workflow.id)+'">'+statusOptions+'</select></label><button class="mini-button" type="button" data-plan-automation="'+escapeHtml(workflow.id)+'" '+(workflow.status!=="ready"?"disabled":"") +'>Create dry-run plan</button></div><details class="automation-version-history"><summary>Version history ('+versions.length+')</summary><div class="automation-version-list">'+versionRows+'</div></details><details class="automation-version-editor"><summary>Create immutable next version</summary><form class="automation-version-form" data-automation-version-form="'+escapeHtml(workflow.id)+'"><textarea name="steps_json" rows="8" spellcheck="false">'+escapeHtml(JSON.stringify(steps,null,2))+'</textarea><button class="mini-button" type="submit" '+(!["draft","paused"].includes(workflow.status)?"disabled":"")+'>Save next version</button><small>Only draft or paused workflows can receive a new version.</small></form></details><form class="automation-trigger-form" data-automation-trigger-form="'+escapeHtml(workflow.id)+'"><select name="trigger_type"><option value="manual">Manual trigger</option><option value="schedule">Schedule trigger</option><option value="event">Event trigger</option></select><input name="config_json" maxlength="2000" value="{}" aria-label="Trigger configuration JSON"><button class="mini-button" type="submit">Add disabled trigger</button></form><div class="automation-runs"><strong>Run history</strong>'+runRows+'</div><details class="automation-version-history"><summary>Audit history ('+events.length+')</summary><div class="automation-version-list">'+(eventRows || '<p class="field-help">No audit events recorded yet.</p>')+'</div></details></article>';
+      return '<article class="automation-workflow-card" data-automation-card="'+escapeHtml(workflow.id)+'"><div class="automation-workflow-heading"><div><span class="agent-type">VERSION '+escapeHtml(workflow.current_version)+'</span><h3>'+escapeHtml(workflow.name)+'</h3><p>'+escapeHtml(workflow.description || "No description provided.")+'</p></div><span class="integration-state state-'+escapeHtml(workflow.status)+'">'+escapeHtml(workflow.status.toUpperCase())+'</span></div>'+(state.automationHistoryPartial?.[workflow.id]?'<p class="command-data-note">Some run or version history is unavailable for this workflow.</p>':'')+'<div class="automation-step-list">'+steps.map((step,index)=>'<div class="automation-step"><span>'+(index+1)+'</span><div><strong>'+escapeHtml(step.action_type)+'</strong><small>'+escapeHtml(step.risk_level)+' · '+escapeHtml(step.timeout_ms)+' ms · '+escapeHtml(step.retry_limit)+' retries</small></div><span class="integration-state '+(step.risk_level==="read"?"state-connected":"state-blocked")+'">'+(step.risk_level==="read"?"PLAN":"BLOCKED")+'</span></div>').join("")+'</div><div class="automation-workflow-controls"><label><span>WORKFLOW STATUS</span><select data-automation-status="'+escapeHtml(workflow.id)+'">'+statusOptions+'</select></label><button class="mini-button" type="button" data-plan-automation="'+escapeHtml(workflow.id)+'" '+(workflow.status!=="ready"?"disabled":"") +'>Create dry-run plan</button></div><details class="automation-version-history"><summary>Version history ('+versions.length+')</summary><div class="automation-version-list">'+versionRows+'</div></details><details class="automation-version-editor"><summary>Create immutable next version</summary><form class="automation-version-form" data-automation-version-form="'+escapeHtml(workflow.id)+'"><textarea name="steps_json" rows="8" spellcheck="false">'+escapeHtml(JSON.stringify(steps,null,2))+'</textarea><button class="mini-button" type="submit" '+(!["draft","paused"].includes(workflow.status)?"disabled":"")+'>Save next version</button><small>Only draft or paused workflows can receive a new version.</small></form></details><form class="automation-trigger-form" data-automation-trigger-form="'+escapeHtml(workflow.id)+'"><select name="trigger_type"><option value="manual">Manual trigger</option><option value="schedule">Schedule trigger</option><option value="event">Event trigger</option></select><input name="config_json" maxlength="2000" value="{}" aria-label="Trigger configuration JSON"><button class="mini-button" type="submit">Add disabled trigger</button></form><small class="field-help">Schedule config (UTC): daily {"frequency":"daily","time_utc":"09:00"}; weekly adds "day_of_week":0–6; monthly adds "day_of_month":1–28. Triggers remain disabled.</small><button class="mini-button" type="button" data-analyze-automation-dependencies="'+escapeHtml(workflow.id)+'">Analyze step dependencies</button><button class="mini-button" type="button" data-check-automation-schedules="'+escapeHtml(workflow.id)+'">Check schedule conflicts</button><div class="automation-runs"><strong>Run history</strong>'+runRows+'</div><details class="automation-version-history"><summary>Audit history ('+events.length+')</summary><div class="automation-version-list">'+(eventRows || '<p class="field-help">No audit events recorded yet.</p>')+'</div></details></article>';
     }).join("") : '<div class="integration-empty">No automation workflows defined. Save a workflow to begin versioned planning.</div>';
     filterAutomation();
     notice.textContent = workflowHistoryIssues ? workflowHistoryIssues+" workflow history record set(s) could not be fully loaded. Other workflows remain available; refresh to retry." : "";
@@ -2384,6 +2465,38 @@ const loadNotifications = async () => {
   }
 };
 
+const renderAccessReviewList = (reviews = []) => {
+  const list = $("#admin-access-reviews-list");
+  list.innerHTML = reviews.length ? reviews.map((review) =>
+    '<article class="integration-list-row"><div><strong>'+escapeHtml(review.title)+'</strong><small>'+escapeHtml(review.status)+' · '+Number(review.item_count || 0)+' members · '+Number(review.pending_count || 0)+' pending</small></div><button class="secondary-button" type="button" data-access-review-open="'+escapeHtml(review.id)+'">Review details</button></article>'
+  ).join("") : '<div class="integration-empty">No access reviews yet. Start a review to snapshot current workspace memberships.</div>';
+};
+const loadAccessReviews = async () => {
+  const list = $("#admin-access-reviews-list");
+  try {
+    const result = await api("/api/admin/access-reviews");
+    renderAccessReviewList(Array.isArray(result.reviews) ? result.reviews : []);
+  } catch (error) {
+    list.innerHTML = '<div class="integration-empty">'+escapeHtml(error.message || "Access reviews are unavailable.")+'</div>';
+  }
+};
+const loadAccessReviewDetail = async (reviewId) => {
+  const panel = $("#admin-access-review-detail");
+  panel.innerHTML = '<div class="loading">Loading access review…</div>';
+  try {
+    const review = await api("/api/admin/access-reviews/" + encodeURIComponent(reviewId));
+    const cycle = review.cycle || {};
+    panel.innerHTML = '<div class="access-review-detail-heading"><h4>'+escapeHtml(cycle.title || "Access review")+'</h4><p>'+escapeHtml(cycle.status || "")+' · '+Number(review.pending_count || 0)+' pending · '+Number(review.drift_count || 0)+' membership changes since snapshot</p></div>' +
+      (review.items || []).map((item) => '<form class="access-review-item admin-form" data-access-review-item="'+escapeHtml(item.id)+'" data-review-id="'+escapeHtml(cycle.id)+'"><div><strong>'+escapeHtml(item.subject_id)+'</strong><small>Snapshot: '+escapeHtml(item.snapshot_role)+' / '+escapeHtml(item.snapshot_status)+' · Current: '+escapeHtml(item.current_role || "missing")+' / '+escapeHtml(item.current_status || "missing")+(item.changed_since_snapshot || item.member_missing ? ' · CHANGED' : '')+'</small></div><label>Decision<select name="decision" required><option value="retain" '+(item.decision==="retain"?"selected":"")+'>Retain</option><option value="revoke" '+(item.decision==="revoke"?"selected":"")+'>Recommend revoke</option><option value="change_role" '+(item.decision==="change_role"?"selected":"")+'>Recommend role change</option><option value="follow_up" '+(item.decision==="follow_up"?"selected":"")+'>Follow up</option></select></label><label>Recommended role<select name="decision_role"><option value="">Not applicable</option>'+["owner","administrator","operator","viewer"].map((role)=>'<option value="'+role+'" '+(item.decision_role===role?"selected":"")+'>'+role+'</option>').join("")+'</select></label><label>Notes<textarea name="notes" maxlength="1000" rows="2">'+escapeHtml(item.notes || "")+'</textarea></label><button class="secondary-button" type="submit" '+(cycle.status!=="in_progress"?"disabled":"")+'>Save decision</button></form>').join("") +
+      '<div class="access-review-events"><h5>Immutable review history</h5>'+((review.events || []).map((event)=>'<p><strong>'+escapeHtml(event.event_type)+'</strong> · '+escapeHtml(event.actor_subject)+' · '+escapeHtml(event.created_at)+'</p>').join("") || '<p>No events recorded.</p>')+'</div>' +
+      (review.can_complete ? '<button class="primary-button" type="button" data-access-review-complete="'+escapeHtml(cycle.id)+'">Complete review (Owner)</button>' : "");
+  } catch (error) {
+    panel.textContent = error.message || "Access review details could not be loaded.";
+  }
+};
+
+
+
 const loadAdmin = async () => {
   const notice = $("#admin-notice");
   try {
@@ -2418,6 +2531,7 @@ const loadAdmin = async () => {
     $("#admin-events").innerHTML = (result.events || []).map((event) =>
       '<div class="integration-list-row"><div><strong>'+escapeHtml(event.event_type)+'</strong><small>'+escapeHtml(event.target_type)+' · '+escapeHtml(event.created_at)+'</small></div><span class="integration-state state-active">RECORDED</span></div>'
     ).join("") || '<div class="integration-empty">No administrative changes recorded.</div>';
+    void loadAccessReviews();
     notice.textContent = result.membership_management_enabled ? "" : "Role definitions are read-only. Member invitations and delegated access are not enabled.";
   } catch (error) { notice.textContent = error.message + " Confirm migration 0022 is available."; }
 };
@@ -3704,6 +3818,36 @@ $("#automation-workflows").addEventListener("submit", async (event) => {
   finally { button.disabled = false; }
 });
 $("#automation-workflows").addEventListener("click", async (event) => {
+  const dependencyAnalysis = event.target.closest("[data-analyze-automation-dependencies]");
+  if (dependencyAnalysis) {
+    dependencyAnalysis.disabled = true;
+    try {
+      const result = await api("/api/automations/"+encodeURIComponent(dependencyAnalysis.dataset.analyzeAutomationDependencies)+"/dependency-analysis");
+      const lines = (result.steps || []).map((step) => "Step "+step.step_number+": "+step.status.toUpperCase()+(step.depends_on.length ? " · depends on "+step.depends_on.join(", ") : " · no prerequisites")+(step.reason ? " · "+step.reason : ""));
+      $("#automation-notice").textContent = "Dependency graph valid. Deterministic order: "+(result.execution_order || []).join(" → ")+". "+lines.join("; ")+". Analysis only; no step was executed.";
+    } catch (error) { $("#automation-notice").textContent = error.message; }
+    finally { dependencyAnalysis.disabled = false; }
+    return;
+  }
+  const scheduleCheck = event.target.closest("[data-check-automation-schedules]");
+  if (scheduleCheck) {
+    scheduleCheck.disabled = true;
+    try {
+      const result = await api("/api/automations/"+encodeURIComponent(scheduleCheck.dataset.checkAutomationSchedules)+"/schedule-conflicts");
+      const conflicts = result.conflicts || [];
+      const total = Number(result.conflict_count ?? conflicts.length);
+      const totalLabel = result.analysis_truncated ? "At least "+total : String(total);
+      const details = conflicts.map((item) => item.frequency+" at "+item.time_utc+" UTC: "+item.trigger_a.workflow_name+" ↔ "+item.trigger_b.workflow_name);
+      const invalid = Number(result.invalid_schedule_count || 0);
+      const truncated = result.conflicts_truncated ? " Only the first 100 conflict pairs are shown." : "";
+      const scanLimit = result.analysis_truncated ? " Analysis was limited to the first 1,000 schedule records; review the workspace in smaller groups." : "";
+      $("#automation-notice").textContent = total
+        ? totalLabel+" duplicate UTC recurrence conflict(s) found. "+details.join("; ")+(invalid ? " "+invalid+" malformed schedule record(s) were ignored." : "")+truncated+scanLimit
+        : "No duplicate UTC recurrence schedules found."+(invalid ? " "+invalid+" malformed schedule record(s) were ignored." : "")+scanLimit;
+    } catch (error) { $("#automation-notice").textContent = error.message; }
+    finally { scheduleCheck.disabled = false; }
+    return;
+  }
   const plan = event.target.closest("[data-plan-automation]");
   const inspect = event.target.closest("[data-inspect-automation-run]");
   const cancel = event.target.closest("[data-cancel-automation-run]");
@@ -4314,7 +4458,7 @@ const showTaskRuns = async (taskId, panel) => {
         const options = (TASK_RUN_NEXT_STATUSES[run.status] || [run.status]).map((value) =>
           '<option value="'+value+'" '+(value===run.status?"selected":"")+'>'+escapeHtml(value.toUpperCase())+'</option>'
         ).join("");
-        return '<div class="task-run-row"><div><strong>'+escapeHtml(run.status.toUpperCase())+'</strong><small>'+escapeHtml(run.execution_mode)+' · '+escapeHtml(run.created_at)+'</small>'+(run.result_summary?'<small>'+escapeHtml(run.result_summary)+'</small>':'')+'</div><label><span>STATUS</span><select data-run-status="'+escapeHtml(run.id)+'">'+options+'</select></label><button class="mini-button" type="button" data-save-run-status="'+escapeHtml(run.id)+'">Update</button></div>';
+        return '<div class="task-run-row"><div><strong>'+escapeHtml(run.status.toUpperCase())+'</strong><small>'+escapeHtml(run.execution_mode)+' · '+escapeHtml(run.created_at)+'</small>'+(run.result_summary?'<small>'+escapeHtml(run.result_summary)+'</small>':'')+'</div><label><span>STATUS</span><select data-run-status="'+escapeHtml(run.id)+'">'+options+'</select></label><button class="mini-button" type="button" data-save-run-status="'+escapeHtml(run.id)+'">Update</button>'+(run.status==="failed"&&run.execution_mode==="manual"&&Number(run.attempt_number||1)<5?'<button class="mini-button" type="button" data-retry-task-run="'+escapeHtml(run.id)+'">Retry failed run</button>':'')+'</div>';
       }).join("") : '<div class="integration-empty">No run records yet. Recording a manual run does not execute an agent, automation, or external service.</div>');
   } catch (error) { panel.textContent = error.message; }
 };
@@ -4374,6 +4518,20 @@ $("#task-list").addEventListener("click", async (event) => {
       if (taskCard) await showTaskRuns(taskCard.dataset.taskId, panel);
     } catch (error) { $("#tasks-notice").textContent = error.message; }
     finally { saveRunStatus.disabled = false; }
+    return;
+  }
+  const retryTaskRun = event.target.closest("[data-retry-task-run]");
+  if (retryTaskRun) {
+    retryTaskRun.disabled = true;
+    try {
+      await api("/api/task-runs/" + encodeURIComponent(retryTaskRun.dataset.retryTaskRun) + "/retry", {
+        method: "POST", body: JSON.stringify({})
+      });
+      const panel = retryTaskRun.closest("[data-task-event-panel]");
+      const card = retryTaskRun.closest("[data-task-id]");
+      if (panel && card) await showTaskRuns(card.dataset.taskId, panel);
+    } catch (error) { $("#tasks-notice").textContent = error.message; }
+    finally { retryTaskRun.disabled = false; }
     return;
   }
   const runButton = event.target.closest("[data-task-runs]");
@@ -5017,3 +5175,93 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
     navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
   }, { once: true });
 }
+
+$("#access-review-create-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    if (data.decision === "change_role" && !data.decision_role) throw new Error("Choose the recommended role before saving a role-change decision.");
+    const result = await api("/api/admin/access-reviews", { method: "POST", body: JSON.stringify({ title: data.title, due_at: data.due_at || null }) });
+    form.reset();
+    $("#admin-notice").textContent = "Access review snapshot created. Decisions are recommendations only; they do not change membership access.";
+    await loadAccessReviews();
+    if (result.cycle?.id) await loadAccessReviewDetail(result.cycle.id);
+  } catch (error) { $("#admin-notice").textContent = error.message || "Access review could not be created."; }
+  finally { button.disabled = false; }
+});
+$("#admin-access-reviews-list").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-access-review-open]");
+  if (button) await loadAccessReviewDetail(button.dataset.accessReviewOpen);
+});
+$("#admin-access-review-detail").addEventListener("submit", async (event) => {
+  const form = event.target.closest("[data-access-review-item]");
+  if (!form) return;
+  event.preventDefault();
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    await api("/api/admin/access-reviews/" + encodeURIComponent(form.dataset.reviewId) + "/items/" + encodeURIComponent(form.dataset.accessReviewItem), {
+      method: "PATCH", body: JSON.stringify({ decision: data.decision, decision_role: data.decision === "change_role" ? (data.decision_role || null) : null, notes: data.notes || "" })
+    });
+    $("#admin-notice").textContent = "Review decision recorded. Membership permissions were not changed.";
+    await loadAccessReviewDetail(form.dataset.reviewId);
+    await loadAccessReviews();
+  } catch (error) { $("#admin-notice").textContent = error.message || "Decision could not be saved."; }
+  finally { button.disabled = false; }
+});
+$("#admin-access-review-detail").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-access-review-complete]");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    await api("/api/admin/access-reviews/" + encodeURIComponent(button.dataset.accessReviewComplete) + "/complete", { method: "POST", body: "{}" });
+    $("#admin-notice").textContent = "Access review completed by an Owner. Historical decisions remain recommendations only.";
+    await loadAccessReviewDetail(button.dataset.accessReviewComplete);
+    await loadAccessReviews();
+  } catch (error) { $("#admin-notice").textContent = error.message || "Review could not be completed."; button.disabled = false; }
+});
+
+$("#knowledge-relationship-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  if (button) button.disabled = true;
+  try {
+    await api("/api/knowledge/relationships", {
+      method: "POST",
+      body: JSON.stringify({
+        source_document_id: data.source_document_id,
+        target_document_id: data.target_document_id,
+        relationship_type: data.relationship_type,
+        description: data.description
+      })
+    });
+    form.reset();
+    $("#knowledge-notice").textContent = "Knowledge relationship created and recorded in both documents' append-only event histories.";
+    await loadKnowledgeGraph();
+  } catch (error) {
+    $("#knowledge-notice").textContent = error.message;
+  } finally {
+    if (button) button.disabled = false;
+  }
+});
+$("#knowledge-graph").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-delete-knowledge-relationship]");
+  if (!button) return;
+  if (!window.confirm("Remove this relationship? The relationship removal will remain in both documents' event histories.")) return;
+  button.disabled = true;
+  try {
+    await api("/api/knowledge/relationships/" + encodeURIComponent(button.dataset.deleteKnowledgeRelationship), { method: "DELETE" });
+    $("#knowledge-notice").textContent = "Knowledge relationship removed; both document event histories were preserved.";
+    await loadKnowledgeGraph();
+  } catch (error) {
+    $("#knowledge-notice").textContent = error.message;
+    button.disabled = false;
+  }
+});
+

@@ -1,3 +1,38 @@
+# Current verified continuation — 2026-12-11 (PR #172 integration candidate)
+
+This section supersedes older candidate snapshots below. It records repository-candidate evidence only; it is not a production deployment or release approval.
+
+## Fresh source-of-truth verification
+
+- **Repository:** `XuQ-Official-Organization/XuQ-Central-Command-Center`; default branch `main`.
+- **Latest main at verification:** `bc69a50f71bf7b8650826315b44e5b3d48ab6db2`.
+- **Active integration candidate:** [PR #172](https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/172), branch `integration/rebuild-main-2026-12-11`; open, draft, unmerged; head `344c8963228aadf3b9fc951f8b8d2086c8518d5a`. It is 49 commits ahead and 0 behind the verified main commit at this check, with that main commit as its merge base.
+- **Exact-head validation:** CI passed with **658/658 tests**, 0 failures and 0 skipped; TypeScript/typecheck, browser JavaScript syntax and `git diff --check` passed. Repository Security passed: Gitleaks scanned 3,891 commits with no leaks; dependency audit found 0 vulnerabilities. The Worker/static-assets build artifact completed successfully and was uploaded without deployment.
+- **Build artifact:** run `48719664733`, artifact `xuq-central-command-center-production-build.zip`, SHA-256 `fa74e2c9d58a9a3d8a828c45efe9d100c6526063dce2ecefe181307c4e5cf9e3`. This is a CI artifact, not a production release.
+- **Prior candidate:** PR #168 remains open and unmerged, head `b0106af580847f1d63183239e656c65dea3ad42e`. Against current main it is divergent (152 commits ahead, 226 behind; merge base `f1d3697c698d691ea1d95bfa834f666b14ea27da`) and GitHub reports it not mergeable. Do not merge it.
+- **Candidate scope remains incomplete:** PR #172 is explicitly draft. Its description says remaining PR #168 source/test hunks, full UI/API integration and migration-chain acceptance still require reconciliation. The current candidate does not yet carry all incremental changes from #168, including the changed analytics snapshot, announcement, Central Agent, monitoring incident, notification, security-event-correlation and shared-workspace migration service/test hunks. Existing versions of these files are present on current main; the missing items are the newer candidate deltas, not proof that the modules are absent.
+- **Capability evidence:** current `main` matrix still records 224 capabilities: **173 Partial, 51 Unverified, 0 Verified**. Do not transfer PR #168's 181/43 counts to #172 without a fresh row-by-row evidence review.
+- **Production:** no Cloudflare production account/Worker/D1 re-verification is claimed in this candidate validation. No staging or production writes, migrations, merges, settings/secrets changes, deployments, paid AI, or external MCP execution were performed.
+
+## Required continuation
+
+- [x] Verify current repository, default branch, main SHA, PR #168 and PR #172 heads.
+- [x] Confirm PR #172 is based on current main and has no behind commits at this check.
+- [x] Verify exact-head CI, 658 tests, browser syntax, whitespace, secret scan, dependency audit and no-deployment build artifact.
+- [ ] Port and reconcile all remaining safe PR #168 deltas onto the current-main candidate; preserve newer main behavior and avoid duplicate changes.
+- [ ] Re-run migration integrity/upgrade tests and full exact-head CI after each coherent integration batch.
+- [ ] Refresh the 224-row capability matrix only from inspected implementation and acceptance evidence.
+- [ ] Complete route-by-route tenant isolation, multi-role authorization and authenticated browser acceptance.
+- [ ] Re-verify intended Cloudflare account, production Worker/version/routes/bindings, D1 identity and applied migration ledger using read-only inspection.
+- [ ] Resolve the 17-versus-16 project inventory discrepancy from evidence; no project mutation without independent Owner approval.
+- [ ] Complete staging validation, security review, Owner acceptance, explicit production approval, deployment and post-deployment verification.
+
+## Release guardrails
+
+Task Retry currently creates queued manual recovery records only; it does not dispatch or execute tasks. Automation and Orchestrator remain planning/dry-run only. Paid AI/provider calls and external MCP execution remain disabled. Do not merge, deploy, write staging/production data, apply production migrations, alter settings/secrets, or change scheduled task execution without explicit approval.
+
+---
+
 # Current verified continuation — 2026-12-10
 
 This section supersedes the older Worker v31 snapshot below for repository-candidate status. Historical production evidence is retained for traceability and is not a fresh production verification.

@@ -11,11 +11,27 @@ let moduleCounter = 0;
 const load = async () => {
   const source = (await readFile(new URL("../src/github-oauth.ts", import.meta.url), "utf8"))
     .replace('import { bootstrapXuqOrganization } from "./operations/organization-bootstrap-service";',
-      'const bootstrapXuqOrganization = async () => ({ status: "not_authorized" });');
+      'const bootstrapXuqOrganization = async () => ({ status: "not_authorized" });')
+    .replace('import { verifyCloudflareAccountMembership } from "./cloudflare-account-membership";',
+      'const verifyCloudflareAccountMembership = async () => globalThis.__cloudflareMembershipVerification ?? ({ status: "unavailable" });');
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
   }).outputText;
   return import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64") + "#" + (++moduleCounter));
+};
+
+const encryptFixtureToken = async (token, secret) => {
+  const encoder = new TextEncoder();
+  const material = await crypto.subtle.importKey("raw", encoder.encode(secret), "HKDF", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey({
+    name: "HKDF", hash: "SHA-256",
+    salt: encoder.encode("xuq-central-command-center-github-oauth-v1"),
+    info: encoder.encode("organization-session-token-encryption")
+  }, material, { name: "AES-GCM", length: 256 }, false, ["encrypt"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, encoder.encode(token));
+  const encode = (bytes) => Buffer.from(bytes).toString("base64url");
+  return { ciphertext: encode(new Uint8Array(encrypted)), iv: encode(iv) };
 };
 
 const makeDb = ({ organization = null, membership = null, identity = null, session = null, stateConsumed = false } = {}) => {
@@ -67,7 +83,7 @@ const makeDb = ({ organization = null, membership = null, identity = null, sessi
           }
           if (this.sql.includes("SELECT id, status FROM organizations")) return store.organization;
           if (this.sql.includes("SELECT role, status FROM organization_memberships")) return store.membership;
-          if (this.sql.includes("SELECT subject_id FROM organization_external_identities")) return store.identity;
+          if (this.sql.includes("SELECT subject_id") && this.sql.includes("organization_external_identities")) return store.identity;
           if (this.sql.includes("SELECT e.subject_id AS identity_subject")) {
             return store.identity && store.membership && store.identity.subject_id === this.values[2] ? {
               identity_subject: store.identity.subject_id,
@@ -76,7 +92,15 @@ const makeDb = ({ organization = null, membership = null, identity = null, sessi
               membership_status: store.membership.status
             } : null;
           }
-          if (this.sql.includes("SELECT s.organization_id")) return store.session;
+          if (this.sql.includes("SELECT e.subject_id, e.status AS identity_status")) {
+            return store.identity && store.membership && store.identity.subject_id === this.values[1] ? {
+              subject_id: store.identity.subject_id,
+              identity_status: store.identity.status,
+              role: store.membership.role,
+              membership_status: store.membership.status
+            } : null;
+          }
+          if (this.sql.includes("SELECT s.organization_id")) { if (store.session) store.session.membership_role = store.membership?.role ?? null; return store.session; }
           return null;
         }
       };
@@ -99,7 +123,7 @@ test("GitHub OAuth start creates one-time state, PKCE S256 challenge, and secure
   const authorization = new URL(response.headers.get("Location"));
   assert.equal(authorization.origin, "https://github.com");
   assert.equal(authorization.pathname, "/login/oauth/authorize");
-  assert.equal(authorization.searchParams.get("scope"), "read:org");
+  assert.equal(authorization.searchParams.get("scope"), "read:org user:email");
   assert.equal(authorization.searchParams.get("code_challenge_method"), "S256");
   assert.ok(authorization.searchParams.get("code_challenge"));
   assert.ok(store.state?.stateHash);
@@ -138,7 +162,7 @@ test("GitHub callback grants a session only to an active organization Owner and 
     });
     const response = await service.handleGitHubOAuthCallback(callback, env);
     assert.equal(response.status, 303);
-    assert.equal(response.headers.get("Location"), APP_ORIGIN + "/");
+    assert.equal(response.headers.get("Location"), APP_ORIGIN + "/cloudflare-auth/session");
     assert.equal(store.organization.id, "xuq-central-command-center");
     assert.equal(store.membership.subject_id, "github:12345");
     assert.equal(store.membership.role, "owner");
@@ -162,6 +186,56 @@ test("GitHub callback grants a session only to an active organization Owner and 
       provider: "github",
       role: "owner"
     });
+    // A still-active but demoted membership must not retain Owner authority.
+    store.membership.role = "operator";
+    assert.equal(await service.authenticateGitHubSession(new Request(APP_ORIGIN + "/api/projects", {
+      headers: { Cookie: SESSION_COOKIE + "=" + sessionId }
+    }), env), null);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test("GitHub Owner sign-in cannot reactivate a suspended workspace membership or revoked identity", async () => {
+  const service = await load();
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url === "https://github.com/login/oauth/access_token") return new Response(JSON.stringify({ access_token: "mock-token", token_type: "bearer" }), { status: 200 });
+    if (url === "https://api.github.com/user") return new Response(JSON.stringify({ id: 12345, login: "verified-owner" }), { status: 200 });
+    if (url.endsWith("/user/memberships/orgs/XuQ-Official-Organization")) return new Response(JSON.stringify({ state: "active", role: "admin" }), { status: 200 });
+    throw new Error("unexpected_fetch_url");
+  };
+  try {
+    const scenarios = [
+      {
+        name: "suspended membership",
+        membership: { role: "owner", status: "suspended", subject_id: "github:12345" },
+        identity: { subject_id: "github:12345", status: "active", provider_subject_id: "12345" }
+      },
+      {
+        name: "revoked identity mapping",
+        membership: { role: "owner", status: "active", subject_id: "github:12345" },
+        identity: { subject_id: "github:12345", status: "revoked", provider_subject_id: "12345" }
+      }
+    ];
+    for (const scenario of scenarios) {
+      const { env, store } = makeDb({
+        organization: { id: "xuq-central-command-center", status: "active" },
+        membership: scenario.membership,
+        identity: scenario.identity
+      });
+      const start = await service.handleGitHubOAuthStart(new Request(APP_ORIGIN + "/auth/github/start"), env);
+      const state = new URL(start.headers.get("Location")).searchParams.get("state");
+      const response = await service.handleGitHubOAuthCallback(new Request(APP_ORIGIN + "/auth/github/callback?code=x&state=" + state, {
+        headers: { Cookie: STATE_COOKIE + "=" + state }
+      }), env);
+      assert.equal(response.headers.get("Location"), APP_ORIGIN + "/?auth=denied", scenario.name);
+      assert.equal(store.session, null, scenario.name + " must not receive a session");
+      assert.equal(store.membership.status, scenario.membership.status, scenario.name + " status must be preserved");
+      assert.equal(store.identity.status, scenario.identity.status, scenario.name + " identity status must be preserved");
+      assert.equal(store.auditEvents.length, 0, scenario.name + " must not write an owner-verification event");
+    }
   } finally {
     globalThis.fetch = previousFetch;
   }
@@ -241,7 +315,7 @@ test("GitHub OAuth fails closed when an existing provider subject is mapped to a
       APP_ORIGIN + "/auth/github/callback?code=mock-code&state=" + encodeURIComponent(state),
       { headers: { Cookie: STATE_COOKIE + "=" + state } }
     ), collision.env);
-    assert.equal(response.headers.get("Location"), APP_ORIGIN + "/?auth=unavailable");
+    assert.equal(response.headers.get("Location"), APP_ORIGIN + "/?auth=denied");
     assert.equal(collision.store.identity.subject_id, "github:99999");
     assert.equal(collision.store.membership, null);
     assert.equal(collision.store.session, null);
@@ -251,66 +325,114 @@ test("GitHub OAuth fails closed when an existing provider subject is mapped to a
   }
 });
 
-test("Cloudflare Access identities join an existing workspace as operators and cannot bootstrap it", async () => {
+test("Cloudflare Access identities are not auto-enrolled based on a valid JWT or email address", async () => {
   const service = await load();
-  const uninitialized = makeDb();
-  assert.equal(await service.resolveCloudflareAccessWorkspaceIdentity(uninitialized.env, {
-    sub: "first-cloudflare-member"
-  }), null);
-  assert.equal(uninitialized.store.organization, null);
-  assert.equal(uninitialized.store.membership, null);
-
-  const fresh = makeDb({ organization: { id: "xuq-central-command-center", status: "active" } });
-  const identity = await service.resolveCloudflareAccessWorkspaceIdentity(fresh.env, {
-    sub: "cloudflare-subject-1", email: "member@example.invalid", name: "Cloudflare Member"
-  });
-  assert.equal(identity.workspaceId, "xuq-central-command-center");
-  assert.equal(identity.actorSubject, "cloudflare-subject-1");
-  assert.equal(identity.role, "operator");
-  assert.equal(fresh.store.membership.subject_id, "cloudflare-subject-1");
-
-  const conflictingIdentity = makeDb({
-    organization: { id: "xuq-central-command-center", status: "active" },
-    identity: { status: "active", provider_subject_id: "cloudflare-subject-3", subject_id: "different-actor" }
-  });
-  assert.equal(await service.resolveCloudflareAccessWorkspaceIdentity(conflictingIdentity.env, {
-    sub: "cloudflare-subject-3"
-  }), null);
-  assert.equal(conflictingIdentity.store.membership, null);
-
-  const suspended = makeDb({
-    organization: { id: "xuq-central-command-center", status: "active" },
-    membership: { role: "operator", status: "suspended", subject_id: "cloudflare-subject-2" }
-  });
-  assert.equal(await service.resolveCloudflareAccessWorkspaceIdentity(suspended.env, {
-    sub: "cloudflare-subject-2"
-  }), null);
-});
-
-
-test("the two verified Cloudflare account owners receive workspace Owner role", async () => {
-  const service = await load();
-  for (const email of ["elianssotero11@gmail.com", "xuq.official@gmail.com"]) {
+  for (const email of ["elianssotero11@gmail.com", "xuq.official@gmail.com", "member@example.invalid"]) {
     const fresh = makeDb({ organization: { id: "xuq-central-command-center", status: "active" } });
-    const identity = await service.resolveCloudflareAccessWorkspaceIdentity(fresh.env, {
-      sub: "cloudflare-" + email,
-      email: "  " + email.toUpperCase() + "  "
-    });
-    assert.equal(identity.role, "owner");
-    assert.equal(fresh.store.membership.role, "owner");
-    assert.ok(fresh.calls.some(({ sql, values }) =>
-      sql.includes("INSERT INTO organization_memberships") && values[2] === "owner" && values[3] === 1
-    ));
+    const identity = await service.resolveCloudflareAccessWorkspaceIdentity(fresh.env, { sub: "cloudflare-" + email, email });
+    assert.equal(identity, null);
+    assert.equal(fresh.store.membership, null);
+    assert.equal(fresh.store.identity, null);
+    assert.equal(fresh.calls.some(({ sql }) => /INSERT INTO organization_memberships|INSERT INTO organization_external_identities/.test(sql)), false);
   }
 });
 
-test("ordinary Cloudflare Access members remain operators", async () => {
+test("Cloudflare Access role is resolved from an existing active identity mapping and membership", async () => {
   const service = await load();
-  const fresh = makeDb({ organization: { id: "xuq-central-command-center", status: "active" } });
-  const identity = await service.resolveCloudflareAccessWorkspaceIdentity(fresh.env, {
-    sub: "cloudflare-ordinary-member",
-    email: "member@example.com"
+  const fresh = makeDb({
+    organization: { id: "xuq-central-command-center", status: "active" },
+    identity: { status: "active", provider_subject_id: "cloudflare-subject-1", subject_id: "cloudflare-subject-1", verified_at: new Date().toISOString() },
+    membership: { role: "viewer", status: "active", subject_id: "cloudflare-subject-1" }
   });
-  assert.equal(identity.role, "operator");
-  assert.equal(fresh.store.membership.role, "operator");
+  const identity = await service.resolveCloudflareAccessWorkspaceIdentity(fresh.env, { sub: "cloudflare-subject-1", email: "member@example.invalid" });
+  assert.equal(identity.actorSubject, "cloudflare-subject-1");
+  assert.equal(identity.role, "viewer");
+  assert.equal(fresh.calls.some(({ sql }) => /INSERT INTO organization_memberships|INSERT INTO organization_external_identities/.test(sql)), false);
+});
+
+test("Cloudflare Access rejects suspended memberships and conflicting identity mappings", async () => {
+  const service = await load();
+  const suspended = makeDb({
+    organization: { id: "xuq-central-command-center", status: "active" },
+    identity: { status: "active", provider_subject_id: "cloudflare-subject-2", subject_id: "cloudflare-subject-2" },
+    membership: { role: "operator", status: "suspended", subject_id: "cloudflare-subject-2" }
+  });
+  assert.equal(await service.resolveCloudflareAccessWorkspaceIdentity(suspended.env, { sub: "cloudflare-subject-2" }), null);
+  const conflict = makeDb({
+    organization: { id: "xuq-central-command-center", status: "active" },
+    identity: { status: "active", provider_subject_id: "cloudflare-subject-3", subject_id: "different-actor" }
+  });
+  assert.equal(await service.resolveCloudflareAccessWorkspaceIdentity(conflict.env, { sub: "cloudflare-subject-3" }), null);
+});
+
+test("Cloudflare Owner linking requires the same verified primary email across GitHub and Access", async () => {
+  const service = await load();
+  const calls = [];
+  let batches = 0;
+  const fixtureToken = "verified-owner-session-token";
+  const encrypted = await encryptFixtureToken(fixtureToken, "test-secret-not-real");
+  const DB = {
+    prepare(sql) {
+      return { sql, values: [], bind(...values) { this.values = values; return this; },
+        async first() {
+          calls.push({ sql: this.sql, values: this.values });
+          if (this.sql.includes("FROM organization_sessions")) {
+            return { access_token_ciphertext: encrypted.ciphertext, access_token_iv: encrypted.iv };
+          }
+          if (this.sql.includes("FROM organizations")) return { id: "xuq-central-command-center", status: "active" };
+          if (this.sql.includes("SELECT role, status FROM organization_memberships")) {
+            return this.values[1] === "github:12345"
+              ? { role: "owner", status: "active" }
+              : { role: "viewer", status: "active" };
+          }
+          if (this.sql.includes("SELECT subject_id, status, verified_at")) {
+            return { subject_id: "cf-subject-1", status: "active", verified_at: new Date().toISOString() };
+          }
+          if (this.sql.includes("SELECT e.subject_id, e.status AS identity_status")) {
+            return { subject_id: "cf-subject-1", identity_status: "active", role: "viewer", membership_status: "active" };
+          }
+          return null;
+        }
+      };
+    },
+    async batch(statements) {
+      batches += 1;
+      calls.push(...statements.map(s => ({ sql: s.sql, values: s.values })));
+      return statements.map(() => ({ meta: { changes: 1 } }));
+    }
+  };
+  const access = { sub: "cf-subject-1", email: "Owner@Example.invalid" };
+  const github = { workspaceId: "xuq-central-command-center", actorSubject: "github:12345", provider: "github", role: "owner" };
+  const previousFetch = globalThis.fetch;
+  const emailRequests = [];
+  globalThis.fetch = async (input, init = {}) => {
+    emailRequests.push({ url: String(input), authorization: new Headers(init.headers).get("Authorization") });
+    return new Response(JSON.stringify([
+      { email: "owner@example.invalid", primary: true, verified: true },
+      { email: "other@example.invalid", primary: false, verified: true }
+    ]), { status: 200 });
+  };
+  try {
+    const env = { DB, GITHUB_OAUTH_CLIENT_ID: "test-client-id", GITHUB_OAUTH_CLIENT_SECRET: "test-secret-not-real" };
+    const linked = await service.linkCloudflareAccessWorkspaceIdentity(env, access, github);
+    assert.equal(linked.role, "viewer", "a GitHub Owner session must not elevate the linked Cloudflare Access identity");
+    assert.equal(linked.actorSubject, "cf-subject-1");
+    assert.equal(batches, 1);
+    const accessMembershipInsert = calls.find(({ sql }) => sql.includes("INSERT INTO organization_memberships"));
+    assert.match(accessMembershipInsert.sql, /SELECT \?, \?, 'viewer', 'active'/);
+    assert.doesNotMatch(accessMembershipInsert.sql, /SELECT \?, \?, 'owner', 'active'/);
+    assert.equal(emailRequests[0].url, "https://api.github.com/user/emails");
+    assert.equal(emailRequests[0].authorization, "Bearer " + fixtureToken);
+
+    const mismatched = await service.linkCloudflareAccessWorkspaceIdentity(env, { ...access, email: "different@example.invalid" }, github);
+    assert.equal(mismatched, null);
+    assert.equal(batches, 1);
+    assert.equal(emailRequests.length, 2);
+
+    const denied = await service.linkCloudflareAccessWorkspaceIdentity(env, access, { ...github, role: "administrator" });
+    assert.equal(denied, null);
+    assert.equal(batches, 1);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
 });

@@ -12,8 +12,8 @@ const isOwnerOnlyOperation = (method: string, path: string): boolean => {
   const verb = method.toUpperCase();
   if (path === "/api/github/installations/start" || path === "/api/github/installations/callback") return true;
   if (path === "/api/organization/bootstrap") return true;
+  if (/^\/api\/admin\/access-reviews\/[\w-]+\/complete$/.test(path)) return true;
   if (path === "/api/organization/legacy-data-migration/apply") return true;
-  if (verb === "DELETE" && /^\/api\/projects\/[\w-]+$/.test(path)) return true;
   if (path === "/api/import" && verb !== "GET") return true;
   if (path.startsWith("/api/import/restore")) return true;
   if (/^\/api\/approvals\/[^/]+\/decision$/.test(path)) return true;
@@ -45,6 +45,7 @@ const isViewerAllowedOperation = (method: string, path: string): boolean =>
 const isAdministratorOperation = (method: string, path: string): boolean => {
   const verb = method.toUpperCase();
   if (path === "/api/admin" || path === "/api/admin/overview") return true;
+  if (path === "/api/admin/access-reviews" || /^\/api\/admin\/access-reviews\/[\w-]+(?:\/items\/[\w-]+)?$/.test(path)) return true;
   if (path === "/api/announcements" && !isReadMethod(verb)) return true;
   if (/^\/api\/announcements\/[\w-]+$/.test(path) && !isReadMethod(verb)) return true;
   if (/^\/api\/announcements\/[\w-]+\/(?:publish|archive|events)$/.test(path)) return true;
@@ -70,6 +71,7 @@ const OPERATOR_MUTATIONS: ReadonlyArray<readonly [string, RegExp]> = [
   ["POST", /^\/api\/task-templates\/[\w-]+\/tasks$/],
   ["POST", /^\/api\/tasks\/[\w-]+\/comments$/],
   ["POST", /^\/api\/tasks\/[\w-]+\/runs$/],
+  ["POST", /^\/api\/task-runs\/[\w-]+\/retry$/],
   ["PATCH", /^\/api\/task-runs\/[\w-]+$/],
   ["POST", /^\/api\/tasks\/[\w-]+\/dependencies$/],
   ["PATCH", /^\/api\/tasks\/[\w-]+$/],

@@ -56,10 +56,11 @@ async function makeEnvelope(taskCount = 1) {
   };
 }
 
-function createEnv({ receipt = null, failBatch = false, receiptAfterBatch = null, approval = true } = {}) {
+function createEnv({ receipt = null, failBatch = false, receiptAfterBatch = null, approval = true, consumeApproval = true } = {}) {
   const prepared = [];
   let batchCalls = 0;
   let receiptReads = 0;
+  let currentReceipt = receipt;
   const env = {
     DB: {
       prepare(sql) {
@@ -70,7 +71,7 @@ function createEnv({ receipt = null, failBatch = false, receiptAfterBatch = null
             return {
               ...statement,
               async first() {
-                if (sql.includes("FROM organization_memberships")) {
+                if (sql.startsWith("SELECT 1 AS allowed FROM organization_memberships")) {
                   return values[1] === "approval-owner" || values[0] === values[1] ? { allowed: 1 } : null;
                 }
                 if (sql.includes("FROM action_approvals")) {
@@ -85,8 +86,8 @@ function createEnv({ receipt = null, failBatch = false, receiptAfterBatch = null
                 }
                 if (!sql.includes("SELECT source_sha256, result_json FROM backup_restore_receipts")) return null;
                 receiptReads += 1;
-                if (receiptReads === 1) return receipt;
-                return receiptAfterBatch ?? receipt;
+                if (receiptReads === 1) return currentReceipt;
+                return receiptAfterBatch ?? currentReceipt;
               },
               async run() {
                 if (sql.includes("UPDATE action_approvals SET status = 'consumed'")) {
@@ -102,6 +103,13 @@ function createEnv({ receipt = null, failBatch = false, receiptAfterBatch = null
         batchCalls += 1;
         if (failBatch) throw new Error("simulated_atomic_batch_failure");
         env.lastBatch = statements;
+        if (consumeApproval && approval) {
+          const receiptStatement = statements[1];
+          currentReceipt = {
+            source_sha256: receiptStatement.values[3],
+            result_json: receiptStatement.values[4]
+          };
+        }
         return statements.map(() => ({ success: true, meta: { changes: 1 } }));
       }
     },
@@ -126,7 +134,10 @@ test("restores valid records in one atomic owner-scoped batch with fresh ID rema
   assert.equal(result.restored.tasks, 1);
   assert.equal(result.owner_settings_considered.admin_preferences, 1);
   assert.ok(env.lastBatch.length <= 100);
-  assert.match(env.lastBatch[0].sql, /INSERT INTO backup_restore_receipts/);
+  assert.match(env.lastBatch[0].sql, /UPDATE action_approvals SET status = 'consumed'/);
+  assert.match(env.lastBatch[0].sql, /EXISTS \(SELECT 1 FROM organization_memberships/);
+  assert.match(env.lastBatch[1].sql, /INSERT INTO backup_restore_receipts .* SELECT/);
+  assert.match(env.lastBatch[1].sql, /WHERE changes\(\) = 1 AND EXISTS/);
   assert.match(env.lastBatch.at(-1).sql, /INSERT INTO admin_audit_events/);
 
   const projectStatement = env.lastBatch.find((statement) => /INSERT INTO projects/.test(statement.sql));
@@ -135,8 +146,11 @@ test("restores valid records in one atomic owner-scoped batch with fresh ID rema
   assert.ok(projectStatement);
   assert.ok(shortcutStatement);
   assert.ok(taskStatement);
+  for (const statement of env.lastBatch.slice(2)) {
+    assert.match(statement.sql, /WHERE EXISTS \(SELECT 1 FROM backup_restore_receipts/);
+  }
 
-  const remappedProjectIds = projectStatement.values.filter((value, index) => index % 11 === 0);
+  const remappedProjectIds = projectStatement.values.slice(0, 22).filter((value, index) => index % 11 === 0);
   assert.equal(remappedProjectIds.length, 2);
   assert.ok(remappedProjectIds.every((id) => typeof id === "string" && !String(id).startsWith("project-source-")));
   const parentId = projectStatement.values[20];
@@ -209,7 +223,7 @@ test("fails closed before D1 writes for invalid or oversized restore payloads", 
   assert.equal(oversizedEnv.batchCalls, 0);
 });
 
-test("a failed D1 batch leaves no successful receipt and surfaces the failure", async () => {
+test("a failed D1 batch rolls back approval consumption and all restore writes", async () => {
   const backup = await makeEnvelope(1);
   const env = createEnv({ failBatch: true });
   await assert.rejects(
@@ -217,6 +231,23 @@ test("a failed D1 batch leaves no successful receipt and surfaces the failure", 
     /simulated_atomic_batch_failure/
   );
   assert.equal(env.batchCalls, 1);
+  assert.match(env.prepared.find((statement) => statement.sql.includes("UPDATE action_approvals SET status = 'consumed'")).sql,
+    /WHERE id = \? AND owner_id = \? AND requester_id = \? AND approver_id = \?/);
+  assert.equal(env.receiptReads, 2);
+});
+
+test("a concurrently consumed approval gates the receipt and every restore write", async () => {
+  const backup = await makeEnvelope(1);
+  const env = createEnv({ consumeApproval: false });
+  await assert.rejects(
+    () => restoreBackupV2(env, "destination-owner", "destination-owner", "restore-request-0010", "approval-request-0010", backup),
+    /backup_restore_approval_consumed/
+  );
+  assert.equal(env.batchCalls, 1);
+  assert.equal(env.receiptReads, 2);
+  assert.ok(env.lastBatch.slice(2).every((statement) =>
+    statement.sql.includes("WHERE EXISTS (SELECT 1 FROM backup_restore_receipts")
+  ));
 });
 
 test("resolves a concurrent same-key batch race by returning the committed receipt", async () => {
