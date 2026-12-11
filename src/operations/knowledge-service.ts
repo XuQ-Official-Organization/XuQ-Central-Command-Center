@@ -368,6 +368,143 @@ export async function getKnowledgeFreshnessReport(
   };
 }
 
+export type KnowledgeRelationshipType = "related" | "depends_on" | "supersedes" | "supports" | "contradicts";
+export const KNOWLEDGE_RELATIONSHIP_TYPES = new Set<KnowledgeRelationshipType>([
+  "related", "depends_on", "supersedes", "supports", "contradicts"
+]);
+
+export interface KnowledgeRelationshipInput {
+  sourceDocumentId: string;
+  targetDocumentId: string;
+  relationshipType: KnowledgeRelationshipType;
+  description?: string;
+}
+
+export interface KnowledgeRelationshipGraph {
+  nodes: Array<Pick<KnowledgeDocument, "id" | "title" | "status" | "source_type" | "updated_at">>;
+  edges: Array<{
+    id: string;
+    source_document_id: string;
+    source_title: string;
+    target_document_id: string;
+    target_title: string;
+    relationship_type: KnowledgeRelationshipType;
+    description: string;
+    created_at: string;
+  }>;
+  nodes_truncated: boolean;
+  edges_truncated: boolean;
+}
+
+export async function getKnowledgeRelationshipGraph(
+  env: Env, ownerId: string, nodeLimit = 200, edgeLimit = 500
+): Promise<KnowledgeRelationshipGraph> {
+  const safeNodeLimit = Math.max(1, Math.min(200, Number.isFinite(nodeLimit) ? Math.trunc(nodeLimit) : 200));
+  const safeEdgeLimit = Math.max(1, Math.min(500, Number.isFinite(edgeLimit) ? Math.trunc(edgeLimit) : 500));
+  const [nodePage, edgePage] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, title, status, source_type, updated_at FROM knowledge_documents WHERE owner_id = ? ORDER BY updated_at DESC, id LIMIT ?"
+    ).bind(ownerId, safeNodeLimit + 1).all<Pick<KnowledgeDocument, "id" | "title" | "status" | "source_type" | "updated_at">>(),
+    env.DB.prepare(
+      "SELECT r.id, r.source_document_id, source.title AS source_title, r.target_document_id, target.title AS target_title, r.relationship_type, r.description, r.created_at " +
+      "FROM knowledge_relationships r " +
+      "JOIN knowledge_documents source ON source.id = r.source_document_id AND source.owner_id = r.owner_id " +
+      "JOIN knowledge_documents target ON target.id = r.target_document_id AND target.owner_id = r.owner_id " +
+      "WHERE r.owner_id = ? ORDER BY r.created_at DESC, r.id LIMIT ?"
+    ).bind(ownerId, safeEdgeLimit + 1).all<KnowledgeRelationshipGraph["edges"][number]>()
+  ]);
+  const nodesTruncated = nodePage.results.length > safeNodeLimit;
+  const nodes = nodePage.results.slice(0, safeNodeLimit);
+  const nodeIds = new Set(nodes.map((node) => node.id));
+  const edgePageTruncated = edgePage.results.length > safeEdgeLimit;
+  const edges = edgePage.results
+    .filter((edge) => nodeIds.has(edge.source_document_id) && nodeIds.has(edge.target_document_id))
+    .slice(0, safeEdgeLimit);
+  return {
+    nodes,
+    edges,
+    nodes_truncated: nodesTruncated,
+    edges_truncated: edgePageTruncated || edgePage.results.length > edges.length + (nodesTruncated ? 0 : 0)
+  };
+}
+
+export async function createKnowledgeRelationship(
+  env: Env, ownerId: string, actorId: string, input: KnowledgeRelationshipInput
+): Promise<{ id: string; source_document_id: string; target_document_id: string; relationship_type: KnowledgeRelationshipType; description: string }> {
+  if (!KNOWLEDGE_RELATIONSHIP_TYPES.has(input.relationshipType)) throw new Error("knowledge_relationship_type_invalid");
+  if (!input.sourceDocumentId || !input.targetDocumentId || input.sourceDocumentId === input.targetDocumentId) {
+    throw new Error("knowledge_relationship_documents_invalid");
+  }
+  const description = (input.description ?? "").trim();
+  if (description.length > 500) throw new Error("knowledge_relationship_description_invalid");
+  const [source, target] = await Promise.all([
+    env.DB.prepare("SELECT id FROM knowledge_documents WHERE id = ? AND owner_id = ?")
+      .bind(input.sourceDocumentId, ownerId).first<{ id: string }>(),
+    env.DB.prepare("SELECT id FROM knowledge_documents WHERE id = ? AND owner_id = ?")
+      .bind(input.targetDocumentId, ownerId).first<{ id: string }>()
+  ]);
+  if (!source || !target) throw new Error("knowledge_document_not_found");
+  const id = crypto.randomUUID();
+  const details = JSON.stringify({
+    relationship_id: id,
+    source_document_id: input.sourceDocumentId,
+    target_document_id: input.targetDocumentId,
+    relationship_type: input.relationshipType,
+    description
+  });
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO knowledge_relationships (id, owner_id, source_document_id, target_document_id, relationship_type, description, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)"
+    ).bind(id, ownerId, input.sourceDocumentId, input.targetDocumentId, input.relationshipType, description, actorId),
+    env.DB.prepare(
+      "INSERT INTO knowledge_events (id, owner_id, document_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, 'knowledge.relationship.created', ?)"
+    ).bind(crypto.randomUUID(), ownerId, input.sourceDocumentId, actorId, details),
+    env.DB.prepare(
+      "INSERT INTO knowledge_events (id, owner_id, document_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, 'knowledge.relationship.created', ?)"
+    ).bind(crypto.randomUUID(), ownerId, input.targetDocumentId, actorId, details)
+  ]);
+  return {
+    id,
+    source_document_id: input.sourceDocumentId,
+    target_document_id: input.targetDocumentId,
+    relationship_type: input.relationshipType,
+    description
+  };
+}
+
+export async function deleteKnowledgeRelationship(
+  env: Env, ownerId: string, actorId: string, relationshipId: string
+): Promise<boolean> {
+  const relationship = await env.DB.prepare(
+    "SELECT id, source_document_id, target_document_id, relationship_type, description FROM knowledge_relationships WHERE id = ? AND owner_id = ?"
+  ).bind(relationshipId, ownerId).first<{
+    id: string; source_document_id: string; target_document_id: string;
+    relationship_type: KnowledgeRelationshipType; description: string;
+  }>();
+  if (!relationship) return false;
+  const details = JSON.stringify({
+    relationship_id: relationship.id,
+    source_document_id: relationship.source_document_id,
+    target_document_id: relationship.target_document_id,
+    relationship_type: relationship.relationship_type,
+    description: relationship.description
+  });
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO knowledge_events (id, owner_id, document_id, actor_id, event_type, details_json) " +
+      "SELECT ?, ?, ?, ?, 'knowledge.relationship.deleted', ? WHERE EXISTS " +
+      "(SELECT 1 FROM knowledge_relationships WHERE id = ? AND owner_id = ?)"
+    ).bind(crypto.randomUUID(), ownerId, relationship.source_document_id, actorId, details, relationshipId, ownerId),
+    env.DB.prepare(
+      "INSERT INTO knowledge_events (id, owner_id, document_id, actor_id, event_type, details_json) " +
+      "SELECT ?, ?, ?, ?, 'knowledge.relationship.deleted', ? WHERE EXISTS " +
+      "(SELECT 1 FROM knowledge_relationships WHERE id = ? AND owner_id = ?)"
+    ).bind(crypto.randomUUID(), ownerId, relationship.target_document_id, actorId, details, relationshipId, ownerId),
+    env.DB.prepare("DELETE FROM knowledge_relationships WHERE id = ? AND owner_id = ?").bind(relationshipId, ownerId)
+  ]);
+  return true;
+}
+
 export async function listKnowledgeDocuments(
   env: Env, ownerId: string, query = "", status?: KnowledgeStatus | null, limit = 100
 ): Promise<Array<Omit<KnowledgeDocument, "content">>> {
