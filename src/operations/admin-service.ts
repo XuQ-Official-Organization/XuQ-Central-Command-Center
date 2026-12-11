@@ -19,7 +19,6 @@ const ensureAdminRecords = async (env: Env, ownerId: string): Promise<void> => {
 };
 
 export async function getAdminControlPlane(env: Env, ownerId: string): Promise<Record<string, unknown>> {
-  await ensureAdminRecords(env, ownerId);
   const [profile, preferences, notifications, members, roles, events] = await Promise.all([
     env.DB.prepare("SELECT organization_display_name, contact_label, timezone, created_at, updated_at FROM admin_account_profiles WHERE owner_id = ?").bind(ownerId).first<Record<string, unknown>>(),
     env.DB.prepare("SELECT theme, density, date_format, default_landing_view, updated_at FROM admin_preferences WHERE owner_id = ?").bind(ownerId).first<Record<string, unknown>>(),
@@ -28,8 +27,21 @@ export async function getAdminControlPlane(env: Env, ownerId: string): Promise<R
     env.DB.prepare("SELECT role, permission_key FROM admin_role_permissions ORDER BY role, permission_key").all<Record<string, unknown>>(),
     env.DB.prepare("SELECT id, actor_id, event_type, target_type, details_json, created_at FROM admin_audit_events WHERE owner_id = ? ORDER BY created_at DESC LIMIT 100").bind(ownerId).all<Record<string, unknown>>()
   ]);
+  const timestamp = new Date().toISOString();
   return {
-    profile, preferences, notifications, members: members.results, roles: roles.results,
+    profile: profile ?? {
+      organization_display_name: "XûQ", contact_label: "", timezone: "UTC",
+      created_at: timestamp, updated_at: timestamp
+    },
+    preferences: preferences ?? {
+      theme: "system", density: "comfortable", date_format: "YYYY-MM-DD",
+      default_landing_view: "all", updated_at: timestamp
+    },
+    notifications: notifications ?? {
+      in_app_tasks: 1, in_app_approvals: 1, in_app_security: 1, in_app_automation: 1,
+      updated_at: timestamp
+    },
+    members: members.results, roles: roles.results,
     events: events.results.map((event) => {
       let details: unknown = {};
       try { details = JSON.parse(String(event.details_json ?? "{}")); } catch { details = {}; }
