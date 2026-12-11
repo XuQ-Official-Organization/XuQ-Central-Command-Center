@@ -1291,6 +1291,35 @@ const renderKnowledgeFreshness = (report) => {
   ).join("") : '<div class="integration-empty">No published documents need a freshness review.</div>';
   if (report.review_queue_truncated) $("#knowledge-freshness-list").insertAdjacentHTML("beforeend", '<p class="field-help">Showing the 25 oldest documents in the review queue. Summary counts include all published documents.</p>');
 };
+const loadKnowledgeHistoryAnalysis = async () => {
+  const days = Number($("#knowledge-history-days").value || 30);
+  const result = await api("/api/knowledge/history-analysis?days=" + encodeURIComponent(days));
+  const analysis = result.analysis || {};
+  const summary = analysis.summary || {};
+  $("#knowledge-history-summary").innerHTML = [
+    ["VERSIONS · "+(analysis.window_days || days)+" DAYS", summary.total_versions || 0],
+    ["EDITED DOCUMENTS", summary.edited_documents || 0],
+    ["AUDIT EVENTS", summary.total_events || 0],
+    ["STALE DOCUMENTS · 90D", summary.stale_documents || 0]
+  ].map(([label,value])=>'<div class="integration-summary-card"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>').join("");
+  $("#knowledge-history-trend").innerHTML = (analysis.daily || []).length
+    ? analysis.daily.map((row)=>'<div class="automation-version-row"><strong>'+escapeHtml(row.day)+'</strong><small>'+escapeHtml(row.versions)+' versions · '+escapeHtml(row.documents_edited)+' documents edited</small></div>').join("")
+    : '<p class="field-help">No document versions were recorded in this window.</p>';
+  $("#knowledge-history-events").innerHTML = (analysis.event_types || []).length
+    ? analysis.event_types.map((row)=>'<div class="automation-version-row"><strong>'+escapeHtml(row.event_type.replaceAll("_"," ").replaceAll("."," · ").toUpperCase())+'</strong><small>'+escapeHtml(row.count)+' events</small></div>').join("")
+    : '<p class="field-help">No audit events were recorded in this window.</p>';
+  $("#knowledge-history-changed").innerHTML = (analysis.most_changed || []).length
+    ? analysis.most_changed.map((row)=>'<div class="automation-version-row"><strong>'+escapeHtml(row.title)+'</strong><small>'+escapeHtml(row.versions)+' versions · last changed '+escapeHtml(row.last_changed)+'</small></div>').join("")
+    : '<p class="field-help">No documents changed in this window.</p>';
+  $("#knowledge-history-stale").innerHTML = (analysis.stale || []).length
+    ? analysis.stale.map((row)=>'<div class="automation-version-row"><strong>'+escapeHtml(row.title)+'</strong><small>'+escapeHtml(row.status.toUpperCase())+' · last updated '+escapeHtml(row.updated_at)+'</small></div>').join("")
+    : '<p class="field-help">No non-archived documents are older than 90 days.</p>';
+};
+$("#knowledge-history-days").addEventListener("change", () => {
+  loadKnowledgeHistoryAnalysis().catch((error) => {
+    $("#knowledge-history-trend").textContent = "Historical analysis unavailable: " + error.message;
+  });
+});
 const loadKnowledgeGraph = async () => {
   const result = await api("/api/knowledge/graph");
   const graph = result.graph || {};
@@ -1319,6 +1348,8 @@ const loadKnowledge = async () => {
     renderKnowledge();
     try { await loadKnowledgeGraph(); }
     catch (graphError) { $("#knowledge-graph").innerHTML = '<div class="integration-empty">Knowledge graph unavailable: '+escapeHtml(graphError.message)+'</div>'; }
+    try { await loadKnowledgeHistoryAnalysis(); }
+    catch (historyError) { $("#knowledge-history-trend").textContent = "Historical analysis unavailable: " + historyError.message; }
     notice.textContent = "";
     try {
       const freshness = await api("/api/knowledge/freshness");
