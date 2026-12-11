@@ -489,7 +489,7 @@ export async function deleteKnowledgeRelationship(
     relationship_type: relationship.relationship_type,
     description: relationship.description
   });
-  await env.DB.batch([
+  const results = await env.DB.batch([
     env.DB.prepare(
       "INSERT INTO knowledge_events (id, owner_id, document_id, actor_id, event_type, details_json) " +
       "SELECT ?, ?, ?, ?, 'knowledge.relationship.deleted', ? WHERE EXISTS " +
@@ -502,7 +502,7 @@ export async function deleteKnowledgeRelationship(
     ).bind(crypto.randomUUID(), ownerId, relationship.target_document_id, actorId, details, relationshipId, ownerId),
     env.DB.prepare("DELETE FROM knowledge_relationships WHERE id = ? AND owner_id = ?").bind(relationshipId, ownerId)
   ]);
-  return true;
+  return (results[2]?.meta?.changes ?? 0) > 0;
 }
 
 export async function listKnowledgeDocuments(
