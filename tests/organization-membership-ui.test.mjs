@@ -68,3 +68,13 @@ test("Organization member and invitation empty states guide users to the organiz
   assert.match(app, /Select an active organization above before loading invitations/);
   assert.doesNotMatch(html + app, /Enter (?:the )?(?:owner-provisioned|canonical) organization ID/);
 });
+
+
+test("Organization overview clearly distinguishes the legacy read-only summary from canonical tenant management", async () => {
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /LEGACY MEMBERSHIP SUMMARY/);
+  assert.match(app, /read-only legacy owner-scoped summary/);
+  assert.match(app, /Use the active organization selector above to manage canonical tenant members, roles, invitations and audit history/);
+  assert.doesNotMatch(app, /Invitation APIs remain unavailable until the canonical organization and owner membership are provisioned/);
+  assert.doesNotMatch(app, /This is not yet a shared multi-member organization/);
+});
