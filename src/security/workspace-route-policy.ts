@@ -77,6 +77,7 @@ const OPERATOR_MUTATIONS: ReadonlyArray<readonly [string, RegExp]> = [
   ["POST", /^\/api\/task-templates\/[\w-]+\/tasks$/],
   ["POST", /^\/api\/tasks\/[\w-]+\/comments$/],
   ["POST", /^\/api\/tasks\/[\w-]+\/runs$/],
+  ["POST", /^\/api\/task-runs\/[\w-]+\/retry$/],
   ["PATCH", /^\/api\/task-runs\/[\w-]+$/],
   ["POST", /^\/api\/tasks\/[\w-]+\/dependencies$/],
   ["PATCH", /^\/api\/tasks\/[\w-]+$/],
