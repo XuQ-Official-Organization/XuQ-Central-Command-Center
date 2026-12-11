@@ -190,6 +190,22 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
       /project dependency cycle/
     );
 
+    database.prepare("INSERT INTO knowledge_documents (id, owner_id, title) VALUES (?, ?, ?)").run("knowledge-a", "owner-a", "Knowledge A");
+    database.prepare("INSERT INTO knowledge_documents (id, owner_id, title) VALUES (?, ?, ?)").run("knowledge-b", "owner-a", "Knowledge B");
+    database.prepare("INSERT INTO knowledge_documents (id, owner_id, title) VALUES (?, ?, ?)").run("knowledge-foreign", "owner-b", "Foreign Knowledge");
+    database.prepare("INSERT INTO knowledge_relationships (id, owner_id, source_document_id, target_document_id, relationship_type, created_by) VALUES (?, ?, ?, ?, ?, ?)")
+      .run("relationship-a-b", "owner-a", "knowledge-a", "knowledge-b", "supports", "owner-a");
+    assert.throws(
+      () => database.prepare("INSERT INTO knowledge_relationships (id, owner_id, source_document_id, target_document_id, relationship_type, created_by) VALUES (?, ?, ?, ?, ?, ?)")
+        .run("relationship-cross-owner", "owner-a", "knowledge-a", "knowledge-foreign", "related", "owner-a"),
+      /knowledge relationship owner mismatch/
+    );
+    assert.throws(
+      () => database.prepare("UPDATE knowledge_relationships SET description = ? WHERE id = ?")
+        .run("mutated", "relationship-a-b"),
+      /knowledge relationships are immutable/
+    );
+
     database.prepare(
       "INSERT INTO backup_restore_receipts (id, owner_id, idempotency_key, source_sha256, result_json) VALUES (?, ?, ?, ?, ?)"
     ).run("receipt-test", "owner-test", "restore-idempotency-0001", "a".repeat(64), "{}");
