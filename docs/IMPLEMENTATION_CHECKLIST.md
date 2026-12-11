@@ -2,6 +2,19 @@
 
 This section supersedes older dated status blocks below for repository-candidate status. Historical production snapshots are retained for traceability and are not fresh production verification. The Automation extension below is a draft stacked candidate and is not yet exact-head validated.
 
+## Fresh source-of-truth verification — 2026-12-11
+
+Read-only GitHub and Cloudflare checks supersede older infrastructure snapshots above or below where they conflict:
+
+- **Repository:** `XuQ-Official-Organization/XuQ-Central-Command-Center`; default branch `main` at `f1d3697c698d691ea1d95bfa834f666b14ea27da`. The repository currently reports 15 open pull requests and 0 open standalone issues. GitHub reports main branch protection disabled; do not change repository settings without explicit approval.
+- **Current integration candidate:** PR #168 remains open and draft, based on the current main SHA, at `986815660329dfd82b468adbbf7c724412b50e44`. Exact-head CI passed **678/678 tests**; the no-deployment Worker/static-assets build passed; Repository Security passed. These checks validate the candidate branch only; no merge or deployment occurred.
+- **PR overlap:** PR #169's shared-workspace project-loss guard and its regression test are byte-identical to the corresponding files in PR #168. Do not merge both copies. PR #170 has separate Central Agent read-only changes and overlapping but non-identical Administration service/tests; reconcile the combined candidate before any merge.
+- **Production Cloudflare:** the intended `xuq.official@gmail.com` account was verified. Worker `xuq-central-command-center` is on version **32** at **100% traffic**, deployed from commit `7a94baa1635a7a2f6cd515d4d9db0142cbc6a898`. The deployed Worker is not the current main commit.
+- **Production D1:** `xuq-central-command-center-db` migration ledger is applied through **0033**. Current main contains migrations **0034–0035**; PR #168 adds **0036–0041**. Production is therefore two migrations behind main and eight behind the current PR #168 candidate. No migration was applied.
+- **Release distance:** main is 28 commits ahead of the deployed Worker commit. Production migration, deployment, authenticated owner-session acceptance, full capability verification, security sign-off, and post-deployment checks remain release gates. No production, staging, or database writes were performed.
+
+**Capability evidence:** the current PR #168 feature matrix records 224 baseline rows: **178 Partial, 46 Unverified, 0 Verified**. This is not full production completion.
+
 - **Product / repository:** XûQ Central Command Center — `XuQ-Official-Organization/XuQ-Central-Command-Center`.
 - **PR #150:** open, draft, unmerged; branch `feat/in-app-notification-center`.
 - **Identity/RBAC follow-up:** [PR #154](https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/154), branch `security/shared-tenant-identity-rbac`, stacked on PR #150 with `main` as the validation base; open, draft, unmerged. Latest exact PR #154 head: `732e501c592bf50dd207b5100704dee253e66b18`; CI 647/647, Worker dry-run build, dependency audit, and secret scan passed. PR #154 must not be merged before PR #150.
