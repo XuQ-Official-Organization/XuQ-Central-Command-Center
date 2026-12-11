@@ -432,6 +432,8 @@ export async function planAutomationRun(
   try { parsed = JSON.parse(workflow.definition_json); } catch { throw new Error("automation_definition_invalid"); }
   const steps = normalizeSteps(parsed.steps ?? []);
   await validateAutomationReferences(env, ownerId, steps);
+  const dependencyAnalysis = analyzeAutomationDependencies(steps);
+  const dependencyStatusByNumber = new Map(dependencyAnalysis.steps.map((step) => [step.step_number, step.status]));
   const requiresApproval = steps.some((step) => step.risk_level !== "read");
   const runId = crypto.randomUUID();
   const statements = [
@@ -441,7 +443,7 @@ export async function planAutomationRun(
     ...steps.map((step, index) => env.DB.prepare(
       "INSERT INTO automation_run_steps (id, owner_id, run_id, step_number, action_type, risk_level, timeout_ms, retry_limit, condition_json, payload_json, dependency_json, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
     ).bind(crypto.randomUUID(), ownerId, runId, index + 1, step.action_type, step.risk_level, step.timeout_ms, step.retry_limit,
-      JSON.stringify(step.condition), JSON.stringify(step.payload), JSON.stringify(step.depends_on), step.risk_level === "read" ? "planned" : "blocked")),
+      JSON.stringify(step.condition), JSON.stringify(step.payload), JSON.stringify(step.depends_on), dependencyStatusByNumber.get(index + 1) === "ready" ? "planned" : "blocked")),
     env.DB.prepare(
       "INSERT INTO automation_events (id, owner_id, workflow_id, run_id, actor_id, event_type, details_json) VALUES (?, ?, ?, ?, ?, 'automation.run.planned', ?)"
     ).bind(crypto.randomUUID(), ownerId, workflowId, runId, actorId, JSON.stringify({ step_count: steps.length, requires_approval: requiresApproval, execution_mode: "dry_run" }))

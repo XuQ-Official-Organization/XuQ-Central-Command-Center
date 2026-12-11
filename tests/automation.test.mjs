@@ -327,6 +327,46 @@ test("Automation dependency analysis validates references, rejects cycles, and c
   assert.equal(blocked.steps[1].status, "blocked");
 });
 
+test("Automation dry-run plans persist dependency edges and block steps behind approval-gated prerequisites", async () => {
+  const service = await loadService();
+  const statements = [];
+  const definition = {
+    steps: [
+      { action_type: "provider.write", depends_on: [] },
+      { action_type: "knowledge.read", depends_on: [1] },
+      { action_type: "knowledge.read", depends_on: [] }
+    ]
+  };
+  const env = { DB: {
+    prepare(sql) {
+      return {
+        sql, values: [],
+        bind(...values) { this.values = values; return this; },
+        async first() {
+          if (sql.includes("idempotency_key")) return null;
+          if (sql.includes("SELECT w.id, w.status")) {
+            return { id: "workflow-1", status: "ready", current_version: 1, version_id: "version-1", definition_json: JSON.stringify(definition) };
+          }
+          if (sql.includes("SELECT * FROM automation_runs WHERE id = ?")) return { id: "run-1" };
+          return null;
+        }
+      };
+    },
+    async batch(items) { statements.push(...items); return []; }
+  } };
+  const run = await service.planAutomationRun(env, "owner-1", "actor-1", "workflow-1", "dry-run-key");
+  assert.equal(run.id, "run-1");
+  const stepStatements = statements.filter((statement) => statement.sql.includes("INSERT INTO automation_run_steps"));
+  assert.equal(stepStatements.length, 3);
+  assert.deepEqual(stepStatements.map((statement) => ({
+    dependencies: JSON.parse(statement.values[10]),
+    status: statement.values[11]
+  })), [
+    { dependencies: [], status: "blocked" },
+    { dependencies: [1], status: "blocked" },
+    { dependencies: [], status: "planned" }
+  ]);
+});
 test("Automation dependency migration preserves existing run-step rows and constrains dependency JSON", async () => {
   const migration = await readFile(new URL("../migrations/0039_automation_dependencies.sql", import.meta.url), "utf8");
   assert.match(migration, /ALTER TABLE automation_run_steps ADD COLUMN dependency_json TEXT NOT NULL DEFAULT '\[\]' CHECK\(json_valid\(dependency_json\)\)/);
