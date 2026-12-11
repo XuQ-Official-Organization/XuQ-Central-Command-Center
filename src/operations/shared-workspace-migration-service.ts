@@ -199,11 +199,11 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
         "SELECT COUNT(*) AS count FROM organization_legacy_owner_partitions WHERE organization_id = ?"
       ).bind(WORKSPACE_ID),
       env.DB.prepare(
-        "SELECT row_counts_json FROM organization_legacy_owner_partitions WHERE organization_id = ? ORDER BY source_label"
+        "SELECT row_counts_json, migrated_at FROM organization_legacy_owner_partitions WHERE organization_id = ? ORDER BY source_label"
       ).bind(WORKSPACE_ID),
       env.DB.prepare(
-        "SELECT COUNT(*) AS count FROM admin_audit_events WHERE owner_id = ? AND event_type = 'project.deleted' AND target_type = 'project'"
-      ).bind(WORKSPACE_ID),
+        "SELECT COUNT(DISTINCT audit.target_id) AS count FROM admin_audit_events audit WHERE audit.owner_id = ? AND audit.event_type = 'project.deleted' AND audit.target_type = 'project' AND audit.created_at >= (SELECT MAX(migrated_at) FROM organization_legacy_owner_partitions WHERE organization_id = ?) AND NOT EXISTS (SELECT 1 FROM projects current WHERE current.id = audit.target_id AND current.owner_id = audit.owner_id)"
+      ).bind(WORKSPACE_ID, WORKSPACE_ID),
       env.DB.prepare("SELECT id, status FROM organizations WHERE id = ? LIMIT 1").bind(WORKSPACE_ID)
     ];
 
@@ -226,7 +226,7 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
     const markerRow = results[OWNER_SCOPED_TABLES.length + 3]?.results?.[0] as { count?: unknown } | undefined;
     const shortcutCount = count(shortcutRow?.count);
     const completedPartitions = count(markerRow?.count);
-    const partitionMetadata = (results[OWNER_SCOPED_TABLES.length + 4]?.results ?? []) as Array<{ row_counts_json?: string }>;
+    const partitionMetadata = (results[OWNER_SCOPED_TABLES.length + 4]?.results ?? []) as Array<{ row_counts_json?: string; migrated_at?: string }>;
     const historicalProjectBaselineCount = partitionMetadata.reduce((total, marker) => {
       try {
         const rowCounts = JSON.parse(marker.row_counts_json ?? "{}") as Record<string, unknown>;
