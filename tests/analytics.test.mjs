@@ -122,3 +122,78 @@ test("Project Analytics API and responsive UI are connected to the canonical pro
   assert.ok(styles.includes(".project-analytics{"));
   assert.equal(styles, styleSource);
 });
+
+
+test("Scheduled analytics snapshots paginate every active organization without a fixed first-page cap", async () => {
+  const service = await readFile(new URL("../src/operations/analytics-snapshot-service.ts", import.meta.url), "utf8");
+  assert.match(service, /const pageSize = 100/);
+  assert.match(service, /id > \?/);
+  assert.match(service, /ORDER BY id LIMIT \?/);
+  assert.match(service, /\.bind\(afterId, pageSize\)/);
+  assert.match(service, /while \(true\)/);
+  assert.match(service, /afterId = nextAfterId/);
+  assert.match(service, /organizationCount \+= page\.results\.length/);
+  assert.match(service, /analytics_snapshot_pagination_cursor_invalid/);
+  assert.doesNotMatch(service, /ORDER BY id LIMIT 100/);
+});
+
+
+test("Scheduled analytics snapshots capture all active organizations across multiple pages", async () => {
+  const ts = await import("typescript");
+  const analyticsSource = await readFile(new URL("../src/operations/analytics-service.ts", import.meta.url), "utf8");
+  const analyticsCompiled = ts.transpileModule(analyticsSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const analyticsUrl = "data:text/javascript;base64," + Buffer.from(analyticsCompiled).toString("base64");
+
+  const snapshotSource = (await readFile(new URL("../src/operations/analytics-snapshot-service.ts", import.meta.url), "utf8"))
+    .replace('from "./analytics-service";', 'from "' + analyticsUrl + '";');
+  const snapshotCompiled = ts.transpileModule(snapshotSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const snapshotModule = await import("data:text/javascript;base64," + Buffer.from(snapshotCompiled).toString("base64"));
+
+  const organizationIds = Array.from({ length: 205 }, (_, index) => "org-" + String(index + 1).padStart(3, "0"));
+  const capturedOwners = [];
+  const pageSizes = [];
+  const scheduledTime = Date.parse("2026-12-10T00:00:00.000Z");
+  const env = {
+    DB: {
+      prepare(sql) {
+        const statement = {
+          values: [],
+          bind(...values) { this.values = values; return this; },
+          async all() {
+            if (sql.includes("FROM organizations")) {
+              const page = organizationIds
+                .filter((id) => id > this.values[0])
+                .slice(0, this.values[1])
+                .map((id) => ({ id }));
+              pageSizes.push(page.length);
+              return { results: page };
+            }
+            return { results: [] };
+          },
+          async first() {
+            if (sql.includes("SELECT captured_at FROM analytics_snapshots")) {
+              return { captured_at: new Date(scheduledTime).toISOString() };
+            }
+            return { count: 0 };
+          },
+          async run() {
+            if (sql.startsWith("INSERT OR IGNORE INTO analytics_snapshots")) {
+              capturedOwners.push(this.values[1]);
+            }
+            return { meta: { changes: 1 } };
+          }
+        };
+        return statement;
+      }
+    }
+  };
+
+  const result = await snapshotModule.captureScheduledAnalyticsSnapshots(env, scheduledTime);
+  assert.deepEqual(result, { organizations: 205, captured: 205, failed: 0 });
+  assert.deepEqual(pageSizes, [100, 100, 5]);
+  assert.deepEqual(capturedOwners, organizationIds);
+});
