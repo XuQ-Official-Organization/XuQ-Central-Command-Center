@@ -284,7 +284,7 @@ test("admin control-plane overview is restricted to administrators and owners", 
 });
 
 
-test("every literal API route in the handler denies Viewer mutations unless explicitly public-safe", async () => {
+test("every literal API route denies Viewer mutations unless explicitly public-safe or self-service", async () => {
   const { authorizeWorkspaceRoute } = await load();
   const apiSource = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
   const routePaths = [...new Set(
@@ -295,8 +295,11 @@ test("every literal API route in the handler denies Viewer mutations unless expl
 
   const viewerMutationAllowlist = new Set([
     "POST /api/import/preview",
-    "POST /api/organization-invitations/accept"
+    "POST /api/organization-invitations/accept",
+    "POST /api/notifications/read-all"
   ]);
+
+  assert.equal(authorizeWorkspaceRoute("POST", "/api/notifications/notification-1/read", "viewer").allowed, true);
 
   for (const path of routePaths) {
     for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
