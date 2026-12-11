@@ -2501,6 +2501,93 @@ const loadAdmin = async () => {
     notice.textContent = result.membership_management_enabled ? "" : "Role definitions are read-only. Member invitations and delegated access are not enabled.";
   } catch (error) { notice.textContent = error.message + " Confirm migration 0022 is available."; }
 };
+const renderAccessReviews = () => {
+  const list = $("#admin-access-reviews-list");
+  const reviews = Array.isArray(state.accessReviews) ? state.accessReviews : [];
+  list.innerHTML = reviews.map((review) =>
+    '<article class="integration-row"><div><strong>'+escapeHtml(review.title || "Access review")+'</strong><small>'+escapeHtml(String(review.status || "in_progress").replace("_", " ").toUpperCase())+' · '+Number(review.pending_count || 0)+' pending of '+Number(review.item_count || 0)+'</small><small>Due: '+escapeHtml(review.due_at || "Not set")+'</small></div><button class="secondary-button" type="button" data-access-review-open="'+escapeHtml(review.id)+'">Open review</button></article>'
+  ).join("") || '<div class="integration-empty">No access reviews yet. Start a review to snapshot current workspace memberships.</div>';
+};
+
+const loadAccessReviews = async () => {
+  const list = $("#admin-access-reviews-list");
+  list.innerHTML = '<div class="command-loading">Loading access reviews…</div>';
+  try {
+    const result = await api("/api/admin/access-reviews");
+    state.accessReviews = Array.isArray(result.reviews) ? result.reviews : [];
+    renderAccessReviews();
+  } catch (error) {
+    state.accessReviews = [];
+    list.textContent = error.message || "Access reviews are unavailable to this membership.";
+  }
+};
+
+const loadAccessReviewDetail = async (reviewId) => {
+  const target = $("#admin-access-review-detail");
+  target.innerHTML = '<div class="command-loading">Loading access review…</div>';
+  try {
+    const review = await api("/api/admin/access-reviews/" + encodeURIComponent(reviewId));
+    const cycle = review.cycle || {};
+    const items = Array.isArray(review.items) ? review.items : [];
+    target.innerHTML = '<section class="access-review-detail-card"><div class="integration-block-heading"><div><h4>'+escapeHtml(cycle.title || "Access review")+'</h4><p>'+Number(review.pending_count || 0)+' pending · '+Number(review.drift_count || 0)+' changed since snapshot</p></div>'+(review.can_complete ? '<button class="primary-button" type="button" data-access-review-complete="'+escapeHtml(cycle.id)+'">Complete review</button>' : '')+'</div>'+
+      items.map((item) => '<article class="integration-row access-review-item"><div><strong>'+escapeHtml(item.subject_id)+'</strong><small>Snapshot: '+escapeHtml(item.snapshot_role)+' · '+escapeHtml(item.snapshot_status)+'</small><small>Current: '+escapeHtml(item.current_role || "Missing")+' · '+escapeHtml(item.current_status || "Not present")+(item.changed_since_snapshot ? " · CHANGED" : "")+'</small><small>Decision: '+escapeHtml(item.decision || "pending")+'</small></div>'+
+        (cycle.status === "in_progress" && item.decision === "pending" ? '<div class="access-review-item-controls"><label>Decision<select data-access-review-decision><option value="retain">Retain</option><option value="revoke">Recommend revoke</option><option value="change_role">Recommend role change</option><option value="follow_up">Follow up</option></select></label><label>Role for recommendation<select data-access-review-role><option value="">Choose only for role change</option><option value="owner">Owner</option><option value="administrator">Administrator</option><option value="operator">Operator</option><option value="viewer">Viewer</option></select></label><label>Notes<textarea data-access-review-notes maxlength="1000" rows="2"></textarea></label><button class="secondary-button" type="button" data-access-review-save="'+escapeHtml(item.id)+'" data-review-id="'+escapeHtml(cycle.id)+'">Save decision</button></div>' : '<span class="integration-state state-catalog">RECORDED</span>')+'</article>').join("")+'</section>';
+    target.dataset.reviewId = cycle.id || reviewId;
+  } catch (error) { target.textContent = error.message || "This access review could not be loaded."; }
+};
+
+$("#access-review-create-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    const dueDate = form.elements.due_at.value;
+    const result = await api("/api/admin/access-reviews", { method: "POST", body: JSON.stringify({ title: form.elements.title.value, due_at: dueDate ? new Date(dueDate + "T12:00:00Z").toISOString() : null }) });
+    form.reset();
+    $("#admin-notice").textContent = "Access review created. Decisions are recommendations and do not change membership access.";
+    await loadAccessReviews();
+    if (result.id) await loadAccessReviewDetail(result.id);
+    else if (result.review && result.review.id) await loadAccessReviewDetail(result.review.id);
+  } catch (error) { $("#admin-notice").textContent = error.message; }
+  finally { button.disabled = false; }
+});
+
+$("#admin-access-reviews-list").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-access-review-open]");
+  if (button) await loadAccessReviewDetail(button.dataset.accessReviewOpen);
+});
+
+$("#admin-access-review-detail").addEventListener("click", async (event) => {
+  const save = event.target.closest("[data-access-review-save]");
+  const complete = event.target.closest("[data-access-review-complete]");
+  if (save) {
+    const row = save.closest(".access-review-item");
+    const decision = row.querySelector("[data-access-review-decision]").value;
+    const role = row.querySelector("[data-access-review-role]").value;
+    const notes = row.querySelector("[data-access-review-notes]").value;
+    if (decision === "change_role" && !role) { $("#admin-notice").textContent = "Choose a recommended role before saving a role-change decision."; return; }
+    save.disabled = true;
+    try {
+      await api("/api/admin/access-reviews/" + encodeURIComponent(save.dataset.reviewId) + "/items/" + encodeURIComponent(save.dataset.accessReviewSave), { method: "PATCH", body: JSON.stringify({ decision, decision_role: decision === "change_role" ? role : null, notes }) });
+      $("#admin-notice").textContent = "Access review decision recorded. No membership permissions were changed.";
+      await loadAccessReviews();
+      await loadAccessReviewDetail(save.dataset.reviewId);
+    } catch (error) { $("#admin-notice").textContent = error.message; }
+    finally { save.disabled = false; }
+    return;
+  }
+  if (complete) {
+    complete.disabled = true;
+    try {
+      await api("/api/admin/access-reviews/" + encodeURIComponent(complete.dataset.accessReviewComplete) + "/complete", { method: "POST", body: JSON.stringify({}) });
+      $("#admin-notice").textContent = "Access review completed and retained as immutable history. No access was revoked.";
+      await loadAccessReviews();
+      await loadAccessReviewDetail(complete.dataset.accessReviewComplete);
+    } catch (error) { $("#admin-notice").textContent = error.message; }
+    finally { complete.disabled = false; }
+  }
+});
 const loadSecurity = async () => {
   const notice=$("#security-notice");
   const controls=$("#security-controls");
