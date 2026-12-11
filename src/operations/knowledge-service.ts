@@ -424,7 +424,7 @@ export async function getKnowledgeRelationshipGraph(
     nodes,
     edges,
     nodes_truncated: nodesTruncated,
-    edges_truncated: edgePageTruncated || edgePage.results.length > edges.length + (nodesTruncated ? 0 : 0)
+    edges_truncated: edgePageTruncated || edgePage.results.length > edges.length
   };
 }
 
