@@ -3473,6 +3473,17 @@ function serializeAuditEventsCsv(events) {
 }
 __name(serializeAuditEventsCsv, "serializeAuditEventsCsv");
 
+// src/operations/security-event-correlation-service.ts
+async function listCorrelatedSecurityEvents(env, ownerId, windowHours = 24, minimumEvents = 3) {
+  const hours = Math.min(Math.max(Math.trunc(windowHours), 1), 168);
+  const threshold = Math.min(Math.max(Math.trunc(minimumEvents), 2), 20);
+  const result = await env.DB.prepare(
+    "SELECT action, target_type, target_id, provider_key, result, COUNT(*) AS event_count, COUNT(DISTINCT actor_id) AS actor_count, MIN(created_at) AS first_seen_at, MAX(created_at) AS last_seen_at FROM audit_events WHERE owner_id = ? AND result IN ('failed','denied') AND created_at >= datetime('now', ?) GROUP BY action, target_type, target_id, provider_key, result HAVING COUNT(*) >= ? ORDER BY event_count DESC, last_seen_at DESC LIMIT 50"
+  ).bind(ownerId, "-" + hours + " hours", threshold).all();
+  return result.results;
+}
+__name(listCorrelatedSecurityEvents, "listCorrelatedSecurityEvents");
+
 // src/operations/knowledge-service.ts
 var KNOWLEDGE_STATUSES = /* @__PURE__ */ new Set(["draft", "published", "archived"]);
 var KNOWLEDGE_SOURCE_TYPES = /* @__PURE__ */ new Set(["note", "link"]);
@@ -4176,20 +4187,33 @@ __name(listAnalyticsSnapshots, "listAnalyticsSnapshots");
 async function captureScheduledAnalyticsSnapshots(env, scheduledTime) {
   const scheduledAt = new Date(scheduledTime);
   if (!Number.isFinite(scheduledAt.getTime())) throw new Error("analytics_snapshot_schedule_time_invalid");
-  const organizations = await env.DB.prepare(
-    "SELECT id FROM organizations WHERE status = 'active' ORDER BY id LIMIT 100"
-  ).all();
+  const pageSize = 100;
+  let afterId = "";
+  let organizationCount = 0;
   let captured = 0;
   let failed = 0;
-  for (const organization of organizations.results) {
-    try {
-      await captureAnalyticsSnapshot(env, organization.id, "scheduled", scheduledAt.getTime());
-      captured += 1;
-    } catch {
-      failed += 1;
+  while (true) {
+    const page = await env.DB.prepare(
+      "SELECT id FROM organizations WHERE status = 'active' AND id > ? ORDER BY id LIMIT ?"
+    ).bind(afterId, pageSize).all();
+    if (page.results.length === 0) break;
+    const nextAfterId = page.results[page.results.length - 1]?.id;
+    if (!nextAfterId || nextAfterId <= afterId) {
+      throw new Error("analytics_snapshot_pagination_cursor_invalid");
     }
+    organizationCount += page.results.length;
+    for (const organization of page.results) {
+      try {
+        await captureAnalyticsSnapshot(env, organization.id, "scheduled", scheduledAt.getTime());
+        captured += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    afterId = nextAfterId;
+    if (page.results.length < pageSize) break;
   }
-  return { organizations: organizations.results.length, captured, failed };
+  return { organizations: organizationCount, captured, failed };
 }
 __name(captureScheduledAnalyticsSnapshots, "captureScheduledAnalyticsSnapshots");
 
@@ -4340,6 +4364,107 @@ async function listMonitoringIncidentEvents(env, ownerId, incidentId) {
   });
 }
 __name(listMonitoringIncidentEvents, "listMonitoringIncidentEvents");
+async function listSecurityIncidents(env, ownerId) {
+  const result = await env.DB.prepare(
+    "SELECT id, issue_code, severity, status, occurrence_count, summary, first_seen_at, last_seen_at, acknowledged_at, resolved_at, created_at, updated_at, assigned_to_subject FROM monitoring_incidents WHERE owner_id = ? AND issue_code LIKE 'security:%' ORDER BY CASE status WHEN 'open' THEN 0 WHEN 'acknowledged' THEN 1 ELSE 2 END, last_seen_at DESC LIMIT 100"
+  ).bind(ownerId).all();
+  return result.results;
+}
+__name(listSecurityIncidents, "listSecurityIncidents");
+async function createSecurityIncidentFromCorrelatedEvent(env, ownerId, actorId, input) {
+  if (!Number.isSafeInteger(input.window_hours) || input.window_hours < 1 || input.window_hours > 168 || !Number.isSafeInteger(input.minimum_events) || input.minimum_events < 2 || input.minimum_events > 20) {
+    throw new Error("security_incident_correlation_bounds_invalid");
+  }
+  const correlated = await listCorrelatedSecurityEvents(env, ownerId, input.window_hours, input.minimum_events);
+  const match = correlated.find(
+    (event) => event.action === input.action && event.target_type === input.target_type && event.target_id === input.target_id && event.provider_key === input.provider_key && event.result === input.result
+  );
+  if (!match) throw new Error("security_incident_source_not_correlated");
+  const digestInput = [ownerId, match.action, match.target_type, match.target_id ?? "", match.provider_key ?? "", match.result].join("|");
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(digestInput));
+  const issueCode = "security:" + Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("").slice(0, 64);
+  const severity = match.event_count >= 10 ? "critical" : "warning";
+  const summary = ("Repeated " + match.result + " audit event: " + match.action + " (" + match.event_count + " events)").slice(0, 500);
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO monitoring_incidents (id, owner_id, issue_code, severity, status, occurrence_count, summary, first_seen_at, last_seen_at) VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?) ON CONFLICT(owner_id, issue_code) WHERE status IN ('open','acknowledged') DO UPDATE SET severity = excluded.severity, occurrence_count = excluded.occurrence_count, summary = excluded.summary, last_seen_at = excluded.last_seen_at, updated_at = CURRENT_TIMESTAMP"
+    ).bind(
+      crypto.randomUUID(),
+      ownerId,
+      issueCode,
+      severity,
+      match.event_count,
+      summary,
+      match.first_seen_at,
+      match.last_seen_at
+    ),
+    env.DB.prepare(
+      "INSERT INTO monitoring_incident_events (id, owner_id, incident_id, actor_id, event_type, details_json) SELECT ?, ?, id, ?, 'security.incident.correlated', ? FROM monitoring_incidents WHERE owner_id = ? AND issue_code = ? AND status IN ('open','acknowledged')"
+    ).bind(crypto.randomUUID(), ownerId, actorId, JSON.stringify({
+      action: match.action,
+      target_type: match.target_type,
+      target_id: match.target_id,
+      provider_key: match.provider_key,
+      result: match.result,
+      event_count: match.event_count,
+      actor_count: match.actor_count,
+      window_hours: input.window_hours,
+      minimum_events: input.minimum_events,
+      first_seen_at: match.first_seen_at,
+      last_seen_at: match.last_seen_at
+    }), ownerId, issueCode)
+  ]);
+  const incident = await env.DB.prepare(
+    "SELECT id, issue_code, severity, status, occurrence_count, summary, first_seen_at, last_seen_at, acknowledged_at, resolved_at, created_at, updated_at FROM monitoring_incidents WHERE owner_id = ? AND issue_code = ? AND status IN ('open','acknowledged')"
+  ).bind(ownerId, issueCode).first();
+  if (!incident) throw new Error("security_incident_create_failed");
+  return incident;
+}
+__name(createSecurityIncidentFromCorrelatedEvent, "createSecurityIncidentFromCorrelatedEvent");
+async function assignSecurityIncident(env, ownerId, actorId, incidentId, assigneeSubject) {
+  const current = await env.DB.prepare(
+    "SELECT id, status, assigned_to_subject FROM monitoring_incidents WHERE id = ? AND owner_id = ? AND issue_code LIKE 'security:%'"
+  ).bind(incidentId, ownerId).first();
+  if (!current) return null;
+  if (current.status === "resolved" && current.assigned_to_subject !== assigneeSubject) {
+    throw new Error("security_incident_assignment_closed");
+  }
+  if (assigneeSubject) {
+    const membership = await env.DB.prepare(
+      "SELECT m.subject_id FROM organization_memberships m JOIN organizations o ON o.id = m.organization_id AND o.status = 'active' WHERE m.organization_id = ? AND m.subject_id = ? AND m.status = 'active'"
+    ).bind(ownerId, assigneeSubject).first();
+    if (!membership) throw new Error("security_incident_assignee_not_active");
+  }
+  if (current.assigned_to_subject !== assigneeSubject) {
+    const result = await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE monitoring_incidents SET assigned_to_subject = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND issue_code LIKE 'security:%' AND status IN ('open','acknowledged')"
+      ).bind(assigneeSubject, incidentId, ownerId),
+      env.DB.prepare(
+        "INSERT INTO monitoring_incident_events (id, owner_id, incident_id, actor_id, event_type, details_json) SELECT ?, ?, id, ?, 'security.incident.assigned', ? FROM monitoring_incidents WHERE id = ? AND owner_id = ? AND issue_code LIKE 'security:%' AND changes() = 1"
+      ).bind(crypto.randomUUID(), ownerId, actorId, JSON.stringify({
+        from: current.assigned_to_subject,
+        to: assigneeSubject
+      }), incidentId, ownerId)
+    ]);
+    if (Number(result[0]?.meta?.changes ?? 0) !== 1) throw new Error("security_incident_assignment_conflict");
+  }
+  return await env.DB.prepare(
+    "SELECT id, issue_code, severity, status, occurrence_count, summary, first_seen_at, last_seen_at, acknowledged_at, resolved_at, created_at, updated_at, assigned_to_subject FROM monitoring_incidents WHERE id = ? AND owner_id = ? AND issue_code LIKE 'security:%'"
+  ).bind(incidentId, ownerId).first();
+}
+__name(assignSecurityIncident, "assignSecurityIncident");
+async function addSecurityIncidentNote(env, ownerId, actorId, incidentId, note) {
+  const cleanNote = note.trim();
+  if (!cleanNote || cleanNote.length > 2e3) throw new Error("security_incident_note_invalid");
+  const result = await env.DB.prepare(
+    "INSERT INTO monitoring_incident_events (id, owner_id, incident_id, actor_id, event_type, details_json) SELECT ?, ?, id, ?, 'security.incident.note.added', ? FROM monitoring_incidents WHERE id = ? AND owner_id = ? AND issue_code LIKE 'security:%'"
+  ).bind(crypto.randomUUID(), ownerId, actorId, JSON.stringify({ note: cleanNote }), incidentId, ownerId).run();
+  if (Number(result.meta?.changes ?? 0) !== 1) return null;
+  const events = await listMonitoringIncidentEvents(env, ownerId, incidentId);
+  return events[0] ?? null;
+}
+__name(addSecurityIncidentNote, "addSecurityIncidentNote");
 
 // src/operations/orchestration-service.ts
 var ORCHESTRATION_STATUSES = /* @__PURE__ */ new Set(["draft", "ready", "completed", "cancelled"]);
@@ -5922,7 +6047,7 @@ async function getAdminControlPlane(env, ownerId) {
   const [profile, preferences, notifications, members, roles, events] = await Promise.all([
     env.DB.prepare("SELECT organization_display_name, contact_label, timezone, created_at, updated_at FROM admin_account_profiles WHERE owner_id = ?").bind(ownerId).first(),
     env.DB.prepare("SELECT theme, density, date_format, default_landing_view, updated_at FROM admin_preferences WHERE owner_id = ?").bind(ownerId).first(),
-    env.DB.prepare("SELECT in_app_tasks, in_app_approvals, in_app_security, in_app_automation, updated_at FROM admin_notification_preferences WHERE owner_id = ?").bind(ownerId).first(),
+    env.DB.prepare("SELECT in_app_tasks, in_app_approvals, in_app_security, in_app_automation, in_app_announcements, updated_at FROM admin_notification_preferences WHERE owner_id = ?").bind(ownerId).first(),
     env.DB.prepare("SELECT subject_id, role, status, created_at, updated_at FROM organization_memberships WHERE organization_id = ? ORDER BY created_at").bind(ownerId).all(),
     env.DB.prepare("SELECT role, permission_key FROM admin_role_permissions ORDER BY role, permission_key").all(),
     env.DB.prepare("SELECT id, actor_id, event_type, target_type, details_json, created_at FROM admin_audit_events WHERE owner_id = ? ORDER BY created_at DESC LIMIT 100").bind(ownerId).all()
@@ -5988,24 +6113,432 @@ async function updateAdminPreferences(env, ownerId, actorId, input) {
 }
 __name(updateAdminPreferences, "updateAdminPreferences");
 async function updateAdminNotifications(env, ownerId, actorId, input) {
-  if ([input.tasks, input.approvals, input.security, input.automation].some((value) => typeof value !== "boolean")) {
+  if ([input.tasks, input.approvals, input.security, input.automation, input.announcements].some((value) => typeof value !== "boolean")) {
     throw new Error("admin_notifications_invalid");
   }
   await ensureAdminRecords(env, ownerId);
   await env.DB.batch([
     env.DB.prepare(
-      "UPDATE admin_notification_preferences SET in_app_tasks = ?, in_app_approvals = ?, in_app_security = ?, in_app_automation = ?, updated_at = CURRENT_TIMESTAMP WHERE owner_id = ?"
-    ).bind(Number(input.tasks), Number(input.approvals), Number(input.security), Number(input.automation), ownerId),
+      "UPDATE admin_notification_preferences SET in_app_tasks = ?, in_app_approvals = ?, in_app_security = ?, in_app_automation = ?, in_app_announcements = ?, updated_at = CURRENT_TIMESTAMP WHERE owner_id = ?"
+    ).bind(Number(input.tasks), Number(input.approvals), Number(input.security), Number(input.automation), Number(input.announcements), ownerId),
     auditStatement(env, ownerId, actorId, "admin.notifications.updated", "notification_preferences", {
       tasks: input.tasks,
       approvals: input.approvals,
       security: input.security,
-      automation: input.automation
+      automation: input.automation,
+      announcements: input.announcements
     })
   ]);
-  return await env.DB.prepare("SELECT in_app_tasks, in_app_approvals, in_app_security, in_app_automation, updated_at FROM admin_notification_preferences WHERE owner_id = ?").bind(ownerId).first() ?? {};
+  return await env.DB.prepare("SELECT in_app_tasks, in_app_approvals, in_app_security, in_app_automation, in_app_announcements, updated_at FROM admin_notification_preferences WHERE owner_id = ?").bind(ownerId).first() ?? {};
 }
 __name(updateAdminNotifications, "updateAdminNotifications");
+
+// src/operations/notification-service.ts
+async function createApprovalNotifications(env, input) {
+  const preferences = await env.DB.prepare(
+    "SELECT in_app_approvals FROM admin_notification_preferences WHERE owner_id = ?"
+  ).bind(input.ownerId).first();
+  if (Number(preferences?.in_app_approvals ?? 1) !== 1) return 0;
+  const recipients = await env.DB.prepare(
+    "SELECT m.subject_id FROM organization_memberships m JOIN organizations o ON o.id = m.organization_id WHERE m.organization_id = ? AND m.role = 'owner' AND m.status = 'active' AND o.status = 'active' AND m.subject_id <> ? ORDER BY m.subject_id LIMIT 50"
+  ).bind(input.ownerId, input.requesterSubject).all();
+  const statements = recipients.results.flatMap((recipient) => {
+    const notificationId = crypto.randomUUID();
+    const eventId = crypto.randomUUID();
+    const dedupeKey = "approval:" + input.approvalId;
+    const details = JSON.stringify({
+      approval_id: input.approvalId,
+      action: input.action,
+      target_type: input.targetType,
+      target_id: input.targetId
+    });
+    return [
+      env.DB.prepare(
+        "INSERT OR IGNORE INTO in_app_notifications (id, owner_id, recipient_subject, category, event_type, title, message, target_type, target_id, dedupe_key) VALUES (?, ?, ?, 'approvals', 'approval.requested', 'Owner approval requested', ?, 'approval', ?, ?)"
+      ).bind(
+        notificationId,
+        input.ownerId,
+        recipient.subject_id,
+        input.action + " \xB7 " + input.targetType + ": " + input.targetId,
+        input.approvalId,
+        dedupeKey
+      ),
+      env.DB.prepare(
+        "INSERT INTO in_app_notification_events (id, owner_id, notification_id, actor_subject, event_type, details_json) SELECT ?, ?, ?, ?, 'created', ? WHERE changes() = 1"
+      ).bind(eventId, input.ownerId, notificationId, input.requesterSubject, details)
+    ];
+  });
+  if (!statements.length) return 0;
+  const results = await env.DB.batch(statements);
+  return results.reduce((count2, result, index) => index % 2 === 0 ? count2 + Number(result.meta?.changes ?? 0) : count2, 0);
+}
+__name(createApprovalNotifications, "createApprovalNotifications");
+async function listInAppNotifications(env, ownerId, recipientSubject) {
+  const [rows, unread] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, category, event_type, title, message, target_type, target_id, created_at, read_at FROM in_app_notifications WHERE owner_id = ? AND recipient_subject = ? AND archived_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 100"
+    ).bind(ownerId, recipientSubject).all(),
+    env.DB.prepare(
+      "SELECT COUNT(*) AS total FROM in_app_notifications WHERE owner_id = ? AND recipient_subject = ? AND archived_at IS NULL AND read_at IS NULL"
+    ).bind(ownerId, recipientSubject).first()
+  ]);
+  return { notifications: rows.results, unread_count: Number(unread?.total ?? 0) };
+}
+__name(listInAppNotifications, "listInAppNotifications");
+async function markInAppNotificationRead(env, ownerId, recipientSubject, notificationId) {
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE in_app_notifications SET read_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND recipient_subject = ? AND archived_at IS NULL AND read_at IS NULL"
+    ).bind(notificationId, ownerId, recipientSubject),
+    env.DB.prepare(
+      "INSERT INTO in_app_notification_events (id, owner_id, notification_id, actor_subject, event_type, details_json) SELECT ?, ?, id, ?, 'read', '{}' FROM in_app_notifications WHERE id = ? AND owner_id = ? AND recipient_subject = ? AND read_at IS NOT NULL AND changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, recipientSubject, notificationId, ownerId, recipientSubject)
+  ]);
+  return Number(results[0]?.meta?.changes ?? 0) === 1;
+}
+__name(markInAppNotificationRead, "markInAppNotificationRead");
+async function markAllInAppNotificationsRead(env, ownerId, recipientSubject) {
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO in_app_notification_events (id, owner_id, notification_id, actor_subject, event_type, details_json) SELECT lower(hex(randomblob(16))), owner_id, id, ?, 'read_all', '{}' FROM in_app_notifications WHERE owner_id = ? AND recipient_subject = ? AND archived_at IS NULL AND read_at IS NULL"
+    ).bind(recipientSubject, ownerId, recipientSubject),
+    env.DB.prepare(
+      "UPDATE in_app_notifications SET read_at = CURRENT_TIMESTAMP WHERE owner_id = ? AND recipient_subject = ? AND archived_at IS NULL AND read_at IS NULL"
+    ).bind(ownerId, recipientSubject)
+  ]);
+  return Number(results[1]?.meta?.changes ?? 0);
+}
+__name(markAllInAppNotificationsRead, "markAllInAppNotificationsRead");
+async function createMonitoringIncidentNotifications(env, input) {
+  const preferences = await env.DB.prepare(
+    "SELECT in_app_security FROM admin_notification_preferences WHERE owner_id = ?"
+  ).bind(input.ownerId).first();
+  if (Number(preferences?.in_app_security ?? 1) !== 1) return 0;
+  const activeIncidents = input.incidents.filter(
+    (incident) => incident.status === "open" && (incident.severity === "warning" || incident.severity === "critical")
+  );
+  if (!activeIncidents.length) return 0;
+  const recipients = await env.DB.prepare(
+    "SELECT m.subject_id FROM organization_memberships m JOIN organizations o ON o.id = m.organization_id WHERE m.organization_id = ? AND m.role IN ('owner','administrator','operator') AND m.status = 'active' AND o.status = 'active' AND m.subject_id <> ? ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'administrator' THEN 1 ELSE 2 END, m.subject_id LIMIT 100"
+  ).bind(input.ownerId, input.actorSubject).all();
+  const statements = activeIncidents.flatMap(
+    (incident) => recipients.results.flatMap((recipient) => {
+      const notificationId = crypto.randomUUID();
+      const eventId = crypto.randomUUID();
+      const dedupeKey = "monitoring-incident:" + incident.id + ":opened";
+      const details = JSON.stringify({
+        incident_id: incident.id,
+        issue_code: incident.issue_code,
+        severity: incident.severity
+      });
+      return [
+        env.DB.prepare(
+          "INSERT OR IGNORE INTO in_app_notifications (id, owner_id, recipient_subject, category, event_type, title, message, target_type, target_id, dedupe_key) VALUES (?, ?, ?, 'incidents', 'monitoring.incident.opened', 'Monitoring incident opened', ?, 'monitoring_incident', ?, ?)"
+        ).bind(
+          notificationId,
+          input.ownerId,
+          recipient.subject_id,
+          incident.summary.slice(0, 1e3),
+          incident.id,
+          dedupeKey
+        ),
+        env.DB.prepare(
+          "INSERT INTO in_app_notification_events (id, owner_id, notification_id, actor_subject, event_type, details_json) SELECT ?, ?, ?, ?, 'created', ? WHERE changes() = 1"
+        ).bind(eventId, input.ownerId, notificationId, input.actorSubject, details)
+      ];
+    })
+  );
+  if (!statements.length) return 0;
+  const results = await env.DB.batch(statements);
+  return results.reduce((count2, result, index) => index % 2 === 0 ? count2 + Number(result.meta?.changes ?? 0) : count2, 0);
+}
+__name(createMonitoringIncidentNotifications, "createMonitoringIncidentNotifications");
+async function createAnnouncementNotifications(env, input) {
+  const preferences = await env.DB.prepare(
+    "SELECT in_app_announcements FROM admin_notification_preferences WHERE owner_id = ?"
+  ).bind(input.ownerId).first();
+  if (Number(preferences?.in_app_announcements ?? 1) !== 1) return 0;
+  const recipients = await env.DB.prepare(
+    "SELECT m.subject_id FROM organization_memberships m JOIN organizations o ON o.id = m.organization_id WHERE m.organization_id = ? AND m.status = 'active' AND o.status = 'active' AND m.subject_id <> ? ORDER BY m.subject_id LIMIT 200"
+  ).bind(input.ownerId, input.actorSubject).all();
+  const statements = recipients.results.flatMap((recipient) => {
+    const notificationId = crypto.randomUUID();
+    const eventId = crypto.randomUUID();
+    const dedupeKey = "announcement:" + input.announcementId + ":published";
+    const details = JSON.stringify({ announcement_id: input.announcementId });
+    return [
+      env.DB.prepare(
+        "INSERT OR IGNORE INTO in_app_notifications (id, owner_id, recipient_subject, category, event_type, title, message, target_type, target_id, dedupe_key) VALUES (?, ?, ?, 'announcements', 'announcement.published', 'Workspace announcement', ?, 'announcement', ?, ?)"
+      ).bind(
+        notificationId,
+        input.ownerId,
+        recipient.subject_id,
+        (input.title + "\n" + input.body).slice(0, 1e3),
+        input.announcementId,
+        dedupeKey
+      ),
+      env.DB.prepare(
+        "INSERT INTO in_app_notification_events (id, owner_id, notification_id, actor_subject, event_type, details_json) SELECT ?, ?, ?, ?, 'created', ? WHERE changes() = 1"
+      ).bind(eventId, input.ownerId, notificationId, input.actorSubject, details)
+    ];
+  });
+  if (!statements.length) return 0;
+  const results = await env.DB.batch(statements);
+  return results.reduce((count2, result, index) => index % 2 === 0 ? count2 + Number(result.meta?.changes ?? 0) : count2, 0);
+}
+__name(createAnnouncementNotifications, "createAnnouncementNotifications");
+async function createTaskNotifications(env, input) {
+  const preferences = await env.DB.prepare(
+    "SELECT in_app_tasks FROM admin_notification_preferences WHERE owner_id = ?"
+  ).bind(input.ownerId).first();
+  if (Number(preferences?.in_app_tasks ?? 1) !== 1) return 0;
+  const recipients = await env.DB.prepare(
+    "SELECT m.subject_id FROM organization_memberships m JOIN organizations o ON o.id = m.organization_id WHERE m.organization_id = ? AND m.status = 'active' AND o.status = 'active' AND m.subject_id <> ? ORDER BY m.subject_id LIMIT 200"
+  ).bind(input.ownerId, input.actorSubject).all();
+  const statements = recipients.results.flatMap((recipient) => {
+    const notificationId = crypto.randomUUID();
+    const eventId = crypto.randomUUID();
+    const dedupeKey = "task-event:" + input.taskEventId;
+    const details = JSON.stringify({
+      task_id: input.taskId,
+      task_event_id: input.taskEventId,
+      event_type: input.eventType
+    });
+    return [
+      env.DB.prepare(
+        "INSERT OR IGNORE INTO in_app_notifications (id, owner_id, recipient_subject, category, event_type, title, message, target_type, target_id, dedupe_key) VALUES (?, ?, ?, 'tasks', ?, ?, ?, 'task', ?, ?)"
+      ).bind(
+        notificationId,
+        input.ownerId,
+        recipient.subject_id,
+        input.eventType,
+        input.eventType === "task.created" ? "Task created" : "Task updated",
+        (input.title + " \xB7 " + input.status + " \xB7 " + input.priority).slice(0, 1e3),
+        input.taskId,
+        dedupeKey
+      ),
+      env.DB.prepare(
+        "INSERT INTO in_app_notification_events (id, owner_id, notification_id, actor_subject, event_type, details_json) SELECT ?, ?, ?, ?, 'created', ? WHERE changes() = 1"
+      ).bind(eventId, input.ownerId, notificationId, input.actorSubject, details)
+    ];
+  });
+  if (!statements.length) return 0;
+  const results = await env.DB.batch(statements);
+  return results.reduce((count2, result, index) => index % 2 === 0 ? count2 + Number(result.meta?.changes ?? 0) : count2, 0);
+}
+__name(createTaskNotifications, "createTaskNotifications");
+async function createAutomationNotifications(env, input) {
+  const preferences = await env.DB.prepare(
+    "SELECT in_app_automation FROM admin_notification_preferences WHERE owner_id = ?"
+  ).bind(input.ownerId).first();
+  if (Number(preferences?.in_app_automation ?? 1) !== 1) return 0;
+  const recipients = await env.DB.prepare(
+    "SELECT m.subject_id FROM organization_memberships m JOIN organizations o ON o.id = m.organization_id WHERE m.organization_id = ? AND m.status = 'active' AND o.status = 'active' AND m.subject_id <> ? ORDER BY m.subject_id LIMIT 200"
+  ).bind(input.ownerId, input.actorSubject).all();
+  const statements = recipients.results.flatMap((recipient) => {
+    const notificationId = crypto.randomUUID();
+    const eventId = crypto.randomUUID();
+    const dedupeKey = "automation:" + input.eventKey;
+    const details = JSON.stringify({
+      event_type: input.eventType,
+      target_type: input.targetType,
+      target_id: input.targetId
+    });
+    return [
+      env.DB.prepare(
+        "INSERT OR IGNORE INTO in_app_notifications (id, owner_id, recipient_subject, category, event_type, title, message, target_type, target_id, dedupe_key) VALUES (?, ?, ?, 'automation', ?, ?, ?, ?, ?, ?)"
+      ).bind(
+        notificationId,
+        input.ownerId,
+        recipient.subject_id,
+        input.eventType,
+        input.title.slice(0, 160),
+        input.message.slice(0, 1e3),
+        input.targetType,
+        input.targetId,
+        dedupeKey
+      ),
+      env.DB.prepare(
+        "INSERT INTO in_app_notification_events (id, owner_id, notification_id, actor_subject, event_type, details_json) SELECT ?, ?, ?, ?, 'created', ? WHERE changes() = 1"
+      ).bind(eventId, input.ownerId, notificationId, input.actorSubject, details)
+    ];
+  });
+  if (!statements.length) return 0;
+  const results = await env.DB.batch(statements);
+  return results.reduce((count2, result, index) => index % 2 === 0 ? count2 + Number(result.meta?.changes ?? 0) : count2, 0);
+}
+__name(createAutomationNotifications, "createAutomationNotifications");
+async function createSecurityEventNotifications(env, input) {
+  const preferences = await env.DB.prepare(
+    "SELECT in_app_security FROM admin_notification_preferences WHERE owner_id = ?"
+  ).bind(input.ownerId).first();
+  if (Number(preferences?.in_app_security ?? 1) !== 1) return 0;
+  const recipients = await env.DB.prepare(
+    "SELECT m.subject_id FROM organization_memberships m JOIN organizations o ON o.id = m.organization_id WHERE m.organization_id = ? AND m.role IN ('owner','administrator') AND m.status = 'active' AND o.status = 'active' AND m.subject_id <> ? ORDER BY CASE m.role WHEN 'owner' THEN 0 ELSE 1 END, m.subject_id LIMIT 50"
+  ).bind(input.ownerId, input.actorSubject).all();
+  const statements = recipients.results.flatMap((recipient) => {
+    const notificationId = crypto.randomUUID();
+    const eventId = crypto.randomUUID();
+    const dedupeKey = "security:" + input.eventKey;
+    const details = JSON.stringify({
+      event_type: input.eventType,
+      target_type: input.targetType,
+      target_id: input.targetId
+    });
+    return [
+      env.DB.prepare(
+        "INSERT OR IGNORE INTO in_app_notifications (id, owner_id, recipient_subject, category, event_type, title, message, target_type, target_id, dedupe_key) VALUES (?, ?, ?, 'security', ?, ?, ?, ?, ?, ?)"
+      ).bind(
+        notificationId,
+        input.ownerId,
+        recipient.subject_id,
+        input.eventType,
+        input.title.slice(0, 160),
+        input.message.slice(0, 1e3),
+        input.targetType,
+        input.targetId,
+        dedupeKey
+      ),
+      env.DB.prepare(
+        "INSERT INTO in_app_notification_events (id, owner_id, notification_id, actor_subject, event_type, details_json) SELECT ?, ?, ?, ?, 'created', ? WHERE changes() = 1"
+      ).bind(eventId, input.ownerId, notificationId, input.actorSubject, details)
+    ];
+  });
+  if (!statements.length) return 0;
+  const results = await env.DB.batch(statements);
+  return results.reduce((count2, result, index) => index % 2 === 0 ? count2 + Number(result.meta?.changes ?? 0) : count2, 0);
+}
+__name(createSecurityEventNotifications, "createSecurityEventNotifications");
+async function createMonitoringIncidentStatusNotifications(env, input) {
+  if (input.incident.status === input.previousStatus) return 0;
+  if (!["acknowledged", "resolved"].includes(input.incident.status)) return 0;
+  if (!["warning", "critical"].includes(input.incident.severity)) return 0;
+  const preferences = await env.DB.prepare(
+    "SELECT in_app_security FROM admin_notification_preferences WHERE owner_id = ?"
+  ).bind(input.ownerId).first();
+  if (Number(preferences?.in_app_security ?? 1) !== 1) return 0;
+  const recipients = await env.DB.prepare(
+    "SELECT m.subject_id FROM organization_memberships m JOIN organizations o ON o.id = m.organization_id WHERE m.organization_id = ? AND m.role IN ('owner','administrator','operator') AND m.status = 'active' AND o.status = 'active' AND m.subject_id <> ? ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'administrator' THEN 1 ELSE 2 END, m.subject_id LIMIT 100"
+  ).bind(input.ownerId, input.actorSubject).all();
+  const eventType = input.incident.status === "resolved" ? "monitoring.incident.resolved" : "monitoring.incident.acknowledged";
+  const dedupeKey = "monitoring-incident:" + input.incident.id + ":" + input.incident.status;
+  const details = JSON.stringify({
+    incident_id: input.incident.id,
+    issue_code: input.incident.issue_code,
+    severity: input.incident.severity,
+    from: input.previousStatus,
+    to: input.incident.status
+  });
+  const statements = recipients.results.flatMap((recipient) => {
+    const notificationId = crypto.randomUUID();
+    const eventId = crypto.randomUUID();
+    const title = input.incident.status === "resolved" ? "Monitoring incident resolved" : "Monitoring incident acknowledged";
+    const message = (input.incident.summary + " \xB7 " + input.incident.status).slice(0, 1e3);
+    return [
+      env.DB.prepare(
+        "INSERT OR IGNORE INTO in_app_notifications (id, owner_id, recipient_subject, category, event_type, title, message, target_type, target_id, dedupe_key) VALUES (?, ?, ?, 'incidents', ?, ?, ?, 'monitoring_incident', ?, ?)"
+      ).bind(notificationId, input.ownerId, recipient.subject_id, eventType, title, message, input.incident.id, dedupeKey),
+      env.DB.prepare(
+        "INSERT INTO in_app_notification_events (id, owner_id, notification_id, actor_subject, event_type, details_json) SELECT ?, ?, ?, ?, 'created', ? WHERE changes() = 1"
+      ).bind(eventId, input.ownerId, notificationId, input.actorSubject, details)
+    ];
+  });
+  if (!statements.length) return 0;
+  const results = await env.DB.batch(statements);
+  return results.reduce((count2, result, index) => index % 2 === 0 ? count2 + Number(result.meta?.changes ?? 0) : count2, 0);
+}
+__name(createMonitoringIncidentStatusNotifications, "createMonitoringIncidentStatusNotifications");
+
+// src/operations/announcement-service.ts
+var getAnnouncement = /* @__PURE__ */ __name(async (env, ownerId, id) => env.DB.prepare(
+  "SELECT id, owner_id, title, body, status, created_by, published_by, created_at, updated_at, published_at FROM organization_announcements WHERE id = ? AND owner_id = ?"
+).bind(id, ownerId).first(), "getAnnouncement");
+var announcementEvent = /* @__PURE__ */ __name((env, ownerId, actorSubject, announcementId, eventType, details) => env.DB.prepare(
+  "INSERT INTO organization_announcement_events (id, owner_id, announcement_id, actor_subject, event_type, details_json) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1 AND EXISTS (SELECT 1 FROM organization_announcements WHERE id = ? AND owner_id = ?)"
+).bind(
+  crypto.randomUUID(),
+  ownerId,
+  announcementId,
+  actorSubject,
+  eventType,
+  JSON.stringify(details),
+  announcementId,
+  ownerId
+), "announcementEvent");
+async function listAnnouncements(env, ownerId, includeDrafts) {
+  const result = await env.DB.prepare(
+    "SELECT id, owner_id, title, body, status, created_by, published_by, created_at, updated_at, published_at FROM organization_announcements WHERE owner_id = ? AND (status = 'published' OR ? = 1) ORDER BY CASE status WHEN 'published' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END, COALESCE(published_at, updated_at) DESC, id DESC LIMIT 100"
+  ).bind(ownerId, includeDrafts ? 1 : 0).all();
+  return result.results;
+}
+__name(listAnnouncements, "listAnnouncements");
+async function createAnnouncement(env, ownerId, actorSubject, title, body) {
+  const cleanTitle = title.trim().slice(0, 160);
+  const cleanBody = body.trim().slice(0, 4e3);
+  if (!cleanTitle || !cleanBody) throw new Error("announcement_invalid");
+  const id = crypto.randomUUID();
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO organization_announcements (id, owner_id, title, body, status, created_by) VALUES (?, ?, ?, ?, 'draft', ?)"
+    ).bind(id, ownerId, cleanTitle, cleanBody, actorSubject),
+    announcementEvent(env, ownerId, actorSubject, id, "created", { title: cleanTitle })
+  ]);
+  const created = await getAnnouncement(env, ownerId, id);
+  if (!created) throw new Error("announcement_create_failed");
+  return created;
+}
+__name(createAnnouncement, "createAnnouncement");
+async function updateAnnouncement(env, ownerId, actorSubject, id, title, body) {
+  const cleanTitle = title.trim().slice(0, 160);
+  const cleanBody = body.trim().slice(0, 4e3);
+  if (!cleanTitle || !cleanBody) throw new Error("announcement_invalid");
+  const result = await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE organization_announcements SET title = ?, body = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = 'draft'"
+    ).bind(cleanTitle, cleanBody, id, ownerId),
+    announcementEvent(env, ownerId, actorSubject, id, "updated", { title: cleanTitle })
+  ]);
+  if (Number(result[0]?.meta?.changes ?? 0) !== 1) return null;
+  return await getAnnouncement(env, ownerId, id);
+}
+__name(updateAnnouncement, "updateAnnouncement");
+async function publishAnnouncement(env, ownerId, actorSubject, id) {
+  const result = await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE organization_announcements SET status = 'published', published_by = ?, published_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = 'draft'"
+    ).bind(actorSubject, id, ownerId),
+    announcementEvent(env, ownerId, actorSubject, id, "published", {})
+  ]);
+  if (Number(result[0]?.meta?.changes ?? 0) !== 1) return null;
+  return await getAnnouncement(env, ownerId, id);
+}
+__name(publishAnnouncement, "publishAnnouncement");
+async function archiveAnnouncement(env, ownerId, actorSubject, id) {
+  const result = await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE organization_announcements SET status = 'archived', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status IN ('draft','published')"
+    ).bind(id, ownerId),
+    announcementEvent(env, ownerId, actorSubject, id, "archived", {})
+  ]);
+  if (Number(result[0]?.meta?.changes ?? 0) !== 1) return null;
+  return await getAnnouncement(env, ownerId, id);
+}
+__name(archiveAnnouncement, "archiveAnnouncement");
+async function listAnnouncementEvents(env, ownerId, announcementId) {
+  const result = await env.DB.prepare(
+    "SELECT id, announcement_id, actor_subject, event_type, details_json, created_at FROM organization_announcement_events WHERE owner_id = ? AND announcement_id = ? ORDER BY created_at DESC, id DESC LIMIT 100"
+  ).bind(ownerId, announcementId).all();
+  return result.results.map((row) => {
+    let details = {};
+    try {
+      details = JSON.parse(String(row.details_json ?? "{}"));
+    } catch {
+      details = {};
+    }
+    return { ...row, details };
+  });
+}
+__name(listAnnouncementEvents, "listAnnouncementEvents");
 
 // src/security/rate-limit.ts
 var classifyMutationRoute = /* @__PURE__ */ __name((path) => {
@@ -7656,6 +8189,24 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
         workspaceId,
         dueAt
       });
+      try {
+        const event = await env.DB.prepare(
+          "SELECT id, event_type FROM task_events WHERE owner_id = ? AND task_id = ? AND actor_id = ? ORDER BY created_at DESC, id DESC LIMIT 1"
+        ).bind(ownerId, task.id, actorSubject).first();
+        if (event && (event.event_type === "task.created" || event.event_type === "task.updated")) {
+          await createTaskNotifications(env, {
+            ownerId,
+            actorSubject,
+            taskId: task.id,
+            taskEventId: event.id,
+            eventType: event.event_type,
+            title: task.title,
+            status: task.status,
+            priority: task.priority
+          });
+        }
+      } catch {
+      }
       return json({ task }, 201);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -7851,6 +8402,26 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
     }
     try {
       const task = await updateTask(env, ownerId, actorSubject, taskMatch[1], input);
+      if (task) {
+        try {
+          const event = await env.DB.prepare(
+            "SELECT id, event_type FROM task_events WHERE owner_id = ? AND task_id = ? AND actor_id = ? ORDER BY created_at DESC, id DESC LIMIT 1"
+          ).bind(ownerId, task.id, actorSubject).first();
+          if (event && event.event_type === "task.updated") {
+            await createTaskNotifications(env, {
+              ownerId,
+              actorSubject,
+              taskId: task.id,
+              taskEventId: event.id,
+              eventType: "task.updated",
+              title: task.title,
+              status: task.status,
+              priority: task.priority
+            });
+          }
+        } catch {
+        }
+      }
       return task ? json({ task }) : json({ error: "Task not found." }, 404);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -7877,6 +8448,14 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
   if (request4.method === "POST" && path === "/api/monitoring/evaluate") {
     try {
       const result = await evaluateMonitoringIncidents(env, ownerId, actorSubject);
+      try {
+        await createMonitoringIncidentNotifications(env, {
+          ownerId,
+          actorSubject,
+          incidents: result.incidents
+        });
+      } catch {
+      }
       return json(result);
     } catch {
       return json({ error: "Monitoring evaluation could not be recorded. Confirm migration 0013 is available." }, 503);
@@ -7893,6 +8472,9 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
     const body = await readSmallJson(request4);
     if (!body) return json({ error: "A valid incident status is required." }, 400);
     try {
+      const previous = await env.DB.prepare(
+        "SELECT id, issue_code, severity, status, summary FROM monitoring_incidents WHERE id = ? AND owner_id = ?"
+      ).bind(monitoringIncidentMatch[1], ownerId).first();
       const incident = await updateMonitoringIncident(
         env,
         ownerId,
@@ -7900,6 +8482,17 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
         monitoringIncidentMatch[1],
         cleanText(body.status, 20)
       );
+      if (incident && previous && incident.status !== previous.status) {
+        try {
+          await createMonitoringIncidentStatusNotifications(env, {
+            ownerId,
+            actorSubject,
+            incident,
+            previousStatus: previous.status
+          });
+        } catch {
+        }
+      }
       return incident ? json({ incident }) : json({ error: "Monitoring incident not found." }, 404);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -8236,6 +8829,19 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
         description: cleanText(body.description, 2001),
         steps
       });
+      try {
+        await createAutomationNotifications(env, {
+          ownerId,
+          actorSubject,
+          eventKey: "workflow:" + String(workflow.id) + ":created",
+          eventType: "automation.workflow.created",
+          targetType: "automation_workflow",
+          targetId: String(workflow.id),
+          title: "Automation workflow created",
+          message: String(workflow.name ?? "A new automation workflow was created.")
+        });
+      } catch {
+      }
       return json({ workflow }, 201);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -8275,6 +8881,19 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
     if (!body) return json({ error: "A valid dry-run planning request is required." }, 400);
     try {
       const run = await planAutomationRun(env, ownerId, actorSubject, automationRunsMatch[1], cleanText(body.idempotency_key, 129));
+      try {
+        await createAutomationNotifications(env, {
+          ownerId,
+          actorSubject,
+          eventKey: "run:" + String(run.id) + ":planned",
+          eventType: "automation.run.planned",
+          targetType: "automation_run",
+          targetId: String(run.id),
+          title: "Automation dry-run planned",
+          message: "A dry-run plan was recorded. No workflow steps were executed."
+        });
+      } catch {
+      }
       return json({ run }, 201);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -8342,6 +8961,21 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
     if (!body) return json({ error: "A valid workflow status is required." }, 400);
     try {
       const workflow = await updateAutomationWorkflowStatus(env, ownerId, actorSubject, automationStatusMatch[1], cleanText(body.status, 20));
+      if (workflow) {
+        try {
+          await createAutomationNotifications(env, {
+            ownerId,
+            actorSubject,
+            eventKey: "workflow:" + String(workflow.id) + ":status:" + String(workflow.status) + ":" + String(workflow.updated_at ?? ""),
+            eventType: "automation.workflow.status.changed",
+            targetType: "automation_workflow",
+            targetId: String(workflow.id),
+            title: "Automation workflow status changed",
+            message: String(workflow.name ?? workflow.id) + " \xB7 " + String(workflow.status)
+          });
+        } catch {
+        }
+      }
       return workflow ? json({ workflow }) : json({ error: "Automation workflow not found." }, 404);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -8366,6 +9000,19 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
         cleanText(body.trigger_type, 20),
         body.config && typeof body.config === "object" && !Array.isArray(body.config) ? body.config : {}
       );
+      try {
+        await createAutomationNotifications(env, {
+          ownerId,
+          actorSubject,
+          eventKey: "trigger:" + String(trigger.id) + ":created",
+          eventType: "automation.trigger.created",
+          targetType: "automation_trigger",
+          targetId: String(trigger.id),
+          title: "Automation trigger recorded",
+          message: String(trigger.trigger_type ?? "manual") + " trigger recorded; execution remains disabled."
+        });
+      } catch {
+      }
       return json({ trigger }, 201);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
@@ -8387,6 +9034,21 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
   if (automationRunCancelMatch && request4.method === "POST") {
     try {
       const run = await cancelAutomationRun(env, ownerId, actorSubject, automationRunCancelMatch[1]);
+      if (run && run.status === "cancelled") {
+        try {
+          await createAutomationNotifications(env, {
+            ownerId,
+            actorSubject,
+            eventKey: "run:" + String(run.id) + ":cancelled",
+            eventType: "automation.run.cancelled",
+            targetType: "automation_run",
+            targetId: String(run.id),
+            title: "Automation dry-run cancelled",
+            message: "The planned dry-run was cancelled. No workflow steps were executed."
+          });
+        } catch {
+        }
+      }
       return run ? json({ run }) : json({ error: "Automation run not found." }, 404);
     } catch {
       return json({ error: "The automation run changed in another request. Refresh and try again." }, 409);
@@ -9171,6 +9833,105 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
   if (request4.method === "GET" && path === "/api/providers") {
     return json({ providers: listProviderDefinitions() });
   }
+  if (request4.method === "GET" && path === "/api/announcements") {
+    const canManage = actorRole === "owner" || actorRole === "administrator";
+    try {
+      return json({ announcements: await listAnnouncements(env, ownerId, canManage), can_manage: canManage });
+    } catch {
+      return json({ error: "Announcements are unavailable until migration 0037 is applied." }, 503);
+    }
+  }
+  if (request4.method === "POST" && path === "/api/announcements") {
+    if (!isSameOriginJson(request4, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request4, 12e3);
+    if (!body) return json({ error: "A valid announcement is required." }, 400);
+    try {
+      const announcement = await createAnnouncement(
+        env,
+        ownerId,
+        actorSubject,
+        cleanText(body.title, 160),
+        cleanText(body.body, 4e3)
+      );
+      return json({ announcement }, 201);
+    } catch {
+      return json({ error: "The announcement draft could not be created." }, 400);
+    }
+  }
+  const announcementEventsMatch = path.match(/^\/api\/announcements\/([\w-]+)\/events$/);
+  if (announcementEventsMatch && request4.method === "GET") {
+    const announcement = await env.DB.prepare(
+      "SELECT id FROM organization_announcements WHERE id = ? AND owner_id = ?"
+    ).bind(announcementEventsMatch[1], ownerId).first();
+    if (!announcement) return json({ error: "Announcement not found." }, 404);
+    return json({ events: await listAnnouncementEvents(env, ownerId, announcement.id) });
+  }
+  const announcementActionMatch = path.match(/^\/api\/announcements\/([\w-]+)\/(publish|archive)$/);
+  if (announcementActionMatch && request4.method === "POST") {
+    if (!isSameOriginJson(request4, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    try {
+      const announcement = announcementActionMatch[2] === "publish" ? await publishAnnouncement(env, ownerId, actorSubject, announcementActionMatch[1]) : await archiveAnnouncement(env, ownerId, actorSubject, announcementActionMatch[1]);
+      if (!announcement) return json({ error: "The announcement is not in a state that allows this action." }, 409);
+      if (announcementActionMatch[2] === "publish") {
+        try {
+          await createAnnouncementNotifications(env, {
+            ownerId,
+            actorSubject,
+            announcementId: announcement.id,
+            title: announcement.title,
+            body: announcement.body
+          });
+        } catch {
+        }
+      }
+      return json({ announcement });
+    } catch {
+      return json({ error: "The announcement action could not be completed." }, 400);
+    }
+  }
+  const announcementMatch = path.match(/^\/api\/announcements\/([\w-]+)$/);
+  if (announcementMatch && request4.method === "PATCH") {
+    if (!isSameOriginJson(request4, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request4, 12e3);
+    if (!body) return json({ error: "A valid announcement update is required." }, 400);
+    try {
+      const announcement = await updateAnnouncement(
+        env,
+        ownerId,
+        actorSubject,
+        announcementMatch[1],
+        cleanText(body.title, 160),
+        cleanText(body.body, 4e3)
+      );
+      return announcement ? json({ announcement }) : json({ error: "Only a draft announcement can be edited." }, 409);
+    } catch {
+      return json({ error: "The announcement draft could not be updated." }, 400);
+    }
+  }
+  if (request4.method === "GET" && path === "/api/notifications") {
+    try {
+      return json(await listInAppNotifications(env, ownerId, actorSubject));
+    } catch {
+      return json({ error: "Notifications are unavailable until migration 0036 is applied." }, 503);
+    }
+  }
+  if (request4.method === "POST" && path === "/api/notifications/read-all") {
+    try {
+      const updated = await markAllInAppNotificationsRead(env, ownerId, actorSubject);
+      return json({ ok: true, updated });
+    } catch {
+      return json({ error: "Notifications could not be marked as read." }, 503);
+    }
+  }
+  const notificationReadMatch = path.match(/^\/api\/notifications\/([\w-]+)\/read$/);
+  if (notificationReadMatch && request4.method === "POST") {
+    try {
+      const changed = await markInAppNotificationRead(env, ownerId, actorSubject, notificationReadMatch[1]);
+      return json({ ok: true, changed });
+    } catch {
+      return json({ error: "Notification could not be marked as read." }, 503);
+    }
+  }
   if (request4.method === "GET" && path === "/api/approvals") {
     const result = await env.DB.prepare(
       "SELECT id, requester_id, approver_id, action, target_type, target_id, provider_key, risk_level, environment, justification, status, requested_at, decided_at, expires_at, consumed_at, consumed_by, decision_reason FROM action_approvals WHERE owner_id = ? ORDER BY requested_at DESC LIMIT 100"
@@ -9215,7 +9976,20 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
       const existingPending = await env.DB.prepare(
         "SELECT id FROM action_approvals WHERE owner_id = ? AND requester_id = ? AND action = ? AND target_type = ? AND target_id = ? AND provider_key IS ? AND risk_level = ? AND environment = ? AND status = 'pending' AND expires_at > ? ORDER BY requested_at DESC LIMIT 1"
       ).bind(ownerId, actorSubject, action, targetType, targetId, providerKey, riskLevel, environment, nowIso).first();
-      if (existingPending) return json({ id: existingPending.id, status: "pending", reused: true });
+      if (existingPending) {
+        try {
+          await createApprovalNotifications(env, {
+            ownerId,
+            requesterSubject: actorSubject,
+            approvalId: existingPending.id,
+            action,
+            targetType,
+            targetId
+          });
+        } catch {
+        }
+        return json({ id: existingPending.id, status: "pending", reused: true });
+      }
       const providerConnectionApproval = action === "provider.connection.create" && targetType === "provider_catalog" && providerKey === targetId && ["cloudflare", "supabase", "vercel"].includes(providerKey ?? "");
       const id = await createActionApproval(env, {
         ownerId,
@@ -9229,6 +10003,17 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
         justification: cleanText(body.justification, 500),
         ...providerConnectionApproval ? { ttlMs: 30 * 60 * 1e3 } : {}
       });
+      try {
+        await createApprovalNotifications(env, {
+          ownerId,
+          requesterSubject: actorSubject,
+          approvalId: id,
+          action,
+          targetType,
+          targetId
+        });
+      } catch {
+      }
       return json({ id, status: "pending", reused: false }, 201);
     } catch (error) {
       return json({ error: error instanceof Error && error.message === "approval_request_invalid" ? "Complete the action and target details." : "The approval request could not be created." }, 400);
@@ -9548,7 +10333,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
   if (checkConnectionMatch && request4.method === "POST") {
     if (!isSameOriginJson(request4, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
     const connection = await env.DB.prepare(
-      "SELECT id, provider_key, external_account_id, credential_ref FROM provider_connections WHERE id = ? AND owner_id = ?"
+      "SELECT id, provider_key, display_name, external_account_id, credential_ref FROM provider_connections WHERE id = ? AND owner_id = ?"
     ).bind(checkConnectionMatch[1], ownerId).first();
     if (!connection) return json({ error: "Provider connection not found." }, 404);
     const context = {
@@ -9614,6 +10399,22 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
         "INSERT INTO audit_events (id, owner_id, actor_id, action, target_type, target_id, provider_key, result, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
       ).bind(crypto.randomUUID(), ownerId, actorSubject, "provider.connection.health_check", "provider_connection", connection.id, connection.provider_key, health.status === "connected" ? "succeeded" : "failed", JSON.stringify({ status: health.status, message_code: health.messageCode ?? null }))
     ]);
+    if (health.status !== "connected") {
+      try {
+        const day = String(health.checkedAt).slice(0, 10);
+        await createSecurityEventNotifications(env, {
+          ownerId,
+          actorSubject,
+          eventKey: "provider-health:" + connection.id + ":" + String(health.messageCode ?? health.status) + ":" + day,
+          eventType: "security.provider_connection.health_check_failed",
+          targetType: "provider_connection",
+          targetId: connection.id,
+          title: "Provider connection check failed",
+          message: connection.display_name + " (" + connection.provider_key + ") failed its health check. Review the connection and credential status."
+        });
+      } catch {
+      }
+    }
     return json({ status: health.status, checked_at: health.checkedAt });
   }
   const discoverMatch = path.match(/^\/api\/provider-connections\/([\w-]+)\/discover$/);
@@ -9861,6 +10662,135 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
       "SELECT id, actor_id, action, target_type, target_id, provider_key, result, correlation_id, created_at FROM audit_events WHERE owner_id = ? ORDER BY created_at DESC, id DESC LIMIT 50"
     ).bind(ownerId).all();
     return json({ events: result.results });
+  }
+  if (request4.method === "GET" && path === "/api/security/events") {
+    const requestedHours = Number(url.searchParams.get("window_hours") ?? 24);
+    const requestedMinimum = Number(url.searchParams.get("minimum_events") ?? 3);
+    if (!Number.isSafeInteger(requestedHours) || requestedHours < 1 || requestedHours > 168 || !Number.isSafeInteger(requestedMinimum) || requestedMinimum < 2 || requestedMinimum > 20) {
+      return json({ error: "Choose a correlation window from 1 to 168 hours and a minimum event count from 2 to 20." }, 400);
+    }
+    try {
+      const events = await listCorrelatedSecurityEvents(env, ownerId, requestedHours, requestedMinimum);
+      return json({ events, window_hours: requestedHours, minimum_events: requestedMinimum });
+    } catch {
+      return json({ error: "Correlated security events are unavailable until the audit schema is ready." }, 503);
+    }
+  }
+  if (request4.method === "GET" && path === "/api/security/incidents") {
+    try {
+      return json({ incidents: await listSecurityIncidents(env, ownerId) });
+    } catch {
+      return json({ error: "Security incident records are unavailable. Confirm monitoring incident migration 0013 is applied." }, 503);
+    }
+  }
+  if (request4.method === "POST" && path === "/api/security/incidents") {
+    if (!isSameOriginJson(request4, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A correlated security event is required to open an incident." }, 400);
+    const result = body.result === "failed" || body.result === "denied" ? body.result : "";
+    const action = cleanText(body.action, 120);
+    const targetType = cleanText(body.target_type, 100);
+    const targetId = body.target_id === null || body.target_id === void 0 ? null : cleanText(body.target_id, 240);
+    const providerKey = body.provider_key === null || body.provider_key === void 0 ? null : cleanText(body.provider_key, 64);
+    const windowHours = Number(body.window_hours ?? 24);
+    const minimumEvents = Number(body.minimum_events ?? 3);
+    if (!result || !action || !targetType) return json({ error: "The source event action, target type and failed/denied result are required." }, 400);
+    try {
+      const incident = await createSecurityIncidentFromCorrelatedEvent(env, ownerId, actorSubject, {
+        action,
+        target_type: targetType,
+        target_id: targetId,
+        provider_key: providerKey,
+        result,
+        window_hours: windowHours,
+        minimum_events: minimumEvents
+      });
+      try {
+        await createMonitoringIncidentNotifications(env, { ownerId, actorSubject, incidents: [incident] });
+      } catch {
+      }
+      return json({ incident }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        security_incident_correlation_bounds_invalid: "Choose a correlation window from 1 to 168 hours and a minimum event count from 2 to 20.",
+        security_incident_source_not_correlated: "This event group no longer meets the selected correlation threshold. Refresh the Security view and retry.",
+        security_incident_create_failed: "The security incident could not be recorded."
+      };
+      return json({ error: messages[code] ?? "The security incident could not be created." }, code === "security_incident_source_not_correlated" ? 409 : 400);
+    }
+  }
+  const securityIncidentEventsMatch = path.match(/^\/api\/security\/incidents\/([\w-]+)\/events$/);
+  if (securityIncidentEventsMatch && request4.method === "GET") {
+    const incident = await env.DB.prepare("SELECT id FROM monitoring_incidents WHERE id = ? AND owner_id = ? AND issue_code LIKE 'security:%'").bind(securityIncidentEventsMatch[1], ownerId).first();
+    if (!incident) return json({ error: "Security incident not found." }, 404);
+    return json({ events: await listMonitoringIncidentEvents(env, ownerId, incident.id) });
+  }
+  const securityIncidentAssignMatch = path.match(/^\/api\/security\/incidents\/([\w-]+)\/assign$/);
+  if (securityIncidentAssignMatch && request4.method === "POST") {
+    if (!isSameOriginJson(request4, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request4);
+    if (!body || !Object.prototype.hasOwnProperty.call(body, "assigned_to_subject")) {
+      return json({ error: "Choose an active workspace member or null to unassign." }, 400);
+    }
+    const assignee = body.assigned_to_subject === null || body.assigned_to_subject === "" ? null : cleanText(body.assigned_to_subject, 256);
+    if (body.assigned_to_subject && !assignee) return json({ error: "The assignee identity is invalid." }, 400);
+    try {
+      const incident = await assignSecurityIncident(env, ownerId, actorSubject, securityIncidentAssignMatch[1], assignee);
+      return incident ? json({ incident }) : json({ error: "Security incident not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        security_incident_assignee_not_active: "The assignee must be an active member of this workspace.",
+        security_incident_assignment_closed: "Resolved security incidents cannot be reassigned.",
+        security_incident_assignment_conflict: "The incident changed in another request. Refresh and retry."
+      };
+      return json({ error: messages[code] ?? "The security incident assignment could not be updated." }, code === "security_incident_assignment_conflict" ? 409 : 400);
+    }
+  }
+  const securityIncidentNoteMatch = path.match(/^\/api\/security\/incidents\/([\w-]+)\/notes$/);
+  if (securityIncidentNoteMatch && request4.method === "POST") {
+    if (!isSameOriginJson(request4, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request4);
+    const rawNote = body && typeof body.note === "string" ? body.note.trim() : "";
+    if (rawNote.length > 2e3) return json({ error: "Investigation notes must be 2,000 characters or fewer." }, 400);
+    const note = rawNote ? cleanText(rawNote, 2e3) : "";
+    if (!note) return json({ error: "Enter an investigation note of up to 2,000 characters." }, 400);
+    try {
+      const event = await addSecurityIncidentNote(env, ownerId, actorSubject, securityIncidentNoteMatch[1], note);
+      return event ? json({ event }, 201) : json({ error: "Security incident not found." }, 404);
+    } catch {
+      return json({ error: "The investigation note could not be recorded." }, 400);
+    }
+  }
+  const securityIncidentMatch = path.match(/^\/api\/security\/incidents\/([\w-]+)$/);
+  if (securityIncidentMatch && request4.method === "PATCH") {
+    if (!isSameOriginJson(request4, url)) return json({ error: "Same-origin JSON requests are required." }, 403);
+    const body = await readSmallJson(request4);
+    if (!body || !["acknowledged", "resolved"].includes(String(body.status))) {
+      return json({ error: "Choose acknowledged or resolved for the security incident." }, 400);
+    }
+    const previous = await env.DB.prepare(
+      "SELECT id, issue_code, severity, status, summary FROM monitoring_incidents WHERE id = ? AND owner_id = ? AND issue_code LIKE 'security:%'"
+    ).bind(securityIncidentMatch[1], ownerId).first();
+    if (!previous) return json({ error: "Security incident not found." }, 404);
+    try {
+      const incident = await updateMonitoringIncident(env, ownerId, actorSubject, securityIncidentMatch[1], body.status);
+      if (incident && incident.status !== previous.status) {
+        try {
+          await createMonitoringIncidentStatusNotifications(env, { ownerId, actorSubject, incident, previousStatus: previous.status });
+        } catch {
+        }
+      }
+      return incident ? json({ incident }) : json({ error: "Security incident not found." }, 404);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        monitoring_incident_transition_invalid: "That security incident status transition is not allowed.",
+        monitoring_incident_status_conflict: "The security incident changed in another request. Refresh and retry."
+      };
+      return json({ error: messages[code] ?? "The security incident could not be updated." }, 409);
+    }
   }
   if (request4.method === "GET" && path === "/api/security/credential-vault-status") {
     try {
@@ -10211,13 +11141,14 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
   }
   if (request4.method === "PATCH" && path === "/api/admin/notifications") {
     const body = await readSmallJson(request4);
-    if (!body || [body.tasks, body.approvals, body.security, body.automation].some((value) => typeof value !== "boolean")) return json({ error: "All in-app notification settings must be boolean values." }, 400);
+    if (!body || [body.tasks, body.approvals, body.security, body.automation, body.announcements].some((value) => typeof value !== "boolean")) return json({ error: "All in-app notification settings must be boolean values." }, 400);
     try {
       const notifications = await updateAdminNotifications(env, ownerId, actorSubject, {
         tasks: body.tasks === true,
         approvals: body.approvals === true,
         security: body.security === true,
-        automation: body.automation === true
+        automation: body.automation === true,
+        announcements: body.announcements === true
       });
       return json({ notifications });
     } catch {
@@ -10256,10 +11187,13 @@ var isOwnerOnlyOperation = /* @__PURE__ */ __name((method, path) => {
   if (/^\/api\/agent-recovery-cases\/[^/]+$/.test(path) && !isReadMethod(verb)) return true;
   return false;
 }, "isOwnerOnlyOperation");
-var isViewerAllowedOperation = /* @__PURE__ */ __name((method, path) => method.toUpperCase() === "POST" && (path === "/api/import/preview" || path === "/api/organization-invitations/accept"), "isViewerAllowedOperation");
+var isViewerAllowedOperation = /* @__PURE__ */ __name((method, path) => method.toUpperCase() === "POST" && (path === "/api/import/preview" || path === "/api/organization-invitations/accept" || path === "/api/notifications/read-all" || /^\/api\/notifications\/[\w-]+\/read$/.test(path)), "isViewerAllowedOperation");
 var isAdministratorOperation = /* @__PURE__ */ __name((method, path) => {
   const verb = method.toUpperCase();
   if (path === "/api/admin" || path === "/api/admin/overview") return true;
+  if (path === "/api/announcements" && !isReadMethod(verb)) return true;
+  if (/^\/api\/announcements\/[\w-]+$/.test(path) && !isReadMethod(verb)) return true;
+  if (/^\/api\/announcements\/[\w-]+\/(?:publish|archive|events)$/.test(path)) return true;
   if (path.startsWith("/api/admin/") && !isReadMethod(verb)) return true;
   if (path === "/api/organization-invitations" && !isReadMethod(verb)) return true;
   if (/^\/api\/organization-invitations\/[^/]+$/.test(path) && path !== "/api/organization-invitations/accept" && !isReadMethod(verb)) return true;
@@ -10268,6 +11202,8 @@ var isAdministratorOperation = /* @__PURE__ */ __name((method, path) => {
   if (/^\/api\/organizations\/[^/]+\/members\/[^/]+$/.test(path)) return true;
   if (path === "/api/knowledge/index/backfill" || path === "/api/knowledge/index/verify") return true;
   if (path === "/api/audit-events/export" || path === "/api/audit-events") return true;
+  if (path === "/api/security/events") return true;
+  if (path === "/api/security/incidents" || /^\/api\/security\/incidents\/[\w-]+(?:\/(?:events|assign|notes))?$/.test(path)) return true;
   if (/^\/api\/organizations\/[^/]+\/audit-events$/.test(path)) return true;
   return false;
 }, "isAdministratorOperation");
@@ -10343,9 +11279,9 @@ function authorizeWorkspaceRoute(method, path, role) {
 __name(authorizeWorkspaceRoute, "authorizeWorkspaceRoute");
 
 // src/index.ts
-import indexHtml from "./335b263a2e6431d13427b39677bbffb0b92c3480-index.html";
-import appJs from "./85eaf4ee7bb18cc8b5c2022e0bf082843f091ffc-app.js.txt";
-import stylesCss from "./bfe3cf8ef581227059517bec1d13f30da7aac614-styles.css.txt";
+import indexHtml from "./d17ef16dbd09a9052c44c90e782ffa469abd46eb-index.html";
+import appJs from "./470b2f4df6d3cdee4ec80a77bac138cfbe57d975-app.js.txt";
+import stylesCss from "./1a29827ce8970192c75093a92b21f39893a055dc-styles.css.txt";
 import serviceWorker from "./329f05688b0504943f63baa16a24a5ad6fd93a2c-sw.js.txt";
 var securityHeaders = {
   "X-Content-Type-Options": "nosniff",
