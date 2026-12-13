@@ -357,6 +357,7 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
       projects,
       duplicateNameGroups,
       historicalProjectBaselineCount,
+      historicalProjectBaselineValid,
       projectDeletionAuditCount,
       shortcutCount,
       completedPartitions,
