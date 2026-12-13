@@ -252,6 +252,35 @@ test("completed consolidation remains complete after an authorized project delet
   }
 });
 
+test("completed consolidation blocks when a historical partition project baseline is missing", async () => {
+  const { database, DB } = fixture();
+  try {
+    await applyBaseSchema(database);
+    seedReviewedProductionBaseline(database);
+    const service = await loadMigrationService();
+    const before = await service.getSharedWorkspaceMigrationPreview({ DB });
+    const applied = await service.applySharedWorkspaceMigration(
+      { DB }, actor, before.fingerprint, "CONSOLIDATE_SHARED_WORKSPACE_DATA"
+    );
+    assert.equal(applied.applied, true);
+    assert.equal(applied.preview.status, "complete");
+
+    database.prepare(
+      "UPDATE organization_legacy_owner_partitions SET row_counts_json = ? WHERE legacy_owner_id = ?"
+    ).run(JSON.stringify({ admin_account_profiles: 1 }), legacyA);
+
+    const after = await service.getSharedWorkspaceMigrationPreview({ DB });
+    assert.equal(after.status, "blocked");
+    assert.equal(after.historicalProjectBaselineValid, false);
+    assert.match(after.notes.join(" "), /historical project baseline metadata is incomplete or invalid/);
+    assert.equal(after.projectCount, 17);
+    assert.equal(database.prepare("SELECT COUNT(*) AS n FROM projects WHERE owner_id = ?").get(workspace).n, 17);
+  } finally {
+    database.close();
+  }
+});
+
+
 test("completed consolidation accepts new projects and recalculates duplicate-name groups dynamically", async () => {
   const { database, DB } = fixture();
   try {
