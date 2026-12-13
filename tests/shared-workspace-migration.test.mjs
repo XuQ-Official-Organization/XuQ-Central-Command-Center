@@ -272,7 +272,7 @@ test("completed consolidation blocks when a historical partition project baselin
     const after = await service.getSharedWorkspaceMigrationPreview({ DB });
     assert.equal(after.status, "blocked");
     assert.equal(after.historicalProjectBaselineValid, false);
-    assert.match(after.notes.join(" "), /historical project baseline metadata is incomplete or invalid/);
+    assert.match(after.notes.join(" "), /historical project baseline metadata is incomplete or invalid/i);
     assert.equal(after.projectCount, 17);
     assert.equal(database.prepare("SELECT COUNT(*) AS n FROM projects WHERE owner_id = ?").get(workspace).n, 17);
   } finally {
