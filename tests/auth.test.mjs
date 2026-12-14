@@ -224,3 +224,31 @@ test("failed unknown-key refreshes are throttled instead of retrying the certifi
     state.restore();
   }
 });
+
+
+test("Cloudflare Access authentication rejects signing keys with contradictory JWK metadata", async () => {
+  const { authenticate } = await loadAuth();
+  const state = await setup();
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    const token = await makeToken(state.pair.privateKey, {
+      sub: "owner-123", iss: "https://team.example.cloudflareaccess.com",
+      aud: "audience-1", exp: now + 300
+    });
+    const validJwk = await crypto.subtle.exportKey("jwk", state.pair.publicKey);
+    validJwk.kid = "key-1";
+    for (const invalidJwk of [
+      { ...validJwk, kty: "EC" },
+      { ...validJwk, use: "enc" },
+      { ...validJwk, alg: "RS512" },
+      { ...validJwk, key_ops: ["encrypt"] }
+    ]) {
+      globalThis.fetch = async () => new Response(JSON.stringify({ keys: [invalidJwk] }), { status: 200 });
+      assert.equal(await authenticate(new Request("https://app.example", {
+        headers: { "Cf-Access-Jwt-Assertion": token }
+      }), state.env), null);
+    }
+  } finally {
+    state.restore();
+  }
+});
