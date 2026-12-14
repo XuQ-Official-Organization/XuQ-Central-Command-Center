@@ -90,6 +90,11 @@ export async function authenticate(request: Request, env: Env): Promise<AccessId
       jwk = jwks.keys.find((key) => key.kid === header.kid);
     }
     if (!jwk) return null;
+    // Treat the certificate response as untrusted input: accept only RSA verification
+    // keys whose optional JWK metadata does not contradict the RS256 verification use.
+    if (jwk.kty !== "RSA" || (jwk.use !== undefined && jwk.use !== "sig") ||
+        (jwk.alg !== undefined && jwk.alg !== "RS256") ||
+        (jwk.key_ops !== undefined && !jwk.key_ops.includes("verify"))) return null;
 
     const publicKey = await crypto.subtle.importKey(
       "jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]
