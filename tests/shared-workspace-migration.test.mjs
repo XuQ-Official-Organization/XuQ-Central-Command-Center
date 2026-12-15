@@ -466,7 +466,7 @@ test("migration transaction aborts when the authenticated actor loses owner stat
   }
 });
 
-test("completed consolidation blocks when a historical partition baseline contains malformed JSON", async () => {
+test("completed consolidation blocks when a historical partition baseline has an invalid project count type", async () => {
   const { database, DB } = fixture();
   try {
     await applyBaseSchema(database);
@@ -481,7 +481,7 @@ test("completed consolidation blocks when a historical partition baseline contai
 
     database.prepare(
       "UPDATE organization_legacy_owner_partitions SET row_counts_json = ? WHERE legacy_owner_id = ?"
-    ).run("{malformed-json", legacyB);
+    ).run(JSON.stringify({ projects: "17" }), legacyB);
 
     const after = await service.getSharedWorkspaceMigrationPreview({ DB });
     assert.equal(after.status, "blocked");
