@@ -156,6 +156,17 @@ test("Task retry creates a new idempotent manual attempt with owner-scoped audit
     /task_run_retry_integrity_conflict/
   );
   assert.equal(batches, 1);
+  child = null;
+  env.DB.batch = async () => {
+    batches += 1;
+    child = { ...retry, attempt_number: 3 };
+    throw new Error("simulated unique-index race");
+  };
+  await assert.rejects(
+    () => service.retryFailedTaskRun(env, "owner-1", "actor-1", "failed-run"),
+    /task_run_retry_integrity_conflict/
+  );
+  assert.equal(batches, 2);
   assert.equal(service.MAX_TASK_RUN_ATTEMPTS, 5);
 });
 
