@@ -69,6 +69,7 @@ export interface SharedWorkspaceMigrationPreview {
   safeToApply: boolean;
   projectCount: number;
   historicalProjectBaselineCount: number;
+  historicalProjectBaselineValid: boolean;
   projectDeletionAuditCount: number;
   duplicateNameGroups: Array<{ name: string; count: number }>;
   controlPlaneRows: number;
@@ -199,7 +200,7 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
         "SELECT COUNT(*) AS count FROM organization_legacy_owner_partitions WHERE organization_id = ?"
       ).bind(WORKSPACE_ID),
       env.DB.prepare(
-        "SELECT row_counts_json, migrated_at FROM organization_legacy_owner_partitions WHERE organization_id = ? ORDER BY source_label"
+        "SELECT legacy_owner_id, row_counts_json, migrated_at FROM organization_legacy_owner_partitions WHERE organization_id = ? ORDER BY source_label"
       ).bind(WORKSPACE_ID),
       env.DB.prepare(
         "SELECT COUNT(DISTINCT audit.target_id) AS count FROM admin_audit_events audit WHERE audit.owner_id = ? AND audit.event_type = 'project.deleted' AND audit.target_type = 'project' AND audit.created_at >= (SELECT MAX(migrated_at) FROM organization_legacy_owner_partitions WHERE organization_id = ?) AND NOT EXISTS (SELECT 1 FROM projects current WHERE current.id = audit.target_id AND current.owner_id = audit.owner_id)"
@@ -226,15 +227,25 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
     const markerRow = results[OWNER_SCOPED_TABLES.length + 3]?.results?.[0] as { count?: unknown } | undefined;
     const shortcutCount = count(shortcutRow?.count);
     const completedPartitions = count(markerRow?.count);
-    const partitionMetadata = (results[OWNER_SCOPED_TABLES.length + 4]?.results ?? []) as Array<{ row_counts_json?: string; migrated_at?: string }>;
-    const historicalProjectBaselineCount = partitionMetadata.reduce((total, marker) => {
+    const partitionMetadata = (results[OWNER_SCOPED_TABLES.length + 4]?.results ?? []) as Array<{ legacy_owner_id?: string; row_counts_json?: string; migrated_at?: string }>;
+    const parsedProjectBaselines = partitionMetadata.map((marker) => {
       try {
         const rowCounts = JSON.parse(marker.row_counts_json ?? "{}") as Record<string, unknown>;
-        return total + count(rowCounts.projects);
+        const projects = rowCounts.projects;
+        return Number.isSafeInteger(projects) && Number(projects) >= 0 ? Number(projects) : null;
       } catch {
-        return total;
+        return null;
       }
-    }, 0);
+    });
+    const expectedPartitionIds = new Set(LEGACY_PARTITIONS.map((partition) => partition.id));
+    const actualPartitionIds = new Set(partitionMetadata.map((marker) => marker.legacy_owner_id));
+    const historicalProjectBaselineValid = partitionMetadata.length === LEGACY_PARTITIONS.length &&
+      actualPartitionIds.size === LEGACY_PARTITIONS.length &&
+      [...expectedPartitionIds].every((id) => actualPartitionIds.has(id)) &&
+      parsedProjectBaselines.every((value) => value !== null);
+    const historicalProjectBaselineCount = parsedProjectBaselines.reduce<number>(
+      (total, value) => total + (value ?? 0), 0
+    );
     const deletionAuditRow = results[OWNER_SCOPED_TABLES.length + 5]?.results?.[0] as { count?: unknown } | undefined;
     const projectDeletionAuditCount = count(deletionAuditRow?.count);
     const organization = results[OWNER_SCOPED_TABLES.length + 6]?.results?.[0] as { id?: string; status?: string } | undefined;
@@ -276,6 +287,9 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
       notes.push("Shortcut or resource inventory rows are present and require a refreshed migration review.");
     }
     const unaccountedProjectDeletions = Math.max(0, historicalProjectBaselineCount - projectCount - projectDeletionAuditCount);
+    if (completedPartitions === 2 && !historicalProjectBaselineValid) {
+      notes.push("Historical project baseline metadata is incomplete or invalid; migration completion cannot be verified.");
+    }
     if (completedPartitions === 2 && unaccountedProjectDeletions > 0) {
       notes.push(`The consolidated project inventory is below its recorded baseline by ${unaccountedProjectDeletions} project(s) without matching project-deletion audit evidence.`);
     }
@@ -285,6 +299,7 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
     );
     const migrationComplete = Boolean(
       completedPartitions === 2 &&
+      historicalProjectBaselineValid &&
       legacyRows === 0 &&
       canonicalRows >= controlPlaneRows &&
       unexpectedRows === 0 &&
@@ -342,6 +357,7 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
       projects,
       duplicateNameGroups,
       historicalProjectBaselineCount,
+      historicalProjectBaselineValid,
       projectDeletionAuditCount,
       shortcutCount,
       completedPartitions,
@@ -356,6 +372,7 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
       safeToApply,
       projectCount,
       historicalProjectBaselineCount,
+      historicalProjectBaselineValid,
       projectDeletionAuditCount,
       duplicateNameGroups,
       controlPlaneRows,
@@ -376,6 +393,7 @@ export async function getSharedWorkspaceMigrationPreview(env: Env): Promise<Shar
       safeToApply: false,
       projectCount: 0,
       historicalProjectBaselineCount: 0,
+      historicalProjectBaselineValid: false,
       projectDeletionAuditCount: 0,
       duplicateNameGroups: [],
       controlPlaneRows: 0,
