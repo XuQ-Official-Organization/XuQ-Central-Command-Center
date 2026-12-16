@@ -155,7 +155,13 @@ export async function retryFailedTaskRun(
   const existing = await env.DB.prepare(
     "SELECT * FROM task_runs WHERE owner_id = ? AND retry_of_run_id = ?"
   ).bind(ownerId, runId).first<TaskRunRecord>();
-  if (existing) return existing;
+  if (existing) {
+    if (existing.task_id !== previous.task_id || existing.execution_mode !== "manual" ||
+        Number(existing.attempt_number ?? 1) !== attemptNumber) {
+      throw new Error("task_run_retry_integrity_conflict");
+    }
+    return existing;
+  }
   const task = await env.DB.prepare(
     "SELECT id, status FROM tasks WHERE id = ? AND owner_id = ?"
   ).bind(previous.task_id, ownerId).first<{ id: string; status: TaskStatus }>();
@@ -178,7 +184,13 @@ export async function retryFailedTaskRun(
     const raced = await env.DB.prepare(
       "SELECT * FROM task_runs WHERE owner_id = ? AND retry_of_run_id = ?"
     ).bind(ownerId, runId).first<TaskRunRecord>();
-    if (raced) return raced;
+    if (raced) {
+      if (raced.task_id !== previous.task_id || raced.execution_mode !== "manual" ||
+          Number(raced.attempt_number ?? 1) !== attemptNumber) {
+        throw new Error("task_run_retry_integrity_conflict");
+      }
+      return raced;
+    }
     throw error;
   }
   const retry = await env.DB.prepare(
