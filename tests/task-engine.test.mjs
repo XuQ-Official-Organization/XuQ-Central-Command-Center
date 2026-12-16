@@ -143,6 +143,34 @@ test("Task retry creates a new idempotent manual attempt with owner-scoped audit
   const again = await service.retryFailedTaskRun(env, "owner-1", "actor-1", "failed-run");
   assert.equal(again.id, retry.id);
   assert.equal(batches, 1);
+
+  // A previously stored retry must match its parent task, execution mode and expected attempt.
+  child = { ...retry, attempt_number: 3 };
+  await assert.rejects(
+    () => service.retryFailedTaskRun(env, "owner-1", "actor-1", "failed-run"),
+    /task_run_retry_integrity_conflict/
+  );
+  assert.equal(batches, 1);
+
+  child = { ...retry, task_id: "different-task" };
+  await assert.rejects(
+    () => service.retryFailedTaskRun(env, "owner-1", "actor-1", "failed-run"),
+    /task_run_retry_integrity_conflict/
+  );
+  assert.equal(batches, 1);
+
+  // The same integrity checks apply when a competing insert wins the unique-index race.
+  child = null;
+  env.DB.batch = async () => {
+    batches += 1;
+    child = { ...retry, execution_mode: "agent" };
+    throw new Error("simulated unique-index race");
+  };
+  await assert.rejects(
+    () => service.retryFailedTaskRun(env, "owner-1", "actor-1", "failed-run"),
+    /task_run_retry_integrity_conflict/
+  );
+  assert.equal(batches, 2);
   assert.equal(service.MAX_TASK_RUN_ATTEMPTS, 5);
 });
 
