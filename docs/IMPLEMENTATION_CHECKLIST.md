@@ -1,3 +1,77 @@
+# Current verified continuation — 2026-12-16
+
+This section supersedes prior dated snapshots below. It records GitHub repository-candidate evidence only; it is not production acceptance or release approval.
+
+## Source-of-truth verification
+
+- Repository: `XuQ-Official-Organization/XuQ-Central-Command-Center`; default branch: `main`.
+- Verified main base used for this documentation branch: `7e1d017f6303ea346a7113d6830e491bd501a306`.
+- Repository permissions observed: admin, maintain, push, pull.
+- Open PR inventory observed: 14.
+- PR #174: open, draft, unmerged; head `4d44adf9f2226f0dd6bb2d3f469cc9194bad757e`. Fresh GitHub Actions lookup for this exact head reports CI, Repository Security, and Production build artifact all completed successfully.
+- PR #175: open, draft, unmerged; head `b8090e4a590714f589ce63d84c86dd87c69f379e`. Fresh GitHub Actions lookup for this exact head reports CI, Repository Security, and Production build artifact all completed successfully.
+- PR #168: open, unmerged, GitHub reports `mergeable=false`; its description records an expanded candidate through migration 0042 and 682 passing tests, but this candidate is divergent and must not be merged as-is.
+- PR #174's current diff includes the valid-JSON invalid-type regression fixture correction. Its PR description has not been refreshed and still describes the earlier missing-key fixture; update the description before review/merge.
+- PR #175 hardens Cloudflare Access JWK metadata validation. Green CI is code-level evidence only; live authenticated Cloudflare Access acceptance remains outstanding.
+
+## Highest-priority unresolved risks
+
+1. Historical project provenance discrepancy: PR #168's candidate description reports legacy source markers totaling 17 projects (8 + 9), while its recorded live inventory was 16, without matching deletion-audit evidence. Earlier inspection notes also mention a 9-project canonical inventory; do not treat these snapshots as interchangeable. Re-run read-only production inventory and audit reconciliation under the intended account before any mutation.
+2. Intended Cloudflare account ownership/authentication is not currently established by the connected session. A prior inspection authenticated as `elianssotero11@gmail.com`, not the separately designated `xuq.official@gmail.com`. No production infrastructure change is authorized.
+3. PR #168 is not mergeable. Reconcile its safe deltas incrementally onto a fresh current-main candidate; preserve newer main behavior and do not merge the divergent branch.
+4. Candidate migrations through 0042 are not confirmed applied in production; the recorded production ledger stopped at 0033. Do not apply migrations without explicit approval.
+5. Authenticated Owner acceptance on Android and desktop, role/tenant adversarial testing, provider lifecycle acceptance, notification delivery, backup restoration/DR, independent security review, and post-deployment verification remain open.
+
+## Module-by-module release acceptance
+
+All modules below require evidence across every column. Existing routes, screens, schemas, or unit tests alone do not qualify as complete.
+
+| Module | Frontend | Backend/API | Database | Integrations | Security/RBAC | E2E/runtime | Deployment |
+|---|---|---|---|---|---|---|---|
+| Organization | Pending acceptance | Pending | Pending | Membership/identity pending | Owner and role checks pending | Pending | Pending |
+| Projects | Pending acceptance | Pending | Inventory reconciliation pending | GitHub/Cloudflare linkage pending | Tenant isolation pending | Pending | Pending |
+| GitHub | Pending acceptance | Pending | Audit/state persistence pending | OAuth/org/repository acceptance pending | Installation and scope checks pending | Pending | Pending |
+| AI Workforce | Pending acceptance | Pending | Persistence review pending | Provider integration pending | Governance and budget gates pending | Pending | Pending |
+| Central Agent | Pending acceptance | Pending | State/history review pending | Tool/provider integration pending | Approval and execution boundaries pending | Pending | Pending |
+| Orchestrator | Pending acceptance | Pending | Run/dependency persistence pending | Worker/task integration pending | Dry-run and execution gates pending | Pending | Pending |
+| Task Engine | Pending acceptance | Pending | Queue/retry/audit integrity pending | Dispatch/recovery integration pending | Ownership/idempotency pending | Pending | Pending |
+| AI Offices | Pending acceptance | Pending | Shared-state review pending | Separate office integration pending | Cross-system authorization pending | Pending | Pending |
+| Messenger | Pending acceptance | Pending | Message/history persistence pending | Delivery/channel acceptance pending | Recipient isolation pending | Pending | Pending |
+| Knowledge | Pending acceptance | Pending | Documents/graph/history integrity pending | Search/index integration pending | Owner-scoped access pending | Pending | Pending |
+| Automation | Pending acceptance | Pending | Schedule/run/dependency integrity pending | Trigger delivery pending; execution governed | Approval and dry-run boundaries pending | Pending | Pending |
+| AI Providers | Pending acceptance | Pending | Credential metadata lifecycle pending | Connect/health/failure acceptance pending | Secret isolation and approval pending | Pending | Pending |
+| MCP | Pending acceptance | Pending | Registry/policy persistence pending | External execution intentionally disabled | Tool allowlist/approval review pending | Safe-mode acceptance pending | Pending |
+| Analytics | Pending acceptance | Pending | Snapshot integrity pending | Source freshness pending | Owner scoping pending | Pending | Pending |
+| Monitoring | Pending acceptance | Pending | Incident/event retention pending | Alert delivery pending | Incident permissions pending | Recovery acceptance pending | Pending |
+| Administration | Pending acceptance | Pending | Settings/audit integrity pending | Identity/control-plane integration pending | RBAC and dual approval pending | Pending | Pending |
+| Security | Pending acceptance | Policy/audit persistence pending | Event integrity pending | Access/JWKS integration pending | Independent adversarial review pending | Pending | Pending |
+| Release Management | Pending acceptance | Pipeline/API review pending | Release evidence persistence pending | CI/Cloudflare integration pending | Approval gates pending | Rollback verification pending | Pending |
+| Business Continuity | Pending acceptance | Recovery services pending | Backup/restore verification pending | Storage/restore integration pending | Recovery authorization pending | DR drill pending | Pending |
+| Platform Experience | Android/desktop acceptance pending | API parity pending | Offline/state behavior pending | Browser/device compatibility pending | Session/accessibility review pending | Full device E2E pending | Pending |
+
+Capability catalog baseline remains 224 rows; the most recent expanded candidate description records 181 Partial, 43 Unverified, 0 Verified. This is candidate-specific and must not be copied to `main` as a verified completion count. The baseline is not a scope ceiling.
+
+## Required continuation
+
+- [x] Re-inspect repository identity, default branch, permissions, open PR inventory, PR #174/#175, PR #168, and the implementation checklist.
+- [x] Verify exact-head GitHub Actions conclusions for PR #174 and #175.
+- [ ] Refresh PR #174 description so it accurately documents the corrected invalid-type fixture.
+- [ ] Review PR #174 and #175 diffs and test coverage independently before any merge decision.
+- [ ] Reconcile PR #168 safe feature deltas onto a fresh current-main branch; no direct merge.
+- [ ] Re-run full exact-head CI/security/build checks after every integration batch.
+- [ ] Reconcile project inventory, provenance, and deletion audit from read-only intended-account evidence; preserve every record.
+- [ ] Verify intended Cloudflare account, Worker version/routes/bindings, D1 identity, and migration ledger read-only.
+- [ ] Complete all module acceptance columns above, including authenticated Android/desktop E2E and cross-tenant adversarial tests.
+- [ ] Complete backup restore/DR and independent security review.
+- [ ] Obtain explicit staging and production approvals before writes, migrations, settings/secrets changes, or deployment.
+- [ ] Verify production deployment and every module post-deployment before declaring release.
+
+## Change-control boundary
+
+No PR merge, production or staging write, migration application, Worker deployment, account/Worker setting or secret change, paid AI activation, or external MCP execution was performed in this verification. Keep Automation/Orchestrator in dry-run and MCP external execution disabled unless separately approved.
+
+---
+
 # Current verified continuation — 2026-12-11 (PR #172 integration candidate)
 
 This section supersedes older candidate snapshots below. It records repository-candidate evidence only; it is not a production deployment or release approval.
