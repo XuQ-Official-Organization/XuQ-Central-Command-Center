@@ -152,6 +152,13 @@ test("Task retry creates a new idempotent manual attempt with owner-scoped audit
   );
   assert.equal(batches, 1);
 
+  child = { ...retry, task_id: "different-task" };
+  await assert.rejects(
+    () => service.retryFailedTaskRun(env, "owner-1", "actor-1", "failed-run"),
+    /task_run_retry_integrity_conflict/
+  );
+  assert.equal(batches, 1);
+
   // The same integrity checks apply when a competing insert wins the unique-index race.
   child = null;
   env.DB.batch = async () => {
