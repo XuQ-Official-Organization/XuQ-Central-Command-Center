@@ -42,6 +42,8 @@ test("Orchestrator composes existing Task Engine records and validates dependenc
   assert.match(service, /orchestration_dependency_order_invalid/);
   assert.match(service, /orchestration_external_dependency_unresolved/);
   assert.match(service, /orchestration_tasks_incomplete/);
+  assert.match(service, /orchestration_task_blocked/);
+  assert.match(service, /t\.status IN \(\x27cancelled\x27, \x27blocked\x27\)/);
   assert.match(service, /orchestration\.plan\.created/);
   assert.match(service, /orchestration\.plan\.status\.changed/);
   assert.match(service, /const readinessGuard = status === "ready"/);
@@ -120,6 +122,13 @@ test("Orchestrator dry-run simulation classifies ordered, waiting, blocked and c
   ], []);
   assert.equal(cancelled.can_mark_ready, false);
   assert.equal(cancelled.issues[0].code, "task_cancelled");
+
+  const blocked = service.buildOrchestrationSimulation(plan, [
+    { task_id: "blocked-1", task_title: "Blocked task", task_status: "blocked", position: 0 }
+  ], []);
+  assert.equal(blocked.can_mark_ready, false);
+  assert.equal(blocked.blocked_count, 1);
+  assert.equal(blocked.issues[0].code, "task_blocked");
 
   const completed = service.buildOrchestrationSimulation({ ...plan, status: "ready" }, [
     { task_id: "done", task_title: "Done", task_status: "completed", position: 0 }
