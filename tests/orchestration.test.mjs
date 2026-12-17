@@ -193,3 +193,9 @@ test("Orchestrator simulation only offers lifecycle actions valid for the curren
     assert.equal(terminal.can_complete, false);
   }
 });
+
+test("Orchestrator readiness joins task and dependency records on the authenticated owner key", async () => {
+  const source = await readFile(new URL("../src/operations/orchestration-service.ts", import.meta.url), "utf8");
+  assert.match(source, /JOIN tasks t ON t\\.id = s\\.task_id AND t\\.owner_id = s\\.owner_id WHERE s\\.owner_id = \\?/);
+  assert.match(source, /JOIN tasks blocker ON blocker\\.id = d\\.depends_on_task_id AND blocker\\.owner_id = d\\.owner_id WHERE d\\.owner_id = \\?/);
+});
