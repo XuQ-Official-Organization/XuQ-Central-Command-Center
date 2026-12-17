@@ -89,7 +89,7 @@ export async function createOrchestrationPlan(
 
 async function validatePlanReadiness(env: Env, ownerId: string, planId: string): Promise<void> {
   const steps = await env.DB.prepare(
-    "SELECT s.task_id, s.position, t.status FROM orchestration_plan_steps s JOIN tasks t ON t.id = s.task_id WHERE s.owner_id = ? AND s.plan_id = ? AND t.owner_id = ? ORDER BY s.position"
+    "SELECT s.task_id, s.position, t.status FROM orchestration_plan_steps s JOIN tasks t ON t.id = s.task_id AND t.owner_id = s.owner_id WHERE s.owner_id = ? AND s.plan_id = ? AND t.owner_id = ? ORDER BY s.position"
   ).bind(ownerId, planId, ownerId).all<{ task_id: string; position: number; status: string }>();
   if (steps.results.length === 0) throw new Error("orchestration_plan_empty");
   const positions = new Map(steps.results.map((step) => [step.task_id, step.position]));
@@ -98,7 +98,7 @@ async function validatePlanReadiness(env: Env, ownerId: string, planId: string):
   const taskIds = steps.results.map((step) => step.task_id);
   const placeholders = taskIds.map(() => "?").join(",");
   const dependencies = await env.DB.prepare(
-    "SELECT d.task_id, d.depends_on_task_id, blocker.status AS blocker_status FROM task_dependencies d JOIN tasks blocker ON blocker.id = d.depends_on_task_id WHERE d.owner_id = ? AND d.task_id IN (" + placeholders + ") AND blocker.owner_id = ?"
+    "SELECT d.task_id, d.depends_on_task_id, blocker.status AS blocker_status FROM task_dependencies d JOIN tasks blocker ON blocker.id = d.depends_on_task_id AND blocker.owner_id = d.owner_id WHERE d.owner_id = ? AND d.task_id IN (" + placeholders + ") AND blocker.owner_id = ?"
   ).bind(ownerId, ...taskIds, ownerId).all<{ task_id: string; depends_on_task_id: string; blocker_status: string }>();
   for (const dependency of dependencies.results) {
     const currentPosition = positions.get(dependency.task_id);
