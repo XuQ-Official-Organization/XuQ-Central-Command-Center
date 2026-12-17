@@ -94,6 +94,7 @@ async function validatePlanReadiness(env: Env, ownerId: string, planId: string):
   if (steps.results.length === 0) throw new Error("orchestration_plan_empty");
   const positions = new Map(steps.results.map((step) => [step.task_id, step.position]));
   if (steps.results.some((step) => step.status === "cancelled")) throw new Error("orchestration_task_cancelled");
+  if (steps.results.some((step) => step.status === "blocked")) throw new Error("orchestration_task_blocked");
   const taskIds = steps.results.map((step) => step.task_id);
   const placeholders = taskIds.map(() => "?").join(",");
   const dependencies = await env.DB.prepare(
@@ -124,7 +125,7 @@ export interface OrchestrationSimulationDependency {
   blocker_status: string;
 }
 export interface OrchestrationSimulationIssue {
-  code: "task_cancelled" | "dependency_order_invalid" | "external_dependency_unresolved";
+  code: "task_cancelled" | "task_blocked" | "dependency_order_invalid" | "external_dependency_unresolved";
   task_id: string;
   dependency_task_id?: string;
   message: string;
@@ -165,6 +166,9 @@ export function buildOrchestrationSimulation(
     if (task.task_status === "cancelled") {
       blockers.push("Task is cancelled and cannot participate in a ready plan.");
       issues.push({ code: "task_cancelled", task_id: task.task_id, message: blockers[blockers.length - 1] });
+    } else if (task.task_status === "blocked") {
+      blockers.push("Task is blocked and must be unblocked before the plan can be readied.");
+      issues.push({ code: "task_blocked", task_id: task.task_id, message: blockers[blockers.length - 1] });
     }
     for (const dependency of dependencies.filter((item) => item.task_id === task.task_id)) {
       const dependencyPosition = positions.get(dependency.depends_on_task_id);
@@ -251,7 +255,7 @@ export async function updateOrchestrationPlanStatus(
         AND NOT EXISTS (
           SELECT 1 FROM orchestration_plan_steps s
           JOIN tasks t ON t.id = s.task_id AND t.owner_id = s.owner_id
-          WHERE s.owner_id = ? AND s.plan_id = ? AND t.status = 'cancelled'
+          WHERE s.owner_id = ? AND s.plan_id = ? AND t.status IN ('cancelled', 'blocked')
         )
         AND NOT EXISTS (
           SELECT 1
