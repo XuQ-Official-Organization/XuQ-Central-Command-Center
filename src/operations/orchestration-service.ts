@@ -240,7 +240,7 @@ export async function updateOrchestrationPlanStatus(
   if (status === "ready") await validatePlanReadiness(env, ownerId, planId);
   if (status === "completed") {
     const pending = await env.DB.prepare(
-      "SELECT COUNT(*) AS count FROM orchestration_plan_steps s JOIN tasks t ON t.id = s.task_id WHERE s.owner_id = ? AND s.plan_id = ? AND t.owner_id = ? AND t.status <> 'completed'"
+      "SELECT COUNT(*) AS count FROM orchestration_plan_steps s JOIN tasks t ON t.id = s.task_id AND t.owner_id = s.owner_id WHERE s.owner_id = ? AND s.plan_id = ? AND t.owner_id = ? AND t.status <> 'completed'"
     ).bind(ownerId, planId, ownerId).first<{ count: number }>();
     if ((pending?.count ?? 0) > 0) throw new Error("orchestration_tasks_incomplete");
   }
