@@ -42,6 +42,8 @@ test("Orchestrator composes existing Task Engine records and validates dependenc
   assert.match(service, /orchestration_dependency_order_invalid/);
   assert.match(service, /orchestration_external_dependency_unresolved/);
   assert.match(service, /orchestration_tasks_incomplete/);
+  assert.match(service, /orchestration_task_blocked/);
+  assert.match(service, /t\.status IN \(\x27cancelled\x27, \x27blocked\x27\)/);
   assert.match(service, /orchestration\.plan\.created/);
   assert.match(service, /orchestration\.plan\.status\.changed/);
   assert.match(service, /const readinessGuard = status === "ready"/);
@@ -121,6 +123,13 @@ test("Orchestrator dry-run simulation classifies ordered, waiting, blocked and c
   assert.equal(cancelled.can_mark_ready, false);
   assert.equal(cancelled.issues[0].code, "task_cancelled");
 
+  const blocked = service.buildOrchestrationSimulation(plan, [
+    { task_id: "blocked-1", task_title: "Blocked task", task_status: "blocked", position: 0 }
+  ], []);
+  assert.equal(blocked.can_mark_ready, false);
+  assert.equal(blocked.blocked_count, 1);
+  assert.equal(blocked.issues[0].code, "task_blocked");
+
   const completed = service.buildOrchestrationSimulation({ ...plan, status: "ready" }, [
     { task_id: "done", task_title: "Done", task_status: "completed", position: 0 }
   ], []);
@@ -183,4 +192,15 @@ test("Orchestrator simulation only offers lifecycle actions valid for the curren
     assert.equal(terminal.can_mark_ready, false);
     assert.equal(terminal.can_complete, false);
   }
+});
+
+test("Orchestrator readiness joins task and dependency records on the authenticated owner key", async () => {
+  const source = await readFile(new URL("../src/operations/orchestration-service.ts", import.meta.url), "utf8");
+  assert.ok(source.includes("JOIN tasks t ON t.id = s.task_id AND t.owner_id = s.owner_id WHERE s.owner_id = ?"));
+  assert.ok(source.includes("JOIN tasks blocker ON blocker.id = d.depends_on_task_id AND blocker.owner_id = d.owner_id WHERE d.owner_id = ?"));
+});
+
+test("Orchestrator completion count joins task records through the same owner key", async () => {
+  const source = await readFile(new URL("../src/operations/orchestration-service.ts", import.meta.url), "utf8");
+  assert.ok(source.includes("SELECT COUNT(*) AS count FROM orchestration_plan_steps s JOIN tasks t ON t.id = s.task_id AND t.owner_id = s.owner_id WHERE s.owner_id = ?"));
 });
