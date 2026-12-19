@@ -144,7 +144,7 @@ test("AI Workforce API exposes owner-scoped registry and task assignment without
   assert.match(api, /updateAgentAssignment\(env, ownerId, actorSubject/);
   assert.ok(api.includes('code === "agent_status_conflict" ? 409 : 400'));
   assert.ok(api.includes('code === "agent_assignment_conflict" ? 409 : 400'));
-  assert.ok(api.includes('code === "task_already_assigned" ? 409 : 400'));
+  assert.ok(api.includes('code === "task_already_assigned" || code === "agent_assignment_task_blocked" ? 409 : 400'));
   assert.match(api, /listAgentEvents\(env, ownerId, limit, offset\)/);
   assert.match(html, /AI Workforce/);
   assert.match(html, /id="workforce-section"/);
@@ -277,4 +277,40 @@ test("task routing preview API and Workforce UI are connected without assignment
   assert.ok(app.includes('api("/api/tasks/"+encodeURIComponent(taskId)+"/routing-preview")'));
   assert.match(app, /renderTaskRoutingPreview/);
   assert.equal(browserSource, app);
+});
+
+
+test("AI Workforce refuses to propose an agent assignment for a blocked task", async () => {
+  const source = await readFile(new URL("../src/operations/agent-service.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const service = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+  const calls = [];
+  const env = { DB: { prepare(sql) {
+    return {
+      sql, values: [],
+      bind(...values) { this.values = values; return this; },
+      async first() {
+        calls.push({ sql: this.sql, values: this.values });
+        return this.sql.includes("FROM tasks")
+          ? { id: "task-blocked", status: "blocked" }
+          : { id: "agent-ready", status: "available" };
+      },
+      async run() { throw new Error("blocked task must not insert an assignment"); }
+    };
+  } } };
+  await assert.rejects(
+    service.assignAgentToTask(env, "owner-a", "actor-a", "task-blocked", "agent-ready"),
+    /agent_assignment_task_blocked/
+  );
+  assert.equal(calls.length, 2);
+  assert.ok(calls.every((call) => call.values.includes("owner-a")));
+  assert.ok(calls.every((call) => !call.sql.includes("agent_assignments")));
+});
+
+test("AI Workforce API returns a conflict response for blocked-task assignment attempts", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  assert.match(api, /agent_assignment_task_blocked: "Blocked tasks must be unblocked before they can receive an agent assignment\."/);
+  assert.match(api, /code === "task_already_assigned" \|\| code === "agent_assignment_task_blocked" \? 409 : 400/);
 });

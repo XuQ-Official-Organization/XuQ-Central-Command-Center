@@ -142,6 +142,7 @@ export async function assignAgentToTask(
   ]);
   if (!task || !agent) throw new Error("agent_assignment_target_not_found");
   if (task.status === "completed" || task.status === "cancelled") throw new Error("agent_assignment_task_terminal");
+  if (task.status === "blocked") throw new Error("agent_assignment_task_blocked");
   if (agent.status !== "available") throw new Error("agent_not_available");
   const open = await env.DB.prepare(
     "SELECT id FROM agent_assignments WHERE owner_id = ? AND task_id = ? AND status IN ('proposed','accepted')"

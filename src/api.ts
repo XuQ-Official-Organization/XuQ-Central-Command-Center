@@ -1875,9 +1875,10 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         agent_assignment_target_not_found: "The task or agent was not found in this account.",
         agent_not_available: "Only an available agent can receive a proposed assignment.",
         task_already_assigned: "This task already has an open agent assignment.",
-        agent_assignment_task_terminal: "Completed or cancelled tasks cannot receive new agent assignments."
+        agent_assignment_task_terminal: "Completed or cancelled tasks cannot receive new agent assignments.",
+        agent_assignment_task_blocked: "Blocked tasks must be unblocked before they can receive an agent assignment."
       };
-      return json({ error: messages[code] ?? "The task assignment could not be created." }, code === "task_already_assigned" ? 409 : 400);
+      return json({ error: messages[code] ?? "The task assignment could not be created." }, code === "task_already_assigned" || code === "agent_assignment_task_blocked" ? 409 : 400);
     }
   }
 
