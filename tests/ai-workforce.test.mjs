@@ -144,7 +144,7 @@ test("AI Workforce API exposes owner-scoped registry and task assignment without
   assert.match(api, /updateAgentAssignment\(env, ownerId, actorSubject/);
   assert.ok(api.includes('code === "agent_status_conflict" ? 409 : 400'));
   assert.ok(api.includes('code === "agent_assignment_conflict" ? 409 : 400'));
-  assert.ok(api.includes('code === "task_already_assigned" ? 409 : 400'));
+  assert.ok(api.includes('code === "task_already_assigned" || code === "agent_assignment_task_blocked" ? 409 : 400'));
   assert.match(api, /listAgentEvents\(env, ownerId, limit, offset\)/);
   assert.match(html, /AI Workforce/);
   assert.match(html, /id="workforce-section"/);
