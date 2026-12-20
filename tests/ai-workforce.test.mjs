@@ -309,6 +309,38 @@ test("AI Workforce refuses to propose an agent assignment for a blocked task", a
   assert.ok(calls.every((call) => !call.sql.includes("agent_assignments")));
 });
 
+test("AI Workforce maps a database blocked-task race to the stable conflict code", async () => {
+  const source = await readFile(new URL("../src/operations/agent-service.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const service = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+  const calls = [];
+  const env = { DB: { prepare(sql) {
+    return {
+      sql, values: [],
+      bind(...values) { this.values = values; return this; },
+      async first() {
+        calls.push({ sql: this.sql, values: this.values });
+        if (this.sql.includes("FROM tasks")) return { id: "task-raced", status: "ready" };
+        if (this.sql.includes("FROM agent_profiles")) return { id: "agent-ready", status: "available" };
+        return null;
+      },
+      async run() {
+        calls.push({ sql: this.sql, values: this.values });
+        throw new Error("D1_ERROR: agent assignment task is blocked");
+      }
+    };
+  } } };
+  await assert.rejects(
+    service.assignAgentToTask(env, "owner-a", "actor-a", "task-raced", "agent-ready"),
+    /agent_assignment_task_blocked/
+  );
+  assert.equal(calls.filter((call) => call.sql.includes("INSERT INTO agent_assignments")).length, 1);
+  assert.equal(calls.filter((call) => call.sql.includes("FROM agent_assignments")).length, 2);
+  assert.ok(calls.every((call) => call.values.includes("owner-a")));
+});
+
 test("AI Workforce API returns a conflict response for blocked-task assignment attempts", async () => {
   const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
   assert.match(api, /agent_assignment_task_blocked: "Blocked tasks must be unblocked before they can receive an agent assignment\."/);
