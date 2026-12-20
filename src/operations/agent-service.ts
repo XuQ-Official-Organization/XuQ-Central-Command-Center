@@ -159,6 +159,10 @@ export async function assignAgentToTask(
       "SELECT id FROM agent_assignments WHERE owner_id = ? AND task_id = ? AND status IN ('proposed','accepted')"
     ).bind(ownerId, taskId).first<{ id: string }>();
     if (raced) throw new Error("task_already_assigned");
+    const databaseMessage = error instanceof Error ? error.message : String(error);
+    if (databaseMessage.includes("agent assignment task is blocked")) {
+      throw new Error("agent_assignment_task_blocked");
+    }
     throw error;
   }
   const assignment = await env.DB.prepare(
