@@ -610,10 +610,11 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       const messages: Record<string, string> = {
         task_run_task_not_found: "Task not found.",
         task_run_task_terminal: "Completed or cancelled tasks cannot start a new run.",
+        task_run_task_blocked: "Blocked tasks cannot start a manual run until their blockers are resolved.",
         task_run_idempotency_invalid: "The idempotency key is too long.",
         task_run_idempotency_conflict: "This idempotency key is already used for a different task run."
       };
-      return json({ error: messages[code] ?? "The manual run could not be recorded." }, code === "task_run_task_not_found" ? 404 : 400);
+      return json({ error: messages[code] ?? "The manual run could not be recorded." }, code === "task_run_task_not_found" ? 404 : code === "task_run_task_blocked" ? 409 : 400);
     }
   }
 
