@@ -89,15 +89,16 @@ export async function createOrchestrationPlan(
 
 async function validatePlanReadiness(env: Env, ownerId: string, planId: string): Promise<void> {
   const steps = await env.DB.prepare(
-    "SELECT s.task_id, s.position, t.status FROM orchestration_plan_steps s JOIN tasks t ON t.id = s.task_id WHERE s.owner_id = ? AND s.plan_id = ? AND t.owner_id = ? ORDER BY s.position"
+    "SELECT s.task_id, s.position, t.status FROM orchestration_plan_steps s JOIN tasks t ON t.id = s.task_id AND t.owner_id = s.owner_id WHERE s.owner_id = ? AND s.plan_id = ? AND t.owner_id = ? ORDER BY s.position"
   ).bind(ownerId, planId, ownerId).all<{ task_id: string; position: number; status: string }>();
   if (steps.results.length === 0) throw new Error("orchestration_plan_empty");
   const positions = new Map(steps.results.map((step) => [step.task_id, step.position]));
   if (steps.results.some((step) => step.status === "cancelled")) throw new Error("orchestration_task_cancelled");
+  if (steps.results.some((step) => step.status === "blocked")) throw new Error("orchestration_task_blocked");
   const taskIds = steps.results.map((step) => step.task_id);
   const placeholders = taskIds.map(() => "?").join(",");
   const dependencies = await env.DB.prepare(
-    "SELECT d.task_id, d.depends_on_task_id, blocker.status AS blocker_status FROM task_dependencies d JOIN tasks blocker ON blocker.id = d.depends_on_task_id WHERE d.owner_id = ? AND d.task_id IN (" + placeholders + ") AND blocker.owner_id = ?"
+    "SELECT d.task_id, d.depends_on_task_id, blocker.status AS blocker_status FROM task_dependencies d JOIN tasks blocker ON blocker.id = d.depends_on_task_id AND blocker.owner_id = d.owner_id WHERE d.owner_id = ? AND d.task_id IN (" + placeholders + ") AND blocker.owner_id = ?"
   ).bind(ownerId, ...taskIds, ownerId).all<{ task_id: string; depends_on_task_id: string; blocker_status: string }>();
   for (const dependency of dependencies.results) {
     const currentPosition = positions.get(dependency.task_id);
@@ -124,7 +125,7 @@ export interface OrchestrationSimulationDependency {
   blocker_status: string;
 }
 export interface OrchestrationSimulationIssue {
-  code: "task_cancelled" | "dependency_order_invalid" | "external_dependency_unresolved";
+  code: "task_cancelled" | "task_blocked" | "dependency_order_invalid" | "external_dependency_unresolved";
   task_id: string;
   dependency_task_id?: string;
   message: string;
@@ -165,6 +166,9 @@ export function buildOrchestrationSimulation(
     if (task.task_status === "cancelled") {
       blockers.push("Task is cancelled and cannot participate in a ready plan.");
       issues.push({ code: "task_cancelled", task_id: task.task_id, message: blockers[blockers.length - 1] });
+    } else if (task.task_status === "blocked") {
+      blockers.push("Task is blocked and must be unblocked before the plan can be readied.");
+      issues.push({ code: "task_blocked", task_id: task.task_id, message: blockers[blockers.length - 1] });
     }
     for (const dependency of dependencies.filter((item) => item.task_id === task.task_id)) {
       const dependencyPosition = positions.get(dependency.depends_on_task_id);
@@ -236,7 +240,7 @@ export async function updateOrchestrationPlanStatus(
   if (status === "ready") await validatePlanReadiness(env, ownerId, planId);
   if (status === "completed") {
     const pending = await env.DB.prepare(
-      "SELECT COUNT(*) AS count FROM orchestration_plan_steps s JOIN tasks t ON t.id = s.task_id WHERE s.owner_id = ? AND s.plan_id = ? AND t.owner_id = ? AND t.status <> 'completed'"
+      "SELECT COUNT(*) AS count FROM orchestration_plan_steps s JOIN tasks t ON t.id = s.task_id AND t.owner_id = s.owner_id WHERE s.owner_id = ? AND s.plan_id = ? AND t.owner_id = ? AND t.status <> 'completed'"
     ).bind(ownerId, planId, ownerId).first<{ count: number }>();
     if ((pending?.count ?? 0) > 0) throw new Error("orchestration_tasks_incomplete");
   }
@@ -251,7 +255,7 @@ export async function updateOrchestrationPlanStatus(
         AND NOT EXISTS (
           SELECT 1 FROM orchestration_plan_steps s
           JOIN tasks t ON t.id = s.task_id AND t.owner_id = s.owner_id
-          WHERE s.owner_id = ? AND s.plan_id = ? AND t.status = 'cancelled'
+          WHERE s.owner_id = ? AND s.plan_id = ? AND t.status IN ('cancelled', 'blocked')
         )
         AND NOT EXISTS (
           SELECT 1
