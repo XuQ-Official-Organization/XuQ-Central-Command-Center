@@ -142,6 +142,7 @@ export async function assignAgentToTask(
   ]);
   if (!task || !agent) throw new Error("agent_assignment_target_not_found");
   if (task.status === "completed" || task.status === "cancelled") throw new Error("agent_assignment_task_terminal");
+  if (task.status === "blocked") throw new Error("agent_assignment_task_blocked");
   if (agent.status !== "available") throw new Error("agent_not_available");
   const open = await env.DB.prepare(
     "SELECT id FROM agent_assignments WHERE owner_id = ? AND task_id = ? AND status IN ('proposed','accepted')"
@@ -158,6 +159,10 @@ export async function assignAgentToTask(
       "SELECT id FROM agent_assignments WHERE owner_id = ? AND task_id = ? AND status IN ('proposed','accepted')"
     ).bind(ownerId, taskId).first<{ id: string }>();
     if (raced) throw new Error("task_already_assigned");
+    const databaseMessage = error instanceof Error ? error.message : String(error);
+    if (databaseMessage.includes("agent assignment task is blocked")) {
+      throw new Error("agent_assignment_task_blocked");
+    }
     throw error;
   }
   const assignment = await env.DB.prepare(
