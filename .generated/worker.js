@@ -64,6 +64,7 @@ async function authenticate(request4, env) {
       jwk = jwks.keys.find((key) => key.kid === header.kid);
     }
     if (!jwk) return null;
+    if (jwk.kty !== "RSA" || jwk.use !== void 0 && jwk.use !== "sig" || jwk.alg !== void 0 && jwk.alg !== "RS256" || jwk.key_ops !== void 0 && !jwk.key_ops.includes("verify")) return null;
     const publicKey = await crypto.subtle.importKey(
       "jwk",
       jwk,
@@ -2844,7 +2845,12 @@ async function retryFailedTaskRun(env, ownerId, actorId, runId) {
   const existing = await env.DB.prepare(
     "SELECT * FROM task_runs WHERE owner_id = ? AND retry_of_run_id = ?"
   ).bind(ownerId, runId).first();
-  if (existing) return existing;
+  if (existing) {
+    if (existing.task_id !== previous.task_id || existing.execution_mode !== "manual" || Number(existing.attempt_number ?? 1) !== attemptNumber) {
+      throw new Error("task_run_retry_integrity_conflict");
+    }
+    return existing;
+  }
   const task = await env.DB.prepare(
     "SELECT id, status FROM tasks WHERE id = ? AND owner_id = ?"
   ).bind(previous.task_id, ownerId).first();
@@ -2874,7 +2880,12 @@ async function retryFailedTaskRun(env, ownerId, actorId, runId) {
     const raced = await env.DB.prepare(
       "SELECT * FROM task_runs WHERE owner_id = ? AND retry_of_run_id = ?"
     ).bind(ownerId, runId).first();
-    if (raced) return raced;
+    if (raced) {
+      if (raced.task_id !== previous.task_id || raced.execution_mode !== "manual" || Number(raced.attempt_number ?? 1) !== attemptNumber) {
+        throw new Error("task_run_retry_integrity_conflict");
+      }
+      return raced;
+    }
     throw error;
   }
   const retry = await env.DB.prepare(
@@ -3398,6 +3409,7 @@ async function assignAgentToTask(env, ownerId, actorId, taskId, agentId, notes =
   ]);
   if (!task || !agent) throw new Error("agent_assignment_target_not_found");
   if (task.status === "completed" || task.status === "cancelled") throw new Error("agent_assignment_task_terminal");
+  if (task.status === "blocked") throw new Error("agent_assignment_task_blocked");
   if (agent.status !== "available") throw new Error("agent_not_available");
   const open = await env.DB.prepare(
     "SELECT id FROM agent_assignments WHERE owner_id = ? AND task_id = ? AND status IN ('proposed','accepted')"
@@ -3413,6 +3425,10 @@ async function assignAgentToTask(env, ownerId, actorId, taskId, agentId, notes =
       "SELECT id FROM agent_assignments WHERE owner_id = ? AND task_id = ? AND status IN ('proposed','accepted')"
     ).bind(ownerId, taskId).first();
     if (raced) throw new Error("task_already_assigned");
+    const databaseMessage = error instanceof Error ? error.message : String(error);
+    if (databaseMessage.includes("agent assignment task is blocked")) {
+      throw new Error("agent_assignment_task_blocked");
+    }
     throw error;
   }
   const assignment = await env.DB.prepare(
@@ -4987,15 +5003,16 @@ async function createOrchestrationPlan(env, ownerId, actorId, titleInput, descri
 __name(createOrchestrationPlan, "createOrchestrationPlan");
 async function validatePlanReadiness(env, ownerId, planId) {
   const steps = await env.DB.prepare(
-    "SELECT s.task_id, s.position, t.status FROM orchestration_plan_steps s JOIN tasks t ON t.id = s.task_id WHERE s.owner_id = ? AND s.plan_id = ? AND t.owner_id = ? ORDER BY s.position"
+    "SELECT s.task_id, s.position, t.status FROM orchestration_plan_steps s JOIN tasks t ON t.id = s.task_id AND t.owner_id = s.owner_id WHERE s.owner_id = ? AND s.plan_id = ? AND t.owner_id = ? ORDER BY s.position"
   ).bind(ownerId, planId, ownerId).all();
   if (steps.results.length === 0) throw new Error("orchestration_plan_empty");
   const positions = new Map(steps.results.map((step) => [step.task_id, step.position]));
   if (steps.results.some((step) => step.status === "cancelled")) throw new Error("orchestration_task_cancelled");
+  if (steps.results.some((step) => step.status === "blocked")) throw new Error("orchestration_task_blocked");
   const taskIds = steps.results.map((step) => step.task_id);
   const placeholders = taskIds.map(() => "?").join(",");
   const dependencies = await env.DB.prepare(
-    "SELECT d.task_id, d.depends_on_task_id, blocker.status AS blocker_status FROM task_dependencies d JOIN tasks blocker ON blocker.id = d.depends_on_task_id WHERE d.owner_id = ? AND d.task_id IN (" + placeholders + ") AND blocker.owner_id = ?"
+    "SELECT d.task_id, d.depends_on_task_id, blocker.status AS blocker_status FROM task_dependencies d JOIN tasks blocker ON blocker.id = d.depends_on_task_id AND blocker.owner_id = d.owner_id WHERE d.owner_id = ? AND d.task_id IN (" + placeholders + ") AND blocker.owner_id = ?"
   ).bind(ownerId, ...taskIds, ownerId).all();
   for (const dependency of dependencies.results) {
     const currentPosition = positions.get(dependency.task_id);
@@ -5018,6 +5035,9 @@ function buildOrchestrationSimulation(plan, tasks, dependencies, simulatedAt = (
     if (task.task_status === "cancelled") {
       blockers.push("Task is cancelled and cannot participate in a ready plan.");
       issues.push({ code: "task_cancelled", task_id: task.task_id, message: blockers[blockers.length - 1] });
+    } else if (task.task_status === "blocked") {
+      blockers.push("Task is blocked and must be unblocked before the plan can be readied.");
+      issues.push({ code: "task_blocked", task_id: task.task_id, message: blockers[blockers.length - 1] });
     }
     for (const dependency of dependencies.filter((item) => item.task_id === task.task_id)) {
       const dependencyPosition = positions.get(dependency.depends_on_task_id);
@@ -5089,7 +5109,7 @@ async function updateOrchestrationPlanStatus(env, ownerId, actorId, planId, stat
   if (status === "ready") await validatePlanReadiness(env, ownerId, planId);
   if (status === "completed") {
     const pending = await env.DB.prepare(
-      "SELECT COUNT(*) AS count FROM orchestration_plan_steps s JOIN tasks t ON t.id = s.task_id WHERE s.owner_id = ? AND s.plan_id = ? AND t.owner_id = ? AND t.status <> 'completed'"
+      "SELECT COUNT(*) AS count FROM orchestration_plan_steps s JOIN tasks t ON t.id = s.task_id AND t.owner_id = s.owner_id WHERE s.owner_id = ? AND s.plan_id = ? AND t.owner_id = ? AND t.status <> 'completed'"
     ).bind(ownerId, planId, ownerId).first();
     if ((pending?.count ?? 0) > 0) throw new Error("orchestration_tasks_incomplete");
   }
@@ -5101,7 +5121,7 @@ async function updateOrchestrationPlanStatus(env, ownerId, actorId, planId, stat
         AND NOT EXISTS (
           SELECT 1 FROM orchestration_plan_steps s
           JOIN tasks t ON t.id = s.task_id AND t.owner_id = s.owner_id
-          WHERE s.owner_id = ? AND s.plan_id = ? AND t.status = 'cancelled'
+          WHERE s.owner_id = ? AND s.plan_id = ? AND t.status IN ('cancelled', 'blocked')
         )
         AND NOT EXISTS (
           SELECT 1
@@ -8585,7 +8605,7 @@ async function getSharedWorkspaceMigrationPreview(env) {
         "SELECT COUNT(*) AS count FROM organization_legacy_owner_partitions WHERE organization_id = ?"
       ).bind(WORKSPACE_ID3),
       env.DB.prepare(
-        "SELECT row_counts_json, migrated_at FROM organization_legacy_owner_partitions WHERE organization_id = ? ORDER BY source_label"
+        "SELECT legacy_owner_id, row_counts_json, migrated_at FROM organization_legacy_owner_partitions WHERE organization_id = ? ORDER BY source_label"
       ).bind(WORKSPACE_ID3),
       env.DB.prepare(
         "SELECT COUNT(DISTINCT audit.target_id) AS count FROM admin_audit_events audit WHERE audit.owner_id = ? AND audit.event_type = 'project.deleted' AND audit.target_type = 'project' AND audit.created_at >= (SELECT MAX(migrated_at) FROM organization_legacy_owner_partitions WHERE organization_id = ?) AND NOT EXISTS (SELECT 1 FROM projects current WHERE current.id = audit.target_id AND current.owner_id = audit.owner_id)"
@@ -8611,14 +8631,22 @@ async function getSharedWorkspaceMigrationPreview(env) {
     const shortcutCount = count(shortcutRow?.count);
     const completedPartitions = count(markerRow?.count);
     const partitionMetadata = results[OWNER_SCOPED_TABLES.length + 4]?.results ?? [];
-    const historicalProjectBaselineCount = partitionMetadata.reduce((total, marker) => {
+    const parsedProjectBaselines = partitionMetadata.map((marker) => {
       try {
         const rowCounts = JSON.parse(marker.row_counts_json ?? "{}");
-        return total + count(rowCounts.projects);
+        const projects2 = rowCounts.projects;
+        return Number.isSafeInteger(projects2) && Number(projects2) >= 0 ? Number(projects2) : null;
       } catch {
-        return total;
+        return null;
       }
-    }, 0);
+    });
+    const expectedPartitionIds = new Set(LEGACY_PARTITIONS.map((partition) => partition.id));
+    const actualPartitionIds = new Set(partitionMetadata.map((marker) => marker.legacy_owner_id));
+    const historicalProjectBaselineValid = partitionMetadata.length === LEGACY_PARTITIONS.length && actualPartitionIds.size === LEGACY_PARTITIONS.length && [...expectedPartitionIds].every((id) => actualPartitionIds.has(id)) && parsedProjectBaselines.every((value) => value !== null);
+    const historicalProjectBaselineCount = parsedProjectBaselines.reduce(
+      (total, value) => total + (value ?? 0),
+      0
+    );
     const deletionAuditRow = results[OWNER_SCOPED_TABLES.length + 5]?.results?.[0];
     const projectDeletionAuditCount = count(deletionAuditRow?.count);
     const organization = results[OWNER_SCOPED_TABLES.length + 6]?.results?.[0];
@@ -8653,6 +8681,9 @@ async function getSharedWorkspaceMigrationPreview(env) {
       notes.push("Shortcut or resource inventory rows are present and require a refreshed migration review.");
     }
     const unaccountedProjectDeletions = Math.max(0, historicalProjectBaselineCount - projectCount - projectDeletionAuditCount);
+    if (completedPartitions === 2 && !historicalProjectBaselineValid) {
+      notes.push("Historical project baseline metadata is incomplete or invalid; migration completion cannot be verified.");
+    }
     if (completedPartitions === 2 && unaccountedProjectDeletions > 0) {
       notes.push(`The consolidated project inventory is below its recorded baseline by ${unaccountedProjectDeletions} project(s) without matching project-deletion audit evidence.`);
     }
@@ -8660,7 +8691,7 @@ async function getSharedWorkspaceMigrationPreview(env) {
       (item) => item.canonicalRows >= (EXPECTED_CANONICAL_BASELINE[item.table] ?? 0)
     );
     const migrationComplete = Boolean(
-      completedPartitions === 2 && legacyRows === 0 && canonicalRows >= controlPlaneRows && unexpectedRows === 0 && canonicalBaselinePreserved && controlPlaneRows === 7 && projects.length === projectCount && unaccountedProjectDeletions === 0
+      completedPartitions === 2 && historicalProjectBaselineValid && legacyRows === 0 && canonicalRows >= controlPlaneRows && unexpectedRows === 0 && canonicalBaselinePreserved && controlPlaneRows === 7 && projects.length === projectCount && unaccountedProjectDeletions === 0
     );
     if (completedPartitions === 2 && !migrationComplete) {
       if (projects.length !== projectCount) {
@@ -8688,6 +8719,7 @@ async function getSharedWorkspaceMigrationPreview(env) {
       projects,
       duplicateNameGroups,
       historicalProjectBaselineCount,
+      historicalProjectBaselineValid,
       projectDeletionAuditCount,
       shortcutCount,
       completedPartitions,
@@ -8701,6 +8733,7 @@ async function getSharedWorkspaceMigrationPreview(env) {
       safeToApply,
       projectCount,
       historicalProjectBaselineCount,
+      historicalProjectBaselineValid,
       projectDeletionAuditCount,
       duplicateNameGroups,
       controlPlaneRows,
@@ -8721,6 +8754,7 @@ async function getSharedWorkspaceMigrationPreview(env) {
       safeToApply: false,
       projectCount: 0,
       historicalProjectBaselineCount: 0,
+      historicalProjectBaselineValid: false,
       projectDeletionAuditCount: 0,
       duplicateNameGroups: [],
       controlPlaneRows: 0,
@@ -10575,9 +10609,10 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
         agent_assignment_target_not_found: "The task or agent was not found in this account.",
         agent_not_available: "Only an available agent can receive a proposed assignment.",
         task_already_assigned: "This task already has an open agent assignment.",
-        agent_assignment_task_terminal: "Completed or cancelled tasks cannot receive new agent assignments."
+        agent_assignment_task_terminal: "Completed or cancelled tasks cannot receive new agent assignments.",
+        agent_assignment_task_blocked: "Blocked tasks must be unblocked before they can receive an agent assignment."
       };
-      return json({ error: messages[code] ?? "The task assignment could not be created." }, code === "task_already_assigned" ? 409 : 400);
+      return json({ error: messages[code] ?? "The task assignment could not be created." }, code === "task_already_assigned" || code === "agent_assignment_task_blocked" ? 409 : 400);
     }
   }
   const assignmentMatch = path.match(/^\/api\/agent-assignments\/([\w-]+)$/);
