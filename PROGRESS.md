@@ -28,13 +28,29 @@
 - Auth model for local testing (from src/cloudflare-access-session.ts): cookie `xuq_cloudflare_session` = base64url(32 random bytes); DB rows needed: `cloudflare_access_sessions` (sha256 hash), `organization_memberships` (org `xuq-central-command-center`, active, role), `organization_external_identities` (provider `cloudflare_access`, active, `verified_at` fresh), `organizations` (active).
 - Constraint: membership recheck fires when `verified_at` older than 60s and calls Cloudflare API; without `CLOUDFLARE_ACCOUNT_ID`/`CLOUDFLARE_MEMBERSHIP_API_TOKEN` it returns unavailable → session rejected. **Mitigation:** keep `verified_at` fresh (touch before/during test bursts).
 
+## Progress log
+
+### 2026-12-21 (post-resume session)
+
+1. ✅ Re-verified repair batch (4 commits, 666/666 suite, 3 citation mismatches confirmed as matrix-only errors).
+2. ✅ Built reproducible local runtime harness (`scripts/local-runtime/bootstrap.sh|touch.sh|smoke.sh`):
+   - `wrangler dev` on 127.0.0.1:8791; migrations applied via `wrangler d1 migrations apply --local` (42 migrations).
+   - Seeded canonical org + owner/operator identities/sessions + legacy partition-B control-plane fixture.
+   - Applied shared-workspace consolidation **through the real authenticated API** (preview → fingerprint → apply) → status `complete`.
+   - Smoke battery: **18/18 read endpoints 200**; role enforcement verified (operator read 200; `/api/admin` 403 `administrator_required`; owner-only bootstrap 403 `owner_required`; no session 401).
+3. ✅ **Found + fixed a real production defect via runtime evidence** (commit `29f806bc`):
+   - `POST/PATCH /api/tasks` with missing or whitespace-only `workspace_id` sent `''` → aborted on real-D1 `tasks_workspace_owner` triggers (`D1_ERROR: task workspace owner mismatch`). Mock-DB tests could not catch this.
+   - Fixed all 3 task-route sites to normalize to SQL NULL; regression test added; runtime-verified 201/200 with `workspace_id: null`.
+   - Also fixed latent `tsc` error in `workspace-route-policy.ts` (typed `ROLE_HIERARCHY` as `Record<string, number>`).
+   - Suite now **667/667**, typecheck clean.
+4. ⚠️ Constraint learned: owner-scoped tables + append-only event tables make scratch-DB pollution permanent; any stray row with a non-canonical `owner_id` flips migration status to `blocked`. All test writes must go through the API (which binds the canonical owner) — never raw CLI inserts with arbitrary owner ids. Recovery = wipe `.wrangler/state` + re-bootstrap.
+
 ## Next steps (in order)
 
-1. Restart `wrangler dev` (port 8791), seed local D1 with org/membership/identity/session.
-2. Authenticated smoke test: `/api/health`, `/api/tasks`, `/api/notifications`, route-policy 403s.
-3. Begin Phase 2 batch 1: per-capability verification records for Command and Control (IDs 1–12) + Ecosystem Management (13–24), starting with code-level acceptance-criteria checks.
-4. Fix the 3 matrix citation errors in the same doc batch.
-5. Commit doc/ledger updates in logical batches (local commits authorized; no PR merges/deploys).
+1. Begin Phase 2 batch 1: per-capability verification records for Command and Control (IDs 1–12) + Ecosystem Management (13–24): code-level acceptance-criteria checks + runtime probes where applicable.
+2. Fix the 3 matrix citation errors (#70, #113, #210) in the same doc batch.
+3. Continue domain batches; runtime-probe write paths carefully (API-only writes; watch append-only tables).
+4. Commit doc/ledger updates in logical batches (local commits authorized; no PR merges/deploys).
 
 ## Authorization guardrails (unchanged)
 
