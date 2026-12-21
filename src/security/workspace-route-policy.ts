@@ -5,6 +5,17 @@ export interface WorkspaceRouteDecision {
   reason: "allowed" | "read_only_role" | "administrator_required" | "owner_required";
 }
 
+const ROLE_HIERARCHY = {
+  viewer: 1,
+  operator: 2,
+  administrator: 3,
+  owner: 4,
+};
+
+const roleValue = (role: string): number => {
+  return ROLE_HIERARCHY[role] || 0;
+}
+
 const isReadMethod = (method: string): boolean =>
   ["GET", "HEAD", "OPTIONS"].includes(method.toUpperCase());
 
@@ -32,6 +43,7 @@ const isOwnerOnlyOperation = (method: string, path: string): boolean => {
   if (/^\/api\/agent-versions\/[^/]+\/restore$/.test(path) && !isReadMethod(verb)) return true;
   if (/^\/api\/agent-permissions\/[^/]+$/.test(path) && !isReadMethod(verb)) return true;
   if (/^\/api\/agent-recovery-cases\/[^/]+$/.test(path) && !isReadMethod(verb)) return true;
+  if (/^\/api\/notifications\/[^/]+\/archive$/.test(path) && verb !== "GET") return true;
   return false;
 };
 
@@ -128,20 +140,47 @@ export function authorizeWorkspaceRoute(
   role: WorkspaceRole
 ): WorkspaceRouteDecision {
   if (method.toUpperCase() === "OPTIONS") return { allowed: true, reason: "allowed" };
-  if (role === "owner") return { allowed: true, reason: "allowed" };
+
+  const roleLvl = roleValue(role);
 
   if (isOwnerOnlyOperation(method, path)) {
-    return { allowed: false, reason: "owner_required" };
+    return { allowed: roleLvl >= ROLE_HIERARCHY['owner'], reason: "owner_required" };
   }
 
   if (isAdministratorOperation(method, path)) {
-    return role === "administrator"
+    return roleLvl >= ROLE_HIERARCHY['administrator']
       ? { allowed: true, reason: "allowed" }
       : { allowed: false, reason: "administrator_required" };
   }
 
-  if (isReadMethod(method) || isViewerAllowedOperation(method, path)) return { allowed: true, reason: "allowed" };
-  if (role === "viewer") return { allowed: false, reason: "read_only_role" };
-  if (isOperatorAllowedOperation(method, path)) return { allowed: true, reason: "allowed" };
+  // Read methods (GET, HEAD, OPTIONS) are allowed for all roles including viewers
+  if (isReadMethod(method)) {
+    return { allowed: true, reason: "allowed" };
+  }
+  
+  // Viewer allowed operations (specific POST endpoints) are allowed for viewers and higher
+  if (isViewerAllowedOperation(method, path)) {
+    if (roleLvl >= ROLE_HIERARCHY['viewer']) {
+      return { allowed: true, reason: "allowed" };
+    }
+    return { allowed: false, reason: "read_only_role" };
+  }
+  
+  // For mutation operations (non-read), check operator permissions
+  if (isOperatorAllowedOperation(method, path)) {
+    if (roleLvl >= ROLE_HIERARCHY['operator']) {
+      return { allowed: true, reason: "allowed" };
+    }
+    return { allowed: false, reason: "read_only_role" };
+  }
+  
+  // If we reach here, it's an unclassified mutation route: fail closed for every
+  // non-owner role. Owners retain full access to classified and unclassified routes.
+  if (roleLvl >= ROLE_HIERARCHY['owner']) {
+    return { allowed: true, reason: "allowed" };
+  }
+  if (role === "viewer") {
+    return { allowed: false, reason: "read_only_role" };
+  }
   return { allowed: false, reason: "owner_required" };
 }
