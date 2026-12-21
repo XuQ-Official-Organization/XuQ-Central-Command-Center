@@ -214,3 +214,29 @@ test("Task Engine API and UI are owner-scoped, auditable, and do not execute tas
   assert.match(html, /id="task-dialog"/);
   assert.doesNotMatch(api, /executeTask|dispatchAgent|runAutomation/);
 });
+
+
+test("Task Engine refuses to queue a manual run for a blocked task before writing", async () => {
+  let source = await readFile(new URL("../src/operations/task-service.ts", import.meta.url), "utf8");
+  source = source.replace('import { ownsProject } from "../db";', "const ownsProject = async () => true;");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const service = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+  let writes = 0;
+  const DB = {
+    prepare() {
+      return {
+        bind() { return this; },
+        first: async () => ({ id: "task-blocked", status: "blocked" }),
+        all: async () => ({ results: [] })
+      };
+    },
+    batch: async () => { writes += 1; throw new Error("blocked task must not write"); }
+  };
+  await assert.rejects(
+    service.createManualTaskRun({ DB }, "owner-1", "actor-1", "task-blocked", "blocked-run-key"),
+    /task_run_task_blocked/
+  );
+  assert.equal(writes, 0);
+});
