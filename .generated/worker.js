@@ -12488,7 +12488,7 @@ function authorizeWorkspaceRoute(method, path, role) {
 __name(authorizeWorkspaceRoute, "authorizeWorkspaceRoute");
 
 // src/index.ts
-import indexHtml from "./75b4ac1b2dd5d2a6f28e2f79cbdc5ece086a4cec-index.html";
+import indexHtml from "./c7aa0fc95795de9acff0267a19844a0d10625ca3-index.html";
 import invitationHtml from "./7f62181a95133290350618ac47755da131ae01b7-invitation.html";
 import invitationJs from "./b37b0b70559efaf6a4ba7b869258d40bf379736c-invitation.js.txt";
 import appJs from "./a0d50f8c6bb9510a2f5ceed4b2aa04a775db0192-app.js.txt";
