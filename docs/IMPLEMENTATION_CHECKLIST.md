@@ -1,3 +1,27 @@
+# Current verified continuation — 2026-12-21 (test-suite repair)
+
+This section supersedes older candidate snapshots below for test-suite status. It records local repository work only; no merge, deployment, staging/production write, migration, settings/secrets change, paid AI activation, or external MCP execution was performed.
+
+## Test-suite repair (complete)
+
+- **Before:** `bun test` → 586 pass / 80 fail (666 total, 87 files), Bun v1.4.4.
+- **After:** `bun test` → **666 pass / 0 fail** (666 total, 87 files).
+- **Root cause 1 — test harness:** 11 harnesses loaded transpiled TypeScript via `import("data:text/javascript;base64,..." + "#" + counter)`. Bun v1.4.4 `bun test` throws `Base64DecodeError` for any `data:` module URL carrying a `#fragment` (proven with isolated probes; fragmentless data URLs and plain `bun run` are unaffected). Fixed by writing each transpiled module to a unique temp `.mjs` file and importing by `pathToFileURL`, with an internal per-file sequence counter so every `load()` still yields a fresh module instance (commit `8e470555`).
+- **Root cause 2 — route authorization:** `authorizeWorkspaceRoute` short-circuited owners to allowed, blocked viewers on viewer-allowed POSTs (notifications read/read-all, invitation accept, import preview), and lacked owner-only classification for `/api/notifications/:id/archive`. Restructured into an explicit role-hierarchy decision flow (viewer 1 < operator 2 < administrator 3 < owner 4) with fail-closed unclassified mutations for every non-owner role (commit `01db3f3b`).
+- **Failing files repaired (all now green):** workspace-route-policy 16/16, notification-service 18/18, auth 7/7, github-oauth 10/10, shared-workspace-migration 7/7, announcement-service 7/7, project-deletion 6/6, cloudflare-access-session 5/5, cloudflare-account-membership 5/5, cloudflare-account-membership-integration 3/3, security-event-correlation 8/8.
+- **Commits:** `8e470555` (test harness), `01db3f3b` (route policy fix), `a20b254b` (matrix doc refresh).
+- **No production mutations:** all work local; production Worker `xuq-central-command-center` and D1 untouched.
+
+## Remaining continuation gates (unchanged)
+
+- [ ] Capability verification: matrix still **173 Partial, 51 Unverified, 0 Verified** of 224; update rows only from inspected implementation + acceptance evidence (authenticated runtime acceptance still outstanding).
+- [ ] Reconcile remaining safe PR #168 deltas onto the current candidate; preserve newer main behavior.
+- [ ] Route-by-route tenant isolation and multi-role authorization acceptance in an authenticated browser session.
+- [ ] Read-only re-verification of Cloudflare account, Worker, routes, bindings, D1 identity and migration ledger before any release discussion.
+- [ ] Staging validation, security review, Owner acceptance, and explicit production approval remain prerequisites for any deployment.
+
+---
+
 # Current verified continuation — 2026-12-11 (PR #172 integration candidate)
 
 This section supersedes older candidate snapshots below. It records repository-candidate evidence only; it is not a production deployment or release approval.
