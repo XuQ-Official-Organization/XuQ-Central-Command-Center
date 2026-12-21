@@ -95,6 +95,7 @@ export async function createManualTaskRun(
   ).bind(taskId, ownerId).first<{ id: string; status: TaskStatus }>();
   if (!task) throw new Error("task_run_task_not_found");
   if (task.status === "completed" || task.status === "cancelled") throw new Error("task_run_task_terminal");
+  if (task.status === "blocked") throw new Error("task_run_task_blocked");
   const suppliedKey = idempotencyKey?.trim() || null;
   if (suppliedKey && suppliedKey.length > 128) throw new Error("task_run_idempotency_invalid");
   if (suppliedKey) {
