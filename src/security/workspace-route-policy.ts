@@ -5,7 +5,7 @@ export interface WorkspaceRouteDecision {
   reason: "allowed" | "read_only_role" | "administrator_required" | "owner_required";
 }
 
-const ROLE_HIERARCHY = {
+const ROLE_HIERARCHY: Record<string, number> = {
   viewer: 1,
   operator: 2,
   administrator: 3,

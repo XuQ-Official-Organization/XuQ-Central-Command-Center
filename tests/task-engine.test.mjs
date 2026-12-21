@@ -214,3 +214,18 @@ test("Task Engine API and UI are owner-scoped, auditable, and do not execute tas
   assert.match(html, /id="task-dialog"/);
   assert.doesNotMatch(api, /executeTask|dispatchAgent|runAutomation/);
 });
+
+test("task routes normalize missing or whitespace-only workspace selections to SQL NULL", async () => {
+  // Runtime regression: an empty-string workspace_id aborts on real D1 via the
+  // tasks_workspace_owner_insert/update triggers even though mock-database tests
+  // pass. Every task-route workspace selection must normalize to SQL NULL.
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  assert.ok(api.includes("const workspaceIdValue = cleanText(body.workspace_id, 128);"));
+  assert.ok(api.includes("const workspaceId = workspaceIdValue === \"\" ? null : workspaceIdValue;"));
+  assert.ok(api.includes("const templateWorkspaceValue = cleanText(body.workspace_id, 128);"));
+  assert.ok(api.includes("const workspaceId = templateWorkspaceValue === \"\" ? null : templateWorkspaceValue;"));
+  assert.ok(api.includes("const updateWorkspaceValue = cleanText(body.workspace_id, 128);"));
+  assert.ok(api.includes("input.workspaceId = updateWorkspaceValue === \"\" ? null : updateWorkspaceValue;"));
+  // The buggy partial-normalization pattern must not return for any task route.
+  assert.doesNotMatch(api, /body\.workspace_id === null \|\| body\.workspace_id === "" \? null : cleanText\(body\.workspace_id, 128\)/);
+});

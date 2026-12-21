@@ -480,7 +480,11 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid task request is required." }, 400);
     const priority = cleanText(body.priority, 20) as TaskPriority;
-    const workspaceId = body.workspace_id === null || body.workspace_id === "" ? null : cleanText(body.workspace_id, 128);
+    // Normalize missing, null, empty, and whitespace-only workspace selections to
+    // SQL NULL. An empty-string workspace_id would violate the tasks workspace
+    // owner-match trigger on real D1 even though mock-database tests pass.
+    const workspaceIdValue = cleanText(body.workspace_id, 128);
+    const workspaceId = workspaceIdValue === "" ? null : workspaceIdValue;
     const dueValue = body.due_at === null || body.due_at === "" ? null : cleanText(body.due_at, 40);
     let dueAt: string | null = null;
     if (dueValue) {
@@ -555,8 +559,8 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
   if (taskTemplateCreateMatch && request.method === "POST") {
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid workspace selection is required." }, 400);
-    const workspaceId = body.workspace_id === null || body.workspace_id === "" || body.workspace_id === undefined
-      ? null : cleanText(body.workspace_id, 128);
+    const templateWorkspaceValue = cleanText(body.workspace_id, 128);
+    const workspaceId = templateWorkspaceValue === "" ? null : templateWorkspaceValue;
     try {
       const task = await createTaskFromTemplate(env, ownerId, actorSubject, taskTemplateCreateMatch[1], workspaceId);
       return json({ task }, 201);
@@ -724,7 +728,10 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     if ("description" in body) input.description = cleanText(body.description, 4001);
     if ("priority" in body) input.priority = cleanText(body.priority, 20) as TaskPriority;
     if ("status" in body) input.status = cleanText(body.status, 30) as TaskStatus;
-    if ("workspace_id" in body) input.workspaceId = body.workspace_id === null || body.workspace_id === "" ? null : cleanText(body.workspace_id, 128);
+    if ("workspace_id" in body) {
+      const updateWorkspaceValue = cleanText(body.workspace_id, 128);
+      input.workspaceId = updateWorkspaceValue === "" ? null : updateWorkspaceValue;
+    }
     if ("due_at" in body) {
       const dueValue = body.due_at === null || body.due_at === "" ? null : cleanText(body.due_at, 40);
       if (dueValue) {
