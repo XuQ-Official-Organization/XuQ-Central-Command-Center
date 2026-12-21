@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile, unlink } from "node:fs/promises";
 import ts from "typescript";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 
 let instance = 0;
 const load = async () => {
@@ -9,7 +11,18 @@ const load = async () => {
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
   }).outputText;
-  return import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64") + "#" + (++instance));
+  
+  // Write to temporary file instead of using data URL
+  const tempFile = join(tmpdir(), `workspace-route-policy-test-${++instance}.mjs`);
+  await writeFile(tempFile, compiled, 'utf8');
+  
+  try {
+    const module = await import(tempFile);
+    return module;
+  } finally {
+    // Clean up the temporary file
+    unlink(tempFile).catch(() => {});
+  }
 };
 
 const routeCases = [
