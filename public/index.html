@@ -475,6 +475,22 @@
           <div id="provider-cost-summary" class="integration-summary"></div>
           <div id="provider-cost-list" class="integration-list"></div>
         </section>
+        <section class="integration-block" aria-labelledby="provider-rate-limits-title">
+          <div class="integration-block-heading"><div><h3 id="provider-rate-limits-title">Rate limits</h3><p>Record point-in-time provider rate-limit observations (posted limit vs observed peak). Live provider-side telemetry remains owner-gated; nothing here enforces or consumes limits.</p></div></div>
+          <form id="provider-rate-limit-form" class="agent-governance-form">
+            <h4>Record observation</h4>
+            <label>Provider key<input name="provider_key" maxlength="64" required placeholder="e.g. anthropic, openai"></label>
+            <label>Limit key<input name="limit_key" maxlength="80" required placeholder="e.g. requests_per_minute"></label>
+            <label>Limit value<input name="limit_value" type="number" min="0.000001" step="any" required></label>
+            <label>Observed peak<input name="observed_peak" type="number" min="0" step="any" placeholder="0"></label>
+            <label>Unit<input name="unit" maxlength="40" placeholder="e.g. req/min"></label>
+            <label>Rate limit period<input name="rate_limit_period" maxlength="20" required placeholder="e.g. 2026-12"></label>
+            <button class="secondary-button" type="submit">Record observation</button>
+          </form>
+          <p id="provider-rate-limit-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="provider-rate-limit-summary" class="integration-summary"></div>
+          <div id="provider-rate-limit-list" class="integration-list"></div>
+        </section>
         <div class="workforce-boundary"><strong>Paid AI disabled · Model execution disabled · Budget $0</strong><span>Credentials are encrypted at rest. Connections remain unverified until an approved health-check workflow exists. Model profiles and routing rules are configuration only; no inference, fallback, or paid provider request is performed.</span></div>
         <div id="ai-providers-summary" class="integration-summary">
           <div class="integration-summary-card"><span>PROVIDERS</span><strong>—</strong></div>

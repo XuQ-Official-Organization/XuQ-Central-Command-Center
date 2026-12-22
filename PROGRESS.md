@@ -183,7 +183,11 @@ All work on branch **`integration/eo004-verification-rebase`** (17+ commits ahea
 
 ## Next steps (continued)
 
-1. **Phase 3 implementation continues** — next: #126 Rate Limit Monitoring, then #127, #128–129, #138–139, #149–152, #155–164 subset (27 rows remain). Established pattern per slice: migration NN + service + routes + route policy + UI block (test-enforced wiring) + tests + probe script + matrix/counts sync + ledger + commit + bundle re-export.
+16. #126 Rate Limit Monitoring COMPLETE (migration 0056, 750/750, peak-vs-limit runtime-verified, matrix 196/28).
+
+## Next steps (continued)
+
+1. **Phase 3 implementation continues** — next: #127 Credential Governance, then #128–129, #138–139, #149–152, #155–164 subset (26 rows remain). Established pattern per slice: migration NN + service + routes + route policy + UI block (test-enforced wiring) + tests + probe script + matrix/counts sync + ledger + commit + bundle re-export.
 2. Owner/infra-gated (cannot proceed without them): branch publication (push credentials), PR reviews/merges (#180–182 + new), migration 0043+ production D1 acceptance, live provider credentials, production deployment approvals.
 3. Keep matrix/checklist/ledger synced every batch; integrity test enforces counts.
 4. Re-export bundle/patches after each milestone so the coordinator can reconcile.

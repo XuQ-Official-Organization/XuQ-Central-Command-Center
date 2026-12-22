@@ -68,6 +68,7 @@ import { createRecoveryCase, listRecoveryCases, listRecoveryCaseEvents, updateRe
 import type { RecoveryCaseStatus, RecoveryFailureClass } from "./operations/recovery-service";
 import { listProviderUsage, recordProviderUsageObservation } from "./operations/usage-service";
 import { listProviderCosts, recordProviderCost } from "./operations/provider-cost-service";
+import { listProviderRateLimits, recordProviderRateLimitObservation } from "./operations/rate-limit-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -3314,6 +3315,52 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         provider_cost_connection_not_found: "The connection was not found in this workspace."
       };
       return json({ error: messages[code] ?? "The cost record could not be recorded." }, code === "provider_cost_connection_not_found" ? 404 : 400);
+    }
+  }
+
+  // Rate Limit Monitoring (capability #126): owner-scoped point-in-time
+  // provider rate-limit observations. Mutations are operator-and-above per the
+  // shared workspace route policy. Nothing here enforces or consumes limits.
+  if (path === "/api/provider-rate-limits" && request.method === "GET") {
+    try {
+      return json(await listProviderRateLimits(env, ownerId, {
+        providerKey: url.searchParams.get("provider_key"),
+        rateLimitPeriod: url.searchParams.get("period"),
+        limit: Number(url.searchParams.get("limit") ?? 100)
+      }));
+    } catch {
+      return json({ error: "The rate limit register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/provider-rate-limits" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid rate limit observation is required." }, 400);
+    try {
+      const observation = await recordProviderRateLimitObservation(env, ownerId, actorSubject, {
+        providerKey: cleanText(body.provider_key, 65),
+        connectionId: body.connection_id === null || body.connection_id === "" ? null : cleanText(body.connection_id, 129),
+        limitKey: cleanText(body.limit_key, 81),
+        limitValue: Number(body.limit_value),
+        observedPeak: body.observed_peak === undefined || body.observed_peak === "" ? undefined : Number(body.observed_peak),
+        unit: cleanText(body.unit, 41),
+        rateLimitPeriod: cleanText(body.rate_limit_period, 21),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ observation }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        rate_limit_provider_invalid: "A provider key of 2–64 characters is required.",
+        rate_limit_key_invalid: "A limit key of 1–80 characters is required.",
+        rate_limit_value_invalid: "The limit value must be a positive number.",
+        rate_limit_peak_invalid: "The observed peak must be a non-negative number.",
+        rate_limit_unit_invalid: "The unit must be 40 characters or fewer.",
+        rate_limit_period_invalid: "A rate limit period of 1–20 characters is required.",
+        rate_limit_notes_invalid: "The notes must be 500 characters or fewer.",
+        rate_limit_connection_invalid: "The connection reference is invalid.",
+        rate_limit_connection_not_found: "The connection was not found in this workspace."
+      };
+      return json({ error: messages[code] ?? "The rate limit observation could not be recorded." }, code === "rate_limit_connection_not_found" ? 404 : 400);
     }
   }
 

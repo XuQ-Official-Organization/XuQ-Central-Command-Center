@@ -728,3 +728,13 @@ Script-hardening notes recorded during the run: the pre-flow API cleanup require
 - **Tests**: `tests/provider-cost-tracking.test.mjs` (5 tests); suite **745/745** node+bun, typecheck clean, citation audit 224/224.
 - **Runtime**: cost recording 201; negative amount 400; register aggregates USD 8.25 anthropic.
 - **Matrix**: row #125 filled; counts synced to **195 Partial / 29 Unverified**. Live provider-side billing collection remains owner-gated.
+
+### #126 Rate Limit Monitoring — COMPLETE vertical slice (2026-12-22)
+
+- **Migration 0056**: owner-scoped immutable `provider_rate_limit_observations` (optional owner-match connection FK with SET NULL, positive limit / non-negative peak CHECKs, immutability + retention triggers); full 56-migration chain validated.
+- **Service**: validated recording with optional owner-checked connection linkage; owner-scoped parameterized filters with per-provider counts; nothing enforces or consumes limits.
+- **Routes**: `GET/POST /api/provider-rate-limits`; mutations operator-and-above per route policy.
+- **UI**: Rate limits block in the AI Providers section (observation form + register with peak-vs-limit percentage), escaped rendering, bundle parity, browser syntax checked.
+- **Tests**: `tests/rate-limit-monitoring.test.mjs` (5 tests); suite **750/750** node+bun, typecheck clean (one exactOptionalPropertyTypes fix), citation audit 224/224.
+- **Runtime**: 85/100 req/min recording 201; zero limit 400; register displays peak 85/100.
+- **Matrix**: row #126 filled; counts synced to **196 Partial / 28 Unverified**. Live provider-side telemetry remains owner-gated.

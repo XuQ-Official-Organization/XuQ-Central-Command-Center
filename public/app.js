@@ -2094,6 +2094,7 @@ const filterAutomation = () => {
 const loadAIProviders = async () => {
   loadProviderUsage();
   loadProviderCosts();
+  loadProviderRateLimits();
   const notice = $("#ai-providers-notice");
   try {
     const result = await api("/api/ai-providers");
@@ -4854,6 +4855,44 @@ $("#provider-cost-form").addEventListener("submit", async (event) => {
   } catch (error) {
     notice.hidden = false;
     notice.textContent = error.message || "The cost record could not be recorded.";
+  } finally { button.disabled = false; }
+});
+const loadProviderRateLimits = async () => {
+  const notice = $("#provider-rate-limit-notice"); const list = $("#provider-rate-limit-list"); const summary = $("#provider-rate-limit-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/provider-rate-limits?limit=100");
+    const totals = data.totals || { observation_count: 0, by_provider: [] };
+    const items = Array.isArray(data.observations) ? data.observations : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No rate limit observations recorded yet. Record the first observation above."; }
+    const providerText = totals.by_provider.map((row) => row.provider_key + " (" + row.observation_count + ")").join(" · ") || "none";
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + totals.observation_count + ' observation' + (totals.observation_count === 1 ? "" : "s") + ' in view</strong><small>by provider: ' + escapeHtml(providerText) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const peak = Number(item.observed_peak ?? 0);
+      const limitValue = Number(item.limit_value ?? 0);
+      const pct = limitValue > 0 ? Math.round((peak / limitValue) * 1000) / 10 : null;
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.provider_key || "")) + ' · ' + escapeHtml(String(item.limit_key || "")) + '</strong><small>limit ' + escapeHtml(String(item.limit_value)) + (item.unit ? ' ' + escapeHtml(String(item.unit)) : '') + ' · peak ' + escapeHtml(String(item.observed_peak)) + (pct !== null ? ' (' + escapeHtml(String(pct)) + '% of limit)' : '') + ' · ' + escapeHtml(String(item.rate_limit_period || "")) + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + '</small></div></article>';
+    }).join("") || '<p class="integration-empty">No rate limit observations recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The rate limit register could not be loaded.";
+  }
+};
+$("#provider-rate-limit-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#provider-rate-limit-notice");
+  button.disabled = true;
+  try {
+    await api("/api/provider-rate-limits", { method: "POST", body: JSON.stringify({ provider_key: data.provider_key, limit_key: data.limit_key, limit_value: data.limit_value, observed_peak: data.observed_peak, unit: data.unit, rate_limit_period: data.rate_limit_period }) });
+    form.reset();
+    notice.hidden = true;
+    await loadProviderRateLimits();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The rate limit observation could not be recorded.";
   } finally { button.disabled = false; }
 });
 const loadTechDebt = async () => {
