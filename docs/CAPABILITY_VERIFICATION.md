@@ -789,3 +789,14 @@ Matrix row #127 was already **Partial** (provider credential lifecycle APIs with
 - **Tests**: `tests/integration-version-tracking.test.mjs` (6 tests); suite **778/778** node+bun, typecheck clean, citation audit 224/224.
 - **Runtime**: create 201 → PATCH superseded 200 → invalid status 400; events `created` + `status_changed` in order.
 - **Matrix**: row #139 filled; counts synced to **200 Partial / 24 Unverified**.
+
+### #149 Predictive Risk Indicators — COMPLETE vertical slice (2026-12-22)
+
+- **No migration needed**: deterministic, read-only aggregation over the five existing owner-scoped registers (open critical knowledge gaps, open blocked execution recoveries, open unavailable integration failures, capacity observations at/above 90% of limit, down/attention health observations). Migration chain remains 61.
+- **Service**: `getRiskIndicators` — one owner-scoped COUNT query per indicator with documented risk predicates and deterministic severity thresholds; explicitly current-state signals, **not forecasts**; no model inference, nothing fabricated.
+- **Route**: `GET /api/analytics/risk-indicators` (read-only; no mutation route or policy entry exists — asserted in tests).
+- **UI**: Risk indicators block in the Analytics section (active-indicator summary + per-indicator register), escaped rendering, bundle parity, browser syntax checked.
+- **Runtime defect found and fixed**: the capacity predicate initially referenced `observed_peak` (a #126 column) instead of the capacity table's `used_value` — the runtime probe surfaced the 500 catch-all; fixed and verified.
+- **Tests**: `tests/risk-indicators.test.mjs` (3 tests); suite **781/781** node+bun, typecheck clean, citation audit 224/224.
+- **Runtime**: 5 indicators returned, 1 active — capacity over-threshold `elevated` from probe data; all others `clear`.
+- **Matrix**: row #149 filled; counts synced to **201 Partial / 23 Unverified**.

@@ -79,6 +79,7 @@ import { createIntegrationRecoveryCase, listIntegrationRecoveryCases, listIntegr
 import type { IntegrationFailureClass, IntegrationRecoveryStatus } from "./operations/integration-recovery-service";
 import { createIntegrationVersionRecord, listIntegrationVersionRecords, listIntegrationVersionEvents, updateIntegrationVersionStatus } from "./operations/integration-version-service";
 import type { IntegrationVersionStatus } from "./operations/integration-version-service";
+import { getRiskIndicators } from "./operations/risk-indicator-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -3647,6 +3648,17 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         integration_version_update_conflict: "The version record changed in another request. Refresh and try again."
       };
       return json({ error: messages[code] ?? "The version record could not be updated." }, code === "integration_version_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Predictive Risk Indicators (capability #149): deterministic, read-only
+  // risk indicators derived from recorded operational signals. Not forecasts;
+  // no model inference is performed.
+  if (path === "/api/analytics/risk-indicators" && request.method === "GET") {
+    try {
+      return json(await getRiskIndicators(env, ownerId));
+    } catch {
+      return json({ error: "The risk indicator overview could not be loaded." }, 500);
     }
   }
 

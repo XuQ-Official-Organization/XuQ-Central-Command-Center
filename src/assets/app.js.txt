@@ -1681,6 +1681,7 @@ const renderAnalyticsSnapshots = (snapshots) => {
   }).join("") : '<div class="integration-empty">No historical snapshots yet. Capture the first snapshot to start tracking trends.</div>';
 };
 const loadAnalytics = async () => {
+  loadRiskIndicators();
   const notice = $("#analytics-notice");
   try {
     const [result, history, projectAnalytics, projectList] = await Promise.all([
@@ -5168,6 +5169,22 @@ $("#integration-version-list").addEventListener("click", async (event) => {
     button.disabled = false;
   }
 });
+const loadRiskIndicators = async () => {
+  const notice = $("#risk-indicators-notice"); const list = $("#risk-indicators-list"); const summary = $("#risk-indicators-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/analytics/risk-indicators");
+    const indicators = Array.isArray(data.indicators) ? data.indicators : [];
+    const active = Number(data.active_indicator_count || 0);
+    notice.hidden = active === 0;
+    notice.textContent = active ? active + " active risk indicator" + (active === 1 ? "" : "s") + " — review the registers below." : "";
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + active + ' active of ' + indicators.length + ' indicators</strong><small>generated ' + escapeHtml(String(data.generated_at || "")) + '</small></div></article>';
+    list.innerHTML = indicators.map((item) => '<article class="integration-row"><div><strong>' + escapeHtml(String(item.label || item.key || "")) + ' · ' + escapeHtml(String(item.count)) + '</strong><small>' + escapeHtml(String(item.severity || "clear")) + ' · source: ' + escapeHtml(String(item.source || "")) + '</small></div></article>').join("") || '<p class="integration-empty">No risk indicators configured.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The risk indicator overview could not be loaded.";
+  }
+};
 const loadTechDebt = async () => {
   const notice = $("#tech-debt-notice"); const list = $("#tech-debt-list"); const summary = $("#tech-debt-summary");
   if (!list || !summary || !notice) return;
