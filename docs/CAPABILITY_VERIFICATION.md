@@ -309,3 +309,30 @@ Runtime evidence: `scripts/local-runtime/probe-batch9.sh` → **12/12 pass**.
 
 - Conversation context contract verified: `context_type` must be `task` | `ai_office` | `orchestration_plan` with a matching canonical record; unknown context ids rejected 400. (No project context type exists by contract.)
 - `POST /api/monitoring/evaluate` runs health evaluation and best-effort alert routing without mutating incident state.
+
+---
+
+## Batch 10 — AI Providers (119–130)
+
+Runtime evidence: `scripts/local-runtime/probe-batch10.sh` → **8/8 pass**. #124/#125/#126/#128/#129 recorded as genuinely unimplemented (inventory scan; Phase 3 queue).
+
+| ID | Capability | Impl | Tested | CodeVer | RuntimeVer (local) | ProdAccepted |
+|---:|---|:--:|:--:|:--:|:--:|:--:|
+| 119 | Provider Registry | ✓ | ✓ | ✓ | ✓ (definitions + connection rejection) | ✗ owner gate |
+| 120 | Model Discovery | ✓ | ✓ | ✓ | ✓ (static definitions + owner-scoped profiles) | ✗ owner gate |
+| 121 | Model Capability Comparison | ✓ | ✓ | ✓ | ✓ (approval gate on writes) | ✗ owner gate |
+| 122 | Provider Health Monitoring | ✓ | ✓ | ✓ | ✓ (overview + verify gate) | ✗ owner gate |
+| 123 | Model Routing | ✓ | ✓ | ✓ | ✓ (approval gate + preview 404) | ✗ owner gate |
+| 124 | Usage Monitoring | ✗ | — | — | — | — |
+| 125 | Cost Tracking | ✗ | — | — | — | — |
+| 126 | Rate Limit Monitoring | ✗ | — | — | — | — |
+| 127 | Credential Governance | ✓ | ✓ | ✓ | ✓ (validation + delete gates) | ✗ owner gate |
+| 128 | Provider Failover | ✗ | — | — | — | — |
+| 129 | Model Evaluation | ✗ | — | — | — | — |
+| 130 | Provider Audit History | ✓ | ✓ | ✓ | ✓ (owner-scoped provider events) | ✗ owner gate |
+
+### Batch 10 notes
+
+- **Approval gate verified at runtime:** AI model-profile and routing-profile writes return 403 "No usable approval matched this exact action…" even for the Owner — the Action Policy/Execution Gate governs AI configuration writes as designed (consistent with the `security/require-approval-for-ai-mcp-config` hardening).
+- Provider mutation routes are owner-only (operator 403 verified).
+- Live provider verification requires real credentials (owner-gated); `paid_ai_enabled` remains CHECK-locked to 0.
