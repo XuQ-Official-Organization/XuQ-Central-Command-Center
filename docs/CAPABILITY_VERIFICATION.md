@@ -668,3 +668,13 @@ Script-hardening notes recorded during the run: the pre-flow API cleanup require
 - **Tests**: `tests/environment-management.test.mjs` (6 tests); suite **711/711** node+bun, typecheck clean (exactOptionalPropertyTypes fix applied), citation audit 224/224.
 - **Runtime**: create 201 → duplicate 409 → CAS deactivate 200 → invalid status 400; registry aggregates `inactive: 1, production: 1`.
 - **Matrix**: row #47 filled; counts synced to **189 Partial / 35 Unverified**. Live environment provisioning remains owner-gated.
+
+### #49 Capacity Monitoring — COMPLETE vertical slice (2026-12-22)
+
+- **Migration 0050**: owner-scoped immutable `infrastructure_capacity_observations` (resource owner-match trigger, non-negative used / positive-or-null total CHECKs, state CHECK ok/warning/critical/unknown, immutability + retention triggers); full 50-migration chain validated.
+- **Service**: validated recording; deterministic derived utilization (rounded percent + 90% threshold flag) computed on read — recorded states are never rewritten; owner-scoped newest-per-resource+metric overview with threshold counts; bounded, metric-filterable append-only history.
+- **Routes**: `GET/POST /api/infrastructure/capacity`, `GET /api/infrastructure/capacity/:resourceId`; mutations operator-and-above per route policy.
+- **UI**: Capacity block in Integrations (observation form + per-metric register with derived utilization and ABOVE-THRESHOLD surfacing + history view), escaped rendering, bundle parity, browser syntax checked.
+- **Tests**: `tests/capacity-monitoring.test.mjs` (6 tests incl. derivation boundary cases); suite **717/717** node+bun, typecheck clean, citation audit 224/224.
+- **Runtime**: 95/100 recording 201 with derived utilization 95% + above_threshold true; negative used value 400; overview threshold counts correct.
+- **Matrix**: row #49 filled; counts synced to **190 Partial / 34 Unverified**. Live provider-side metric collection remains owner-gated.

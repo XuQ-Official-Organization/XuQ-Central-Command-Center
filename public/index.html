@@ -877,6 +877,22 @@
           <div id="infra-environment-summary" class="integration-summary"></div>
           <div id="infra-environment-list" class="integration-list"></div>
         </section>
+        <section class="integration-block" aria-labelledby="infra-capacity-title">
+          <div class="integration-block-heading"><div><h3 id="infra-capacity-title">Capacity</h3><p>Record point-in-time capacity observations for discovered resources. Utilization is derived deterministically on read; recorded states stay explicit. Live provider-side metric collection remains owner-gated.</p></div></div>
+          <form id="infra-capacity-form" class="agent-governance-form">
+            <h4>Record observation</h4>
+            <label>Resource<select name="resource_id" data-infra-capacity-resource required></select></label>
+            <label>Metric key<input name="metric_key" maxlength="80" required placeholder="e.g. requests, storage, quota"></label>
+            <label>Used value<input name="used_value" type="number" min="0" step="any" required></label>
+            <label>Total value (optional)<input name="total_value" type="number" min="0.000001" step="any" placeholder="empty = unlimited"></label>
+            <label>Unit<input name="unit" maxlength="40" placeholder="e.g. req/s, GB"></label>
+            <label>State<select name="state"><option value="unknown" selected>Unknown</option><option value="ok">Ok</option><option value="warning">Warning</option><option value="critical">Critical</option></select></label>
+            <button class="secondary-button" type="submit">Record observation</button>
+          </form>
+          <p id="infra-capacity-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="infra-capacity-summary" class="integration-summary"></div>
+          <div id="infra-capacity-list" class="integration-list"></div>
+        </section>
         <section id="github-pull-requests-panel" class="integration-block" aria-labelledby="github-pull-requests-title" hidden>
           <div class="integration-block-heading"><div><h3 id="github-pull-requests-title">GitHub repository review</h3><p id="github-pull-requests-context">Read-only repository intelligence for a connected organization repository.</p></div><button id="github-pull-requests-close" class="secondary-button" type="button">Close</button></div>
           <div id="github-pull-request-controls" class="github-pull-request-controls"><label for="github-pull-request-state">Pull request state</label><select id="github-pull-request-state"><option value="open">Open</option><option value="closed">Closed</option><option value="all">All</option></select></div>

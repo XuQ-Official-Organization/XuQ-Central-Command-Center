@@ -59,6 +59,8 @@ import { getInfrastructureHealthOverview, listInfrastructureHealthHistory, recor
 import type { InfrastructureHealthState } from "./operations/infrastructure-health-service";
 import { createInfrastructureEnvironment, listInfrastructureEnvironments, updateInfrastructureEnvironment } from "./operations/environment-service";
 import type { EnvironmentStatus, EnvironmentType } from "./operations/environment-service";
+import { getInfrastructureCapacityOverview, listInfrastructureCapacityHistory, recordInfrastructureCapacityObservation } from "./operations/capacity-service";
+import type { CapacityState } from "./operations/capacity-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -3004,6 +3006,49 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       };
       return json({ error: messages[code] ?? "The environment could not be updated." }, code === "environment_update_conflict" ? 409 : 400);
     }
+  }
+
+  // Capacity Monitoring (capability #49): owner-scoped point-in-time capacity
+  // observations with deterministic derived utilization. Mutations are
+  // operator-and-above per the shared workspace route policy.
+  if (path === "/api/infrastructure/capacity" && request.method === "GET") {
+    try {
+      return json(await getInfrastructureCapacityOverview(env, ownerId));
+    } catch {
+      return json({ error: "The capacity overview could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/infrastructure/capacity" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid capacity observation is required." }, 400);
+    try {
+      const observation = await recordInfrastructureCapacityObservation(env, ownerId, actorSubject, {
+        resourceId: cleanText(body.resource_id, 128),
+        metricKey: cleanText(body.metric_key, 81),
+        usedValue: Number(body.used_value),
+        totalValue: body.total_value === "" || body.total_value === undefined ? null : Number(body.total_value),
+        unit: cleanText(body.unit, 41),
+        state: (cleanText(body.state, 10) || "unknown") as CapacityState
+      });
+      return json({ observation }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        capacity_resource_invalid: "Choose a resource.",
+        capacity_metric_invalid: "A metric key of 1–80 characters is required.",
+        capacity_used_invalid: "The used value must be a non-negative number.",
+        capacity_total_invalid: "The total value must be a positive number when provided.",
+        capacity_unit_invalid: "The unit must be 40 characters or fewer.",
+        capacity_state_invalid: "Choose a supported capacity state.",
+        capacity_resource_not_found: "The resource was not found in this workspace."
+      };
+      return json({ error: messages[code] ?? "The capacity observation could not be recorded." }, code === "capacity_resource_not_found" ? 404 : 400);
+    }
+  }
+  const capacityHistoryMatch = path.match(/^\/api\/infrastructure\/capacity\/([\w-]+)$/);
+  if (capacityHistoryMatch && request.method === "GET") {
+    const history = await listInfrastructureCapacityHistory(env, ownerId, capacityHistoryMatch[1]!, url.searchParams.get("metric_key"), Number(url.searchParams.get("limit") ?? 50));
+    return json({ history });
   }
 
   if (request.method === "POST" && path === "/api/provider-connections") {

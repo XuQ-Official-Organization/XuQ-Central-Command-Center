@@ -700,6 +700,7 @@ const loadIntegrations = async (append = false) => {
   loadInfraDeployments();
   loadInfraHealth();
   loadInfraEnvironments();
+  loadInfraCapacity();
   try {
     const offset = append ? state.resourceOffset : 0;
     const [providersResult, connectionsResult, resourcesResult, syncResult, auditResult] = await Promise.allSettled([
@@ -4304,7 +4305,7 @@ const loadInfraDependencies = async () => {
     const data = await api("/api/infrastructure/dependencies");
     const nodes = Array.isArray(data.nodes) ? data.nodes : [];
     const edges = Array.isArray(data.edges) ? data.edges : [];
-    for (const attr of ["data-infra-source", "data-infra-target", "data-config-baseline-resource", "data-config-drift-resource", "data-infra-deployment-resource", "data-infra-health-resource"]) {
+    for (const attr of ["data-infra-source", "data-infra-target", "data-config-baseline-resource", "data-config-drift-resource", "data-infra-deployment-resource", "data-infra-health-resource", "data-infra-capacity-resource"]) {
       const select = document.querySelector("[" + attr + "]");
       if (!select) continue;
       const previous = select.value;
@@ -4559,6 +4560,56 @@ $("#infra-environment-list").addEventListener("click", async (event) => {
     notice.hidden = false;
     notice.textContent = error.message || "The environment could not be updated.";
     button.disabled = false;
+  }
+});
+const loadInfraCapacity = async () => {
+  const notice = $("#infra-capacity-notice"); const list = $("#infra-capacity-list"); const summary = $("#infra-capacity-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/infrastructure/capacity");
+    const counts = data.counts || { metrics_observed: 0, by_state: {}, threshold_exceeded: 0, total_observations: 0 };
+    const items = Array.isArray(data.observations) ? data.observations : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No capacity observations recorded yet. Record the first observation above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.metrics_observed + ' metric' + (counts.metrics_observed === 1 ? "" : "s") + ' observed</strong><small>ok ' + (counts.by_state.ok || 0) + ' · warning ' + (counts.by_state.warning || 0) + ' · critical ' + (counts.by_state.critical || 0) + ' · unknown ' + (counts.by_state.unknown || 0) + ' · ' + counts.threshold_exceeded + ' at/above 90% · ' + counts.total_observations + ' total observations</small></div></article>';
+    list.innerHTML = items.map((item) => '<article class="integration-row"><div><strong>' + escapeHtml(String(item.display_name || item.resource_id || "")) + ' · ' + escapeHtml(String(item.metric_key || "")) + '</strong><small>' + escapeHtml(String(item.state || "unknown")) + ' · ' + escapeHtml(String(item.used_value)) + (item.unit ? ' ' + escapeHtml(String(item.unit)) : '') + (item.total_value !== null && item.total_value !== undefined ? ' / ' + escapeHtml(String(item.total_value)) : ' (unlimited)') + (item.utilization_percent !== null && item.utilization_percent !== undefined ? ' · ' + escapeHtml(String(item.utilization_percent)) + '% used' : '') + (item.above_threshold ? ' · ABOVE THRESHOLD' : '') + ' · ' + escapeHtml(String(item.recorded_at || "")) + '</small></div><div class="provider-discovery-actions"><button class="mini-button" type="button" data-infra-capacity-history="' + escapeHtml(String(item.resource_id)) + '">History</button></div></article>').join("") || '<p class="integration-empty">No capacity observations recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The capacity overview could not be loaded.";
+  }
+};
+$("#infra-capacity-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#infra-capacity-notice");
+  button.disabled = true;
+  try {
+    await api("/api/infrastructure/capacity", { method: "POST", body: JSON.stringify({ resource_id: data.resource_id, metric_key: data.metric_key, used_value: data.used_value, total_value: data.total_value, unit: data.unit, state: data.state }) });
+    form.reset();
+    notice.hidden = true;
+    await loadInfraCapacity();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The capacity observation could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#infra-capacity-list").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-infra-capacity-history]");
+  if (!button) return;
+  const notice = $("#infra-capacity-notice");
+  const list = $("#infra-capacity-list");
+  try {
+    const data = await api("/api/infrastructure/capacity/" + encodeURIComponent(button.dataset.infraCapacityHistory));
+    const history = Array.isArray(data.history) ? data.history : [];
+    notice.hidden = false;
+    notice.textContent = history.length ? "Capacity history for " + button.dataset.infraCapacityHistory + " (" + history.length + "):" : "No observations recorded for this resource.";
+    if (history.length) {
+      list.innerHTML = history.map((item) => '<article class="integration-row"><div><strong>' + escapeHtml(String(item.metric_key || "")) + ' · ' + escapeHtml(String(item.state || "unknown")) + '</strong><small>' + escapeHtml(String(item.used_value)) + (item.total_value !== null && item.total_value !== undefined ? ' / ' + escapeHtml(String(item.total_value)) : '') + (item.utilization_percent !== null && item.utilization_percent !== undefined ? ' · ' + escapeHtml(String(item.utilization_percent)) + '% used' : '') + ' · ' + escapeHtml(String(item.recorded_at || "")) + '</small></div></article>').join("");
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The capacity history could not be loaded.";
   }
 });
 const loadTechDebt = async () => {
