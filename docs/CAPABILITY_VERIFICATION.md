@@ -88,3 +88,22 @@ Runtime evidence: `scripts/local-runtime/probe-batch2.sh` → **13/13 pass**. Gi
 - **#26–34, 37–38:** route + owner-binding + credential gates verified fail-closed locally; live provider data requires a real GitHub App installation (owner-gated integration, recorded not faked).
 - **#35 Technical Debt Management:** inventory found **no implementation anywhere in `src/`** (the only "debt" mentions are catalog/matrix text). Genuinely missing → first Phase 3 implementation target for this batch. Status remains Unverified until implemented + tested.
 - **#32:** CI Production build artifact evidence exists per matrix (CI workflow); signed provenance (#36) remains incomplete.
+
+---
+
+## Empty-row inventory (all 51 Unverified rows) — scan results
+
+Keyword + route + migration inventory across `src/`, `migrations/`, `tests/` found **six empty rows with unrecorded implementations**, now filled into the matrix with evidence (counts synchronized: **179 Partial, 45 Unverified**):
+
+| ID | Capability | Evidence found | Runtime probe |
+|---:|---|---|---|
+| 71 | Task Retry and Recovery | Migration 0042; run create/status/retry/events routes; explicit route-policy entries; task-engine tests; UI retry control | ✓ full chain: create → running → failed → retry → new queued run |
+| 87 | Knowledge Relationship Graph | Migration 0040 `knowledge_relationships`; graph/relationships routes; knowledge-service; UI view; migration tests | ✓ `GET /api/knowledge/graph` 200 |
+| 95 | Historical Pattern Analysis | `GET /api/knowledge/history-analysis`; `getKnowledgeHistoryAnalysis`; UI panel | ✓ 200 (dedicated tests = recorded gap) |
+| 107 | Automation Performance Analytics | `GET /api/automations/analytics`; automation-service; automation + navigation tests | ✓ 200 |
+| 146 | Automation Analytics | Same feed consumed by Analytics views | ✓ 200 |
+| 182 | Access Reviews | Migration 0041; admin access-review CRUD + complete; owner/admin policy; 3 test suites; admin UI | ✓ owner 200, operator 403 |
+
+Also verified in this scan: route-policy read-open/admin-gated/fail-closed-closed behavior for the newly filled routes (operator 200 on reads, 403 on `/api/admin/access-reviews`).
+
+**Remaining 45 Unverified rows** are classified by the keyword scan into: no-implementation (e.g. #35, #44–50 cloud set, #124–129 provider set, #149–152, #155–164, #183, #188–201 subset, #205, #213, #219, #223) versus needs-deeper-check (e.g. #72 budget columns exist but policy-disabled; #105/#106 automation recovery/conflict logic; #91/#93/#96 knowledge-adjacent signals; #115 incident messaging; #126 provider rate limits). Deeper per-row checks continue in subsequent batches.
