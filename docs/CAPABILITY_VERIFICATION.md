@@ -1,0 +1,60 @@
+# Capability Verification Ledger — EXECUTION ORDER 004
+
+**Purpose:** Per-capability verification records for all 224 baseline capabilities, maintained in domain batches.
+**Method:** (1) evidence-citation audit of every matrix row against the codebase; (2) automated test suite; (3) authenticated runtime probes against a local scratch deployment (`scripts/local-runtime/`, wrangler dev + local D1, never production); (4) code inspection of cited implementations.
+**Classification vocabulary:** Implemented (code exists) · Tested (automated tests pass) · Code Verified (implementation + acceptance evidence inspected) · Runtime Verified (local) (real runtime behavior demonstrated on the local scratch deployment) · Production Accepted (requires owner-gated production evidence).
+
+## Global evidence baseline (2026-12-21/22)
+
+- Citation audit: **224/224 rows, 0 mismatches** (`/data/tmp/opencode/audit-evidence.mjs`; combined-route and text-module asset forms recognized).
+- Test suite: **667/667 pass** (`bun test`), `tsc --noEmit` clean.
+- Local runtime: migrations 0001–0042 applied; shared-workspace consolidation applied through the real authenticated API; smoke battery **18/18** read endpoints 200; role enforcement verified (operator read 200, `/api/admin` 403 `administrator_required`, owner-only bootstrap 403 `owner_required`, anonymous 401).
+- Production: untouched. No PR merges, deploys, staging writes, settings/secrets changes, paid AI, or external MCP execution.
+
+---
+
+## Batch 1 — Command and Control (1–12) + Ecosystem Management (13–24)
+
+Runtime evidence: `scripts/local-runtime/probe-batch1.sh` → **24/24 pass** (read battery + scoped writes on scratch DB), on top of the global smoke battery.
+
+| ID | Capability | Impl | Tested | CodeVer | RuntimeVer (local) | ProdAccepted |
+|---:|---|:--:|:--:|:--:|:--:|:--:|
+| 1 | Executive Command Dashboard | ✓ | ✓ | ✓ | ✓ (data layer) | ✗ owner gate |
+| 2 | Universal Command Interface | ✓ | ✓ | ✓ | — UI session pending | ✗ owner gate |
+| 3 | Natural Language Command Processing | ✓ | ✓ | ✓ | — UI session pending | ✗ owner gate |
+| 4 | Unified Operations Center | ✓ | ✓ | ✓ | ✓ | ✗ owner gate |
+| 5 | Global Action Queue | ✓ | ✓ | ✓ | ✓ (sources) | ✗ owner gate |
+| 6 | Cross-System Action Planner | ✓ | ✓ | ✓ | ✓ (plan 201) | ✗ owner gate |
+| 7 | Operation Simulation | ✓ | ✓ | ✓ | ✓ (sim 200) | ✗ owner gate |
+| 8 | Approval Management | ✓ | ✓ | ✓ | ✓ | ✗ owner gate |
+| 9 | Emergency Operations | ✓ | ✓ | ✓ | ✓ (sources) | ✗ owner gate |
+| 10 | Command History | ✓ | ✓ | ✓ | ✓ | ✗ owner gate |
+| 11 | Global Notifications | ✓ | ✓ | ✓ | ✓ (inbox/read-all/prefs) | ✗ owner gate |
+| 12 | Operational Timeline | ✓ | ✓ | ✓ | ✓ (sources) | ✗ owner gate |
+| 13 | Organization Management | ✓ | ✓ | ✓ | ✓ | ✗ owner gate |
+| 14 | Project Portfolio Management | ✓ | ✓ | ✓ | ✓ (CRUD + delete gate) | ✗ owner gate |
+| 15 | Universal Resource Registry | ✓ | ✓ | ✓ | ✓ | ✗ owner gate |
+| 16 | Resource Ownership Management | ✓ | ✓ | ✓ | ✓ (route+tests) | ✗ owner gate |
+| 17 | Resource Lifecycle Management | ✓ | ✓ | ✓ | ✓ (route+tests) | ✗ owner gate |
+| 18 | Ecosystem Relationship Graph | ✓ | ✓ | ✓ | ✓ (edge 200) | ✗ owner gate |
+| 19 | Cross-Project Dependencies | ✓ | ✓ | ✓ | ✓ (edge + cycle 409) | ✗ owner gate |
+| 20 | Ecosystem Impact Analysis | ✓ | ✓ | ✓ | ✓ (impact 200) | ✗ owner gate |
+| 21 | Resource Change Tracking | ✓ | ✓ | ✓ | ✓ (sync-state) | ✗ owner gate |
+| 22 | Ecosystem Health Intelligence | ✓ | ✓ | ✓ | ✓ | ✗ owner gate |
+| 23 | Ecosystem Readiness Assessment | ✓ | ✓ | ✓ | ✓ (signals) | ✗ owner gate |
+| 24 | Ecosystem Search | ✓ | ✓ | ✓ | ✓ (registries) | ✗ owner gate |
+
+### Batch 1 notes
+
+- **#14 Project deletion:** runtime confirmed the independent-Owner approval gate fails closed (DELETE → 403 `project_deletion` approval-required for the acting Owner). This is designed behavior, verified working.
+- **#19 Cycles:** dependency cycle attempt correctly rejected 409 at runtime (DB trigger + service guard).
+- **#2/#3:** frontend-only capabilities; acceptance needs an authenticated browser session (Playwright UI pass queued as a separate evidence step). No API surface claimed.
+- **#11 delivery channels:** email/push delivery is an external-service dependency (not implemented; recorded as gap, not faked).
+- **#3 AI reasoning / #6 governed execution / #9 automated containment:** gated by the paid-AI / execution-disable policy — recorded as approval-gated gaps per catalog §8, not implemented with mocks.
+- **#16 cross-tenant transfer:** product is single-organization by architecture; a cross-tenant ownership model would be a scope decision for the owner, recorded rather than silently dropped.
+- Matrix status for all 24 remains **Partial** per matrix rules (production acceptance + listed functional gaps outstanding). No status inflation.
+
+### Batch 1 remaining engineering-actionable gaps (from matrix blockers)
+
+- #1 configurable command surface; #2 configurable commands; #5 unified prioritization/acknowledgement lifecycle; #10 unified command journal; #12 searchable timeline; #15 broad provider integration; #17 upstream lifecycle APIs; #18 ecosystem-wide graph traversal; #21 cross-provider change history; #22 health correlation; #23 unified readiness gating; #24 search result quality.
+- Owner-gated: authenticated production/browser acceptance for every row; paid-AI interpretation (#3); execution enablement (#6/#9).
