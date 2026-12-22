@@ -232,3 +232,29 @@ Runtime evidence: `scripts/local-runtime/probe-batch6.sh` → **10/10 pass** (ru
 ### Batch 6 notes
 
 - **Finding (contract observation, not a defect):** sub-resource reads for an unknown office id return an empty owner-scoped list (200) rather than 404. No cross-tenant exposure (owner-scoped SQL, zero rows). Recorded for a future contract decision; behavior left unchanged.
+
+---
+
+## Batch 7 — Knowledge and Intelligence (85–96)
+
+Runtime evidence: `scripts/local-runtime/probe-batch7.sh` → **10/10 pass**. #87/#91/#95/#96 were filled in the inventory/deep-check rounds; #93 recorded as genuinely unimplemented (Phase 3 queue).
+
+| ID | Capability | Impl | Tested | CodeVer | RuntimeVer (local) | ProdAccepted |
+|---:|---|:--:|:--:|:--:|:--:|:--:|
+| 85 | Knowledge Repository | ✓ | ✓ | ✓ | ✓ (create 201 + rejection) | ✗ owner gate |
+| 86 | Universal Knowledge Search | ✓ | ✓ | ✓ | ✓ (search + index status) | ✗ owner gate |
+| 87 | Knowledge Relationship Graph | ✓ | ✓ | ✓ | ✓ (graph 200) | ✗ owner gate |
+| 88 | Knowledge Provenance | ✓ | ✓ | ✓ | ✓ (versions + unknown-doc 404) | ✗ owner gate |
+| 89 | Documentation Lifecycle | ✓ | ✓ | ✓ | ✓ | ✗ owner gate |
+| 90 | Documentation Freshness Monitoring | ✓ | ✓ | ✓ | ✓ (freshness aggregate) | ✗ owner gate |
+| 91 | Decision Intelligence Archive | ✓ | ✓ | ✓ | ✓ (approval decision archive) | ✗ owner gate |
+| 92 | Institutional Knowledge Management | ✓ | ✓ | ✓ | ✓ | ✗ owner gate |
+| 93 | Knowledge Gap Detection | ✗ | — | — | — | — |
+| 94 | Context Management | ✓ | ✓ | ✓ | ✓ | ✗ owner gate |
+| 95 | Historical Pattern Analysis | ✓ | ✓ | ✓ | ✓ (history-analysis 200) | ✗ owner gate |
+| 96 | Operational Recommendations | ✓ | ✓ | ✓ | ✓ (routing preview, batch 5) | ✗ owner gate |
+
+### Batch 7 notes
+
+- Unknown-document version reads fail closed (404 "Knowledge document not found.").
+- Version restore route (`POST /api/knowledge/:documentId/versions/:versionId/restore`) present and covered by `tests/knowledge-version-restore.test.mjs`; restore writes not probed to keep the scratch DB stable for later batches (covered by automated suite).
