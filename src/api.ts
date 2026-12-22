@@ -86,6 +86,8 @@ import { createCustomReportDefinition, listCustomReportDefinitions, listCustomRe
 import type { CustomReportStatus } from "./operations/custom-report-service";
 import { listApplicationPerformance, recordApplicationPerformanceObservation } from "./operations/application-performance-service";
 import type { ApplicationPerformanceMetric } from "./operations/application-performance-service";
+import { createInfrastructureWatch, listInfrastructureWatches, listInfrastructureWatchEvents, updateInfrastructureWatchStatus } from "./operations/infrastructure-watch-service";
+import type { InfrastructureWatchStatus, InfrastructureWatchSeverity } from "./operations/infrastructure-watch-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -3824,6 +3826,67 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         app_performance_notes_invalid: "The notes must be 500 characters or fewer."
       };
       return json({ error: messages[code] ?? "The performance observation could not be recorded." }, 400);
+    }
+  }
+
+  // Infrastructure Monitoring (capability #156): owner-scoped register of
+  // monitoring watch entries (which resources are under active monitoring,
+  // expected severity posture, lifecycle) with append-only history. Nothing
+  // here probes or measures anything. Mutations are operator-and-above per
+  // the shared workspace route policy.
+  if (path === "/api/infrastructure/watches" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as InfrastructureWatchStatus | null;
+    try {
+      return json(await listInfrastructureWatches(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The infrastructure watch register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/infrastructure/watches" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid watch entry is required." }, 400);
+    try {
+      const entry = await createInfrastructureWatch(env, ownerId, actorSubject, {
+        watchLabel: cleanText(body.watch_label, 81),
+        resourceId: cleanText(body.resource_id, 256) || null,
+        watchReason: cleanText(body.watch_reason, 501),
+        expectedSeverity: (cleanText(body.expected_severity, 10) || "normal") as InfrastructureWatchSeverity
+      });
+      return json({ entry }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        infrastructure_watch_label_invalid: "A watch label of 1–80 characters is required.",
+        infrastructure_watch_reason_invalid: "The watch reason must be 500 characters or fewer.",
+        infrastructure_watch_severity_invalid: "Choose a supported expected severity.",
+        infrastructure_watch_resource_not_found: "The referenced resource was not found in your inventory.",
+        infrastructure_watch_duplicate: "A watch with this label already exists."
+      };
+      return json({ error: messages[code] ?? "The watch entry could not be recorded." }, code === "infrastructure_watch_duplicate" ? 409 : 400);
+    }
+  }
+  const infrastructureWatchEventsMatch = path.match(/^\/api\/infrastructure\/watches\/([\w-]+)\/events$/);
+  if (infrastructureWatchEventsMatch && request.method === "GET") {
+    const events = await listInfrastructureWatchEvents(env, ownerId, infrastructureWatchEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const infrastructureWatchMatch = path.match(/^\/api\/infrastructure\/watches\/([\w-]+)$/);
+  if (infrastructureWatchMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const entry = await updateInfrastructureWatchStatus(env, ownerId, actorSubject, infrastructureWatchMatch[1]!, {
+        status: cleanText(body.status, 8) as InfrastructureWatchStatus
+      });
+      if (!entry) return json({ error: "Watch entry not found." }, 404);
+      return json({ entry });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        infrastructure_watch_status_invalid: "Choose a supported watch status.",
+        infrastructure_watch_update_conflict: "The watch entry changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The watch entry could not be updated." }, code === "infrastructure_watch_update_conflict" ? 409 : 400);
     }
   }
 

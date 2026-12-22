@@ -840,3 +840,13 @@ Matrix row #127 was already **Partial** (provider credential lifecycle APIs with
 - **Tests**: `tests/application-performance.test.mjs` (5 tests); suite **800/800** node+bun, typecheck clean, citation audit 224/224.
 - **Runtime**: POST latency 201 → negative value 400; register shows 1 observation, by_service average 180.
 - **Matrix**: row #155 filled; counts synced to **205 Partial / 19 Unverified**. Live APM agent collection remains owner-gated.
+
+### #156 Infrastructure Monitoring — COMPLETE vertical slice (2026-12-22)
+
+- **Migration 0065**: owner-scoped `infrastructure_watch_entries` (unique per-owner label, expected-severity CHECK normal/elevated/critical, status CHECK active/paused, optional owner-match resource_inventory FK with SET NULL, identity-immutable trigger) + append-only `infrastructure_watch_events`; full 65-migration chain validated.
+- **Service**: validated creation with optional owner-checked resource linkage and duplicate rejection, owner-scoped register with status counts and owner-scoped resource-name join, CAS lifecycle transitions with atomic events, bounded event history. Nothing probes or measures anything.
+- **Routes**: `GET/POST /api/infrastructure/watches`, `PATCH /:id`, `GET /:id/events`; mutations operator-and-above per route policy.
+- **UI**: Infrastructure watch block in the Monitoring section (watch form + register + lifecycle actions + history view), escaped rendering, bundle parity, browser syntax checked.
+- **Tests**: `tests/infrastructure-monitoring.test.mjs` (6 tests); suite **806/806** node+bun, typecheck clean, citation audit 224/224.
+- **Runtime**: create 201 → PATCH paused 200 → duplicate label 409; events `created` + `status_changed` in order. Linked-resource path covered by unit tests.
+- **Matrix**: row #156 filled; counts synced to **206 Partial / 18 Unverified**. Automated probing remains owner-gated.

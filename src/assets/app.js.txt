@@ -1477,6 +1477,7 @@ const loadEmergencyOperations = async () => {
 };
 const loadMonitoring = async () => {
   loadApplicationPerformance();
+  loadInfrastructureWatches();
   const notice = $("#monitoring-notice");
   try {
     const [result, incidentResult] = await Promise.all([
@@ -5340,6 +5341,71 @@ $("#application-performance-form").addEventListener("submit", async (event) => {
     notice.hidden = false;
     notice.textContent = error.message || "The performance observation could not be recorded.";
   } finally { button.disabled = false; }
+});
+const INFRASTRUCTURE_WATCH_ACTIONS = {
+  active: [["paused", "Pause"]],
+  paused: [["active", "Activate"]]
+};
+const loadInfrastructureWatches = async () => {
+  const notice = $("#infrastructure-watch-notice"); const list = $("#infrastructure-watch-list"); const summary = $("#infrastructure-watch-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/infrastructure/watches?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.entries) ? data.entries : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No infrastructure watches registered yet. Add the first watch above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' watch' + (counts.total === 1 ? "" : "es") + '</strong><small>active ' + (counts.by_status.active || 0) + ' · paused ' + (counts.by_status.paused || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "active");
+      const actions = (INFRASTRUCTURE_WATCH_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-infrastructure-watch-status="' + escapeHtml(next) + '" data-infrastructure-watch-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-infrastructure-watch-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.watch_label || "")) + ' · ' + escapeHtml(String(item.expected_severity || "normal")) + '</strong><small>' + escapeHtml(status) + (item.resource_name ? ' · resource: ' + escapeHtml(String(item.resource_name)) : (item.resource_id ? ' · resource: ' + escapeHtml(String(item.resource_id)) : ' · unlinked')) + (item.watch_reason ? ' · ' + escapeHtml(String(item.watch_reason)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No infrastructure watches registered yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The infrastructure watch register could not be loaded.";
+  }
+};
+$("#infrastructure-watch-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#infrastructure-watch-notice");
+  button.disabled = true;
+  try {
+    await api("/api/infrastructure/watches", { method: "POST", body: JSON.stringify({ watch_label: data.watch_label, resource_id: data.resource_id, expected_severity: data.expected_severity, watch_reason: data.watch_reason }) });
+    form.reset();
+    notice.hidden = true;
+    await loadInfrastructureWatches();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The watch entry could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#infrastructure-watch-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-infrastructure-watch-status]");
+  const historyButton = event.target.closest("[data-infrastructure-watch-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#infrastructure-watch-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/infrastructure/watches/" + encodeURIComponent(button.dataset.infrastructureWatchId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.infrastructureWatchStatus }) });
+      await loadInfrastructureWatches();
+    } else {
+      const data = await api("/api/infrastructure/watches/" + encodeURIComponent(button.dataset.infrastructureWatchHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Watch history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this watch.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The watch entry could not be updated.";
+    button.disabled = false;
+  }
 });
 const loadTechDebt = async () => {
   const notice = $("#tech-debt-notice"); const list = $("#tech-debt-list"); const summary = $("#tech-debt-summary");

@@ -887,6 +887,20 @@
           <div id="application-performance-summary" class="integration-summary"></div>
           <div id="application-performance-list" class="integration-list"></div>
         </section>
+        <section class="integration-block" aria-labelledby="infrastructure-watches-title">
+          <div class="integration-block-heading"><div><h3 id="infrastructure-watches-title">Infrastructure watch</h3><p>Register which infrastructure resources are under active monitoring, with expected severity posture and lifecycle (active/paused). Complements the health and capacity observation registers; nothing here probes or measures anything.</p></div></div>
+          <form id="infrastructure-watch-form" class="agent-governance-form">
+            <h4>Add watch</h4>
+            <label>Watch label<input name="watch_label" maxlength="80" required placeholder="e.g. Worker CPU saturation"></label>
+            <label>Resource (optional)<input name="resource_id" maxlength="255" placeholder="Resource inventory id"></label>
+            <label>Expected severity<select name="expected_severity"><option value="normal" selected>Normal</option><option value="elevated">Elevated</option><option value="critical">Critical</option></select></label>
+            <label>Watch reason<input name="watch_reason" maxlength="500" placeholder="Why this resource is watched"></label>
+            <button class="secondary-button" type="submit">Add watch</button>
+          </form>
+          <p id="infrastructure-watch-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="infrastructure-watch-summary" class="integration-summary"></div>
+          <div id="infrastructure-watch-list" class="integration-list"></div>
+        </section>
         <div id="monitoring-status" class="monitoring-status state-catalog"><strong>—</strong><span>Waiting for diagnostics</span></div>
         <div id="monitoring-checks" class="integration-summary">
           <div class="integration-summary-card"><span>PROVIDER ISSUES</span><strong>—</strong></div>
