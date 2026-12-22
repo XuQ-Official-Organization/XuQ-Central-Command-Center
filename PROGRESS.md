@@ -247,7 +247,11 @@ All work on branch **`integration/eo004-verification-rebase`** (17+ commits ahea
 
 ## Next steps (continued)
 
-1. **Phase 3 implementation continues** — next: #164 Post-Release Verification, then #183, #188–223 subset (14 rows remain per the authoritative matrix). Established pattern per slice: migration NN + service + routes + route policy + UI block (test-enforced wiring) + tests + probe script + matrix/counts sync + ledger + commit + bundle re-export.
+32. #164 Post-Release Verification COMPLETE (migration 0070, 836/836, lifecycle + notes-preservation runtime-verified, matrix 211/13). Monitoring domain complete (#155–158, #161–164).
+
+## Next steps (continued)
+
+1. **Phase 3 implementation continues** — next: #183, then #188–223 subset (13 rows remain per the authoritative matrix). Established pattern per slice: migration NN + service + routes + route policy + UI block (test-enforced wiring) + tests + probe script + matrix/counts sync + ledger + commit + bundle re-export.
 2. Owner/infra-gated (cannot proceed without them): branch publication (push credentials), PR reviews/merges (#180–182 + new), migration 0043+ production D1 acceptance, live provider credentials, production deployment approvals.
 3. Keep matrix/checklist/ledger synced every batch; integrity test enforces counts.
 4. Re-export bundle/patches after each milestone so the coordinator can reconcile.

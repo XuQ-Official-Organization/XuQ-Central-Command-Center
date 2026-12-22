@@ -181,6 +181,8 @@ const routeCases = [
   ["PATCH", "/api/reliability-objectives/obj-1", "operator"],
   ["POST", "/api/regression-alerts", "operator"],
   ["PATCH", "/api/regression-alerts/alert-1", "operator"],
+  ["POST", "/api/post-release-verifications", "operator"],
+  ["PATCH", "/api/post-release-verifications/ver-1", "operator"],
 ];
 
 test("viewers can read but cannot mutate workspace data", async () => {

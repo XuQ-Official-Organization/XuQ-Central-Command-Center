@@ -1482,6 +1482,7 @@ const loadMonitoring = async () => {
   loadRootCauseInvestigations();
   loadReliabilityObjectives();
   loadRegressionAlerts();
+  loadPostReleaseVerifications();
   const notice = $("#monitoring-notice");
   try {
     const [result, incidentResult] = await Promise.all([
@@ -5680,6 +5681,73 @@ $("#regression-alert-list").addEventListener("click", async (event) => {
   } catch (error) {
     notice.hidden = false;
     notice.textContent = error.message || "The regression alert could not be updated.";
+    button.disabled = false;
+  }
+});
+const POST_RELEASE_ACTIONS = {
+  pending: [["passed", "Pass"], ["failed", "Fail"], ["skipped", "Skip"]],
+  passed: [["pending", "Reopen"], ["failed", "Fail"]],
+  failed: [["pending", "Reopen"], ["passed", "Pass"]],
+  skipped: [["pending", "Reopen"]]
+};
+const loadPostReleaseVerifications = async () => {
+  const notice = $("#post-release-verification-notice"); const list = $("#post-release-verification-list"); const summary = $("#post-release-verification-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/post-release-verifications?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.verifications) ? data.verifications : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No verification checks recorded yet. Add the first check above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' check' + (counts.total === 1 ? "" : "s") + '</strong><small>pending ' + (counts.by_status.pending || 0) + ' · passed ' + (counts.by_status.passed || 0) + ' · failed ' + (counts.by_status.failed || 0) + ' · skipped ' + (counts.by_status.skipped || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.verification_status || "pending");
+      const actions = (POST_RELEASE_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-post-release-status="' + escapeHtml(next) + '" data-post-release-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-post-release-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.check_item || "")) + '</strong><small>' + escapeHtml(status) + ' · ' + escapeHtml(String(item.release_ref || "")) + (item.expected_result ? ' · expected: ' + escapeHtml(String(item.expected_result)) : '') + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No verification checks recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The post-release verification register could not be loaded.";
+  }
+};
+$("#post-release-verification-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#post-release-verification-notice");
+  button.disabled = true;
+  try {
+    await api("/api/post-release-verifications", { method: "POST", body: JSON.stringify({ release_ref: data.release_ref, check_item: data.check_item, expected_result: data.expected_result }) });
+    form.reset();
+    notice.hidden = true;
+    await loadPostReleaseVerifications();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The verification item could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#post-release-verification-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-post-release-status]");
+  const historyButton = event.target.closest("[data-post-release-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#post-release-verification-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/post-release-verifications/" + encodeURIComponent(button.dataset.postReleaseId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.postReleaseStatus }) });
+      await loadPostReleaseVerifications();
+    } else {
+      const data = await api("/api/post-release-verifications/" + encodeURIComponent(button.dataset.postReleaseHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Verification history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this check.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The verification could not be updated.";
     button.disabled = false;
   }
 });

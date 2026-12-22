@@ -959,6 +959,19 @@
           <div id="regression-alert-summary" class="integration-summary"></div>
           <div id="regression-alert-list" class="integration-list"></div>
         </section>
+        <section class="integration-block" aria-labelledby="post-release-verification-title">
+          <div class="integration-block-heading"><div><h3 id="post-release-verification-title">Post-release verification</h3><p>Record verification checklist items after a release or deployment, with lifecycle (pending/passed/failed/skipped). Automated post-release probes remain owner-gated; items are recorded and resolved explicitly.</p></div></div>
+          <form id="post-release-verification-form" class="agent-governance-form">
+            <h4>Add check</h4>
+            <label>Release reference<input name="release_ref" maxlength="120" required placeholder="e.g. release 2026-12-22"></label>
+            <label>Check item<input name="check_item" maxlength="200" required placeholder="e.g. Health endpoint returns 200"></label>
+            <label>Expected result<input name="expected_result" maxlength="500" placeholder="Optional"></label>
+            <button class="secondary-button" type="submit">Add check</button>
+          </form>
+          <p id="post-release-verification-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="post-release-verification-summary" class="integration-summary"></div>
+          <div id="post-release-verification-list" class="integration-list"></div>
+        </section>
         <div id="monitoring-status" class="monitoring-status state-catalog"><strong>—</strong><span>Waiting for diagnostics</span></div>
         <div id="monitoring-checks" class="integration-summary">
           <div class="integration-summary-card"><span>PROVIDER ISSUES</span><strong>—</strong></div>

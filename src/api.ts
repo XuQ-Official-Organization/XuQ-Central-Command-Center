@@ -96,6 +96,8 @@ import { createReliabilityObjective, listReliabilityObjectives, listReliabilityO
 import type { ReliabilityObjectiveStatus, ReliabilityObjectiveMetric, ReliabilityObjectiveComparison } from "./operations/reliability-objective-service";
 import { createRegressionAlert, listRegressionAlerts, listRegressionAlertEvents, updateRegressionAlertStatus } from "./operations/regression-alert-service";
 import type { RegressionAlertStatus } from "./operations/regression-alert-service";
+import { createPostReleaseVerification, listPostReleaseVerifications, listPostReleaseVerificationEvents, updatePostReleaseVerificationStatus } from "./operations/post-release-verification-service";
+import type { PostReleaseVerificationStatus } from "./operations/post-release-verification-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -4164,6 +4166,72 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         regression_alert_update_conflict: "The regression alert changed in another request. Refresh and try again."
       };
       return json({ error: messages[code] ?? "The regression alert could not be updated." }, code === "regression_alert_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Post-Release Verification (capability #164): owner-scoped register of
+  // verification checklist items recorded by operators after a release or
+  // deployment, with lifecycle (pending/passed/failed/skipped). Automated
+  // post-release probes remain owner-gated. Mutations are operator-and-above
+  // per the shared workspace route policy.
+  if (path === "/api/post-release-verifications" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as PostReleaseVerificationStatus | null;
+    try {
+      return json(await listPostReleaseVerifications(env, ownerId, {
+        status: statusParam,
+        releaseRef: url.searchParams.get("release_ref"),
+        limit: Number(url.searchParams.get("limit") ?? 50)
+      }));
+    } catch {
+      return json({ error: "The post-release verification register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/post-release-verifications" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid verification item is required." }, 400);
+    try {
+      const verification = await createPostReleaseVerification(env, ownerId, actorSubject, {
+        releaseRef: cleanText(body.release_ref, 121),
+        checkItem: cleanText(body.check_item, 201),
+        expectedResult: cleanText(body.expected_result, 501),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ verification }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        post_release_ref_invalid: "A release reference of 1–120 characters is required.",
+        post_release_check_invalid: "A check item of 1–200 characters is required.",
+        post_release_expected_invalid: "The expected result must be 500 characters or fewer.",
+        post_release_notes_invalid: "The notes must be 500 characters or fewer."
+      };
+      return json({ error: messages[code] ?? "The verification item could not be recorded." }, 400);
+    }
+  }
+  const postReleaseVerificationEventsMatch = path.match(/^\/api\/post-release-verifications\/([\w-]+)\/events$/);
+  if (postReleaseVerificationEventsMatch && request.method === "GET") {
+    const events = await listPostReleaseVerificationEvents(env, ownerId, postReleaseVerificationEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const postReleaseVerificationMatch = path.match(/^\/api\/post-release-verifications\/([\w-]+)$/);
+  if (postReleaseVerificationMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const verification = await updatePostReleaseVerificationStatus(env, ownerId, actorSubject, postReleaseVerificationMatch[1]!, {
+        status: cleanText(body.status, 8) as PostReleaseVerificationStatus,
+        notes: body.notes === undefined ? "" : cleanText(body.notes, 501)
+      });
+      if (!verification) return json({ error: "Verification item not found." }, 404);
+      return json({ verification });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        post_release_verification_status_invalid: "Choose a supported verification status.",
+        post_release_notes_invalid: "The notes must be 500 characters or fewer.",
+        post_release_verification_update_conflict: "The verification changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The verification could not be updated." }, code === "post_release_verification_update_conflict" ? 409 : 400);
     }
   }
 

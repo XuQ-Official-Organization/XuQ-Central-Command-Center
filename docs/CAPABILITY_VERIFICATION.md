@@ -890,3 +890,13 @@ Matrix row #127 was already **Partial** (provider credential lifecycle APIs with
 - **Tests**: `tests/regression-detection.test.mjs` (6 tests); suite **830/830** node+bun, typecheck clean, citation audit 224/224. One test-file defect caught and fixed during the run (a TypeScript cast leaked into the .mjs harness — removed).
 - **Runtime**: create 201 → PATCH confirmed 200 → invalid status 400; events `created` + `status_changed` in order; benchmark-key filter returns the alert with delta 70 preserved.
 - **Matrix**: row #163 filled; counts synced to **210 Partial / 14 Unverified**.
+
+### #164 Post-Release Verification — COMPLETE vertical slice (2026-12-22)
+
+- **Migration 0070**: owner-scoped `post_release_verifications` (verification_status CHECK pending/passed/failed/skipped, expected-result and notes bounds, identity-immutable trigger) + append-only `post_release_verification_events`; full 70-migration chain validated.
+- **Service**: validated creation (release ref/check/expected/notes bounds), owner-scoped register with status counts and release-ref filter, CAS lifecycle transitions preserving notes when none supplied (idempotent same-status no-ops), bounded event history. Automated post-release probes remain owner-gated.
+- **Routes**: `GET/POST /api/post-release-verifications`, `PATCH /:id`, `GET /:id/events`; mutations operator-and-above per route policy.
+- **UI**: Post-release verification block in the Monitoring section (check form + register + lifecycle actions + history view), escaped rendering, bundle parity, browser syntax checked.
+- **Tests**: `tests/post-release-verification.test.mjs` (6 tests); suite **836/836** node+bun, typecheck clean, citation audit 224/224.
+- **Runtime**: create 201 → PATCH passed 200 (notes preserved) → invalid status 400; events `created` + `status_changed` in order; release-ref filter returns the item.
+- **Matrix**: row #164 filled; counts synced to **211 Partial / 13 Unverified**. The Monitoring domain is now fully implemented (#155–158, #161–164).
