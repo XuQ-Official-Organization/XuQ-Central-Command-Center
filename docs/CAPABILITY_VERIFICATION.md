@@ -211,3 +211,24 @@ Runtime evidence: `scripts/local-runtime/probe-batch5.sh` → **16/16 pass** on 
 - **#68 cycle contract:** task-dependency cycles fail closed with 400 + explicit message (project-level dependency cycles use 409 — both verified).
 - **Migration 0043** (agent-assignment blocked-task guard, upstream #179): applied to the local scratch D1 as part of the 43-migration chain; local D1-compatible acceptance only — **production D1 acceptance remains owner-gated** per the master prompt.
 - Blocked-task protections from #178/#179 preserved: assignment probe on an inbox task succeeds; upstream tests cover blocked-task assignment/run rejection.
+
+---
+
+## Batch 6 — AI Offices and Collaboration (77–84)
+
+Runtime evidence: `scripts/local-runtime/probe-batch6.sh` → **10/10 pass** (run-unique slugs; re-run verified idempotent).
+
+| ID | Capability | Impl | Tested | CodeVer | RuntimeVer (local) | ProdAccepted |
+|---:|---|:--:|:--:|:--:|:--:|:--:|
+| 77 | AI Office Registry | ✓ | ✓ | ✓ | ✓ (create 201 + rejection) | ✗ owner gate |
+| 78 | AI Office Management | ✓ | ✓ | ✓ | ✓ (members/resources/events) | ✗ owner gate |
+| 79 | Office Responsibility Boundaries | ✓ | ✓ | ✓ | ✓ (responsibilities persisted) | ✗ owner gate |
+| 80 | Inter-Office Communication | ✓ | ✓ | ✓ | ✓ (handoff list + rejection) | ✗ owner gate |
+| 81 | Shared Operational Context | ✓ | ✓ | ✓ | ✓ (resources + events 200) | ✗ owner gate |
+| 82 | Workforce Coordination | ✓ | ✓ | ✓ | ✓ | ✗ owner gate |
+| 83 | Office Performance Analytics | ✓ | ✓ | ✓ | ✓ (aggregate counts) | ✗ owner gate |
+| 84 | Office Access Governance | ✓ | ✓ | ✓ | ✓ | ✗ owner gate |
+
+### Batch 6 notes
+
+- **Finding (contract observation, not a defect):** sub-resource reads for an unknown office id return an empty owner-scoped list (200) rather than 404. No cross-tenant exposure (owner-scoped SQL, zero rows). Recorded for a future contract decision; behavior left unchanged.
