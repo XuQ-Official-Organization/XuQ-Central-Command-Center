@@ -336,3 +336,28 @@ Runtime evidence: `scripts/local-runtime/probe-batch10.sh` → **8/8 pass**. #12
 - **Approval gate verified at runtime:** AI model-profile and routing-profile writes return 403 "No usable approval matched this exact action…" even for the Owner — the Action Policy/Execution Gate governs AI configuration writes as designed (consistent with the `security/require-approval-for-ai-mcp-config` hardening).
 - Provider mutation routes are owner-only (operator 403 verified).
 - Live provider verification requires real credentials (owner-gated); `paid_ai_enabled` remains CHECK-locked to 0.
+
+---
+
+## Batch 11 — MCP and External Integrations (131–140)
+
+Runtime evidence: `scripts/local-runtime/probe-batch11.sh` → **8/8 pass**. #138/#139 recorded as genuinely unimplemented (Phase 3 queue).
+
+| ID | Capability | Impl | Tested | CodeVer | RuntimeVer (local) | ProdAccepted |
+|---:|---|:--:|:--:|:--:|:--:|:--:|
+| 131 | MCP Server Registry | ✓ | ✓ | ✓ | ✓ (overview + approval-gated registration) | ✗ owner gate |
+| 132 | Integration Directory | ✓ | ✓ | ✓ | ✓ | ✗ owner gate |
+| 133 | Connection Health Monitoring | ✓ | ✓ | ✓ | ✓ | ✗ owner gate |
+| 134 | Protocol and Capability Discovery | ✓ | ✓ | ✓ | ✓ (approval gate on tool registration) | ✗ owner gate |
+| 135 | Integration Permission Management | ✓ | ✓ | ✓ | ✓ (credential + revoke gates) | ✗ owner gate |
+| 136 | Tool Schema Validation | ✓ | ✓ | ✓ | ✓ (preview + registration gates) | ✗ owner gate |
+| 137 | External Action Approval | ✓ | ✓ | ✓ | ✓ (no executor route; approvals required) | ✗ owner gate |
+| 138 | Integration Failure Recovery | ✗ | — | — | — | — |
+| 139 | Integration Version Tracking | ✗ | — | — | — | — |
+| 140 | Integration Audit History | ✓ | ✓ | ✓ | ✓ | ✗ owner gate |
+
+### Batch 11 notes
+
+- **Approval gate verified at runtime:** MCP server registration and tool registration return 403 exact-target-approval-required even for the Owner — consistent with the AI-provider governance pattern and the execution-disabled policy.
+- Contract: server list surfaces through the `/api/mcp` overview; no dedicated GET list route. Credential PUT validates payload before connection lookup.
+- MCP mutations are owner-only (operator 403 verified). No MCP executor/dispatch route exists — external execution remains disabled by design.
