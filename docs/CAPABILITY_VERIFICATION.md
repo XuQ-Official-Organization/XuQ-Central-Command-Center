@@ -467,6 +467,30 @@ Runtime evidence: `scripts/local-runtime/probe-batch15.sh` → **10/10 pass**. #
 
 ---
 
+## Batch 16 — Release and Deployment Management (187–195)
+
+Runtime evidence: `scripts/local-runtime/probe-batch16.sh` → **8/8 pass**. #188/#189/#195 confirmed genuinely unimplemented (inventory: no release-checklist, deployment-history, or post-deployment-assessment source; Vercel deployment metadata is inventory-only).
+
+| ID | Capability | Impl | Tested | CodeVer | RuntimeVer (local) | ProdAccepted |
+|---:|---|:--:|:--:|:--:|:--:|:--:|
+| 187 | Release Management Center | ✓ | ✓ | ✓ | ✓ (GitHub/Actions gates) | ✗ owner gate |
+| 188 | Release Readiness Checklist | ✗ | — | — | — | — |
+| 189 | Deployment History | ✗ | — | — | — | — |
+| 190 | Build-to-Deployment Traceability | ✓ | ✓ | ✓ | ✓ (artifact/workflow gates + CI evidence) | ✗ owner gate |
+| 191 | Environment Promotion Controls | ✓ | ✓ | ✓ | ✓ (action-policy environment gating) | ✗ owner gate |
+| 192 | Deployment Health Verification | ✓ | ✓ | ✓ | ✓ (monitoring source) | ✗ owner gate |
+| 193 | Rollback Readiness | ✓ | ✓ | ✓ | ✓ (preview + restore gates + envelope) | ✗ owner gate |
+| 194 | Release Approval Management | ✓ | ✓ | ✓ | ✓ (approval lifecycle + gates) | ✗ owner gate |
+| 195 | Post-Deployment Assessment | ✗ | — | — | — | — |
+
+### Batch 16 notes
+
+- Live GitHub Actions/artifact insight requires a real installation (owner-gated); the fail-closed gate chain is verified.
+- Restore execution remains owner-flag-disabled (404); preview validates before any write.
+- Production deployment history/rollback is Cloudflare-side (Agent Lee/owner domain); the app exposes readiness evidence, not deployment mutation.
+
+---
+
 ## Cumulative verification state (this integration branch)
 
 **Batches 1–14 complete: IDs 1–176 assessed** (166 capabilities with runtime/local evidence + 10 recorded-unimplemented rows entering the Phase 3 queue).
