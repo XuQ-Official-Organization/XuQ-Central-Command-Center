@@ -718,3 +718,13 @@ Script-hardening notes recorded during the run: the pre-flow API cleanup require
 - **Tests**: `tests/usage-monitoring.test.mjs` (5 tests); suite **740/740** node+bun, typecheck clean, citation audit 224/224.
 - **Runtime**: tokens recording 201; negative value 400; register aggregates anthropic 1500 tokens.
 - **Matrix**: row #124 filled; counts synced to **194 Partial / 30 Unverified**. Live provider-side metering remains owner-gated.
+
+### #125 Cost Tracking — COMPLETE vertical slice (2026-12-22)
+
+- **Migration 0055**: owner-scoped immutable `ai_provider_cost_records` (optional owner-match connection FK with SET NULL, non-negative amount CHECK, ISO currency GLOB CHECK, immutability + retention triggers); full 55-migration chain validated. (One copy-paste index bug caught and fixed pre-apply.)
+- **Service**: validated recording with currency normalization and optional owner-checked connection linkage; per-currency/per-provider/per-category aggregation that never sums across currencies; owner-scoped parameterized filters.
+- **Routes**: `GET/POST /api/ai-provider-costs`; mutations operator-and-above per route policy.
+- **UI**: Provider costs block in the AI Providers section (record form + register with per-currency/per-provider totals), escaped rendering, bundle parity, browser syntax checked.
+- **Tests**: `tests/provider-cost-tracking.test.mjs` (5 tests); suite **745/745** node+bun, typecheck clean, citation audit 224/224.
+- **Runtime**: cost recording 201; negative amount 400; register aggregates USD 8.25 anthropic.
+- **Matrix**: row #125 filled; counts synced to **195 Partial / 29 Unverified**. Live provider-side billing collection remains owner-gated.

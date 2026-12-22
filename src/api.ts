@@ -67,6 +67,7 @@ import type { KnowledgeGapPriority, KnowledgeGapStatus } from "./operations/know
 import { createRecoveryCase, listRecoveryCases, listRecoveryCaseEvents, updateRecoveryCaseStatus } from "./operations/recovery-service";
 import type { RecoveryCaseStatus, RecoveryFailureClass } from "./operations/recovery-service";
 import { listProviderUsage, recordProviderUsageObservation } from "./operations/usage-service";
+import { listProviderCosts, recordProviderCost } from "./operations/provider-cost-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -3268,6 +3269,51 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         usage_connection_not_found: "The connection was not found in this workspace."
       };
       return json({ error: messages[code] ?? "The usage observation could not be recorded." }, code === "usage_connection_not_found" ? 404 : 400);
+    }
+  }
+
+  // Cost Tracking (capability #125): owner-scoped AI provider cost records.
+  // Amounts are never summed across currencies. Mutations are
+  // operator-and-above per the shared workspace route policy.
+  if (path === "/api/ai-provider-costs" && request.method === "GET") {
+    try {
+      return json(await listProviderCosts(env, ownerId, {
+        providerKey: url.searchParams.get("provider_key"),
+        costPeriod: url.searchParams.get("period"),
+        currency: url.searchParams.get("currency"),
+        limit: Number(url.searchParams.get("limit") ?? 100)
+      }));
+    } catch {
+      return json({ error: "The provider cost register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/ai-provider-costs" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid cost record is required." }, 400);
+    try {
+      const record = await recordProviderCost(env, ownerId, actorSubject, {
+        providerKey: cleanText(body.provider_key, 65),
+        connectionId: body.connection_id === null || body.connection_id === "" ? null : cleanText(body.connection_id, 129),
+        costPeriod: cleanText(body.cost_period, 21),
+        amount: Number(body.amount),
+        currency: body.currency === undefined || body.currency === "" ? "USD" : cleanText(body.currency, 4),
+        category: cleanText(body.category, 61),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ record }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        provider_cost_provider_invalid: "A provider key of 2–64 characters is required.",
+        provider_cost_period_invalid: "A cost period of 1–20 characters is required.",
+        provider_cost_amount_invalid: "The amount must be a non-negative number.",
+        provider_cost_currency_invalid: "The currency must be a three-letter ISO code.",
+        provider_cost_category_invalid: "The category must be 60 characters or fewer.",
+        provider_cost_notes_invalid: "The notes must be 500 characters or fewer.",
+        provider_cost_connection_invalid: "The connection reference is invalid.",
+        provider_cost_connection_not_found: "The connection was not found in this workspace."
+      };
+      return json({ error: messages[code] ?? "The cost record could not be recorded." }, code === "provider_cost_connection_not_found" ? 404 : 400);
     }
   }
 

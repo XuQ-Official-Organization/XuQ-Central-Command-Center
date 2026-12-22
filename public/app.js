@@ -2093,6 +2093,7 @@ const filterAutomation = () => {
 };
 const loadAIProviders = async () => {
   loadProviderUsage();
+  loadProviderCosts();
   const notice = $("#ai-providers-notice");
   try {
     const result = await api("/api/ai-providers");
@@ -4819,6 +4820,40 @@ $("#provider-usage-form").addEventListener("submit", async (event) => {
   } catch (error) {
     notice.hidden = false;
     notice.textContent = error.message || "The usage observation could not be recorded.";
+  } finally { button.disabled = false; }
+});
+const loadProviderCosts = async () => {
+  const notice = $("#provider-cost-notice"); const list = $("#provider-cost-list"); const summary = $("#provider-cost-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/ai-provider-costs?limit=100");
+    const totals = data.totals || { record_count: 0, by_currency: [], by_provider: [], by_category: [] };
+    const items = Array.isArray(data.records) ? data.records : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No provider cost records yet. Record the first cost above."; }
+    const currencyText = totals.by_currency.map((row) => row.total_amount.toFixed(2) + " " + row.currency + " (" + row.record_count + ")").join(" · ") || "none";
+    const providerText = totals.by_provider.slice(0, 5).map((row) => escapeHtml(row.provider_key) + ": " + row.total_amount.toFixed(2)).join(" · ") || "none";
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + totals.record_count + ' record' + (totals.record_count === 1 ? "" : "s") + ' in view</strong><small>totals: ' + escapeHtml(currencyText) + '</small></div></article><article class="integration-row"><div><strong>By provider</strong><small>' + providerText + '</small></div></article>';
+    list.innerHTML = items.map((item) => '<article class="integration-row"><div><strong>' + escapeHtml(String(item.provider_key || "")) + ' · ' + escapeHtml(String(item.cost_period || "")) + '</strong><small>' + escapeHtml(String(item.amount)) + ' ' + escapeHtml(String(item.currency || "")) + ' · ' + escapeHtml(String(item.category || "other")) + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + ' · ' + escapeHtml(String(item.recorded_at || "")) + '</small></div></article>').join("") || '<p class="integration-empty">No provider cost records yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The provider cost register could not be loaded.";
+  }
+};
+$("#provider-cost-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#provider-cost-notice");
+  button.disabled = true;
+  try {
+    await api("/api/ai-provider-costs", { method: "POST", body: JSON.stringify({ provider_key: data.provider_key, cost_period: data.cost_period, amount: data.amount, currency: data.currency, category: data.category }) });
+    form.reset();
+    notice.hidden = true;
+    await loadProviderCosts();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The cost record could not be recorded.";
   } finally { button.disabled = false; }
 });
 const loadTechDebt = async () => {
