@@ -77,6 +77,8 @@ import { listModelEvaluations, recordModelEvaluation } from "./operations/model-
 import type { ModelEvaluationDimension, ModelEvaluationVerdict } from "./operations/model-evaluation-service";
 import { createIntegrationRecoveryCase, listIntegrationRecoveryCases, listIntegrationRecoveryEvents, updateIntegrationRecoveryStatus } from "./operations/integration-recovery-service";
 import type { IntegrationFailureClass, IntegrationRecoveryStatus } from "./operations/integration-recovery-service";
+import { createIntegrationVersionRecord, listIntegrationVersionRecords, listIntegrationVersionEvents, updateIntegrationVersionStatus } from "./operations/integration-version-service";
+import type { IntegrationVersionStatus } from "./operations/integration-version-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -3583,6 +3585,68 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         integration_recovery_update_conflict: "The recovery case changed in another request. Refresh and try again."
       };
       return json({ error: messages[code] ?? "The recovery case could not be updated." }, code === "integration_recovery_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Integration Version Tracking (capability #139): owner-scoped version
+  // records with lifecycle and append-only history. Nothing here installs,
+  // upgrades or executes. Mutations are operator-and-above per the shared
+  // workspace route policy.
+  if (path === "/api/integration-versions" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as IntegrationVersionStatus | null;
+    try {
+      return json(await listIntegrationVersionRecords(env, ownerId, {
+        mcpServerId: url.searchParams.get("mcp_server_id"), status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50)
+      }));
+    } catch {
+      return json({ error: "The integration version register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/integration-versions" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid version record is required." }, 400);
+    try {
+      const record = await createIntegrationVersionRecord(env, ownerId, actorSubject, {
+        mcpServerId: body.mcp_server_id === null || body.mcp_server_id === "" ? null : cleanText(body.mcp_server_id, 129),
+        versionRef: cleanText(body.version_ref, 81),
+        changeSummary: cleanText(body.change_summary, 501)
+      });
+      return json({ record }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        integration_version_ref_invalid: "A version reference of 1–80 characters is required.",
+        integration_version_summary_invalid: "The change summary must be 500 characters or fewer.",
+        integration_version_server_invalid: "The server reference is invalid.",
+        integration_version_server_not_found: "The server was not found in this workspace."
+      };
+      return json({ error: messages[code] ?? "The version record could not be recorded." }, code === "integration_version_server_not_found" ? 404 : 400);
+    }
+  }
+  const integrationVersionEventsMatch = path.match(/^\/api\/integration-versions\/([\w-]+)\/events$/);
+  if (integrationVersionEventsMatch && request.method === "GET") {
+    const events = await listIntegrationVersionEvents(env, ownerId, integrationVersionEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const integrationVersionMatch = path.match(/^\/api\/integration-versions\/([\w-]+)$/);
+  if (integrationVersionMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const record = await updateIntegrationVersionStatus(env, ownerId, actorSubject, integrationVersionMatch[1]!, {
+        status: cleanText(body.status, 12) as IntegrationVersionStatus,
+        changeSummary: body.change_summary === undefined ? undefined : cleanText(body.change_summary, 501)
+      });
+      if (!record) return json({ error: "Version record not found." }, 404);
+      return json({ record });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        integration_version_status_invalid: "Choose a supported version status.",
+        integration_version_summary_invalid: "The change summary must be 500 characters or fewer.",
+        integration_version_update_conflict: "The version record changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The version record could not be updated." }, code === "integration_version_update_conflict" ? 409 : 400);
     }
   }
 

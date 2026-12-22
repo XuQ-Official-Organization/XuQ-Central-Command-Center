@@ -2166,6 +2166,7 @@ const filterAIProviders = () => {
 };
 const loadMCPRegistry = async () => {
   loadIntegrationRecovery();
+  loadIntegrationVersions();
   const notice = $("#mcp-notice");
   try {
     const result = await api("/api/mcp");
@@ -5098,6 +5099,72 @@ $("#integration-recovery-list").addEventListener("click", async (event) => {
   } catch (error) {
     notice.hidden = false;
     notice.textContent = error.message || "The recovery case could not be updated.";
+    button.disabled = false;
+  }
+});
+const INTEGRATION_VERSION_ACTIONS = {
+  current: [["superseded", "Supersede"], ["retired", "Retire"]],
+  superseded: [["retired", "Retire"], ["current", "Restore as current"]],
+  retired: [["superseded", "Un-retire"]]
+};
+const loadIntegrationVersions = async () => {
+  const notice = $("#integration-version-notice"); const list = $("#integration-version-list"); const summary = $("#integration-version-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/integration-versions?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.records) ? data.records : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No version records yet. Record the first version above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' record' + (counts.total === 1 ? "" : "s") + '</strong><small>current ' + (counts.by_status.current || 0) + ' · superseded ' + (counts.by_status.superseded || 0) + ' · retired ' + (counts.by_status.retired || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "current");
+      const actions = (INTEGRATION_VERSION_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-integration-version-status="' + escapeHtml(next) + '" data-integration-version-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-integration-version-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.version_ref || "")) + '</strong><small>' + escapeHtml(status) + (item.change_summary ? ' · ' + escapeHtml(String(item.change_summary)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No version records yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The integration version register could not be loaded.";
+  }
+};
+$("#integration-version-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#integration-version-notice");
+  button.disabled = true;
+  try {
+    await api("/api/integration-versions", { method: "POST", body: JSON.stringify({ version_ref: data.version_ref, change_summary: data.change_summary }) });
+    form.reset();
+    notice.hidden = true;
+    await loadIntegrationVersions();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The version record could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#integration-version-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-integration-version-status]");
+  const historyButton = event.target.closest("[data-integration-version-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#integration-version-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/integration-versions/" + encodeURIComponent(button.dataset.integrationVersionId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.integrationVersionStatus }) });
+      await loadIntegrationVersions();
+    } else {
+      const data = await api("/api/integration-versions/" + encodeURIComponent(button.dataset.integrationVersionHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Version history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this record.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The version record could not be updated.";
     button.disabled = false;
   }
 });

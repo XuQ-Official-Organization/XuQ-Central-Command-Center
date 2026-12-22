@@ -779,3 +779,13 @@ Matrix row #127 was already **Partial** (provider credential lifecycle APIs with
 - **Tests**: `tests/integration-failure-recovery.test.mjs` (6 tests); suite **772/772** node+bun, typecheck clean, citation audit 224/224.
 - **Runtime**: create 201 → PATCH in_progress 200 → invalid status 400; events `created` + `status_changed` in order.
 - **Matrix**: row #138 filled; counts synced to **199 Partial / 25 Unverified**.
+
+### #139 Integration Version Tracking — COMPLETE vertical slice (2026-12-22)
+
+- **Migration 0061**: owner-scoped `integration_version_records` (version/summary bounds, status CHECK current/superseded/retired, optional owner-match MCP server FK with SET NULL, identity-immutable trigger) + append-only `integration_version_events`; full 61-migration chain validated.
+- **Service**: validated creation with optional owner-checked server linkage, owner-scoped register with status counts, CAS lifecycle transitions preserving the change summary, bounded event history. Nothing installs, upgrades or executes.
+- **Routes**: `GET/POST /api/integration-versions`, `PATCH /:id`, `GET /:id/events`; mutations operator-and-above per route policy.
+- **UI**: Version tracking block in the MCP section (record form + register + lifecycle actions + history view), escaped rendering, bundle parity, browser syntax checked.
+- **Tests**: `tests/integration-version-tracking.test.mjs` (6 tests); suite **778/778** node+bun, typecheck clean, citation audit 224/224.
+- **Runtime**: create 201 → PATCH superseded 200 → invalid status 400; events `created` + `status_changed` in order.
+- **Matrix**: row #139 filled; counts synced to **200 Partial / 24 Unverified**.
