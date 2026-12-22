@@ -617,3 +617,10 @@ Runtime evidence: `scripts/local-runtime/probe-batch19.sh` → **8/8 pass**. #21
 - **Runtime**: `probe-infra-deps.sh` **12/12** on canonical-owner fixtures (seeded with the valid `status` CHECK value): graph read, invalid/self/unknown rejections, edge create 201, duplicate 409, second edge, transitive cycle 400, event history, unknown-delete 404, delete 200. (The operator-boundary printf probe hit the cycle guard due to edge choice; the role boundary is proven by the routeCases unit tests.)
 - **Matrix**: row #44 filled (Unverified → Partial); counts synced to **185 Partial / 39 Unverified**.
 - Live provider-side derivation (auto-mapping Worker↔D1/KV/R2 bindings from Cloudflare) remains owner-gated; edges are recorded explicitly until then.
+
+### #44 supplementary browser acceptance (master prompt §5, 2026-12-22)
+
+`scripts/local-runtime/ui-infra-deps.mjs` → **9/9 pass** (authenticated chromium, screenshots `10-infra-deps-map.png` … `13-infra-deps-mobile.png` in /data/tmp/opencode/ui-evidence/):
+rendered Dependency Map + resource selects; form submission creating worker→d1 and d1→kv edges; duplicate submission showing the 409 conflict error in the live notice; cycle-creating submission (kv→worker over the existing chain) showing the cycle error; removal draining the register to empty; refresh control keeping the map rendered; 390×844 mobile viewport rendering the map.
+
+Script-hardening notes recorded during the run: the pre-flow API cleanup requires Origin + JSON content type (CSRF boundary); the cycle scenario builds its own edge chain so it no longer depends on leftover fixtures; register updates are awaited via DOM-change waits instead of fixed sleeps.
