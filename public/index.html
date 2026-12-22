@@ -901,6 +901,20 @@
           <div id="infrastructure-watch-summary" class="integration-summary"></div>
           <div id="infrastructure-watch-list" class="integration-list"></div>
         </section>
+        <section class="integration-block" aria-labelledby="error-tracking-title">
+          <div class="integration-block-heading"><div><h3 id="error-tracking-title">Error tracking</h3><p>Register explicitly recorded error occurrences with severity and lifecycle (open/acknowledged/resolved) and recurrence counting. Live automatic capture remains owner-gated; nothing here instruments or captures anything automatically.</p></div></div>
+          <form id="error-tracking-form" class="agent-governance-form">
+            <h4>Record error</h4>
+            <label>Source<input name="source" maxlength="80" required placeholder="e.g. command-center-api"></label>
+            <label>Error type<input name="error_type" maxlength="60" required placeholder="e.g. TimeoutError"></label>
+            <label>Severity<select name="severity"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option><option value="critical">Critical</option></select></label>
+            <label>Message<input name="message" maxlength="500" placeholder="Optional context"></label>
+            <button class="secondary-button" type="submit">Record error</button>
+          </form>
+          <p id="error-tracking-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="error-tracking-summary" class="integration-summary"></div>
+          <div id="error-tracking-list" class="integration-list"></div>
+        </section>
         <div id="monitoring-status" class="monitoring-status state-catalog"><strong>—</strong><span>Waiting for diagnostics</span></div>
         <div id="monitoring-checks" class="integration-summary">
           <div class="integration-summary-card"><span>PROVIDER ISSUES</span><strong>—</strong></div>

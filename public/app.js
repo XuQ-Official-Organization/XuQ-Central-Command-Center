@@ -1478,6 +1478,7 @@ const loadEmergencyOperations = async () => {
 const loadMonitoring = async () => {
   loadApplicationPerformance();
   loadInfrastructureWatches();
+  loadErrorTracking();
   const notice = $("#monitoring-notice");
   try {
     const [result, incidentResult] = await Promise.all([
@@ -5404,6 +5405,77 @@ $("#infrastructure-watch-list").addEventListener("click", async (event) => {
   } catch (error) {
     notice.hidden = false;
     notice.textContent = error.message || "The watch entry could not be updated.";
+    button.disabled = false;
+  }
+});
+const ERROR_TRACKING_ACTIONS = {
+  open: [["acknowledged", "Acknowledge"], ["resolved", "Resolve"]],
+  acknowledged: [["open", "Reopen"], ["resolved", "Resolve"]],
+  resolved: [["open", "Reopen"]]
+};
+const loadErrorTracking = async () => {
+  const notice = $("#error-tracking-notice"); const list = $("#error-tracking-list"); const summary = $("#error-tracking-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/error-tracking?limit=50");
+    const counts = data.counts || { total: 0, total_occurrences: 0, by_status: {} };
+    const items = Array.isArray(data.records) ? data.records : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No error records yet. Record the first error above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' record' + (counts.total === 1 ? "" : "s") + ' · ' + counts.total_occurrences + ' occurrence' + (counts.total_occurrences === 1 ? "" : "s") + '</strong><small>open ' + (counts.by_status.open || 0) + ' · acknowledged ' + (counts.by_status.acknowledged || 0) + ' · resolved ' + (counts.by_status.resolved || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "open");
+      const actions = (ERROR_TRACKING_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-error-tracking-status="' + escapeHtml(next) + '" data-error-tracking-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-error-tracking-recurrence="' + id + '">+1 occurrence</button>'
+        + '<button class="mini-button" type="button" data-error-tracking-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.error_type || "")) + ' · ' + escapeHtml(String(item.severity || "medium")) + ' · ×' + escapeHtml(String(item.occurrence_count || 1)) + '</strong><small>' + escapeHtml(status) + ' · ' + escapeHtml(String(item.source || "")) + (item.message ? ' · ' + escapeHtml(String(item.message)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No error records yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The error tracking register could not be loaded.";
+  }
+};
+$("#error-tracking-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#error-tracking-notice");
+  button.disabled = true;
+  try {
+    await api("/api/error-tracking", { method: "POST", body: JSON.stringify({ source: data.source, error_type: data.error_type, severity: data.severity, message: data.message }) });
+    form.reset();
+    notice.hidden = true;
+    await loadErrorTracking();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The error record could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#error-tracking-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-error-tracking-status]");
+  const recurrenceButton = event.target.closest("[data-error-tracking-recurrence]");
+  const historyButton = event.target.closest("[data-error-tracking-history]");
+  const button = statusButton || recurrenceButton || historyButton;
+  const notice = $("#error-tracking-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/error-tracking/" + encodeURIComponent(button.dataset.errorTrackingId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.errorTrackingStatus }) });
+      await loadErrorTracking();
+    } else if (recurrenceButton) {
+      await api("/api/error-tracking/" + encodeURIComponent(button.dataset.errorTrackingRecurrence) + "/recurrence", { method: "POST" });
+      await loadErrorTracking();
+    } else {
+      const data = await api("/api/error-tracking/" + encodeURIComponent(button.dataset.errorTrackingHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Error history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this error.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The error record could not be updated.";
     button.disabled = false;
   }
 });

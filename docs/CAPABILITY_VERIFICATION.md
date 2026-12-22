@@ -850,3 +850,13 @@ Matrix row #127 was already **Partial** (provider credential lifecycle APIs with
 - **Tests**: `tests/infrastructure-monitoring.test.mjs` (6 tests); suite **806/806** node+bun, typecheck clean, citation audit 224/224.
 - **Runtime**: create 201 → PATCH paused 200 → duplicate label 409; events `created` + `status_changed` in order. Linked-resource path covered by unit tests.
 - **Matrix**: row #156 filled; counts synced to **206 Partial / 18 Unverified**. Automated probing remains owner-gated.
+
+### #158 Error and Exception Tracking — COMPLETE vertical slice (2026-12-22)
+
+- **Migration 0066**: owner-scoped `error_tracking_records` (severity CHECK low/medium/high/critical, status CHECK open/acknowledged/resolved, occurrence floor ≥ 1, identity-immutable trigger) + append-only `error_tracking_events`; full 66-migration chain validated.
+- **Service**: validated recording (source/type/message/severity/occurrence bounds), owner-scoped register with status counts and occurrence totals, CAS lifecycle transitions, monotonic recurrence increments, bounded event history. Live automatic capture remains owner-gated — nothing instruments or captures automatically.
+- **Routes**: `GET/POST /api/error-tracking`, `PATCH /:id`, `POST /:id/recurrence`, `GET /:id/events`; all three mutations operator-and-above per route policy.
+- **UI**: Error tracking block in the Monitoring section (record form + register with lifecycle actions, recurrence bumps + history view), escaped rendering, bundle parity, browser syntax checked.
+- **Tests**: `tests/error-tracking.test.mjs` (6 tests); suite **812/812** node+bun, typecheck clean, citation audit 224/224.
+- **Runtime**: create 201 → recurrence 200 (count 1→2) → PATCH acknowledged 200 → invalid status 400; events `created`/`status_changed`/`recurrence` all present; register total_occurrences 2. One transient 403 on the first recurrence call was a dev-server hot-reload race (stale bundle before the policy entry landed); the retry succeeded and the final state verifies clean.
+- **Matrix**: row #158 filled; counts synced to **207 Partial / 17 Unverified**.

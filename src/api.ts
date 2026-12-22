@@ -88,6 +88,8 @@ import { listApplicationPerformance, recordApplicationPerformanceObservation } f
 import type { ApplicationPerformanceMetric } from "./operations/application-performance-service";
 import { createInfrastructureWatch, listInfrastructureWatches, listInfrastructureWatchEvents, updateInfrastructureWatchStatus } from "./operations/infrastructure-watch-service";
 import type { InfrastructureWatchStatus, InfrastructureWatchSeverity } from "./operations/infrastructure-watch-service";
+import { createErrorRecord, listErrorRecords, listErrorRecordEvents, updateErrorRecordStatus, bumpErrorRecurrence } from "./operations/error-tracking-service";
+import type { ErrorTrackingStatus, ErrorTrackingSeverity } from "./operations/error-tracking-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -3887,6 +3889,82 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         infrastructure_watch_update_conflict: "The watch entry changed in another request. Refresh and try again."
       };
       return json({ error: messages[code] ?? "The watch entry could not be updated." }, code === "infrastructure_watch_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Error and Exception Tracking (capability #158): owner-scoped register of
+  // explicitly recorded error occurrences with severity/status lifecycle,
+  // recurrence counting and append-only history. Live automatic capture
+  // remains owner-gated. Mutations are operator-and-above per the shared
+  // workspace route policy.
+  if (path === "/api/error-tracking" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as ErrorTrackingStatus | null;
+    try {
+      return json(await listErrorRecords(env, ownerId, {
+        status: statusParam,
+        source: url.searchParams.get("source"),
+        limit: Number(url.searchParams.get("limit") ?? 50)
+      }));
+    } catch {
+      return json({ error: "The error tracking register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/error-tracking" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid error record is required." }, 400);
+    try {
+      const record = await createErrorRecord(env, ownerId, actorSubject, {
+        source: cleanText(body.source, 81),
+        errorType: cleanText(body.error_type, 61),
+        message: cleanText(body.message, 501),
+        severity: (cleanText(body.severity, 10) || "medium") as ErrorTrackingSeverity,
+        occurrenceCount: body.occurrence_count === undefined ? undefined : Number(body.occurrence_count)
+      });
+      return json({ record }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        error_tracking_source_invalid: "A source of 1–80 characters is required.",
+        error_tracking_type_invalid: "An error type of 1–60 characters is required.",
+        error_tracking_message_invalid: "The message must be 500 characters or fewer.",
+        error_tracking_severity_invalid: "Choose a supported severity.",
+        error_tracking_occurrences_invalid: "The occurrence count must be a positive integer."
+      };
+      return json({ error: messages[code] ?? "The error record could not be recorded." }, 400);
+    }
+  }
+  const errorTrackingRecurrenceMatch = path.match(/^\/api\/error-tracking\/([\w-]+)\/recurrence$/);
+  if (errorTrackingRecurrenceMatch && request.method === "POST") {
+    try {
+      const record = await bumpErrorRecurrence(env, ownerId, actorSubject, errorTrackingRecurrenceMatch[1]!);
+      if (!record) return json({ error: "Error record not found." }, 404);
+      return json({ record });
+    } catch {
+      return json({ error: "The recurrence could not be recorded." }, 409);
+    }
+  }
+  const errorTrackingEventsMatch = path.match(/^\/api\/error-tracking\/([\w-]+)\/events$/);
+  if (errorTrackingEventsMatch && request.method === "GET") {
+    const events = await listErrorRecordEvents(env, ownerId, errorTrackingEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const errorTrackingMatch = path.match(/^\/api\/error-tracking\/([\w-]+)$/);
+  if (errorTrackingMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const record = await updateErrorRecordStatus(env, ownerId, actorSubject, errorTrackingMatch[1]!, {
+        status: cleanText(body.status, 12) as ErrorTrackingStatus
+      });
+      if (!record) return json({ error: "Error record not found." }, 404);
+      return json({ record });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        error_tracking_status_invalid: "Choose a supported error status.",
+        error_tracking_update_conflict: "The error record changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The error record could not be updated." }, code === "error_tracking_update_conflict" ? 409 : 400);
     }
   }
 
