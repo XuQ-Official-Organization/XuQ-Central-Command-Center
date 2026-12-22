@@ -258,3 +258,30 @@ Runtime evidence: `scripts/local-runtime/probe-batch7.sh` → **10/10 pass**. #8
 
 - Unknown-document version reads fail closed (404 "Knowledge document not found.").
 - Version restore route (`POST /api/knowledge/:documentId/versions/:versionId/restore`) present and covered by `tests/knowledge-version-restore.test.mjs`; restore writes not probed to keep the scratch DB stable for later batches (covered by automated suite).
+
+---
+
+## Batch 8 — Automation (97–108)
+
+Runtime evidence: `scripts/local-runtime/probe-batch8.sh` → **15/15 pass** (run-unique workflow names; re-run verified idempotent).
+
+| ID | Capability | Impl | Tested | CodeVer | RuntimeVer (local) | ProdAccepted |
+|---:|---|:--:|:--:|:--:|:--:|:--:|
+| 97 | Automation Registry | ✓ | ✓ | ✓ | ✓ | ✗ owner gate |
+| 98 | Workflow Builder | ✓ | ✓ | ✓ | ✓ (create + draft→ready lifecycle) | ✗ owner gate |
+| 99 | Event-Driven Automation | ✓ | ✓ | ✓ | ✓ (disabled trigger creation) | ✗ owner gate |
+| 100 | Scheduled Automation | ✓ | ✓ | ✓ | ✓ (trigger lifecycle) | ✗ owner gate |
+| 101 | Workflow Dependency Analysis | ✓ | ✓ | ✓ | ✓ | ✗ owner gate |
+| 102 | Workflow Simulation | ✓ | ✓ | ✓ | ✓ (dry-run plan 201 + gates) | ✗ owner gate |
+| 103 | Workflow Version Control | ✓ | ✓ | ✓ | ✓ | ✗ owner gate |
+| 104 | Automation Approval Gates | ✓ | ✓ | ✓ | ✓ (planning gate + policy) | ✗ owner gate |
+| 105 | Execution Recovery | ◐ | ✓ | ✓ | — config-only | ✗ owner gate |
+| 106 | Schedule Conflict Detection | ✓ | ✓ | ✓ | ✓ (deep-check round) | ✗ owner gate |
+| 107 | Automation Performance Analytics | ✓ | ✓ | ✓ | ✓ (deep-check round) | ✗ owner gate |
+| 108 | Automation Audit History | ✓ | ✓ | ✓ | ✓ | ✗ owner gate |
+
+### Batch 8 notes
+
+- Lifecycle gates verified: zero-step workflows rejected (400); **draft workflows cannot be planned** (400 `automation_workflow_not_ready`); draft→ready transition enables dry-run planning (201).
+- Contract observations: trigger collection has no GET route (creation via POST only); workflow names are unique per owner (duplicate → 400). Probe scripts made run-unique accordingly.
+- Execution remains planning/dry-run only — no automation executor, consistent with the release guardrails.
