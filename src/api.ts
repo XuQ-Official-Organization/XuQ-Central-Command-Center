@@ -82,6 +82,8 @@ import type { IntegrationVersionStatus } from "./operations/integration-version-
 import { getRiskIndicators } from "./operations/risk-indicator-service";
 import { listBenchmarks, recordBenchmark } from "./operations/benchmark-service";
 import { getResourceUtilization } from "./operations/resource-utilization-service";
+import { createCustomReportDefinition, listCustomReportDefinitions, listCustomReportEvents, updateCustomReportStatus } from "./operations/custom-report-service";
+import type { CustomReportStatus } from "./operations/custom-report-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -3716,6 +3718,66 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       return json(await getResourceUtilization(env, ownerId));
     } catch {
       return json({ error: "The resource utilization overview could not be loaded." }, 500);
+    }
+  }
+
+  // Custom Reports (capability #152): owner-scoped register of custom report
+  // definitions with lifecycle and append-only history. Nothing here generates,
+  // schedules or executes reports automatically. Mutations are
+  // operator-and-above per the shared workspace route policy.
+  if (path === "/api/custom-reports" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as CustomReportStatus | null;
+    try {
+      return json(await listCustomReportDefinitions(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The custom report register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/custom-reports" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid custom report definition is required." }, 400);
+    try {
+      const definition = await createCustomReportDefinition(env, ownerId, actorSubject, {
+        name: cleanText(body.name, 81),
+        reportKey: cleanText(body.report_key, 61),
+        description: cleanText(body.description, 501),
+        scheduleHint: cleanText(body.schedule_hint, 81)
+      });
+      return json({ definition }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        custom_report_name_invalid: "A report name of 1–80 characters is required.",
+        custom_report_key_invalid: "A report key of 1–60 characters is required.",
+        custom_report_description_invalid: "The description must be 500 characters or fewer.",
+        custom_report_schedule_invalid: "The schedule hint must be 80 characters or fewer.",
+        custom_report_duplicate: "A report with this name already exists."
+      };
+      return json({ error: messages[code] ?? "The custom report could not be recorded." }, code === "custom_report_duplicate" ? 409 : 400);
+    }
+  }
+  const customReportEventsMatch = path.match(/^\/api\/custom-reports\/([\w-]+)\/events$/);
+  if (customReportEventsMatch && request.method === "GET") {
+    const events = await listCustomReportEvents(env, ownerId, customReportEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const customReportMatch = path.match(/^\/api\/custom-reports\/([\w-]+)$/);
+  if (customReportMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const definition = await updateCustomReportStatus(env, ownerId, actorSubject, customReportMatch[1]!, {
+        status: cleanText(body.status, 8) as CustomReportStatus
+      });
+      if (!definition) return json({ error: "Custom report not found." }, 404);
+      return json({ definition });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        custom_report_status_invalid: "Choose a supported report status.",
+        custom_report_update_conflict: "The custom report changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The custom report could not be updated." }, code === "custom_report_update_conflict" ? 409 : 400);
     }
   }
 

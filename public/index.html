@@ -778,6 +778,20 @@
           <div id="resource-utilization-summary" class="integration-summary"></div>
           <div id="resource-utilization-list" class="integration-list"></div>
         </section>
+        <section class="integration-block" aria-labelledby="custom-reports-title">
+          <div class="integration-block-heading"><div><h3 id="custom-reports-title">Custom reports</h3><p>Define custom reports with lifecycle (active/paused) and append-only history. Report content composition per definition remains future work; nothing here generates, schedules or executes reports automatically.</p></div></div>
+          <form id="custom-report-form" class="agent-governance-form">
+            <h4>Define report</h4>
+            <label>Name<input name="name" maxlength="80" required placeholder="e.g. Weekly operations summary"></label>
+            <label>Report key<input name="report_key" maxlength="60" required placeholder="e.g. weekly_ops_summary"></label>
+            <label>Description<input name="description" maxlength="500" placeholder="Optional context"></label>
+            <label>Schedule hint<input name="schedule_hint" maxlength="80" placeholder="e.g. weekly, Monday"></label>
+            <button class="secondary-button" type="submit">Define report</button>
+          </form>
+          <p id="custom-report-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="custom-report-summary" class="integration-summary"></div>
+          <div id="custom-report-list" class="integration-list"></div>
+        </section>
         <div id="analytics-summary" class="integration-summary">
           <div class="integration-summary-card"><span>TASKS</span><strong>—</strong></div>
           <div class="integration-summary-card"><span>OPEN TASKS</span><strong>—</strong></div>

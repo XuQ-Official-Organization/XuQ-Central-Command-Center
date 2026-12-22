@@ -820,3 +820,13 @@ Matrix row #127 was already **Partial** (provider credential lifecycle APIs with
 - **Tests**: `tests/resource-utilization.test.mjs` (3 tests); suite **789/789** node+bun, typecheck clean, citation audit 224/224.
 - **Runtime**: 3 inventoried resources by type; 1 utilization row (capacity probe); anthropic 1500 usage aggregated.
 - **Matrix**: row #151 filled; counts synced to **203 Partial / 21 Unverified**.
+
+### #152 Custom Reports — COMPLETE vertical slice (2026-12-22)
+
+- **Migration 0063**: owner-scoped `custom_report_definitions` (unique per-owner name, status CHECK active/paused, identity-immutable trigger) + append-only `custom_report_events`; full 63-migration chain validated.
+- **Service**: validated creation with duplicate rejection, owner-scoped register with status counts, CAS lifecycle transitions with atomic events, bounded event history. Nothing generates, schedules or executes reports automatically.
+- **Routes**: `GET/POST /api/custom-reports`, `PATCH /:id`, `GET /:id/events`; mutations operator-and-above per route policy.
+- **UI**: Custom reports block in the Analytics section (definition form + register + lifecycle actions + history view), escaped rendering, bundle parity, browser syntax checked.
+- **Tests**: `tests/custom-reports.test.mjs` (6 tests); suite **795/795** node+bun, typecheck clean, citation audit 224/224.
+- **Runtime**: create 201 → PATCH paused 200 → duplicate name 409; events `created` + `status_changed` in order.
+- **Matrix**: row #152 filled; counts synced to **204 Partial / 20 Unverified**. Report content composition per definition remains future work, recorded honestly.

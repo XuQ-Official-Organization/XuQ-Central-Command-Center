@@ -1684,6 +1684,7 @@ const loadAnalytics = async () => {
   loadRiskIndicators();
   loadBenchmarks();
   loadResourceUtilization();
+  loadCustomReports();
   const notice = $("#analytics-notice");
   try {
     const [result, history, projectAnalytics, projectList] = await Promise.all([
@@ -5241,6 +5242,71 @@ const loadResourceUtilization = async () => {
     notice.textContent = error.message || "The resource utilization overview could not be loaded.";
   }
 };
+const CUSTOM_REPORT_ACTIONS = {
+  active: [["paused", "Pause"]],
+  paused: [["active", "Activate"]]
+};
+const loadCustomReports = async () => {
+  const notice = $("#custom-report-notice"); const list = $("#custom-report-list"); const summary = $("#custom-report-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/custom-reports?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.definitions) ? data.definitions : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No custom reports defined yet. Define the first report above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' report' + (counts.total === 1 ? "" : "s") + '</strong><small>active ' + (counts.by_status.active || 0) + ' · paused ' + (counts.by_status.paused || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "active");
+      const actions = (CUSTOM_REPORT_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-custom-report-status="' + escapeHtml(next) + '" data-custom-report-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-custom-report-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.name || "")) + ' · ' + escapeHtml(String(item.report_key || "")) + '</strong><small>' + escapeHtml(status) + (item.schedule_hint ? ' · ' + escapeHtml(String(item.schedule_hint)) : '') + (item.description ? ' · ' + escapeHtml(String(item.description)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No custom reports defined yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The custom report register could not be loaded.";
+  }
+};
+$("#custom-report-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#custom-report-notice");
+  button.disabled = true;
+  try {
+    await api("/api/custom-reports", { method: "POST", body: JSON.stringify({ name: data.name, report_key: data.report_key, description: data.description, schedule_hint: data.schedule_hint }) });
+    form.reset();
+    notice.hidden = true;
+    await loadCustomReports();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The custom report could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#custom-report-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-custom-report-status]");
+  const historyButton = event.target.closest("[data-custom-report-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#custom-report-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/custom-reports/" + encodeURIComponent(button.dataset.customReportId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.customReportStatus }) });
+      await loadCustomReports();
+    } else {
+      const data = await api("/api/custom-reports/" + encodeURIComponent(button.dataset.customReportHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Report history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this report.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The custom report could not be updated.";
+    button.disabled = false;
+  }
+});
 const loadTechDebt = async () => {
   const notice = $("#tech-debt-notice"); const list = $("#tech-debt-list"); const summary = $("#tech-debt-summary");
   if (!list || !summary || !notice) return;
