@@ -809,6 +809,19 @@
           <div id="resource-inventory" class="integration-table-wrap"><div class="loading">Loading resource inventory…</div></div>
           <button id="load-more-resources" class="secondary-button" type="button" hidden>Load more resources</button>
         </section>
+        <section class="integration-block" aria-labelledby="infra-dependencies-title">
+          <div class="integration-block-heading"><div><h3 id="infra-dependencies-title">Infrastructure dependency map</h3><p>Record and review dependency edges between discovered resources. Edges are owner-scoped with append-only history; live provider-side derivation remains gated.</p></div></div>
+          <form id="infra-dependency-form" class="agent-governance-form">
+            <h4>Record dependency edge</h4>
+            <label>Source resource<select name="source_resource_id" data-infra-source required></select></label>
+            <label>Target resource<select name="target_resource_id" data-infra-target required></select></label>
+            <label>Dependency type<select name="dependency_type"><option value="depends_on">Depends on</option><option value="binds">Binds</option><option value="serves">Serves</option><option value="routes_to">Routes to</option></select></label>
+            <label>Note<input name="note" maxlength="500" placeholder="Optional context"></label>
+            <button class="secondary-button" type="submit">Record edge</button>
+          </form>
+          <p id="infra-dependency-notice" class="integration-empty" role="status" aria-live="polite">Loading dependency map…</p>
+          <div id="infra-dependency-list" class="integration-list"></div>
+        </section>
         <section id="github-pull-requests-panel" class="integration-block" aria-labelledby="github-pull-requests-title" hidden>
           <div class="integration-block-heading"><div><h3 id="github-pull-requests-title">GitHub repository review</h3><p id="github-pull-requests-context">Read-only repository intelligence for a connected organization repository.</p></div><button id="github-pull-requests-close" class="secondary-button" type="button">Close</button></div>
           <div id="github-pull-request-controls" class="github-pull-request-controls"><label for="github-pull-request-state">Pull request state</label><select id="github-pull-request-state"><option value="open">Open</option><option value="closed">Closed</option><option value="all">All</option></select></div>

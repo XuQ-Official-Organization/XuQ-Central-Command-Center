@@ -50,6 +50,8 @@ import { completeAccessReview, createAccessReview, getAccessReview, listAccessRe
 import type { AccessReviewDecision, AccessReviewRole } from "./operations/access-review-service";
 import { createTechDebtItem, listTechDebtEvents, listTechDebtOverview, updateTechDebtItemStatus } from "./operations/tech-debt-service";
 import type { TechDebtSeverity, TechDebtStatus } from "./operations/tech-debt-service";
+import { addInfrastructureDependency, getInfrastructureDependencyGraph, listInfrastructureDependencyEvents, removeInfrastructureDependency } from "./operations/infrastructure-dependency-service";
+import type { InfrastructureDependencyType } from "./operations/infrastructure-dependency-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -2765,6 +2767,54 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       };
       return json({ error: messages[code] ?? "The technical debt item could not be updated." }, code === "tech_debt_update_conflict" ? 409 : 400);
     }
+  }
+
+  // Infrastructure Dependency Mapping (capability #44): owner-scoped dependency
+  // edges between discovered inventory resources with append-only history.
+  // Mutations are operator-and-above per the shared workspace route policy.
+  if (path === "/api/infrastructure/dependencies" && request.method === "GET") {
+    try {
+      return json(await getInfrastructureDependencyGraph(env, ownerId));
+    } catch {
+      return json({ error: "The infrastructure dependency graph could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/infrastructure/dependencies" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid dependency edge is required." }, 400);
+    try {
+      const dependency = await addInfrastructureDependency(env, ownerId, actorSubject, {
+        sourceResourceId: cleanText(body.source_resource_id, 128),
+        targetResourceId: cleanText(body.target_resource_id, 128),
+        dependencyType: (cleanText(body.dependency_type, 20) || "depends_on") as InfrastructureDependencyType,
+        note: cleanText(body.note, 501)
+      });
+      return json({ dependency }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        infra_dependency_source_invalid: "Choose a source resource.",
+        infra_dependency_target_invalid: "Choose a target resource.",
+        infra_dependency_self_reference: "A resource cannot depend on itself.",
+        infra_dependency_note_invalid: "The dependency note must be 500 characters or fewer.",
+        infra_dependency_type_invalid: "Choose a supported dependency type.",
+        infra_dependency_resource_not_found: "One or both resources were not found in this workspace.",
+        infra_dependency_cycle: "These dependencies would create a cycle in the infrastructure graph.",
+        infra_dependency_duplicate: "This dependency edge already exists.",
+        infra_dependency_graph_too_large: "The dependency graph exceeds its safe analysis limit. Remove edges before adding more."
+      };
+      return json({ error: messages[code] ?? "The dependency edge could not be recorded." }, code === "infra_dependency_duplicate" ? 409 : 400);
+    }
+  }
+  const infraDependencyEventsMatch = path.match(/^\/api\/infrastructure\/dependencies\/([\w-]+)\/events$/);
+  if (infraDependencyEventsMatch && request.method === "GET") {
+    const events = await listInfrastructureDependencyEvents(env, ownerId, infraDependencyEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const infraDependencyMatch = path.match(/^\/api\/infrastructure\/dependencies\/([\w-]+)$/);
+  if (infraDependencyMatch && request.method === "DELETE") {
+    const deleted = await removeInfrastructureDependency(env, ownerId, actorSubject, infraDependencyMatch[1]!);
+    return deleted ? json({ deleted: true }) : json({ error: "Dependency not found." }, 404);
   }
 
   if (request.method === "POST" && path === "/api/provider-connections") {

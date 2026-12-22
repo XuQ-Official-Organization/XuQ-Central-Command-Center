@@ -696,6 +696,7 @@ const renderIntegrationRows = (container, rows, emptyMessage, renderRow) => {
 };
 const loadIntegrations = async (append = false) => {
   const notice = $("#integrations-notice");
+  loadInfraDependencies();
   try {
     const offset = append ? state.resourceOffset : 0;
     const [providersResult, connectionsResult, resourcesResult, syncResult, auditResult] = await Promise.allSettled([
@@ -4292,6 +4293,58 @@ $("#agent-form").addEventListener("submit", async (event) => {
     event.currentTarget.reset();
     await loadWorkforce();
   } catch (error) { $("#workforce-notice").textContent = error.message; }
+});
+const loadInfraDependencies = async () => {
+  const notice = $("#infra-dependency-notice"); const list = $("#infra-dependency-list");
+  if (!list || !notice) return;
+  try {
+    const data = await api("/api/infrastructure/dependencies");
+    const nodes = Array.isArray(data.nodes) ? data.nodes : [];
+    const edges = Array.isArray(data.edges) ? data.edges : [];
+    for (const attr of ["data-infra-source", "data-infra-target"]) {
+      const select = document.querySelector("[" + attr + "]");
+      if (!select) continue;
+      const previous = select.value;
+      select.innerHTML = '<option value="">' + (nodes.length ? "Select resource…" : "No discovered resources — run provider discovery first") + '</option>'
+        + nodes.map((n) => '<option value="'+escapeHtml(String(n.id))+'">'+escapeHtml(String(n.display_name||n.id))+' ('+escapeHtml(String(n.resource_type||""))+')</option>').join("");
+      if (previous) select.value = previous;
+    }
+    if (edges.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No dependency edges recorded yet. Discover resources, then record edges above."; }
+    list.innerHTML = edges.map((edge) => '<article class="integration-row"><div><strong>'+escapeHtml(String(edge.source_name||edge.source_resource_id))+' → '+escapeHtml(String(edge.target_name||edge.target_resource_id))+'</strong><small>'+escapeHtml(String(edge.dependency_type||""))+(edge.note?' · '+escapeHtml(String(edge.note)):'')+'</small></div><div class="provider-discovery-actions"><button class="mini-button" type="button" data-infra-dependency-remove="'+escapeHtml(String(edge.id))+'">Remove</button></div></article>').join("") || '<p class="integration-empty">No dependency edges recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The infrastructure dependency graph could not be loaded.";
+  }
+};
+$("#infra-dependency-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#infra-dependency-notice");
+  button.disabled = true;
+  try {
+    await api("/api/infrastructure/dependencies", { method: "POST", body: JSON.stringify({ source_resource_id: data.source_resource_id, target_resource_id: data.target_resource_id, dependency_type: data.dependency_type, note: data.note }) });
+    form.reset();
+    await loadInfraDependencies();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The dependency edge could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#infra-dependency-list").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-infra-dependency-remove]");
+  if (!button) return;
+  button.disabled = true;
+  const notice = $("#infra-dependency-notice");
+  try {
+    await api("/api/infrastructure/dependencies/"+encodeURIComponent(button.dataset.infraDependencyRemove), { method: "DELETE" });
+    await loadInfraDependencies();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The dependency edge could not be removed.";
+    button.disabled = false;
+  }
 });
 const loadTechDebt = async () => {
   const notice = $("#tech-debt-notice"); const list = $("#tech-debt-list"); const summary = $("#tech-debt-summary");

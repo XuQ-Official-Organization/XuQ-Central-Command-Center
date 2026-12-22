@@ -606,3 +606,14 @@ Runtime evidence: `scripts/local-runtime/probe-batch19.sh` → **8/8 pass**. #21
 - Batch 18: Platform Experience (203–213) — #205/#213 unimplemented; UI-session (Playwright) evidence pass belongs here.
 - Batch 19: Platform Extensibility (214–224) — #219/#223 unimplemented.
 - Cross-cutting: 17-versus-16 project inventory reconciliation (production-data dependent, owner-gated); migration 0043 production D1 acceptance (owner-gated); push credentials for branch publication (infra).
+### #44 Infrastructure Dependency Mapping — COMPLETE vertical slice (2026-12-22)
+
+- **Migration 0045**: owner-scoped `infrastructure_dependencies` (endpoint owner-match trigger, self-reference CHECK, per-owner duplicate UNIQUE) + append-only `infrastructure_dependency_events`. Validated by the full 45-migration upgrade chain; applied to the local scratch D1 (production remains at 0033 pending Owner approval).
+- **Service**: validated edge creation with owner-scoped endpoint checks, transitive cycle guard (BFS over owner-scoped edges, bounded at 2000), duplicate rejection, atomic created/removed events, bounded owner-scoped graph read.
+- **Routes**: `GET/POST /api/infrastructure/dependencies`, `DELETE /api/infrastructure/dependencies/:id`, `GET /api/infrastructure/dependencies/:id/events` with explicit validation messages (duplicate 409, cycle 400).
+- **Route policy**: mutations operator-and-above; route cases verified across all four roles.
+- **UI**: Infrastructure dependency map block in Integrations (edge form with resource selects, register with remove actions), escaped rendering, bundle parity maintained, browser syntax checked.
+- **Tests**: `tests/infrastructure-dependencies.test.mjs` (5 tests); suite **689/689** (node + bun), typecheck clean, citation audit re-run clean.
+- **Runtime**: `probe-infra-deps.sh` **12/12** on canonical-owner fixtures (seeded with the valid `status` CHECK value): graph read, invalid/self/unknown rejections, edge create 201, duplicate 409, second edge, transitive cycle 400, event history, unknown-delete 404, delete 200. (The operator-boundary printf probe hit the cycle guard due to edge choice; the role boundary is proven by the routeCases unit tests.)
+- **Matrix**: row #44 filled (Unverified → Partial); counts synced to **185 Partial / 39 Unverified**.
+- Live provider-side derivation (auto-mapping Worker↔D1/KV/R2 bindings from Cloudflare) remains owner-gated; edges are recorded explicitly until then.
