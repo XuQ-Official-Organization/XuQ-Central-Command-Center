@@ -928,6 +928,22 @@
           <div id="root-cause-summary" class="integration-summary"></div>
           <div id="root-cause-list" class="integration-list"></div>
         </section>
+        <section class="integration-block" aria-labelledby="reliability-objectives-title">
+          <div class="integration-block-heading"><div><h3 id="reliability-objectives-title">Reliability objectives</h3><p>Register SLO-style reliability objectives with a named metric, target value and comparison direction (at least / at most / exact). Automated measurement and enforcement remain owner-gated; objectives are recorded explicitly and tracked through lifecycle.</p></div></div>
+          <form id="reliability-objective-form" class="agent-governance-form">
+            <h4>Register objective</h4>
+            <label>Objective key<input name="objective_key" maxlength="60" required placeholder="e.g. api_availability_slo"></label>
+            <label>Title<input name="title" maxlength="120" required placeholder="e.g. 99.9% API availability"></label>
+            <label>Target metric<select name="target_metric"><option value="availability_percent" selected>Availability %</option><option value="latency_ms">Latency (ms)</option><option value="error_rate_percent">Error rate %</option><option value="throughput_rps">Throughput (req/s)</option><option value="other">Other</option></select></label>
+            <label>Target value<input name="target_value" type="number" step="any" required></label>
+            <label>Comparison<select name="comparison"><option value="at_least" selected>At least</option><option value="at_most">At most</option><option value="exact">Exact</option></select></label>
+            <label>Unit<input name="unit" maxlength="40" placeholder="e.g. %, ms"></label>
+            <button class="secondary-button" type="submit">Register objective</button>
+          </form>
+          <p id="reliability-objective-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="reliability-objective-summary" class="integration-summary"></div>
+          <div id="reliability-objective-list" class="integration-list"></div>
+        </section>
         <div id="monitoring-status" class="monitoring-status state-catalog"><strong>—</strong><span>Waiting for diagnostics</span></div>
         <div id="monitoring-checks" class="integration-summary">
           <div class="integration-summary-card"><span>PROVIDER ISSUES</span><strong>—</strong></div>

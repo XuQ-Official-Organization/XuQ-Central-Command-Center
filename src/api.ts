@@ -92,6 +92,8 @@ import { createErrorRecord, listErrorRecords, listErrorRecordEvents, updateError
 import type { ErrorTrackingStatus, ErrorTrackingSeverity } from "./operations/error-tracking-service";
 import { createRootCauseCase, listRootCauseCases, listRootCauseEvents, updateRootCauseStatus } from "./operations/root-cause-investigation-service";
 import type { RootCauseStatus } from "./operations/root-cause-investigation-service";
+import { createReliabilityObjective, listReliabilityObjectives, listReliabilityObjectiveEvents, updateReliabilityObjectiveStatus } from "./operations/reliability-objective-service";
+import type { ReliabilityObjectiveStatus, ReliabilityObjectiveMetric, ReliabilityObjectiveComparison } from "./operations/reliability-objective-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -4029,6 +4031,71 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         root_cause_update_conflict: "The investigation changed in another request. Refresh and try again."
       };
       return json({ error: messages[code] ?? "The investigation could not be updated." }, code === "root_cause_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Reliability Objectives (capability #162): owner-scoped register of
+  // SLO-style reliability objectives with metric, target value, comparison
+  // direction and lifecycle. Automated measurement and enforcement remain
+  // owner-gated. Mutations are operator-and-above per the shared workspace
+  // route policy.
+  if (path === "/api/reliability-objectives" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as ReliabilityObjectiveStatus | null;
+    try {
+      return json(await listReliabilityObjectives(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The reliability objective register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/reliability-objectives" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid reliability objective is required." }, 400);
+    try {
+      const objective = await createReliabilityObjective(env, ownerId, actorSubject, {
+        objectiveKey: cleanText(body.objective_key, 61),
+        title: cleanText(body.title, 121),
+        targetMetric: cleanText(body.target_metric, 24) as ReliabilityObjectiveMetric,
+        targetValue: Number(body.target_value),
+        comparison: (cleanText(body.comparison, 10) || "at_least") as ReliabilityObjectiveComparison,
+        unit: cleanText(body.unit, 41)
+      });
+      return json({ objective }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        reliability_objective_key_invalid: "An objective key of 1–60 characters is required.",
+        reliability_objective_title_invalid: "A title of 1–120 characters is required.",
+        reliability_objective_metric_invalid: "Choose a supported target metric.",
+        reliability_objective_value_invalid: "The target value must be a number.",
+        reliability_objective_comparison_invalid: "Choose a supported comparison direction.",
+        reliability_objective_unit_invalid: "The unit must be 40 characters or fewer.",
+        reliability_objective_duplicate: "An objective with this key already exists."
+      };
+      return json({ error: messages[code] ?? "The reliability objective could not be recorded." }, code === "reliability_objective_duplicate" ? 409 : 400);
+    }
+  }
+  const reliabilityObjectiveEventsMatch = path.match(/^\/api\/reliability-objectives\/([\w-]+)\/events$/);
+  if (reliabilityObjectiveEventsMatch && request.method === "GET") {
+    const events = await listReliabilityObjectiveEvents(env, ownerId, reliabilityObjectiveEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const reliabilityObjectiveMatch = path.match(/^\/api\/reliability-objectives\/([\w-]+)$/);
+  if (reliabilityObjectiveMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const objective = await updateReliabilityObjectiveStatus(env, ownerId, actorSubject, reliabilityObjectiveMatch[1]!, {
+        status: cleanText(body.status, 8) as ReliabilityObjectiveStatus
+      });
+      if (!objective) return json({ error: "Reliability objective not found." }, 404);
+      return json({ objective });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        reliability_objective_status_invalid: "Choose a supported objective status.",
+        reliability_objective_update_conflict: "The objective changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The reliability objective could not be updated." }, code === "reliability_objective_update_conflict" ? 409 : 400);
     }
   }
 

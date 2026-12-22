@@ -870,3 +870,13 @@ Matrix row #127 was already **Partial** (provider credential lifecycle APIs with
 - **Tests**: `tests/root-cause-investigation.test.mjs` (6 tests); suite **818/818** node+bun, typecheck clean, citation audit 224/224.
 - **Runtime**: create 201 → PATCH identified 200 (corrective action preserved) → invalid status 400; events `created` + `status_changed` in order; status-filtered register confirms counts.
 - **Matrix**: row #161 filled; counts synced to **208 Partial / 16 Unverified**.
+
+### #162 Reliability Objectives — COMPLETE vertical slice (2026-12-22)
+
+- **Migration 0068**: owner-scoped `reliability_objectives` (target_metric CHECK availability/latency/error-rate/throughput/other, comparison CHECK at_least/at_most/exact, status CHECK active/paused/retired, unique per-owner key, identity-immutable trigger) + append-only `reliability_objective_events`; full 68-migration chain validated.
+- **Service**: validated creation (key/title/metric/value/comparison/unit bounds, duplicate rejection), owner-scoped register with status counts, CAS lifecycle transitions with idempotent same-status no-ops, bounded event history. Automated measurement and enforcement remain owner-gated.
+- **Routes**: `GET/POST /api/reliability-objectives`, `PATCH /:id`, `GET /:id/events`; mutations operator-and-above per route policy.
+- **UI**: Reliability objectives block in the Monitoring section (objective form + register with lifecycle actions + history view), escaped rendering, bundle parity, browser syntax checked.
+- **Tests**: `tests/reliability-objectives.test.mjs` (6 tests); suite **824/824** node+bun, typecheck clean, citation audit 224/224.
+- **Runtime**: create 201 → duplicate key 409 → PATCH retired 200 → invalid status 400; events `created` + `status_changed` in order.
+- **Matrix**: row #162 filled; counts synced to **209 Partial / 15 Unverified**.

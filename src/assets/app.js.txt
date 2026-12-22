@@ -1480,6 +1480,7 @@ const loadMonitoring = async () => {
   loadInfrastructureWatches();
   loadErrorTracking();
   loadRootCauseInvestigations();
+  loadReliabilityObjectives();
   const notice = $("#monitoring-notice");
   try {
     const [result, incidentResult] = await Promise.all([
@@ -5544,6 +5545,73 @@ $("#root-cause-list").addEventListener("click", async (event) => {
   } catch (error) {
     notice.hidden = false;
     notice.textContent = error.message || "The investigation could not be updated.";
+    button.disabled = false;
+  }
+});
+const RELIABILITY_OBJECTIVE_ACTIONS = {
+  active: [["paused", "Pause"], ["retired", "Retire"]],
+  paused: [["active", "Activate"], ["retired", "Retire"]],
+  retired: [["active", "Reactivate"]]
+};
+const loadReliabilityObjectives = async () => {
+  const notice = $("#reliability-objective-notice"); const list = $("#reliability-objective-list"); const summary = $("#reliability-objective-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/reliability-objectives?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.objectives) ? data.objectives : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No reliability objectives registered yet. Register the first objective above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' objective' + (counts.total === 1 ? "" : "s") + '</strong><small>active ' + (counts.by_status.active || 0) + ' · paused ' + (counts.by_status.paused || 0) + ' · retired ' + (counts.by_status.retired || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "active");
+      const actions = (RELIABILITY_OBJECTIVE_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-reliability-objective-status="' + escapeHtml(next) + '" data-reliability-objective-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-reliability-objective-history="' + id + '">History</button>';
+      const comparison = String(item.comparison || "at_least") === "at_least" ? "≥" : String(item.comparison) === "at_most" ? "≤" : "=";
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.title || "")) + ' · ' + escapeHtml(String(item.target_metric || "")) + ' ' + comparison + ' ' + escapeHtml(String(item.target_value)) + (item.unit ? ' ' + escapeHtml(String(item.unit)) : '') + '</strong><small>' + escapeHtml(status) + ' · ' + escapeHtml(String(item.objective_key || "")) + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No reliability objectives registered yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The reliability objective register could not be loaded.";
+  }
+};
+$("#reliability-objective-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#reliability-objective-notice");
+  button.disabled = true;
+  try {
+    await api("/api/reliability-objectives", { method: "POST", body: JSON.stringify({ objective_key: data.objective_key, title: data.title, target_metric: data.target_metric, target_value: data.target_value, comparison: data.comparison, unit: data.unit }) });
+    form.reset();
+    notice.hidden = true;
+    await loadReliabilityObjectives();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The reliability objective could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#reliability-objective-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-reliability-objective-status]");
+  const historyButton = event.target.closest("[data-reliability-objective-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#reliability-objective-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/reliability-objectives/" + encodeURIComponent(button.dataset.reliabilityObjectiveId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.reliabilityObjectiveStatus }) });
+      await loadReliabilityObjectives();
+    } else {
+      const data = await api("/api/reliability-objectives/" + encodeURIComponent(button.dataset.reliabilityObjectiveHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Objective history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this objective.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The reliability objective could not be updated.";
     button.disabled = false;
   }
 });
