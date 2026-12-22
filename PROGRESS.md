@@ -53,11 +53,20 @@
 - ✅ `docs/CAPABILITY_VERIFICATION.md` created: per-capability ledger for IDs 1–24 (Implemented/Tested/CodeVer/RuntimeVer-local/ProdAccepted + gaps classified engineering vs approval-gated).
 - Learned: probe helper must send Origin/Content-Type on all mutations (same-origin guard); project DELETE requires second-Owner approval (verified).
 
+### Batch 2 complete (commits `75e89cb6`, `b9ee250e`)
+
+- ✅ `probe-batch2.sh` **13/13**: org governance gates + GitHub provider fail-closed chain (no external API calls).
+- ✅ #35 Technical Debt Management confirmed **genuinely unimplemented** (first Phase 3 target).
+- ✅ **Empty-row inventory scan** (all 51 Unverified rows): six had unrecorded implementations — #71, #87, #95, #107, #146, #182 — matrix rows filled with per-column evidence + runtime probes. #71 retry chain verified end-to-end at runtime (create→running→failed→retry→new queued run).
+- ✅ Matrix counts synchronized (179 Partial / 45 Unverified) with integrity test + checklist; suite 667/667.
+- Remaining 45 Unverified classified: no-implementation (cloud set #44–50, provider set #124–129, analytics #149–152, monitoring #155–164, etc.) vs needs-deeper-check (#72, #91, #93, #96, #105, #106, #115, #126).
+
 ## Next steps (in order)
 
-1. Batch 2: IDs 25–38 (Engineering and GitHub) — extract claims, runtime-probe GitHub routes (expect fail-closed without live installation — itself evidence), record ledger entries.
-2. Continue domain batches 3–20; UI-session (Playwright) evidence pass for frontend-only capabilities (#2, #3, etc.) when queued.
-3. Commit doc/ledger updates in logical batches (local commits authorized; no PR merges/deploys).
+1. Deeper checks on the needs-deeper-check group (#72 budget policy columns, #105/#106 automation, #91/#93/#96 knowledge-adjacent, #115, #126).
+2. Batch 3: Cloud and Infrastructure (39–52) domain verification.
+3. Phase 3 implementation queue grows: #35 first; cloud/provider/analytics/monitoring sets after inventory confirms gaps.
+4. UI-session (Playwright) evidence pass for frontend-only capabilities when queued.
 
 ## Authorization guardrails (unchanged)
 
