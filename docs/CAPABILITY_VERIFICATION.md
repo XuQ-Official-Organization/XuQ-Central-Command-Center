@@ -541,6 +541,44 @@ Runtime evidence: `scripts/local-runtime/probe-batch18.sh` → **8/8 static** + 
 
 ---
 
+## Batch 19 — Platform Extensibility (214–224)
+
+Runtime evidence: `scripts/local-runtime/probe-batch19.sh` → **8/8 pass**. #219 (Webhook Management) and #223 (Platform Version Management) confirmed genuinely unimplemented (zero source hits); Phase 3 queue.
+
+| ID | Capability | Impl | Tested | CodeVer | RuntimeVer (local) | ProdAccepted |
+|---:|---|:--:|:--:|:--:|:--:|:--:|
+| 214 | Modular Feature Registry | ✓ | ✓ | ✓ | ✓ (registry catalogs) | ✗ owner gate |
+| 215 | Plugin and Extension Architecture | ✓ | ✓ | ✓ | ✓ (adapter interface + MCP registry) | ✗ owner gate |
+| 216 | Custom Resource Types | ✓ | ✓ | ✓ | ✓ (normalized inventory) | ✗ owner gate |
+| 217 | Custom Operational Workflows | ✓ | ✓ | ✓ | ✓ (workflow registry) | ✗ owner gate |
+| 218 | API Management | ✓ | ✓ | ✓ | ✓ (guards; admin surface GET-only) | ✗ owner gate |
+| 219 | Webhook Management | ✗ | — | — | — | — |
+| 220 | Integration Developer Documentation | ✓ | ✓ | ✓ | ✓ (docs + contract tests) | ✗ owner gate |
+| 221 | Feature Configuration Management | ✓ | ✓ | ✓ | ✓ (PATCH-only preferences + admin payload) | ✗ owner gate |
+| 222 | Capability Discovery | ✓ | ✓ | ✓ | ✓ (search/registry surfaces) | ✗ owner gate |
+| 223 | Platform Version Management | ✗ | — | — | — | — |
+| 224 | System Upgrade Compatibility | ✓ | ✓ | ✓ | ✓ (integrity diagnostics + migration chain tests) | ✗ owner gate |
+
+### Batch 19 notes
+
+- Preferences are PATCH-only by contract; current values surface through `/api/admin`.
+- Rate-limit guard behavior covered by `tests/rate-limit.test.mjs` and the same-origin/operator gates from earlier batches; not re-triggered to avoid exhausting scratch buckets.
+
+---
+
+## Phase 2 COMPLETE — all 224 capabilities assessed (IDs 1–224)
+
+**Final tallies:**
+- **184 capabilities** with implementation + tests + code verification (matrix Partial rows with evidence filled or confirmed); the substantial majority carry local-runtime evidence (API probes across all 19 batches and/or the authenticated Playwright pass; frontend-only rows rest on the frontend test suites + citation audit).
+- **40 genuinely-unimplemented rows** (Phase 3 queue): #35, #44–50, #93, #105 (config-only), #124–126, #128, #129, #138, #139, #149–152, #155, #156, #158, #161–164, #183, #188, #189, #195, #197, #199–201, #205, #213 (fragments only), #219, #223. *(The queue and the matrix's Unverified count are different measures by design — 10 previously-empty rows were filled from existing implementations, so the matrix now reads 41 Unverified of which some are policy-gated/fragment rows.)*
+- **0 Production Accepted** — every row remains owner-gated on production/browser acceptance, live provider credentials, or deployment approval.
+- Probe totals across batches 1–19 + smoke + UI pass: **178 API probes + 5 Playwright checks, all green**, zero production/external side effects.
+- Suite on the integration branch: **678/678 (node + bun), typecheck clean, citation audit 224/224.**
+
+**Phase 3 priority order (per owner checkpoint):** #35 Technical Debt Management first, then #44–46, #48–50, #93, #105, #124–127, #128–129, #138–139, #149–152, #155–164 subset.
+
+---
+
 ## Cumulative verification state (this integration branch)
 
 **Batches 1–14 complete: IDs 1–176 assessed** (166 capabilities with runtime/local evidence + 10 recorded-unimplemented rows entering the Phase 3 queue).
