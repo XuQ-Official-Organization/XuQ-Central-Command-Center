@@ -915,6 +915,19 @@
           <div id="error-tracking-summary" class="integration-summary"></div>
           <div id="error-tracking-list" class="integration-list"></div>
         </section>
+        <section class="integration-block" aria-labelledby="root-cause-title">
+          <div class="integration-block-heading"><div><h3 id="root-cause-title">Root cause investigations</h3><p>Open investigation cases for errors or incidents, optionally linked to error records, with lifecycle (investigating/identified/mitigated/closed) and corrective action notes. Automated diagnosis remains owner-gated; cases are opened and progressed explicitly.</p></div></div>
+          <form id="root-cause-form" class="agent-governance-form">
+            <h4>Open investigation</h4>
+            <label>Title<input name="title" maxlength="120" required placeholder="e.g. Recurring API timeouts on /api/tasks"></label>
+            <label>Linked error record (optional)<input name="error_id" maxlength="255" placeholder="Error tracking record id"></label>
+            <label>Summary<input name="summary" maxlength="1000" placeholder="What is observed"></label>
+            <button class="secondary-button" type="submit">Open investigation</button>
+          </form>
+          <p id="root-cause-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="root-cause-summary" class="integration-summary"></div>
+          <div id="root-cause-list" class="integration-list"></div>
+        </section>
         <div id="monitoring-status" class="monitoring-status state-catalog"><strong>—</strong><span>Waiting for diagnostics</span></div>
         <div id="monitoring-checks" class="integration-summary">
           <div class="integration-summary-card"><span>PROVIDER ISSUES</span><strong>—</strong></div>

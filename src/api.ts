@@ -90,6 +90,8 @@ import { createInfrastructureWatch, listInfrastructureWatches, listInfrastructur
 import type { InfrastructureWatchStatus, InfrastructureWatchSeverity } from "./operations/infrastructure-watch-service";
 import { createErrorRecord, listErrorRecords, listErrorRecordEvents, updateErrorRecordStatus, bumpErrorRecurrence } from "./operations/error-tracking-service";
 import type { ErrorTrackingStatus, ErrorTrackingSeverity } from "./operations/error-tracking-service";
+import { createRootCauseCase, listRootCauseCases, listRootCauseEvents, updateRootCauseStatus } from "./operations/root-cause-investigation-service";
+import type { RootCauseStatus } from "./operations/root-cause-investigation-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -3965,6 +3967,68 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         error_tracking_update_conflict: "The error record changed in another request. Refresh and try again."
       };
       return json({ error: messages[code] ?? "The error record could not be updated." }, code === "error_tracking_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Root Cause Investigation (capability #161): owner-scoped register of
+  // investigation cases opened by operators, optionally linked to owner-scoped
+  // error records, with lifecycle and corrective action notes. Automated
+  // diagnosis remains owner-gated. Mutations are operator-and-above per the
+  // shared workspace route policy.
+  if (path === "/api/root-cause-investigations" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as RootCauseStatus | null;
+    try {
+      return json(await listRootCauseCases(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The investigation register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/root-cause-investigations" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid investigation case is required." }, 400);
+    try {
+      const investigation = await createRootCauseCase(env, ownerId, actorSubject, {
+        title: cleanText(body.title, 121),
+        summary: cleanText(body.summary, 1001),
+        errorId: cleanText(body.error_id, 256) || null,
+        correctiveAction: cleanText(body.corrective_action, 1001)
+      });
+      return json({ investigation }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        root_cause_title_invalid: "A title of 1–120 characters is required.",
+        root_cause_summary_invalid: "The summary must be 1000 characters or fewer.",
+        root_cause_corrective_invalid: "The corrective action must be 1000 characters or fewer.",
+        root_cause_error_not_found: "The referenced error record was not found in your register."
+      };
+      return json({ error: messages[code] ?? "The investigation case could not be recorded." }, 400);
+    }
+  }
+  const rootCauseEventsMatch = path.match(/^\/api\/root-cause-investigations\/([\w-]+)\/events$/);
+  if (rootCauseEventsMatch && request.method === "GET") {
+    const events = await listRootCauseEvents(env, ownerId, rootCauseEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const rootCauseMatch = path.match(/^\/api\/root-cause-investigations\/([\w-]+)$/);
+  if (rootCauseMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const investigation = await updateRootCauseStatus(env, ownerId, actorSubject, rootCauseMatch[1]!, {
+        status: cleanText(body.status, 14) as RootCauseStatus,
+        correctiveAction: body.corrective_action === undefined ? "" : cleanText(body.corrective_action, 1001)
+      });
+      if (!investigation) return json({ error: "Investigation case not found." }, 404);
+      return json({ investigation });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        root_cause_status_invalid: "Choose a supported investigation status.",
+        root_cause_corrective_invalid: "The corrective action must be 1000 characters or fewer.",
+        root_cause_update_conflict: "The investigation changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The investigation could not be updated." }, code === "root_cause_update_conflict" ? 409 : 400);
     }
   }
 

@@ -1479,6 +1479,7 @@ const loadMonitoring = async () => {
   loadApplicationPerformance();
   loadInfrastructureWatches();
   loadErrorTracking();
+  loadRootCauseInvestigations();
   const notice = $("#monitoring-notice");
   try {
     const [result, incidentResult] = await Promise.all([
@@ -5476,6 +5477,73 @@ $("#error-tracking-list").addEventListener("click", async (event) => {
   } catch (error) {
     notice.hidden = false;
     notice.textContent = error.message || "The error record could not be updated.";
+    button.disabled = false;
+  }
+});
+const ROOT_CAUSE_ACTIONS = {
+  investigating: [["identified", "Mark identified"], ["mitigated", "Mark mitigated"], ["closed", "Close"]],
+  identified: [["investigating", "Reopen"], ["mitigated", "Mark mitigated"], ["closed", "Close"]],
+  mitigated: [["identified", "Revisit"], ["closed", "Close"]],
+  closed: [["investigating", "Reopen"]]
+};
+const loadRootCauseInvestigations = async () => {
+  const notice = $("#root-cause-notice"); const list = $("#root-cause-list"); const summary = $("#root-cause-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/root-cause-investigations?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.cases) ? data.cases : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No investigation cases yet. Open the first investigation above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' case' + (counts.total === 1 ? "" : "s") + '</strong><small>investigating ' + (counts.by_status.investigating || 0) + ' · identified ' + (counts.by_status.identified || 0) + ' · mitigated ' + (counts.by_status.mitigated || 0) + ' · closed ' + (counts.by_status.closed || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.investigation_status || "investigating");
+      const actions = (ROOT_CAUSE_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-root-cause-status="' + escapeHtml(next) + '" data-root-cause-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-root-cause-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.title || "")) + '</strong><small>' + escapeHtml(status) + (item.linked_error_type ? ' · linked: ' + escapeHtml(String(item.linked_error_type)) : (item.error_id ? ' · linked: ' + escapeHtml(String(item.error_id)) : '')) + (item.summary ? ' · ' + escapeHtml(String(item.summary)) : '') + (item.corrective_action ? ' · corrective: ' + escapeHtml(String(item.corrective_action)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No investigation cases yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The investigation register could not be loaded.";
+  }
+};
+$("#root-cause-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#root-cause-notice");
+  button.disabled = true;
+  try {
+    await api("/api/root-cause-investigations", { method: "POST", body: JSON.stringify({ title: data.title, error_id: data.error_id, summary: data.summary }) });
+    form.reset();
+    notice.hidden = true;
+    await loadRootCauseInvestigations();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The investigation case could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#root-cause-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-root-cause-status]");
+  const historyButton = event.target.closest("[data-root-cause-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#root-cause-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/root-cause-investigations/" + encodeURIComponent(button.dataset.rootCauseId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.rootCauseStatus }) });
+      await loadRootCauseInvestigations();
+    } else {
+      const data = await api("/api/root-cause-investigations/" + encodeURIComponent(button.dataset.rootCauseHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Investigation history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this investigation.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The investigation could not be updated.";
     button.disabled = false;
   }
 });

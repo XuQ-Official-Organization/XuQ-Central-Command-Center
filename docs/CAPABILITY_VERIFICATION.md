@@ -860,3 +860,13 @@ Matrix row #127 was already **Partial** (provider credential lifecycle APIs with
 - **Tests**: `tests/error-tracking.test.mjs` (6 tests); suite **812/812** node+bun, typecheck clean, citation audit 224/224.
 - **Runtime**: create 201 → recurrence 200 (count 1→2) → PATCH acknowledged 200 → invalid status 400; events `created`/`status_changed`/`recurrence` all present; register total_occurrences 2. One transient 403 on the first recurrence call was a dev-server hot-reload race (stale bundle before the policy entry landed); the retry succeeded and the final state verifies clean.
 - **Matrix**: row #158 filled; counts synced to **207 Partial / 17 Unverified**.
+
+### #161 Root Cause Investigation — COMPLETE vertical slice (2026-12-22)
+
+- **Migration 0067**: owner-scoped `root_cause_investigation_cases` (investigation_status CHECK investigating/identified/mitigated/closed, optional owner-match error_tracking_records FK with SET NULL, identity-immutable trigger) + append-only `root_cause_investigation_events`; full 67-migration chain validated.
+- **Service**: validated creation with optional owner-checked error linkage, owner-scoped register with status counts and owner-scoped error-name join, CAS lifecycle transitions preserving the corrective action when none supplied, bounded event history. Automated diagnosis remains owner-gated.
+- **Routes**: `GET/POST /api/root-cause-investigations`, `PATCH /:id`, `GET /:id/events`; mutations operator-and-above per route policy.
+- **UI**: Root cause investigations block in the Monitoring section (open-case form + register + lifecycle actions + history view), escaped rendering, bundle parity, browser syntax checked.
+- **Tests**: `tests/root-cause-investigation.test.mjs` (6 tests); suite **818/818** node+bun, typecheck clean, citation audit 224/224.
+- **Runtime**: create 201 → PATCH identified 200 (corrective action preserved) → invalid status 400; events `created` + `status_changed` in order; status-filtered register confirms counts.
+- **Matrix**: row #161 filled; counts synced to **208 Partial / 16 Unverified**.
