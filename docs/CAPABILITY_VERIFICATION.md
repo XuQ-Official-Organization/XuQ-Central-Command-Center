@@ -830,3 +830,13 @@ Matrix row #127 was already **Partial** (provider credential lifecycle APIs with
 - **Tests**: `tests/custom-reports.test.mjs` (6 tests); suite **795/795** node+bun, typecheck clean, citation audit 224/224.
 - **Runtime**: create 201 → PATCH paused 200 → duplicate name 409; events `created` + `status_changed` in order.
 - **Matrix**: row #152 filled; counts synced to **204 Partial / 20 Unverified**. Report content composition per definition remains future work, recorded honestly.
+
+### #155 Application Performance Monitoring — COMPLETE vertical slice (2026-12-22)
+
+- **Migration 0064**: owner-scoped immutable `application_performance_observations` (metric CHECK latency/error_rate/throughput/other, non-negative value, endpoint/unit/period/notes bounds, immutability + retention triggers); full 64-migration chain validated.
+- **Service**: validated recording (service/endpoint/metric/value/unit/period/notes); owner-scoped listing with parameterized service/period filters, per-service counts and rounded averages, limit clamp. Nothing probes or measures automatically.
+- **Routes**: `GET/POST /api/application-performance`; mutations operator-and-above per route policy.
+- **UI**: Application performance block in the Monitoring section (observation form + register with per-service averages), escaped rendering, bundle parity, browser syntax checked.
+- **Tests**: `tests/application-performance.test.mjs` (5 tests); suite **800/800** node+bun, typecheck clean, citation audit 224/224.
+- **Runtime**: POST latency 201 → negative value 400; register shows 1 observation, by_service average 180.
+- **Matrix**: row #155 filled; counts synced to **205 Partial / 19 Unverified**. Live APM agent collection remains owner-gated.

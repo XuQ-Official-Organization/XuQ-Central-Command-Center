@@ -871,6 +871,22 @@
           <div class="monitoring-actions"><button id="evaluate-monitoring" class="primary-button" type="button">Evaluate &amp; record incidents</button><button id="refresh-monitoring" class="secondary-button" type="button">↻ Refresh</button></div>
         </div>
         <div id="monitoring-notice" class="notice" role="status" aria-live="polite"></div>
+        <section class="integration-block" aria-labelledby="application-performance-title">
+          <div class="integration-block-heading"><div><h3 id="application-performance-title">Application performance</h3><p>Record point-in-time application performance observations per service (latency, error rate, throughput). Live APM agent collection remains owner-gated; nothing here probes or measures automatically.</p></div></div>
+          <form id="application-performance-form" class="agent-governance-form">
+            <h4>Record observation</h4>
+            <label>Service name<input name="service_name" maxlength="80" required placeholder="e.g. command-center-api"></label>
+            <label>Endpoint<input name="endpoint" maxlength="200" placeholder="e.g. /api/tasks"></label>
+            <label>Metric<select name="metric"><option value="latency" selected>Latency</option><option value="error_rate">Error rate</option><option value="throughput">Throughput</option><option value="other">Other</option></select></label>
+            <label>Value<input name="value" type="number" min="0" step="any" required></label>
+            <label>Unit<input name="unit" maxlength="40" placeholder="e.g. ms, %, req/s"></label>
+            <label>Observation period<input name="observation_period" maxlength="20" required placeholder="e.g. 2026-12"></label>
+            <button class="secondary-button" type="submit">Record observation</button>
+          </form>
+          <p id="application-performance-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="application-performance-summary" class="integration-summary"></div>
+          <div id="application-performance-list" class="integration-list"></div>
+        </section>
         <div id="monitoring-status" class="monitoring-status state-catalog"><strong>—</strong><span>Waiting for diagnostics</span></div>
         <div id="monitoring-checks" class="integration-summary">
           <div class="integration-summary-card"><span>PROVIDER ISSUES</span><strong>—</strong></div>

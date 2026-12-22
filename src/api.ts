@@ -84,6 +84,8 @@ import { listBenchmarks, recordBenchmark } from "./operations/benchmark-service"
 import { getResourceUtilization } from "./operations/resource-utilization-service";
 import { createCustomReportDefinition, listCustomReportDefinitions, listCustomReportEvents, updateCustomReportStatus } from "./operations/custom-report-service";
 import type { CustomReportStatus } from "./operations/custom-report-service";
+import { listApplicationPerformance, recordApplicationPerformanceObservation } from "./operations/application-performance-service";
+import type { ApplicationPerformanceMetric } from "./operations/application-performance-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -3778,6 +3780,50 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         custom_report_update_conflict: "The custom report changed in another request. Refresh and try again."
       };
       return json({ error: messages[code] ?? "The custom report could not be updated." }, code === "custom_report_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Application Performance Monitoring (capability #155): owner-scoped
+  // point-in-time application performance observations. Nothing here probes
+  // or measures automatically. Mutations are operator-and-above per the
+  // shared workspace route policy.
+  if (path === "/api/application-performance" && request.method === "GET") {
+    try {
+      return json(await listApplicationPerformance(env, ownerId, {
+        serviceName: url.searchParams.get("service_name"),
+        observationPeriod: url.searchParams.get("period"),
+        limit: Number(url.searchParams.get("limit") ?? 100)
+      }));
+    } catch {
+      return json({ error: "The application performance register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/application-performance" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid performance observation is required." }, 400);
+    try {
+      const observation = await recordApplicationPerformanceObservation(env, ownerId, actorSubject, {
+        serviceName: cleanText(body.service_name, 81),
+        endpoint: cleanText(body.endpoint, 201),
+        metric: (cleanText(body.metric, 12) || "latency") as ApplicationPerformanceMetric,
+        value: Number(body.value),
+        unit: cleanText(body.unit, 41),
+        observationPeriod: cleanText(body.observation_period, 21),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ observation }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        app_performance_service_invalid: "A service name of 1–80 characters is required.",
+        app_performance_endpoint_invalid: "The endpoint must be 200 characters or fewer.",
+        app_performance_metric_invalid: "Choose a supported metric.",
+        app_performance_value_invalid: "The value must be a non-negative number.",
+        app_performance_unit_invalid: "The unit must be 40 characters or fewer.",
+        app_performance_period_invalid: "An observation period of 1–20 characters is required.",
+        app_performance_notes_invalid: "The notes must be 500 characters or fewer."
+      };
+      return json({ error: messages[code] ?? "The performance observation could not be recorded." }, 400);
     }
   }
 

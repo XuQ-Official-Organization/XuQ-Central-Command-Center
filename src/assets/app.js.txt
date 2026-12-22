@@ -1476,6 +1476,7 @@ const loadEmergencyOperations = async () => {
   }
 };
 const loadMonitoring = async () => {
+  loadApplicationPerformance();
   const notice = $("#monitoring-notice");
   try {
     const [result, incidentResult] = await Promise.all([
@@ -5306,6 +5307,39 @@ $("#custom-report-list").addEventListener("click", async (event) => {
     notice.textContent = error.message || "The custom report could not be updated.";
     button.disabled = false;
   }
+});
+const loadApplicationPerformance = async () => {
+  const notice = $("#application-performance-notice"); const list = $("#application-performance-list"); const summary = $("#application-performance-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/application-performance?limit=100");
+    const totals = data.totals || { observation_count: 0, by_service: [] };
+    const items = Array.isArray(data.observations) ? data.observations : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No performance observations recorded yet. Record the first observation above."; }
+    const serviceText = totals.by_service.map((row) => escapeHtml(row.service_name) + ": avg " + (row.average_value !== null && row.average_value !== undefined ? escapeHtml(String(row.average_value)) : "n/a") + " (" + row.observation_count + ")").join(" · ") || "none";
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + totals.observation_count + ' observation' + (totals.observation_count === 1 ? "" : "s") + ' in view</strong><small>by service: ' + serviceText + '</small></div></article>';
+    list.innerHTML = items.map((item) => '<article class="integration-row"><div><strong>' + escapeHtml(String(item.service_name || "")) + (item.endpoint ? ' ' + escapeHtml(String(item.endpoint)) : '') + ' · ' + escapeHtml(String(item.metric || "latency")) + '</strong><small>' + escapeHtml(String(item.value)) + (item.unit ? ' ' + escapeHtml(String(item.unit)) : '') + ' · ' + escapeHtml(String(item.observation_period || "")) + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + ' · ' + escapeHtml(String(item.recorded_at || "")) + '</small></div></article>').join("") || '<p class="integration-empty">No performance observations recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The application performance register could not be loaded.";
+  }
+};
+$("#application-performance-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#application-performance-notice");
+  button.disabled = true;
+  try {
+    await api("/api/application-performance", { method: "POST", body: JSON.stringify({ service_name: data.service_name, endpoint: data.endpoint, metric: data.metric, value: data.value, unit: data.unit, observation_period: data.observation_period }) });
+    form.reset();
+    notice.hidden = true;
+    await loadApplicationPerformance();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The performance observation could not be recorded.";
+  } finally { button.disabled = false; }
 });
 const loadTechDebt = async () => {
   const notice = $("#tech-debt-notice"); const list = $("#tech-debt-list"); const summary = $("#tech-debt-summary");
