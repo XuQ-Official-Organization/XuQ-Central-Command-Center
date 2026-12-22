@@ -579,6 +579,22 @@ Runtime evidence: `scripts/local-runtime/probe-batch19.sh` → **8/8 pass**. #21
 
 ---
 
+## Phase 3 — Implementation log
+
+### #35 Technical Debt Management — COMPLETE vertical slice (2026-12-22)
+
+- **Migration 0044** `tech_debt_management.sql`: owner-scoped `tech_debt_items` (severity/status CHECK constraints, owner indexes) + append-only `tech_debt_events` with owner-match, identity-immutable and append-only triggers. Validated by the full 44-migration incremental upgrade test and applied to the local scratch D1 (production D1 remains at 0033 pending Owner approval).
+- **Service** `src/operations/tech-debt-service.ts`: validated create, filtered overview with owner-scoped count aggregation (open-critical surfaced), CAS status transitions with append-only events, bounded event history.
+- **Routes** `GET/POST /api/tech-debt`, `PATCH /api/tech-debt/:id`, `GET /api/tech-debt/:id/events` with explicit validation messages and stable conflict codes; same-origin mutation boundary.
+- **Route policy**: mutations operator-and-above (`workspace-route-policy.test.mjs` route cases verified across all four roles).
+- **UI**: Technical Debt block in the GitHub section (record form + register + status actions), escaped rendering, bundle parity maintained (`public/app.js` ≡ `src/assets/app.js.txt`), browser syntax checked.
+- **Tests**: `tests/tech-debt.test.mjs` (6 tests: migration, create validation, conflict code, overview aggregation + limit clamp, CAS + events, end-to-end wiring); suite **684/684** (node + bun), typecheck clean, citation audit 224/224.
+- **Runtime**: `probe-tech-debt.sh` **11/11** (create → filtered read → events → status transition → events → validation gates → operator 201; counts reflect lifecycle) + Playwright **7/7** incl. "GitHub view renders Technical Debt register" + record-form presence (`05-github-tech-debt.png`).
+- **Matrix**: row #35 filled (Unverified → Partial); counts synced to **184 Partial / 40 Unverified**; integrity test + checklist updated.
+- Production acceptance remains owner-gated (deployment + production D1 migration approval).
+
+---
+
 ## Cumulative verification state (this integration branch)
 
 **Batches 1–14 complete: IDs 1–176 assessed** (166 capabilities with runtime/local evidence + 10 recorded-unimplemented rows entering the Phase 3 queue).

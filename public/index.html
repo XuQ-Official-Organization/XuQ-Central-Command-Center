@@ -717,6 +717,21 @@
           <div class="integration-block-heading"><div><h3 id="github-repositories-title">Repository inventory</h3><p>Discovered repositories. Open Integrations for pull request, branch, commit and workflow-run review.</p></div><span id="github-repository-count" class="integration-count">0 repositories</span></div>
           <div id="github-repositories" class="integration-list"><div class="loading">Loading repositories…</div></div>
         </section>
+        <section class="integration-block" aria-labelledby="tech-debt-title">
+          <div class="integration-block-heading"><div><h3 id="tech-debt-title">Technical Debt</h3><p>Record and track engineering debt items with severity, status and an append-only history.</p></div></div>
+          <form id="tech-debt-form" class="agent-governance-form">
+            <h4>Record debt item</h4>
+            <label>Title<input name="title" maxlength="160" required placeholder="Describe the debt item"></label>
+            <label>Area<input name="area" maxlength="80" placeholder="e.g. API, frontend, database"></label>
+            <label>Severity<select name="severity"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option><option value="critical">Critical</option></select></label>
+            <label>Description<textarea name="description" maxlength="4000" rows="2"></textarea></label>
+            <label>Source reference<input name="source_ref" maxlength="240" placeholder="e.g. repo/alert/run reference"></label>
+            <button class="secondary-button" type="submit">Record debt</button>
+          </form>
+          <p id="tech-debt-notice" class="integration-empty" role="status" aria-live="polite">Loading technical debt register…</p>
+          <div id="tech-debt-summary" class="integration-summary"></div>
+          <div id="tech-debt-list" class="integration-list"></div>
+        </section>
       </section>
 
       <section id="organization-section" class="operations-section" aria-labelledby="organization-title" hidden>

@@ -2722,7 +2722,7 @@ const setView = (view) => {
   $("#add-ai-provider").hidden = !aiProviders;
   $("#add-mcp-server").hidden = !mcp;
   if (organization) { loadOrganization(); return; }
-  if (github) { loadGitHubWorkspace(); return; }
+  if (github) { loadGitHubWorkspace(); loadTechDebt(); return; }
   if (integrations) { loadIntegrations(); return; }
   if (approvals) { loadApprovals(); return; }
   if (notifications) { loadNotifications(); return; }
@@ -4292,6 +4292,61 @@ $("#agent-form").addEventListener("submit", async (event) => {
     event.currentTarget.reset();
     await loadWorkforce();
   } catch (error) { $("#workforce-notice").textContent = error.message; }
+});
+const loadTechDebt = async () => {
+  const notice = $("#tech-debt-notice"); const list = $("#tech-debt-list"); const summary = $("#tech-debt-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/tech-debt?limit=50");
+    const counts = data.counts || { total: 0, by_status: {}, by_severity: {}, open_critical: 0 };
+    const items = Array.isArray(data.items) ? data.items : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No technical debt items recorded yet. Record the first item above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>'+counts.total+' debt item'+(counts.total===1?"":"s")+'</strong><small>open '+(counts.by_status.open||0)+' · accepted '+(counts.by_status.accepted||0)+' · mitigated '+(counts.by_status.mitigated||0)+' · resolved '+(counts.by_status.resolved||0)+'</small></div></article>'
+      + (counts.open_critical ? '<article class="integration-row"><div><strong>'+counts.open_critical+' open critical</strong><small>Triage required</small></div></article>' : '');
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "open");
+      const reopen = '<button class="mini-button" type="button" data-tech-debt-status="open" data-tech-debt-id="'+id+'">Reopen</button>';
+      const actions = status === "open"
+        ? '<button class="mini-button" type="button" data-tech-debt-status="accepted" data-tech-debt-id="'+id+'">Accept</button><button class="mini-button" type="button" data-tech-debt-status="mitigated" data-tech-debt-id="'+id+'">Mitigate</button><button class="mini-button" type="button" data-tech-debt-status="resolved" data-tech-debt-id="'+id+'">Resolve</button>'
+        : reopen;
+      return '<article class="integration-row"><div><strong>'+escapeHtml(String(item.title||""))+'</strong><small>'+escapeHtml(String(item.area||"general"))+' · '+escapeHtml(String(item.severity||""))+' · '+escapeHtml(status)+(item.source_ref?' · '+escapeHtml(String(item.source_ref)):'')+'</small></div><div class="provider-discovery-actions">'+actions+'</div></article>';
+    }).join("") || '<p class="integration-empty">No debt items match the current register.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The technical debt register could not be loaded.";
+  }
+};
+$("#tech-debt-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#tech-debt-notice");
+  button.disabled = true;
+  try {
+    await api("/api/tech-debt", { method: "POST", body: JSON.stringify({ title: data.title, area: data.area, severity: data.severity, description: data.description, source_ref: data.source_ref }) });
+    form.reset();
+    notice.hidden = true;
+    await loadTechDebt();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The technical debt item could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#tech-debt-list").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-tech-debt-status]");
+  if (!button) return;
+  button.disabled = true;
+  const notice = $("#tech-debt-notice");
+  try {
+    await api("/api/tech-debt/"+encodeURIComponent(button.dataset.techDebtId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.techDebtStatus }) });
+    await loadTechDebt();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The debt item could not be updated.";
+    button.disabled = false;
+  }
 });
 const governanceForm = (id) => $("#"+id).addEventListener("submit", async (event) => {
   event.preventDefault();

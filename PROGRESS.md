@@ -130,9 +130,13 @@ All work on branch **`integration/eo004-verification-rebase`** (17+ commits ahea
   - Patches: `/data/tmp/opencode/eo004-patches/` (format-patch series)
   - Re-export command: `git bundle create /data/tmp/opencode/eo004-verification-rebase.bundle 8ee5c8bf..integration/eo004-verification-rebase && git format-patch 8ee5c8bf..integration/eo004-verification-rebase -o /data/tmp/opencode/eo004-patches --quiet`
 
+### Phase 3 start (2026-12-22): #35 COMPLETE
+
+- #35 Technical Debt Management implemented as a full vertical slice: migration 0044, tech-debt-service.ts, 4 API routes, operator-level route policy, GitHub-section UI with bundle parity, 6-test suite (684/684 node+bun), 11/11 runtime probes, 7/7 Playwright incl. rendered register; matrix synced to 184/40. See CAPABILITY_VERIFICATION.md Phase 3 log.
+
 ## Next steps (in order)
 
-1. **Phase 3 implementation** — priority per owner checkpoint: #35 Technical Debt Management (migration 0044 + service + routes + policy + tests + UI), then #44–46, #48–50, #93, #105, #124–127, #128–129, #138–139, #149–152, #155–164 subset.
+1. **Phase 3 implementation continues** — next: #44–46 (infrastructure dependency mapping, configuration drift, deployment management), then #48–50, #93, #105, #124–127, #128–129, #138–139, #149–152, #155–164 subset.
 2. Owner/infra-gated (cannot proceed without them): branch publication (push credentials), PR reviews/merges (#180–182 + new), migration 0043+ production D1 acceptance, live provider credentials, production deployment approvals.
 3. Keep matrix/checklist/ledger synced every batch; integrity test enforces counts.
 4. Re-export bundle/patches after each milestone so the coordinator can reconcile.

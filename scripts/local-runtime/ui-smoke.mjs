@@ -60,6 +60,18 @@ try {
     } else {
       check("tasks navigation destination", false, "data-view=tasks not found");
     }
+    // GitHub view: Technical Debt register renders (capability #35).
+    const ghNav = page.locator('[data-view="github"]').first();
+    if (await ghNav.count()) {
+      await ghNav.click();
+      await page.waitForTimeout(1500);
+      const ghBody = await page.locator("body").innerText();
+      check("GitHub view renders Technical Debt register", /Technical Debt/i.test(ghBody));
+      check("tech debt record form present", await page.locator("#tech-debt-form").count() > 0);
+      await page.screenshot({ path: `${OUT}/05-github-tech-debt.png` });
+    } else {
+      check("github navigation destination", false, "data-view=github not found");
+    }
     // Mobile viewport (Android-class) renders the shell.
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(600);

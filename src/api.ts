@@ -48,6 +48,8 @@ import type { MCPServerStatus, MCPToolRisk, MCPTransport, MCPTrustLevel } from "
 import { getAdminControlPlane, updateAdminNotifications, updateAdminPreferences, updateAdminProfile } from "./operations/admin-service";
 import { completeAccessReview, createAccessReview, getAccessReview, listAccessReviews, recordAccessReviewDecision } from "./operations/access-review-service";
 import type { AccessReviewDecision, AccessReviewRole } from "./operations/access-review-service";
+import { createTechDebtItem, listTechDebtEvents, listTechDebtOverview, updateTechDebtItemStatus } from "./operations/tech-debt-service";
+import type { TechDebtSeverity, TechDebtStatus } from "./operations/tech-debt-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -2697,6 +2699,71 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       return json({ verified: true, accounts: verified.accounts.map((account) => ({ id: account.id, name: account.name })) });
     } catch (error) {
       return json({ error: providerError(error) }, 400);
+    }
+  }
+
+  // Technical Debt Management (capability #35): owner-scoped debt register with
+  // append-only history. Reads are open to workspace roles; mutations are
+  // operator-and-above per the shared workspace route policy.
+  if (path === "/api/tech-debt" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as TechDebtStatus | null;
+    const severityParam = url.searchParams.get("severity") as TechDebtSeverity | null;
+    try {
+      return json(await listTechDebtOverview(env, ownerId, {
+        status: statusParam, severity: severityParam, limit: Number(url.searchParams.get("limit") ?? 50)
+      }));
+    } catch {
+      return json({ error: "The technical debt register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/tech-debt" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid technical debt item is required." }, 400);
+    try {
+      const item = await createTechDebtItem(env, ownerId, actorSubject, {
+        title: cleanText(body.title, 161),
+        area: cleanText(body.area, 81),
+        severity: (cleanText(body.severity, 10) || "medium") as TechDebtSeverity,
+        description: cleanText(body.description, 4001),
+        sourceRef: cleanText(body.source_ref, 241)
+      });
+      return json({ item }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        tech_debt_title_invalid: "A debt title of 1–160 characters is required.",
+        tech_debt_area_invalid: "The debt area must be 80 characters or fewer.",
+        tech_debt_description_invalid: "The debt description must be 4,000 characters or fewer.",
+        tech_debt_source_invalid: "The source reference must be 240 characters or fewer.",
+        tech_debt_severity_invalid: "Choose a supported severity."
+      };
+      return json({ error: messages[code] ?? "The technical debt item could not be recorded." }, 400);
+    }
+  }
+  const techDebtEventsMatch = path.match(/^\/api\/tech-debt\/([\w-]+)\/events$/);
+  if (techDebtEventsMatch && request.method === "GET") {
+    const events = await listTechDebtEvents(env, ownerId, techDebtEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const techDebtMatch = path.match(/^\/api\/tech-debt\/([\w-]+)$/);
+  if (techDebtMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const item = await updateTechDebtItemStatus(env, ownerId, actorSubject, techDebtMatch[1]!, {
+        status: cleanText(body.status, 12) as TechDebtStatus,
+        note: cleanText(body.note, 501)
+      });
+      if (!item) return json({ error: "Technical debt item not found." }, 404);
+      return json({ item });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        tech_debt_status_invalid: "Choose a supported status.",
+        tech_debt_note_invalid: "The status note must be 500 characters or fewer.",
+        tech_debt_update_conflict: "The debt item changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The technical debt item could not be updated." }, code === "tech_debt_update_conflict" ? 409 : 400);
     }
   }
 
