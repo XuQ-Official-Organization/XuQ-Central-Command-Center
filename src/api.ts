@@ -102,6 +102,8 @@ import { createRetentionPolicy, listRetentionPolicies, listRetentionPolicyEvents
 import type { DataRetentionStatus, DataRetentionAction } from "./operations/data-retention-service";
 import { createReleaseReadinessCriterion, listReleaseReadiness, listReleaseReadinessEvents, updateReleaseReadinessCriterionStatus } from "./operations/release-readiness-service";
 import type { ReleaseReadinessStatus, ReleaseReadinessCategory } from "./operations/release-readiness-service";
+import { recordReleaseDeployment, listReleaseDeploymentHistory } from "./operations/deployment-history-service";
+import type { DeploymentOutcome } from "./operations/deployment-history-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -4371,6 +4373,46 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         release_readiness_update_conflict: "The criterion changed in another request. Refresh and try again."
       };
       return json({ error: messages[code] ?? "The criterion could not be updated." }, code === "release_readiness_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Deployment History (capability #189): owner-scoped register of release
+  // deployment history entries (release reference, environment, outcome).
+  // Entries are immutable point-in-time history: no update or delete route
+  // exists at any layer. Live deployment execution remains owner-gated;
+  // nothing here deploys anything. Mutations are operator-and-above per the
+  // shared workspace route policy.
+  if (path === "/api/release-deployments" && request.method === "GET") {
+    try {
+      return json(await listReleaseDeploymentHistory(env, ownerId, {
+        releaseRef: url.searchParams.get("release_ref"),
+        environment: url.searchParams.get("environment"),
+        limit: Number(url.searchParams.get("limit") ?? 100)
+      }));
+    } catch {
+      return json({ error: "The deployment history could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/release-deployments" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid deployment history entry is required." }, 400);
+    try {
+      const entry = await recordReleaseDeployment(env, ownerId, actorSubject, {
+        releaseRef: cleanText(body.release_ref, 121),
+        environment: cleanText(body.environment, 41),
+        outcome: cleanText(body.outcome, 12) as DeploymentOutcome,
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ entry }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        deployment_history_ref_invalid: "A release reference of 1–120 characters is required.",
+        deployment_history_environment_invalid: "An environment of 1–40 characters is required.",
+        deployment_history_outcome_invalid: "Choose a supported outcome (success/failed/rolled_back).",
+        deployment_history_notes_invalid: "The notes must be 500 characters or fewer."
+      };
+      return json({ error: messages[code] ?? "The deployment history entry could not be recorded." }, 400);
     }
   }
 

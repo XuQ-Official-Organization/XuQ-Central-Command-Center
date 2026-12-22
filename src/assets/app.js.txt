@@ -699,6 +699,7 @@ const loadIntegrations = async (append = false) => {
   loadInfraDependencies();
   loadInfraDeployments();
   loadReleaseReadiness();
+  loadDeploymentHistory();
   loadInfraHealth();
   loadInfraEnvironments();
   loadInfraCapacity();
@@ -5886,6 +5887,39 @@ $("#release-readiness-list").addEventListener("click", async (event) => {
     notice.textContent = error.message || "The criterion could not be updated.";
     button.disabled = false;
   }
+});
+const loadDeploymentHistory = async () => {
+  const notice = $("#deployment-history-notice"); const list = $("#deployment-history-list"); const summary = $("#deployment-history-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/release-deployments?limit=100");
+    const entries = Array.isArray(data.entries) ? data.entries : [];
+    const latest = Array.isArray(data.latest_by_release) ? data.latest_by_release : [];
+    if (entries.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No deployment history recorded yet. Record the first entry above."; }
+    const latestText = latest.map((row) => escapeHtml(row.release_ref) + " @ " + escapeHtml(row.environment) + ": " + escapeHtml(row.outcome)).join(" · ") || "none";
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + entries.length + ' entr' + (entries.length === 1 ? "y" : "ies") + ' · latest per release</strong><small>' + latestText + '</small></div></article>';
+    list.innerHTML = entries.map((item) => '<article class="integration-row"><div><strong>' + escapeHtml(String(item.release_ref || "")) + ' @ ' + escapeHtml(String(item.environment || "")) + ' · ' + escapeHtml(String(item.outcome || "")) + '</strong><small>' + escapeHtml(String(item.recorded_at || "")) + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + ' · by ' + escapeHtml(String(item.recorded_by || "")) + '</small></div></article>').join("") || '<p class="integration-empty">No deployment history recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The deployment history could not be loaded.";
+  }
+};
+$("#deployment-history-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#deployment-history-notice");
+  button.disabled = true;
+  try {
+    await api("/api/release-deployments", { method: "POST", body: JSON.stringify({ release_ref: data.release_ref, environment: data.environment, outcome: data.outcome, notes: data.notes }) });
+    form.reset();
+    notice.hidden = true;
+    await loadDeploymentHistory();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The deployment history entry could not be recorded.";
+  } finally { button.disabled = false; }
 });
 const loadTechDebt = async () => {
   const notice = $("#tech-debt-notice"); const list = $("#tech-debt-list"); const summary = $("#tech-debt-summary");

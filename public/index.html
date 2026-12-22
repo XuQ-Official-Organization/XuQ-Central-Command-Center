@@ -1152,6 +1152,20 @@
           <div id="release-readiness-summary" class="integration-summary"></div>
           <div id="release-readiness-list" class="integration-list"></div>
         </section>
+        <section class="integration-block" aria-labelledby="deployment-history-title">
+          <div class="integration-block-heading"><div><h3 id="deployment-history-title">Deployment history</h3><p>Record release deployment history entries (release reference, environment, outcome). Entries are immutable point-in-time history — no update or delete paths exist at any layer. Live deployment execution remains owner-gated; nothing here deploys anything.</p></div></div>
+          <form id="deployment-history-form" class="agent-governance-form">
+            <h4>Record entry</h4>
+            <label>Release reference<input name="release_ref" maxlength="120" required placeholder="e.g. release 2026-12"></label>
+            <label>Environment<input name="environment" maxlength="40" required placeholder="e.g. staging, production"></label>
+            <label>Outcome<select name="outcome"><option value="success" selected>Success</option><option value="failed">Failed</option><option value="rolled_back">Rolled back</option></select></label>
+            <label>Notes<input name="notes" maxlength="500" placeholder="Optional context"></label>
+            <button class="secondary-button" type="submit">Record entry</button>
+          </form>
+          <p id="deployment-history-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="deployment-history-summary" class="integration-summary"></div>
+          <div id="deployment-history-list" class="integration-list"></div>
+        </section>
         <section class="integration-block" aria-labelledby="infra-health-title">
           <div class="integration-block-heading"><div><h3 id="infra-health-title">Infrastructure health</h3><p>Record point-in-time health observations for discovered resources. The newest observation is the current state; history is retained append-only. Live provider-side probing remains owner-gated.</p></div></div>
           <form id="infra-health-form" class="agent-governance-form">

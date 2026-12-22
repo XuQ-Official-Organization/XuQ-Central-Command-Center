@@ -920,3 +920,13 @@ Matrix row #127 was already **Partial** (provider credential lifecycle APIs with
 - **Runtime defect found and fixed**: the route's form-string `required` normalization was inverted (`body.required === "0" || ...` without negation bound every form criterion as optional — the probe showed `required_total: 0`). Fixed with explicit negation, wiring assertion strengthened, and re-verified end to end: new required criterion binds 1, optional binds 0, verdict flipped pending → in_progress → **ready** (1/1 required met) after marking met.
 - **Tests**: `tests/release-readiness.test.mjs` (7 tests incl. direct verdict-derivation cases); suite **849/849** node+bun, typecheck clean, citation audit 224/224.
 - **Matrix**: row #188 filled; counts synced to **213 Partial / 11 Unverified**.
+
+### #189 Deployment History — COMPLETE vertical slice (2026-12-22)
+
+- **Migration 0073**: owner-scoped immutable `release_deployment_history` (release ref, environment, outcome CHECK success/failed/rolled_back, notes bounds, immutability + retention triggers); full 73-migration chain validated.
+- **Service**: validated recording; owner-scoped listing with release/environment filters and limit clamp; latest-per-release derived deterministically on read from newest-first rows (pure function of returned data). History entries are immutable point-in-time records.
+- **Routes**: `GET/POST /api/release-deployments` only — **no update or delete route exists at any layer** (asserted in tests); POST mutation operator-and-above per route policy.
+- **UI**: Deployment history block in the Integrations section (record form + register with latest-per-release summary), escaped rendering, no lifecycle actions (immutable surface), bundle parity, browser syntax checked.
+- **Tests**: `tests/deployment-history.test.mjs` (5 tests); suite **854/854** node+bun, typecheck clean, citation audit 224/224.
+- **Runtime**: staging success 201 → production failed 201 → invalid outcome 400; latest-per-release correctly resolves to the newest entry (production failed).
+- **Matrix**: row #189 filled; counts synced to **214 Partial / 10 Unverified**.
