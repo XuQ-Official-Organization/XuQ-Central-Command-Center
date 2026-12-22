@@ -361,3 +361,29 @@ Runtime evidence: `scripts/local-runtime/probe-batch11.sh` → **8/8 pass**. #13
 - **Approval gate verified at runtime:** MCP server registration and tool registration return 403 exact-target-approval-required even for the Owner — consistent with the AI-provider governance pattern and the execution-disabled policy.
 - Contract: server list surfaces through the `/api/mcp` overview; no dedicated GET list route. Credential PUT validates payload before connection lookup.
 - MCP mutations are owner-only (operator 403 verified). No MCP executor/dispatch route exists — external execution remains disabled by design.
+
+---
+
+## Batch 12 — Analytics and Intelligence (141–152)
+
+Runtime evidence: `scripts/local-runtime/probe-batch12.sh` → **5/5 pass**. #146 verified in deep-check round 1; #149–152 recorded as genuinely unimplemented (Phase 3 queue).
+
+| ID | Capability | Impl | Tested | CodeVer | RuntimeVer (local) | ProdAccepted |
+|---:|---|:--:|:--:|:--:|:--:|:--:|
+| 141 | Executive Analytics | ✓ | ✓ | ✓ | ✓ (overview + snapshots) | ✗ owner gate |
+| 142 | Ecosystem Analytics | ✓ | ✓ | ✓ | ✓ | ✗ owner gate |
+| 143 | Project Analytics | ✓ | ✓ | ✓ | ✓ | ✗ owner gate |
+| 144 | Engineering Analytics | ✓ | ✓ | ✓ | ✓ | ✗ owner gate |
+| 145 | AI Workforce Analytics | ✓ | ✓ | ✓ | ✓ | ✗ owner gate |
+| 146 | Automation Analytics | ✓ | ✓ | ✓ | ✓ (deep-check round) | ✗ owner gate |
+| 147 | Infrastructure Analytics | ✓ | ✓ | ✓ | ✓ | ✗ owner gate |
+| 148 | Operational Trend Analysis | ✓ | ✓ | ✓ | ✓ (manual + repeatable capture) | ✗ owner gate |
+| 149 | Predictive Risk Indicators | ✗ | — | — | — | — |
+| 150 | Performance Benchmarking | ✗ | — | — | — | — |
+| 151 | Resource Utilization Analytics | ✗ | — | — | — | — |
+| 152 | Custom Reports | ✗ | — | — | — | — |
+
+### Batch 12 notes
+
+- Snapshot capture is tolerant of unknown body fields by contract (no strict rejection); repeatable captures verified (201 + immutable snapshot records).
+- Operator reads allowed on analytics surfaces; scheduled snapshot capture runs via the Worker cron handler (`captureScheduledAnalyticsSnapshots`).
