@@ -491,6 +491,27 @@ Runtime evidence: `scripts/local-runtime/probe-batch16.sh` → **8/8 pass**. #18
 
 ---
 
+## Batch 17 — Business Continuity (196–202)
+
+Runtime evidence: `scripts/local-runtime/probe-batch17.sh` → **6/6 pass**. #197/#199/#200/#201 confirmed genuinely unimplemented (inventory); Phase 3 queue.
+
+| ID | Capability | Impl | Tested | CodeVer | RuntimeVer (local) | ProdAccepted |
+|---:|---|:--:|:--:|:--:|:--:|:--:|
+| 196 | Backup Management | ✓ | ✓ | ✓ | ✓ (backup v2 envelope) | ✗ owner gate |
+| 197 | Recovery Plan Registry | ✗ | — | — | — | — |
+| 198 | Recovery Readiness Assessment | ✓ | ✓ | ✓ | ✓ (preview + owner-flag gates) | ✗ owner gate |
+| 199 | Business Continuity Planning | ✗ | — | — | — | — |
+| 200 | Critical Resource Prioritization | ✗ | — | — | — | — |
+| 201 | Incident Recovery Coordination | ✗ | — | — | — | — |
+| 202 | Recovery Evidence Tracking | ✓ | ✓ | ✓ | ✓ (restore receipts + fingerprint validation) | ✗ owner gate |
+
+### Batch 17 notes
+
+- **#202 is stronger than a log:** restore receipts commit only when an exact consumed `backup.restore` production approval matches (`action_approvals` join with requester/approver/consumption identity) — verified in `backup-v2-restore.ts` and covered by the restore test suites.
+- Restore execution remains owner-flag-disabled; preview validates before any write.
+
+---
+
 ## Cumulative verification state (this integration branch)
 
 **Batches 1–14 complete: IDs 1–176 assessed** (166 capabilities with runtime/local evidence + 10 recorded-unimplemented rows entering the Phase 3 queue).
