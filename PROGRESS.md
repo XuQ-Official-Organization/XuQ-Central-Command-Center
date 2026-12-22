@@ -136,7 +136,11 @@ All work on branch **`integration/eo004-verification-rebase`** (17+ commits ahea
 
 ## Next steps (in order)
 
-1. **Phase 3 implementation continues** — next: #44–46 (infrastructure dependency mapping, configuration drift, deployment management), then #48–50, #93, #105, #124–127, #128–129, #138–139, #149–152, #155–164 subset.
+2. #44 Infrastructure Dependency Mapping COMPLETE (migration 0045, 689/689, 12/12 probes, matrix 185/39). Commit a0e1d656.
+
+## Next steps (continued)
+
+1. **Phase 3 implementation continues** — next: #45 Configuration Drift Detection, #46 Deployment Management, then #48–50, #93, #105, #124–127, #128–129, #138–139, #149–152, #155–164 subset. Established pattern per slice: migration NN + service + routes + route policy + UI block (test-enforced wiring) + tests + probe script + matrix/counts sync + ledger + commit + bundle re-export.
 2. Owner/infra-gated (cannot proceed without them): branch publication (push credentials), PR reviews/merges (#180–182 + new), migration 0043+ production D1 acceptance, live provider credentials, production deployment approvals.
 3. Keep matrix/checklist/ledger synced every batch; integrity test enforces counts.
 4. Re-export bundle/patches after each milestone so the coordinator can reconcile.
