@@ -117,13 +117,25 @@ All work on branch **`integration/eo004-verification-rebase`** (17+ commits ahea
 
 **Phase 3 implementation queue (confirmed genuinely unimplemented, 28 rows):** #35, #44–50, #93, #105 (config-only), #124–126, #128, #129, #138, #139, #149–152, #155, #156, #158, #161–164. (#72 and #105 are policy/config-gated rather than absent-by-oversight.)
 
+## Session 3 progress (2026-12-22) — PHASE 2 COMPLETE (batches 15–19) + branch export
+
+- **Batch 15** Administration (177–186): 10/10; #183 Data Retention confirmed unimplemented.
+- **Batch 16** Release Management (187–195): 8/8; #188/#189/#195 confirmed unimplemented.
+- **Batch 17** Business Continuity (196–202): 6/6; #202 restore receipts commit only against exact consumed production approvals; #197/#199–201 unimplemented.
+- **Batch 18** Platform Experience (203–213): 8/8 static + **5/5 authenticated Playwright pass** (first real browser acceptance evidence: authenticated shell, sidebar nav, API-backed tasks module, 390×844 mobile viewport; screenshots in /data/tmp/opencode/ui-evidence/); #205 unimplemented; #213 fragments only.
+- **Batch 19** Extensibility (214–224): 8/8; #219/#223 unimplemented.
+- **All 224 capabilities assessed.** Final: 184 implemented/tested/code-verified; **40-row Phase 3 queue**; 0 Production Accepted (all owner-gated). Suite 678/678 (node+bun), typecheck clean, citation audit 224/224.
+- **Branch export for coordinator** (no push credentials on this machine):
+  - Bundle: `/data/tmp/opencode/eo004-verification-rebase.bundle` (re-export after each milestone; fetch-verified against a fresh origin/main clone)
+  - Patches: `/data/tmp/opencode/eo004-patches/` (format-patch series)
+  - Re-export command: `git bundle create /data/tmp/opencode/eo004-verification-rebase.bundle 8ee5c8bf..integration/eo004-verification-rebase && git format-patch 8ee5c8bf..integration/eo004-verification-rebase -o /data/tmp/opencode/eo004-patches --quiet`
+
 ## Next steps (in order)
 
-1. Batch 15: Administration and Governance (177–186) — #182 already filled; probe admin/org-governance surfaces.
-2. Batch 16: Release and Deployment Management (187–195); Batch 17: Business Continuity (196–202); Batch 18: Platform Experience (203–213, includes the Playwright UI-session pass); Batch 19: Platform Extensibility (214–224).
-3. Phase 3 implementations from the queue above (start with #35 Technical Debt Management — smallest coherent vertical slice).
-4. Push credentials needed to publish `integration/eo004-verification-rebase` and open the review PR (infra/owner action).
-5. Keep matrix/checklist/ledger synced every batch; integrity test enforces counts.
+1. **Phase 3 implementation** — priority per owner checkpoint: #35 Technical Debt Management (migration 0044 + service + routes + policy + tests + UI), then #44–46, #48–50, #93, #105, #124–127, #128–129, #138–139, #149–152, #155–164 subset.
+2. Owner/infra-gated (cannot proceed without them): branch publication (push credentials), PR reviews/merges (#180–182 + new), migration 0043+ production D1 acceptance, live provider credentials, production deployment approvals.
+3. Keep matrix/checklist/ledger synced every batch; integrity test enforces counts.
+4. Re-export bundle/patches after each milestone so the coordinator can reconcile.
 
 ## Authorization guardrails (unchanged)
 
