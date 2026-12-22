@@ -182,3 +182,32 @@ Runtime evidence: `scripts/local-runtime/probe-batch4.sh` → **16/16 pass**. Fu
 - Fail-closed validation verified at runtime: invalid agent status 400, unknown agent 404, assignment to unavailable/unknown agent 400 ("Only an available agent can receive a proposed assignment"), malformed recovery/permission/trust payloads rejected with explicit guidance.
 - Permission model is request-based (`permission_key` + justification, `effective: false` until reviewed) — governance-by-design, consistent with the execution-disabled policy.
 - Trust assessments require all five explicit boolean checks + risk level + rationale; decision logic (trusted/conditional/restricted) is deterministic.
+
+---
+
+## Batch 5 — Central Agent and Orchestration (65–76)
+
+Runtime evidence: `scripts/local-runtime/probe-batch5.sh` → **16/16 pass** on the integrated branch (post-merge re-verification, migration 0043 applied to the scratch D1).
+
+| ID | Capability | Impl | Tested | CodeVer | RuntimeVer (local) | ProdAccepted |
+|---:|---|:--:|:--:|:--:|:--:|:--:|
+| 65 | Central Agent | ✓ | ✓ | ✓ | ✓ (overview + intake 201 + rejection) | ✗ owner gate |
+| 66 | Multi-Agent Orchestration | ✓ | ✓ | ✓ | ✓ (plans + assignments, batches 1/4) | ✗ owner gate |
+| 67 | Intelligent Task Routing | ✓ | ✓ | ✓ | ✓ (preview 200 + unknown-task 404) | ✗ owner gate |
+| 68 | Task Dependency Resolution | ✓ | ✓ | ✓ | ✓ (add 201 + cycle fail-closed 400) | ✗ owner gate |
+| 69 | Task Prioritization | ✓ | ✓ | ✓ | ✓ (invalid 400 + urgent 201) | ✗ owner gate |
+| 70 | Task Execution Management | ✓ | ✓ | ✓ | ✓ (full retry chain, pre-merge; run gates post-merge) | ✗ owner gate |
+| 71 | Task Retry and Recovery | ✓ | ✓ | ✓ | ✓ (end-to-end retry chain) | ✗ owner gate |
+| 72 | Execution Budget Management | ◐ | ✓ | ✓ | — policy-gated | ✗ owner gate |
+| 73 | Execution Approval Gates | ✓ | ✓ | ✓ | ✓ (policy fail-closed) | ✗ owner gate |
+| 74 | Conflict Resolution | ✓ | ✓ | ✓ | ✓ (unknown-run 404; CAS guards tested) | ✗ owner gate |
+| 75 | Workflow Coordination | ✓ | ✓ | ✓ | ✓ (plan/automation APIs) | ✗ owner gate |
+| 76 | Execution Audit Trail | ✓ | ✓ | ✓ | ✓ (audit + plan event history) | ✗ owner gate |
+
+### Batch 5 notes
+
+- **#71 retry lineage:** upstream PR #177 (task-retry-lineage-integrity) merged into the integration branch; its guards are covered by upstream's own tests, and the retry chain was runtime-verified pre-merge. Post-merge run-status gates re-verified (unknown-run 404/403 fail-closed).
+- **#72:** `monthly_budget_usd` CHECK-locked to 0 (paid-AI policy gate); budget-management API absent — approval-gated, recorded not faked.
+- **#68 cycle contract:** task-dependency cycles fail closed with 400 + explicit message (project-level dependency cycles use 409 — both verified).
+- **Migration 0043** (agent-assignment blocked-task guard, upstream #179): applied to the local scratch D1 as part of the 43-migration chain; local D1-compatible acceptance only — **production D1 acceptance remains owner-gated** per the master prompt.
+- Blocked-task protections from #178/#179 preserved: assignment probe on an inbox task succeeds; upstream tests cover blocked-task assignment/run rejection.
