@@ -1375,6 +1375,7 @@ const loadKnowledgeGraph = async () => {
   }
 };
 const loadKnowledge = async () => {
+  loadKnowledgeGaps();
   const notice = $("#knowledge-notice");
   try {
     const status = $("#knowledge-status-filter").value;
@@ -4650,6 +4651,72 @@ $("#infra-cost-form").addEventListener("submit", async (event) => {
     notice.hidden = false;
     notice.textContent = error.message || "The cost record could not be recorded.";
   } finally { button.disabled = false; }
+});
+const KNOWLEDGE_GAP_ACTIONS = {
+  open: [["investigating", "Investigate"], ["resolved", "Resolve"]],
+  investigating: [["open", "Reopen"], ["resolved", "Resolve"]],
+  resolved: [["open", "Reopen"]]
+};
+const loadKnowledgeGaps = async () => {
+  const notice = $("#knowledge-gap-notice"); const list = $("#knowledge-gap-list"); const summary = $("#knowledge-gap-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/knowledge/gaps?limit=50");
+    const counts = data.counts || { total: 0, by_status: {}, by_priority: {}, open_critical: 0 };
+    const items = Array.isArray(data.gaps) ? data.gaps : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No knowledge gaps recorded yet. Record the first gap above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' gap' + (counts.total === 1 ? "" : "s") + '</strong><small>open ' + (counts.by_status.open || 0) + ' · investigating ' + (counts.by_status.investigating || 0) + ' · resolved ' + (counts.by_status.resolved || 0) + (counts.open_critical ? ' · ' + counts.open_critical + ' open critical' : '') + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "open");
+      const actions = (KNOWLEDGE_GAP_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-knowledge-gap-status="' + escapeHtml(next) + '" data-knowledge-gap-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-knowledge-gap-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.topic || "")) + ' · ' + escapeHtml(String(item.priority || "")) + '</strong><small>' + escapeHtml(status.replaceAll("_", " ")) + (item.source_hint ? ' · ' + escapeHtml(String(item.source_hint)) : '') + (item.resolution_notes ? ' · ' + escapeHtml(String(item.resolution_notes)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No knowledge gaps recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The knowledge gap register could not be loaded.";
+  }
+};
+$("#knowledge-gap-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#knowledge-gap-notice");
+  button.disabled = true;
+  try {
+    await api("/api/knowledge/gaps", { method: "POST", body: JSON.stringify({ topic: data.topic, priority: data.priority, source_hint: data.source_hint, description: data.description }) });
+    form.reset();
+    notice.hidden = true;
+    await loadKnowledgeGaps();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The knowledge gap could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#knowledge-gap-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-knowledge-gap-status]");
+  const historyButton = event.target.closest("[data-knowledge-gap-history]");
+  const notice = $("#knowledge-gap-notice");
+  const button = statusButton || historyButton;
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/knowledge/gaps/" + encodeURIComponent(button.dataset.knowledgeGapId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.knowledgeGapStatus }) });
+      await loadKnowledgeGaps();
+    } else {
+      const data = await api("/api/knowledge/gaps/" + encodeURIComponent(button.dataset.knowledgeGapHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Gap history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this gap.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The knowledge gap could not be updated.";
+    button.disabled = false;
+  }
 });
 const loadTechDebt = async () => {
   const notice = $("#tech-debt-notice"); const list = $("#tech-debt-list"); const summary = $("#tech-debt-summary");

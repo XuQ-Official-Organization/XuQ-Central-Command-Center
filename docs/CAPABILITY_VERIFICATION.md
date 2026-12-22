@@ -688,3 +688,13 @@ Script-hardening notes recorded during the run: the pre-flow API cleanup require
 - **Tests**: `tests/cost-intelligence.test.mjs` (6 tests); suite **723/723** node+bun, typecheck clean, citation audit 224/224.
 - **Runtime defect found and fixed**: the by-currency/by-category aggregate queries referenced the `c.` filter prefix without the table alias — mock-database tests could not catch the SQL error; the runtime probe surfaced it (500 catch-all) and the fix was verified (register returns 2 records, USD 52.50 total, categories network 40 + compute 12.5; negative amount 400).
 - **Matrix**: row #50 filled; counts synced to **191 Partial / 33 Unverified**. Live provider-side billing collection remains owner-gated.
+
+### #93 Knowledge Gap Detection — COMPLETE vertical slice (2026-12-22)
+
+- **Migration 0052**: owner-scoped `knowledge_gaps` register (priority CHECK low/medium/high/critical, status CHECK open/investigating/resolved, identity-immutable trigger) + append-only `knowledge_gap_events` (owner-match, no-update/no-delete); full 52-migration chain validated.
+- **Service**: validated creation, owner-scoped register with status/priority aggregation and open-critical surfacing, CAS lifecycle transitions with atomic events, bounded event history.
+- **Routes**: `GET/POST /api/knowledge/gaps`, `PATCH /:id`, `GET /:id/events` — registered **before** the generic `/api/knowledge/:id` document matchers so "gaps" is never resolved as a document id (route-order guard asserted in tests and verified at runtime).
+- **Policy/UI**: mutations operator-and-above; Knowledge-section gaps block (record form + register + lifecycle actions + history view), escaped rendering, bundle parity, browser syntax checked.
+- **Tests**: `tests/knowledge-gap-detection.test.mjs` (6 tests); suite **729/729** node+bun, typecheck clean, citation audit 224/224.
+- **Runtime**: create 201 → PATCH investigating 200; events `created` + `status_changed` in order; register aggregates 1 gap; `/api/knowledge/gaps` resolves to the register (route-order confirmed).
+- **Matrix**: row #93 filled; counts synced to **192 Partial / 32 Unverified**. Detection heuristics over document content remain future work (recorded honestly, not fabricated).

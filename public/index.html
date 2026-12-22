@@ -544,6 +544,20 @@
           <div id="knowledge-freshness-list" class="integration-list"><div class="loading">Checking published document age…</div></div>
         </section>
 
+        <section class="integration-block" aria-labelledby="knowledge-gaps-title">
+          <div class="integration-block-heading"><div><h3 id="knowledge-gaps-title">Knowledge gaps</h3><p>Track knowledge gaps surfaced by organizational review (onboarding, incidents, task clusters) with priority, lifecycle and append-only history. Gaps are recorded explicitly; nothing here fabricates inferred gaps.</p></div></div>
+          <form id="knowledge-gap-form" class="agent-governance-form">
+            <h4>Record gap</h4>
+            <label>Topic<input name="topic" maxlength="160" required placeholder="e.g. Deployment rollback procedure"></label>
+            <label>Priority<select name="priority"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option><option value="critical">Critical</option></select></label>
+            <label>Source hint<input name="source_hint" maxlength="240" placeholder="e.g. incident review, onboarding"></label>
+            <label>Description<textarea name="description" maxlength="2000" rows="2"></textarea></label>
+            <button class="secondary-button" type="submit">Record gap</button>
+          </form>
+          <p id="knowledge-gap-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="knowledge-gap-summary" class="integration-summary"></div>
+          <div id="knowledge-gap-list" class="integration-list"></div>
+        </section>
         <section class="integration-block" aria-labelledby="knowledge-graph-title">
           <div class="integration-block-heading"><div><h3 id="knowledge-graph-title">Knowledge relationship graph</h3><p>Connect documents with explicit, auditable relationships. Links are owner-scoped and do not infer facts or fetch external sources.</p></div></div>
           <form id="knowledge-relationship-form" class="automation-form">

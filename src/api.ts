@@ -62,6 +62,8 @@ import type { EnvironmentStatus, EnvironmentType } from "./operations/environmen
 import { getInfrastructureCapacityOverview, listInfrastructureCapacityHistory, recordInfrastructureCapacityObservation } from "./operations/capacity-service";
 import type { CapacityState } from "./operations/capacity-service";
 import { listInfrastructureCosts, recordInfrastructureCost } from "./operations/cost-service";
+import { createKnowledgeGap, listKnowledgeGaps, listKnowledgeGapEvents, updateKnowledgeGapStatus } from "./operations/knowledge-gap-service";
+import type { KnowledgeGapPriority, KnowledgeGapStatus } from "./operations/knowledge-gap-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -2163,6 +2165,69 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       };
       const status = code === "knowledge_document_not_found" ? 404 : 400;
       return json({ error: messages[code] ?? "The Knowledge relationship could not be created." }, status);
+    }
+  }
+
+  // Knowledge Gap Detection (capability #93): owner-scoped gap register with
+  // lifecycle and append-only history. Registered before the generic
+  // /api/knowledge/:id document matchers so "gaps" is never read as a
+  // document id. Mutations are operator-and-above per the shared workspace
+  // route policy.
+  if (path === "/api/knowledge/gaps" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as KnowledgeGapStatus | null;
+    const priorityParam = url.searchParams.get("priority") as KnowledgeGapPriority | null;
+    try {
+      return json(await listKnowledgeGaps(env, ownerId, { status: statusParam, priority: priorityParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The knowledge gap register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/knowledge/gaps" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid knowledge gap is required." }, 400);
+    try {
+      const gap = await createKnowledgeGap(env, ownerId, actorSubject, {
+        topic: cleanText(body.topic, 161),
+        description: cleanText(body.description, 2001),
+        priority: (cleanText(body.priority, 10) || "medium") as KnowledgeGapPriority,
+        sourceHint: cleanText(body.source_hint, 241)
+      });
+      return json({ gap }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        knowledge_gap_topic_invalid: "A gap topic of 1–160 characters is required.",
+        knowledge_gap_description_invalid: "The gap description must be 2,000 characters or fewer.",
+        knowledge_gap_source_invalid: "The source hint must be 240 characters or fewer.",
+        knowledge_gap_priority_invalid: "Choose a supported priority."
+      };
+      return json({ error: messages[code] ?? "The knowledge gap could not be recorded." }, 400);
+    }
+  }
+  const knowledgeGapEventsMatch = path.match(/^\/api\/knowledge\/gaps\/([\w-]+)\/events$/);
+  if (knowledgeGapEventsMatch && request.method === "GET") {
+    const events = await listKnowledgeGapEvents(env, ownerId, knowledgeGapEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const knowledgeGapMatch = path.match(/^\/api\/knowledge\/gaps\/([\w-]+)$/);
+  if (knowledgeGapMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const gap = await updateKnowledgeGapStatus(env, ownerId, actorSubject, knowledgeGapMatch[1]!, {
+        status: cleanText(body.status, 14) as KnowledgeGapStatus,
+        resolutionNotes: cleanText(body.resolution_notes, 2001)
+      });
+      if (!gap) return json({ error: "Knowledge gap not found." }, 404);
+      return json({ gap });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        knowledge_gap_status_invalid: "Choose a supported gap status.",
+        knowledge_gap_resolution_invalid: "The resolution notes must be 2,000 characters or fewer.",
+        knowledge_gap_update_conflict: "The knowledge gap changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The knowledge gap could not be updated." }, code === "knowledge_gap_update_conflict" ? 409 : 400);
     }
   }
 
