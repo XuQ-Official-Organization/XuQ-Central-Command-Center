@@ -822,6 +822,22 @@
           <p id="infra-dependency-notice" class="integration-empty" role="status" aria-live="polite">Loading dependency map…</p>
           <div id="infra-dependency-list" class="integration-list"></div>
         </section>
+        <section class="integration-block" aria-labelledby="config-drift-title">
+          <div class="integration-block-heading"><div><h3 id="config-drift-title">Configuration baselines &amp; drift</h3><p>Record configuration observations for discovered resources and compare the two newest observations. Evidence states are explicit: unavailable evidence, insufficient observations, drift detected, or no drift detected.</p></div></div>
+          <form id="config-baseline-form" class="agent-governance-form">
+            <h4>Record observation</h4>
+            <label>Resource<select name="resource_id" data-config-baseline-resource required></select></label>
+            <label>Configuration JSON<textarea name="config" rows="3" required placeholder="{}"></textarea></label>
+            <button class="secondary-button" type="submit">Record observation</button>
+          </form>
+          <div class="agent-governance-form">
+            <h4>Check drift</h4>
+            <label>Resource<select data-config-drift-resource required></select></label>
+            <button id="config-drift-check" class="secondary-button" type="button">Compare newest observations</button>
+          </div>
+          <p id="config-drift-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="config-drift-report" class="integration-list"></div>
+        </section>
         <section id="github-pull-requests-panel" class="integration-block" aria-labelledby="github-pull-requests-title" hidden>
           <div class="integration-block-heading"><div><h3 id="github-pull-requests-title">GitHub repository review</h3><p id="github-pull-requests-context">Read-only repository intelligence for a connected organization repository.</p></div><button id="github-pull-requests-close" class="secondary-button" type="button">Close</button></div>
           <div id="github-pull-request-controls" class="github-pull-request-controls"><label for="github-pull-request-state">Pull request state</label><select id="github-pull-request-state"><option value="open">Open</option><option value="closed">Closed</option><option value="all">All</option></select></div>

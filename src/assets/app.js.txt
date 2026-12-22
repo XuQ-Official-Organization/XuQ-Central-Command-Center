@@ -4301,7 +4301,7 @@ const loadInfraDependencies = async () => {
     const data = await api("/api/infrastructure/dependencies");
     const nodes = Array.isArray(data.nodes) ? data.nodes : [];
     const edges = Array.isArray(data.edges) ? data.edges : [];
-    for (const attr of ["data-infra-source", "data-infra-target"]) {
+    for (const attr of ["data-infra-source", "data-infra-target", "data-config-baseline-resource", "data-config-drift-resource"]) {
       const select = document.querySelector("[" + attr + "]");
       if (!select) continue;
       const previous = select.value;
@@ -4344,6 +4344,50 @@ $("#infra-dependency-list").addEventListener("click", async (event) => {
     notice.hidden = false;
     notice.textContent = error.message || "The dependency edge could not be removed.";
     button.disabled = false;
+  }
+});
+$("#config-baseline-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#config-drift-notice");
+  let config;
+  try { config = JSON.parse(String(data.config || "")); } catch { notice.hidden = false; notice.textContent = "The configuration must be valid JSON."; return; }
+  button.disabled = true;
+  try {
+    await api("/api/infrastructure/baselines", { method: "POST", body: JSON.stringify({ resource_id: data.resource_id, config }) });
+    form.reset();
+    notice.hidden = false;
+    notice.textContent = "Configuration observation recorded.";
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The configuration observation could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#config-drift-check").addEventListener("click", async () => {
+  const select = document.querySelector("[data-config-drift-resource]");
+  const reportBox = $("#config-drift-report");
+  const notice = $("#config-drift-notice");
+  if (!select || !select.value) { notice.hidden = false; notice.textContent = "Choose a resource."; return; }
+  try {
+    const report = await api("/api/infrastructure/baselines/" + encodeURIComponent(select.value) + "/drift");
+    const stateText = {
+      unavailable_evidence: "Unavailable evidence: no configuration observations recorded for this resource.",
+      insufficient_observations: "Insufficient observations: at least two observations are required before drift can be judged. Absence of drift evidence is not proof of no drift.",
+      drift_detected: "Drift detected between the newest configuration observations.",
+      no_drift_detected: "No drift detected between the newest configuration observations."
+    }[report.state] || "Unknown drift state.";
+    notice.hidden = false;
+    notice.textContent = stateText;
+    const rows = [...(report.changed || []).map((item) => ({ kind: "changed", item })),
+      ...(report.added || []).map((item) => ({ kind: "added", item })),
+      ...(report.removed || []).map((item) => ({ kind: "removed", item }))];
+    reportBox.innerHTML = rows.map(({ kind, item }) => '<article class="integration-row"><div><strong>' + escapeHtml(kind) + ': ' + escapeHtml(String(item.key)) + '</strong><small>baseline: ' + escapeHtml(JSON.stringify(item.baseline ?? null)) + ' · current: ' + escapeHtml(JSON.stringify(item.current ?? null)) + '</small></div></article>').join("")
+      || '<p class="integration-empty">No per-key differences to list.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The drift report could not be loaded.";
   }
 });
 const loadTechDebt = async () => {

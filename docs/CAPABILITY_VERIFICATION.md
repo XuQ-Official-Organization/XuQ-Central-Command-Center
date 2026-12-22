@@ -624,3 +624,13 @@ Runtime evidence: `scripts/local-runtime/probe-batch19.sh` → **8/8 pass**. #21
 rendered Dependency Map + resource selects; form submission creating worker→d1 and d1→kv edges; duplicate submission showing the 409 conflict error in the live notice; cycle-creating submission (kv→worker over the existing chain) showing the cycle error; removal draining the register to empty; refresh control keeping the map rendered; 390×844 mobile viewport rendering the map.
 
 Script-hardening notes recorded during the run: the pre-flow API cleanup requires Origin + JSON content type (CSRF boundary); the cycle scenario builds its own edge chain so it no longer depends on leftover fixtures; register updates are awaited via DOM-change waits instead of fixed sleeps.
+
+### #45 Configuration Drift Detection — COMPLETE vertical slice (2026-12-22)
+
+- **Migration 0046**: owner-scoped immutable `infrastructure_config_baselines` observations (resource owner-match trigger, `json_valid` + 8KB bound, immutability + earlier-observation-retention triggers); full 46-migration chain validated.
+- **Service**: canonicalized deterministic comparison (recursive key sort) with four explicit evidence states — `unavailable_evidence`, `insufficient_observations`, `drift_detected`, `no_drift_detected`; missing evidence is never reported as no-drift.
+- **Routes**: `POST /api/infrastructure/baselines` (operator-and-above per policy), `GET /api/infrastructure/baselines/:resourceId/drift` (read).
+- **UI**: Configuration baselines & drift block in Integrations (observation form + drift check + per-key report), escaped rendering, bundle parity.
+- **Tests**: `tests/configuration-drift.test.mjs` (5 tests: migration, validation, four states + determinism incl. nested key order, owner scope, wiring); suite **694/694** node+bun, typecheck clean.
+- **Runtime**: observation recorded (201); single observation → `insufficient_observations`; drifted second observation → `drift_detected` with changed/added keys.
+- **Matrix**: row #45 filled; counts synced to **186 Partial / 38 Unverified**. Live provider-side snapshot collection remains owner-gated.

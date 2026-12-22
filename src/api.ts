@@ -52,6 +52,7 @@ import { createTechDebtItem, listTechDebtEvents, listTechDebtOverview, updateTec
 import type { TechDebtSeverity, TechDebtStatus } from "./operations/tech-debt-service";
 import { addInfrastructureDependency, getInfrastructureDependencyGraph, listInfrastructureDependencyEvents, removeInfrastructureDependency } from "./operations/infrastructure-dependency-service";
 import type { InfrastructureDependencyType } from "./operations/infrastructure-dependency-service";
+import { getInfrastructureDriftReport, recordInfrastructureBaseline } from "./operations/configuration-drift-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -2815,6 +2816,35 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
   if (infraDependencyMatch && request.method === "DELETE") {
     const deleted = await removeInfrastructureDependency(env, ownerId, actorSubject, infraDependencyMatch[1]!);
     return deleted ? json({ deleted: true }) : json({ error: "Dependency not found." }, 404);
+  }
+
+  // Configuration Drift Detection (capability #45): owner-scoped configuration
+  // observations with deterministic on-demand drift comparison. Mutations are
+  // operator-and-above per the shared workspace route policy.
+  if (path === "/api/infrastructure/baselines" && request.method === "POST") {
+    const body = await readSmallJson(request, 16_384);
+    if (!body) return json({ error: "A valid configuration observation is required." }, 400);
+    try {
+      const baseline = await recordInfrastructureBaseline(env, ownerId, actorSubject, {
+        resourceId: cleanText(body.resource_id, 128),
+        config: body.config
+      });
+      return json({ baseline }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        config_baseline_resource_invalid: "Choose a resource.",
+        config_baseline_resource_not_found: "The resource was not found in this workspace.",
+        config_baseline_payload_invalid: "The configuration must be a JSON object.",
+        config_baseline_too_large: "The configuration observation must be 8,192 bytes or fewer."
+      };
+      return json({ error: messages[code] ?? "The configuration observation could not be recorded." }, code === "config_baseline_resource_not_found" ? 404 : 400);
+    }
+  }
+  const configDriftMatch = path.match(/^\/api\/infrastructure\/baselines\/([\w-]+)\/drift$/);
+  if (configDriftMatch && request.method === "GET") {
+    const report = await getInfrastructureDriftReport(env, ownerId, configDriftMatch[1]!);
+    return json(report);
   }
 
   if (request.method === "POST" && path === "/api/provider-connections") {
