@@ -57,6 +57,8 @@ import { createInfrastructureDeployment, listInfrastructureDeployments, listInfr
 import type { InfrastructureDeploymentStatus } from "./operations/infrastructure-deployment-service";
 import { getInfrastructureHealthOverview, listInfrastructureHealthHistory, recordInfrastructureHealthObservation } from "./operations/infrastructure-health-service";
 import type { InfrastructureHealthState } from "./operations/infrastructure-health-service";
+import { createInfrastructureEnvironment, listInfrastructureEnvironments, updateInfrastructureEnvironment } from "./operations/environment-service";
+import type { EnvironmentStatus, EnvironmentType } from "./operations/environment-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -2948,6 +2950,60 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
   if (infraHealthHistoryMatch && request.method === "GET") {
     const history = await listInfrastructureHealthHistory(env, ownerId, infraHealthHistoryMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
     return json({ history });
+  }
+
+  // Environment Management (capability #47): owner-scoped environment registry
+  // consistent with the resource inventory classification. Mutations are
+  // operator-and-above per the shared workspace route policy.
+  if (path === "/api/infrastructure/environments" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as EnvironmentStatus | null;
+    try {
+      return json(await listInfrastructureEnvironments(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 100) }));
+    } catch {
+      return json({ error: "The environment registry could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/infrastructure/environments" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid environment is required." }, 400);
+    try {
+      const environment = await createInfrastructureEnvironment(env, ownerId, actorSubject, {
+        name: cleanText(body.name, 81),
+        environmentType: (cleanText(body.environment_type, 20) || "development") as EnvironmentType,
+        description: cleanText(body.description, 501)
+      });
+      return json({ environment }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        environment_name_invalid: "An environment name of 1–80 characters is required.",
+        environment_description_invalid: "The environment description must be 500 characters or fewer.",
+        environment_type_invalid: "Choose a supported environment type.",
+        environment_duplicate: "An environment with this name already exists."
+      };
+      return json({ error: messages[code] ?? "The environment could not be recorded." }, code === "environment_duplicate" ? 409 : 400);
+    }
+  }
+  const environmentMatch = path.match(/^\/api\/infrastructure\/environments\/([\w-]+)$/);
+  if (environmentMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid environment update is required." }, 400);
+    try {
+      const environment = await updateInfrastructureEnvironment(env, ownerId, actorSubject, environmentMatch[1]!, {
+        status: body.status === undefined ? undefined : cleanText(body.status, 12) as EnvironmentStatus,
+        description: body.description === undefined ? undefined : cleanText(body.description, 501)
+      });
+      if (!environment) return json({ error: "Environment not found." }, 404);
+      return json({ environment });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        environment_status_invalid: "Choose a supported environment status.",
+        environment_description_invalid: "The environment description must be 500 characters or fewer.",
+        environment_update_conflict: "The environment changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The environment could not be updated." }, code === "environment_update_conflict" ? 409 : 400);
+    }
   }
 
   if (request.method === "POST" && path === "/api/provider-connections") {

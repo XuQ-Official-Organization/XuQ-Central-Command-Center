@@ -699,6 +699,7 @@ const loadIntegrations = async (append = false) => {
   loadInfraDependencies();
   loadInfraDeployments();
   loadInfraHealth();
+  loadInfraEnvironments();
   try {
     const offset = append ? state.resourceOffset : 0;
     const [providersResult, connectionsResult, resourcesResult, syncResult, auditResult] = await Promise.allSettled([
@@ -4502,6 +4503,62 @@ $("#infra-health-list").addEventListener("click", async (event) => {
   } catch (error) {
     notice.hidden = false;
     notice.textContent = error.message || "The health history could not be loaded.";
+  }
+});
+const INFRA_ENVIRONMENT_ACTIONS = {
+  active: [["inactive", "Deactivate"], ["archived", "Archive"]],
+  inactive: [["active", "Activate"], ["archived", "Archive"]],
+  archived: [["active", "Restore"]]
+};
+const loadInfraEnvironments = async () => {
+  const notice = $("#infra-environment-notice"); const list = $("#infra-environment-list"); const summary = $("#infra-environment-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/infrastructure/environments?limit=100");
+    const counts = data.counts || { total: 0, by_status: {}, by_type: {} };
+    const items = Array.isArray(data.environments) ? data.environments : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No environments recorded yet. Record the first environment above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' environment' + (counts.total === 1 ? "" : "s") + '</strong><small>active ' + (counts.by_status.active || 0) + ' · inactive ' + (counts.by_status.inactive || 0) + ' · archived ' + (counts.by_status.archived || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "active");
+      const actions = (INFRA_ENVIRONMENT_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-infra-environment-status="' + escapeHtml(next) + '" data-infra-environment-id="' + id + '">' + escapeHtml(label) + '</button>').join("");
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.name || "")) + ' · ' + escapeHtml(String(item.environment_type || "")) + '</strong><small>' + escapeHtml(status) + (item.description ? ' · ' + escapeHtml(String(item.description)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No environments recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The environment registry could not be loaded.";
+  }
+};
+$("#infra-environment-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#infra-environment-notice");
+  button.disabled = true;
+  try {
+    await api("/api/infrastructure/environments", { method: "POST", body: JSON.stringify({ name: data.name, environment_type: data.environment_type, description: data.description }) });
+    form.reset();
+    notice.hidden = true;
+    await loadInfraEnvironments();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The environment could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#infra-environment-list").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-infra-environment-status]");
+  if (!button) return;
+  button.disabled = true;
+  const notice = $("#infra-environment-notice");
+  try {
+    await api("/api/infrastructure/environments/" + encodeURIComponent(button.dataset.infraEnvironmentId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.infraEnvironmentStatus }) });
+    await loadInfraEnvironments();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The environment could not be updated.";
+    button.disabled = false;
   }
 });
 const loadTechDebt = async () => {

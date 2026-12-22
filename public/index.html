@@ -864,6 +864,19 @@
           <div id="infra-health-summary" class="integration-summary"></div>
           <div id="infra-health-list" class="integration-list"></div>
         </section>
+        <section class="integration-block" aria-labelledby="infra-environments-title">
+          <div class="integration-block-heading"><div><h3 id="infra-environments-title">Environments</h3><p>Manage the workspace environment registry. The classification matches the resource inventory; resource assignment itself remains an inventory attribute.</p></div></div>
+          <form id="infra-environment-form" class="agent-governance-form">
+            <h4>Record environment</h4>
+            <label>Name<input name="name" maxlength="80" required placeholder="e.g. Production"></label>
+            <label>Type<select name="environment_type"><option value="production">Production</option><option value="staging">Staging</option><option value="development" selected>Development</option><option value="administration">Administration</option><option value="documentation">Documentation</option><option value="other">Other</option></select></label>
+            <label>Description<input name="description" maxlength="500" placeholder="Optional context"></label>
+            <button class="secondary-button" type="submit">Record environment</button>
+          </form>
+          <p id="infra-environment-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="infra-environment-summary" class="integration-summary"></div>
+          <div id="infra-environment-list" class="integration-list"></div>
+        </section>
         <section id="github-pull-requests-panel" class="integration-block" aria-labelledby="github-pull-requests-title" hidden>
           <div class="integration-block-heading"><div><h3 id="github-pull-requests-title">GitHub repository review</h3><p id="github-pull-requests-context">Read-only repository intelligence for a connected organization repository.</p></div><button id="github-pull-requests-close" class="secondary-button" type="button">Close</button></div>
           <div id="github-pull-request-controls" class="github-pull-request-controls"><label for="github-pull-request-state">Pull request state</label><select id="github-pull-request-state"><option value="open">Open</option><option value="closed">Closed</option><option value="all">All</option></select></div>

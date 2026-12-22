@@ -658,3 +658,13 @@ Script-hardening notes recorded during the run: the pre-flow API cleanup require
 ### Queue reconciliation note (2026-12-22)
 
 **#47 Environment Management was accidentally omitted from the Phase 3 queue lists** in prior checkpoints (a typo cascade from "#44–50" to "#44–46, #48–50"). The authoritative matrix still records #47 as Unverified. The true remaining queue after #48 is **34 rows including #47**: #47, #49–50, #93, #105, #124–127, #128–129, #138–139, #149–152, and the #155–164 unimplemented subset (#155, #156, #158, #161–164). PROGRESS.md corrected accordingly.
+
+### #47 Environment Management — COMPLETE vertical slice (2026-12-22)
+
+- **Migration 0049**: owner-scoped `infrastructure_environments` (unique per-owner name, type CHECK matching the resource-inventory classification production/staging/development/administration/documentation/other, lifecycle CHECK active/inactive/archived, identity-immutable trigger); full 49-migration chain validated.
+- **Service**: validated creation with duplicate rejection, owner-scoped registry with status/type aggregation (limit-clamped 200), CAS lifecycle transitions with stable conflict codes.
+- **Routes**: `GET/POST /api/infrastructure/environments`, `PATCH /:id`; mutations operator-and-above per route policy.
+- **UI**: Environments block in Integrations (record form + register + lifecycle actions), escaped rendering, bundle parity, browser syntax checked.
+- **Tests**: `tests/environment-management.test.mjs` (6 tests); suite **711/711** node+bun, typecheck clean (exactOptionalPropertyTypes fix applied), citation audit 224/224.
+- **Runtime**: create 201 → duplicate 409 → CAS deactivate 200 → invalid status 400; registry aggregates `inactive: 1, production: 1`.
+- **Matrix**: row #47 filled; counts synced to **189 Partial / 35 Unverified**. Live environment provisioning remains owner-gated.
