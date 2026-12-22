@@ -443,6 +443,30 @@ Runtime evidence: `scripts/local-runtime/probe-batch14.sh` → **8/8 pass**, plu
 
 ---
 
+## Batch 15 — Administration and Governance (177–186)
+
+Runtime evidence: `scripts/local-runtime/probe-batch15.sh` → **10/10 pass**. #182 (Access Reviews) verified earlier; #183 (Data Retention Policies) confirmed genuinely unimplemented (zero `retention` hits in `src/` or `migrations/`; Phase 3 queue).
+
+| ID | Capability | Impl | Tested | CodeVer | RuntimeVer (local) | ProdAccepted |
+|---:|---|:--:|:--:|:--:|:--:|:--:|
+| 177 | User Management | ✓ | ✓ | ✓ | ✓ (control plane + profile gates) | ✗ owner gate |
+| 178 | Organization Membership | ✓ | ✓ | ✓ | ✓ (discovery + context; governance batches 2/9) | ✗ owner gate |
+| 179 | Administrative Roles | ✓ | ✓ | ✓ | ✓ (role gates batches 2/14) | ✗ owner gate |
+| 180 | Policy Management | ✓ | ✓ | ✓ | ✓ (profile/preference/notification APIs + action policy) | ✗ owner gate |
+| 181 | Approval Rules | ✓ | ✓ | ✓ | ✓ (lifecycle + policy evaluation) | ✗ owner gate |
+| 182 | Access Reviews | ✓ | ✓ | ✓ | ✓ (filled from inventory; owner 200 / operator 403) | ✗ owner gate |
+| 183 | Data Retention Policies | ✗ | — | — | — | — |
+| 184 | Compliance Evidence Management | ✓ | ✓ | ✓ | ✓ (audit export + backup envelope) | ✗ owner gate |
+| 185 | Administrative Audit Logs | ✓ | ✓ | ✓ | ✓ (audit trail + export) | ✗ owner gate |
+| 186 | System Configuration Governance | ✓ | ✓ | ✓ | ✓ (owner-scoped config APIs) | ✗ owner gate |
+
+### Batch 15 notes
+
+- Admin mutations fail closed for operators (403) and invalid payloads (400).
+- Audit export and backup envelope export verified live; CI compliance workflows (typecheck/tests/audit/secret-scan) are repository-level evidence.
+
+---
+
 ## Cumulative verification state (this integration branch)
 
 **Batches 1–14 complete: IDs 1–176 assessed** (166 capabilities with runtime/local evidence + 10 recorded-unimplemented rows entering the Phase 3 queue).
