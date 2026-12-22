@@ -2095,6 +2095,7 @@ const loadAIProviders = async () => {
   loadProviderUsage();
   loadProviderCosts();
   loadProviderRateLimits();
+  loadProviderCredentialEvents();
   const notice = $("#ai-providers-notice");
   try {
     const result = await api("/api/ai-providers");
@@ -4893,6 +4894,40 @@ $("#provider-rate-limit-form").addEventListener("submit", async (event) => {
   } catch (error) {
     notice.hidden = false;
     notice.textContent = error.message || "The rate limit observation could not be recorded.";
+  } finally { button.disabled = false; }
+});
+const loadProviderCredentialEvents = async () => {
+  const notice = $("#provider-credential-event-notice"); const list = $("#provider-credential-event-list"); const summary = $("#provider-credential-event-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/provider-credential-events?limit=100");
+    const totals = data.totals || { event_count: 0, by_provider: [], by_event_type: [], latest_by_provider: [] };
+    const items = Array.isArray(data.events) ? data.events : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No credential events recorded yet. Record the first event above."; }
+    const typeText = totals.by_event_type.map((row) => row.event_type + " (" + row.event_count + ")").join(" · ") || "none";
+    const latestText = totals.latest_by_provider.map((row) => escapeHtml(row.provider_key) + ": " + escapeHtml(row.event_type) + (row.expiry_date ? " (expires " + escapeHtml(row.expiry_date) + ")" : "")).join(" · ") || "none";
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + totals.event_count + ' event' + (totals.event_count === 1 ? "" : "s") + ' in view</strong><small>by type: ' + escapeHtml(typeText) + '</small></div></article><article class="integration-row"><div><strong>Latest per provider</strong><small>' + latestText + '</small></div></article>';
+    list.innerHTML = items.map((item) => '<article class="integration-row"><div><strong>' + escapeHtml(String(item.provider_key || "")) + ' · ' + escapeHtml(String(item.event_type || "")) + '</strong><small>' + (item.expiry_date ? 'expires ' + escapeHtml(String(item.expiry_date)) + ' · ' : '') + escapeHtml(String(item.recorded_at || "")) + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + '</small></div></article>').join("") || '<p class="integration-empty">No credential events recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The credential governance register could not be loaded.";
+  }
+};
+$("#provider-credential-event-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#provider-credential-event-notice");
+  button.disabled = true;
+  try {
+    await api("/api/provider-credential-events", { method: "POST", body: JSON.stringify({ provider_key: data.provider_key, event_type: data.event_type, expiry_date: data.expiry_date, notes: data.notes }) });
+    form.reset();
+    notice.hidden = true;
+    await loadProviderCredentialEvents();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The credential event could not be recorded.";
   } finally { button.disabled = false; }
 });
 const loadTechDebt = async () => {

@@ -69,6 +69,8 @@ import type { RecoveryCaseStatus, RecoveryFailureClass } from "./operations/reco
 import { listProviderUsage, recordProviderUsageObservation } from "./operations/usage-service";
 import { listProviderCosts, recordProviderCost } from "./operations/provider-cost-service";
 import { listProviderRateLimits, recordProviderRateLimitObservation } from "./operations/rate-limit-service";
+import { listProviderCredentialEvents, recordProviderCredentialEvent } from "./operations/credential-governance-service";
+import type { CredentialEventType } from "./operations/credential-governance-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -3361,6 +3363,47 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         rate_limit_connection_not_found: "The connection was not found in this workspace."
       };
       return json({ error: messages[code] ?? "The rate limit observation could not be recorded." }, code === "rate_limit_connection_not_found" ? 404 : 400);
+    }
+  }
+
+  // Credential Governance (capability #127): owner-scoped append-only register
+  // of provider credential lifecycle events. The encrypted credential vault
+  // remains authoritative; secret values are never recorded here. Mutations
+  // are operator-and-above per the shared workspace route policy.
+  if (path === "/api/provider-credential-events" && request.method === "GET") {
+    try {
+      return json(await listProviderCredentialEvents(env, ownerId, {
+        providerKey: url.searchParams.get("provider_key"),
+        eventType: url.searchParams.get("event_type") as CredentialEventType | null,
+        limit: Number(url.searchParams.get("limit") ?? 100)
+      }));
+    } catch {
+      return json({ error: "The credential governance register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/provider-credential-events" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid credential event is required." }, 400);
+    try {
+      const event = await recordProviderCredentialEvent(env, ownerId, actorSubject, {
+        providerKey: cleanText(body.provider_key, 65),
+        connectionId: body.connection_id === null || body.connection_id === "" ? null : cleanText(body.connection_id, 129),
+        eventType: cleanText(body.event_type, 10) as CredentialEventType,
+        expiryDate: cleanText(body.expiry_date, 41),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ event }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        credential_event_provider_invalid: "A provider key of 2–64 characters is required.",
+        credential_event_type_invalid: "Choose a supported credential event type.",
+        credential_event_expiry_invalid: "The expiry date must be 40 characters or fewer.",
+        credential_event_notes_invalid: "The notes must be 500 characters or fewer.",
+        credential_event_connection_invalid: "The connection reference is invalid.",
+        credential_event_connection_not_found: "The connection was not found in this workspace."
+      };
+      return json({ error: messages[code] ?? "The credential event could not be recorded." }, code === "credential_event_connection_not_found" ? 404 : 400);
     }
   }
 

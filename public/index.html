@@ -491,6 +491,20 @@
           <div id="provider-rate-limit-summary" class="integration-summary"></div>
           <div id="provider-rate-limit-list" class="integration-list"></div>
         </section>
+        <section class="integration-block" aria-labelledby="credential-governance-title">
+          <div class="integration-block-heading"><div><h3 id="credential-governance-title">Credential governance</h3><p>Track provider credential lifecycle events (issued, rotated, revoked, expiring, expired). The encrypted credential vault remains authoritative; secret values are never recorded here.</p></div></div>
+          <form id="provider-credential-event-form" class="agent-governance-form">
+            <h4>Record credential event</h4>
+            <label>Provider key<input name="provider_key" maxlength="64" required placeholder="e.g. anthropic, openai"></label>
+            <label>Event type<select name="event_type"><option value="issued">Issued</option><option value="rotated">Rotated</option><option value="revoked">Revoked</option><option value="expiring">Expiring</option><option value="expired">Expired</option></select></label>
+            <label>Expiry date<input name="expiry_date" maxlength="40" placeholder="e.g. 2027-06-30"></label>
+            <label>Notes<input name="notes" maxlength="500" placeholder="Optional context (never secrets)"></label>
+            <button class="secondary-button" type="submit">Record event</button>
+          </form>
+          <p id="provider-credential-event-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="provider-credential-event-summary" class="integration-summary"></div>
+          <div id="provider-credential-event-list" class="integration-list"></div>
+        </section>
         <div class="workforce-boundary"><strong>Paid AI disabled · Model execution disabled · Budget $0</strong><span>Credentials are encrypted at rest. Connections remain unverified until an approved health-check workflow exists. Model profiles and routing rules are configuration only; no inference, fallback, or paid provider request is performed.</span></div>
         <div id="ai-providers-summary" class="integration-summary">
           <div class="integration-summary-card"><span>PROVIDERS</span><strong>—</strong></div>

@@ -738,3 +738,14 @@ Script-hardening notes recorded during the run: the pre-flow API cleanup require
 - **Tests**: `tests/rate-limit-monitoring.test.mjs` (5 tests); suite **750/750** node+bun, typecheck clean (one exactOptionalPropertyTypes fix), citation audit 224/224.
 - **Runtime**: 85/100 req/min recording 201; zero limit 400; register displays peak 85/100.
 - **Matrix**: row #126 filled; counts synced to **196 Partial / 28 Unverified**. Live provider-side telemetry remains owner-gated.
+
+### #127 Credential Governance — complementary register added (2026-12-22)
+
+Matrix row #127 was already **Partial** (provider credential lifecycle APIs with `authorizeCredentialChange` guards, verified in batch 10) — it was not in the unverified queue. This slice adds a complementary owner-scoped **append-only credential governance register** on top of the existing vault:
+
+- **Migration 0057**: `provider_credential_events` (issued/rotated/revoked/expiring/expired CHECK, optional owner-match connection FK, no-update/no-delete triggers); full 57-migration chain validated. Secret values are never recorded; the encrypted vault remains authoritative.
+- **Service + routes**: `GET/POST /api/provider-credential-events` with provider/type filters and provider/type/latest-per-provider aggregation; mutations operator-and-above per route policy.
+- **UI**: Credential governance block in the AI Providers section (event form + register with expiry visibility), escaped rendering, bundle parity, browser syntax checked.
+- **Tests**: `tests/credential-governance.test.mjs` (5 tests); suite **755/755** node+bun, typecheck clean, citation audit 224/224.
+- **Runtime**: rotated event 201 with expiry 2027-06-30; invalid type 400; latest-per-provider aggregation correct.
+- **Matrix**: row #127 left Partial (status/blocker unchanged — accurate); counts remain **196 Partial / 28 Unverified**. Live vault rotation/revocation orchestration remains owner-gated.
