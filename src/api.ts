@@ -81,6 +81,7 @@ import { createIntegrationVersionRecord, listIntegrationVersionRecords, listInte
 import type { IntegrationVersionStatus } from "./operations/integration-version-service";
 import { getRiskIndicators } from "./operations/risk-indicator-service";
 import { listBenchmarks, recordBenchmark } from "./operations/benchmark-service";
+import { getResourceUtilization } from "./operations/resource-utilization-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -3704,6 +3705,17 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         benchmark_notes_invalid: "The notes must be 500 characters or fewer."
       };
       return json({ error: messages[code] ?? "The benchmark record could not be recorded." }, 400);
+    }
+  }
+
+  // Resource Utilization Analytics (capability #151): deterministic, read-only
+  // utilization analytics aggregated from the owner-scoped inventory, capacity
+  // and provider-usage registers. Nothing is inferred beyond recorded values.
+  if (path === "/api/analytics/resource-utilization" && request.method === "GET") {
+    try {
+      return json(await getResourceUtilization(env, ownerId));
+    } catch {
+      return json({ error: "The resource utilization overview could not be loaded." }, 500);
     }
   }
 

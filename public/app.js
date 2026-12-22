@@ -1683,6 +1683,7 @@ const renderAnalyticsSnapshots = (snapshots) => {
 const loadAnalytics = async () => {
   loadRiskIndicators();
   loadBenchmarks();
+  loadResourceUtilization();
   const notice = $("#analytics-notice");
   try {
     const [result, history, projectAnalytics, projectList] = await Promise.all([
@@ -5222,6 +5223,24 @@ $("#performance-benchmark-form").addEventListener("submit", async (event) => {
     notice.textContent = error.message || "The benchmark record could not be recorded.";
   } finally { button.disabled = false; }
 });
+const loadResourceUtilization = async () => {
+  const notice = $("#resource-utilization-notice"); const list = $("#resource-utilization-list"); const summary = $("#resource-utilization-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/analytics/resource-utilization");
+    const resources = data.resources || { total: 0, by_resource_type: [] };
+    const utilization = Array.isArray(data.utilization) ? data.utilization : [];
+    const providerUsage = Array.isArray(data.provider_usage) ? data.provider_usage : [];
+    notice.hidden = true;
+    const typeText = resources.by_resource_type.map((row) => escapeHtml(row.resource_type) + " (" + row.count + ")").join(" · ") || "none";
+    const usageText = providerUsage.map((row) => escapeHtml(row.provider_key) + ": " + escapeHtml(String(row.total_value))).join(" · ") || "none";
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + resources.total + ' inventoried resource' + (resources.total === 1 ? "" : "s") + '</strong><small>by type: ' + typeText + '</small></div></article><article class="integration-row"><div><strong>Provider usage totals</strong><small>' + usageText + '</small></div></article>';
+    list.innerHTML = utilization.map((item) => '<article class="integration-row"><div><strong>' + escapeHtml(String(item.display_name || item.resource_id || "")) + ' · ' + escapeHtml(String(item.metric_key || "")) + '</strong><small>' + escapeHtml(String(item.used_value)) + (item.unit ? ' ' + escapeHtml(String(item.unit)) : '') + (item.total_value !== null && item.total_value !== undefined ? ' / ' + escapeHtml(String(item.total_value)) : ' (unlimited)') + (item.utilization_percent !== null && item.utilization_percent !== undefined ? ' · ' + escapeHtml(String(item.utilization_percent)) + '% used' : '') + (item.above_threshold ? ' · ABOVE THRESHOLD' : '') + ' · ' + escapeHtml(String(item.recorded_at || "")) + '</small></div></article>').join("") || '<p class="integration-empty">No capacity utilization recorded yet. Record capacity observations in Integrations.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The resource utilization overview could not be loaded.";
+  }
+};
 const loadTechDebt = async () => {
   const notice = $("#tech-debt-notice"); const list = $("#tech-debt-list"); const summary = $("#tech-debt-summary");
   if (!list || !summary || !notice) return;

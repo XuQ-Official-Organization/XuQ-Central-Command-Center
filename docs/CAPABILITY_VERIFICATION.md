@@ -810,3 +810,13 @@ Matrix row #127 was already **Partial** (provider credential lifecycle APIs with
 - **Tests**: `tests/performance-benchmarking.test.mjs` (5 tests); suite **786/786** node+bun, typecheck clean, citation audit 224/224.
 - **Runtime**: latency 250→180 improved (Δ −70); throughput 100→140 improved (Δ +40); totals improved: 2.
 - **Matrix**: row #150 filled; counts synced to **202 Partial / 22 Unverified**. Automated benchmark execution remains owner-gated.
+
+### #151 Resource Utilization Analytics — COMPLETE vertical slice (2026-12-22)
+
+- **No migration needed**: deterministic read-only aggregation over the three existing owner-scoped registers (resource_inventory counts by type, infrastructure_capacity_observations newest-per-resource+metric with derived utilization percent + 90% threshold flag, provider_usage_observations per-provider totals). Migration chain remains 62.
+- **Service**: `getResourceUtilization` — three owner-scoped aggregates; same-timestamp ties collapse to one row per resource+metric; percentages derived deterministically; nothing inferred beyond recorded values.
+- **Route**: `GET /api/analytics/resource-utilization` (read-only; no mutation route exists — asserted in tests).
+- **UI**: Resource utilization block in the Analytics section (inventory/provider-usage summary + per-resource register with threshold surfacing), escaped rendering, bundle parity, browser syntax checked.
+- **Tests**: `tests/resource-utilization.test.mjs` (3 tests); suite **789/789** node+bun, typecheck clean, citation audit 224/224.
+- **Runtime**: 3 inventoried resources by type; 1 utilization row (capacity probe); anthropic 1500 usage aggregated.
+- **Matrix**: row #151 filled; counts synced to **203 Partial / 21 Unverified**.
