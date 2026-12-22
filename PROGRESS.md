@@ -137,10 +137,12 @@ All work on branch **`integration/eo004-verification-rebase`** (17+ commits ahea
 ## Next steps (in order)
 
 2. #44 Infrastructure Dependency Mapping COMPLETE (migration 0045, 689/689, 12/12 probes, matrix 185/39). Commit a0e1d656.
+3. #44 supplementary browser acceptance COMPLETE (master prompt §5): ui-infra-deps.mjs 9/9 (rendered map, form submission, duplicate/cycle errors, removal, refresh, mobile) with screenshots. Commit ee7a6a59.
+4. Source-of-truth reconciliation re-run: origin/main still 8ee5c8bf; branch 37 commits ahead; bundle + patches fetch-verified; #35/#44 commits are HEAD ancestors; migrations 0044/0045 present; matrix 185/39 authoritative on this branch (GitHub main lacks the unpushed work).
 
 ## Next steps (continued)
 
-1. **Phase 3 implementation continues** — next: #45 Configuration Drift Detection, #46 Deployment Management, then #48–50, #93, #105, #124–127, #128–129, #138–139, #149–152, #155–164 subset. Established pattern per slice: migration NN + service + routes + route policy + UI block (test-enforced wiring) + tests + probe script + matrix/counts sync + ledger + commit + bundle re-export.
+1. **Phase 3 implementation continues** — next: #45 Configuration Drift Detection (design sketched: owner-scoped `infrastructure_config_baselines` observations + on-demand two-observation drift comparison + honest insufficient-observations state; migration 0046), then #46 Deployment Management, #48–50, #93, #105, #124–127, #128–129, #138–139, #149–152, #155–164 subset (36 rows remain in the queue). Established pattern per slice: migration NN + service + routes + route policy + UI block (test-enforced wiring) + tests + probe script + matrix/counts sync + ledger + commit + bundle re-export.
 2. Owner/infra-gated (cannot proceed without them): branch publication (push credentials), PR reviews/merges (#180–182 + new), migration 0043+ production D1 acceptance, live provider credentials, production deployment approvals.
 3. Keep matrix/checklist/ledger synced every batch; integrity test enforces counts.
 4. Re-export bundle/patches after each milestone so the coordinator can reconcile.
