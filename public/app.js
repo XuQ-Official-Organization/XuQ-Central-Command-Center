@@ -2097,6 +2097,7 @@ const loadAIProviders = async () => {
   loadProviderRateLimits();
   loadProviderCredentialEvents();
   loadFailoverPolicies();
+  loadModelEvaluations();
   const notice = $("#ai-providers-notice");
   try {
     const result = await api("/api/ai-providers");
@@ -4998,6 +4999,39 @@ $("#failover-policy-list").addEventListener("click", async (event) => {
     notice.textContent = error.message || "The failover policy could not be updated.";
     button.disabled = false;
   }
+});
+const loadModelEvaluations = async () => {
+  const notice = $("#model-evaluation-notice"); const list = $("#model-evaluation-list"); const summary = $("#model-evaluation-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/model-evaluations?limit=100");
+    const totals = data.totals || { record_count: 0, by_model: [] };
+    const items = Array.isArray(data.records) ? data.records : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No model evaluations recorded yet. Record the first evaluation above."; }
+    const modelText = totals.by_model.map((row) => escapeHtml(row.provider_key + "/" + row.model_key) + ": " + escapeHtml(row.latest_verdict) + (row.average_score !== null && row.average_score !== undefined ? " (avg " + escapeHtml(String(row.average_score)) + ", " + row.record_count + ")" : " (" + row.record_count + ")")).join(" · ") || "none";
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + totals.record_count + ' record' + (totals.record_count === 1 ? "" : "s") + ' in view</strong><small>by model: ' + modelText + '</small></div></article>';
+    list.innerHTML = items.map((item) => '<article class="integration-row"><div><strong>' + escapeHtml(String(item.provider_key || "")) + ' / ' + escapeHtml(String(item.model_key || "")) + ' · ' + escapeHtml(String(item.dimension || "other")) + '</strong><small>' + (item.score !== null && item.score !== undefined ? 'score ' + escapeHtml(String(item.score)) + ' · ' : '') + escapeHtml(String(item.verdict || "unknown")) + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + ' · ' + escapeHtml(String(item.recorded_at || "")) + '</small></div></article>').join("") || '<p class="integration-empty">No model evaluations recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The model evaluation register could not be loaded.";
+  }
+};
+$("#model-evaluation-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#model-evaluation-notice");
+  button.disabled = true;
+  try {
+    await api("/api/model-evaluations", { method: "POST", body: JSON.stringify({ provider_key: data.provider_key, model_key: data.model_key, dimension: data.dimension, score: data.score, verdict: data.verdict }) });
+    form.reset();
+    notice.hidden = true;
+    await loadModelEvaluations();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The model evaluation could not be recorded.";
+  } finally { button.disabled = false; }
 });
 const loadTechDebt = async () => {
   const notice = $("#tech-debt-notice"); const list = $("#tech-debt-list"); const summary = $("#tech-debt-summary");

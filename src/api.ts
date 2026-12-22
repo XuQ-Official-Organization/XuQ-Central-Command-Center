@@ -73,6 +73,8 @@ import { listProviderCredentialEvents, recordProviderCredentialEvent } from "./o
 import type { CredentialEventType } from "./operations/credential-governance-service";
 import { createFailoverPolicy, listFailoverPolicies, listFailoverPolicyEvents, updateFailoverPolicyStatus } from "./operations/provider-failover-service";
 import type { FailoverPolicyStatus, FailoverTriggerClass } from "./operations/provider-failover-service";
+import { listModelEvaluations, recordModelEvaluation } from "./operations/model-evaluation-service";
+import type { ModelEvaluationDimension, ModelEvaluationVerdict } from "./operations/model-evaluation-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -3474,6 +3476,48 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         failover_policy_update_conflict: "The failover policy changed in another request. Refresh and try again."
       };
       return json({ error: messages[code] ?? "The failover policy could not be updated." }, code === "failover_policy_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Model Evaluation (capability #129): owner-scoped point-in-time model
+  // evaluation records. Nothing here invokes a model. Mutations are
+  // operator-and-above per the shared workspace route policy.
+  if (path === "/api/model-evaluations" && request.method === "GET") {
+    try {
+      return json(await listModelEvaluations(env, ownerId, {
+        providerKey: url.searchParams.get("provider_key"),
+        modelKey: url.searchParams.get("model_key"),
+        dimension: url.searchParams.get("dimension") as ModelEvaluationDimension | null,
+        limit: Number(url.searchParams.get("limit") ?? 100)
+      }));
+    } catch {
+      return json({ error: "The model evaluation register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/model-evaluations" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid model evaluation is required." }, 400);
+    try {
+      const record = await recordModelEvaluation(env, ownerId, actorSubject, {
+        providerKey: cleanText(body.provider_key, 65),
+        modelKey: cleanText(body.model_key, 121),
+        dimension: (cleanText(body.dimension, 12) || "other") as ModelEvaluationDimension,
+        score: body.score === undefined || body.score === null || body.score === "" ? null : Number(body.score),
+        verdict: (cleanText(body.verdict, 8) || "unknown") as ModelEvaluationVerdict,
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ record }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        model_evaluation_provider_invalid: "A provider key of 2–64 characters is required.",
+        model_evaluation_model_invalid: "A model key of 1–120 characters is required.",
+        model_evaluation_dimension_invalid: "Choose a supported evaluation dimension.",
+        model_evaluation_score_invalid: "The score must be between 0 and 100 when provided.",
+        model_evaluation_verdict_invalid: "Choose a supported verdict.",
+        model_evaluation_notes_invalid: "The notes must be 500 characters or fewer."
+      };
+      return json({ error: messages[code] ?? "The model evaluation could not be recorded." }, 400);
     }
   }
 

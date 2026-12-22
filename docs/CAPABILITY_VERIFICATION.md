@@ -759,3 +759,13 @@ Matrix row #127 was already **Partial** (provider credential lifecycle APIs with
 - **Tests**: `tests/provider-failover.test.mjs` (6 tests); suite **761/761** node+bun, typecheck clean, citation audit 224/224.
 - **Runtime**: create 201 → PATCH active 200 → invalid status 400 → duplicate name 409; events `created` + `status_changed` in order.
 - **Matrix**: row #128 filled; counts synced to **197 Partial / 27 Unverified**. Live failover execution remains policy-disabled; production acceptance owner-gated.
+
+### #129 Model Evaluation — COMPLETE vertical slice (2026-12-22)
+
+- **Migration 0059**: owner-scoped immutable `model_evaluation_records` (dimension CHECK capability/quality/latency/cost/safety/other, 0–100 score CHECK with unscored support, verdict CHECK pass/fail/unknown, immutability + retention triggers); full 59-migration chain validated.
+- **Service**: validated recording with score-range enforcement; owner-scoped parameterized filters; per-model aggregation with latest verdict derived from the newest record and rounded average score; nothing invokes a model.
+- **Routes**: `GET/POST /api/model-evaluations`; mutations operator-and-above per route policy.
+- **UI**: Model evaluations block in the AI Providers section (evaluation form + register with per-model latest verdict/average), escaped rendering, bundle parity, browser syntax checked.
+- **Tests**: `tests/model-evaluation.test.mjs` (5 tests); suite **766/766** node+bun, typecheck clean, citation audit 224/224.
+- **Runtime**: pass/92 recording 201; score 101 rejected 400; register shows anthropic/claude-sonnet latest pass avg 92.
+- **Matrix**: row #129 filled; counts synced to **198 Partial / 26 Unverified**. Live model invocation for evaluation remains owner-gated.

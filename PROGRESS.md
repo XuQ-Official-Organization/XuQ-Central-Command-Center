@@ -195,7 +195,11 @@ All work on branch **`integration/eo004-verification-rebase`** (17+ commits ahea
 
 ## Next steps (continued)
 
-1. **Phase 3 implementation continues** — next: #129 Model Evaluation, then #138–139, #149–152, #155–164 subset (24 rows remain). Established pattern per slice: migration NN + service + routes + route policy + UI block (test-enforced wiring) + tests + probe script + matrix/counts sync + ledger + commit + bundle re-export.
+19. #129 Model Evaluation COMPLETE (migration 0059, 766/766, latest-verdict + average runtime-verified, matrix 198/26).
+
+## Next steps (continued)
+
+1. **Phase 3 implementation continues** — next: #138 Integration Failure Recovery, then #139, #149–152, #155–164 subset (23 rows remain). Established pattern per slice: migration NN + service + routes + route policy + UI block (test-enforced wiring) + tests + probe script + matrix/counts sync + ledger + commit + bundle re-export.
 2. Owner/infra-gated (cannot proceed without them): branch publication (push credentials), PR reviews/merges (#180–182 + new), migration 0043+ production D1 acceptance, live provider credentials, production deployment approvals.
 3. Keep matrix/checklist/ledger synced every batch; integrity test enforces counts.
 4. Re-export bundle/patches after each milestone so the coordinator can reconcile.

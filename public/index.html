@@ -519,6 +519,21 @@
           <div id="failover-policy-summary" class="integration-summary"></div>
           <div id="failover-policy-list" class="integration-list"></div>
         </section>
+        <section class="integration-block" aria-labelledby="model-evaluations-title">
+          <div class="integration-block-heading"><div><h3 id="model-evaluations-title">Model evaluations</h3><p>Record point-in-time model evaluation results across capability, quality, latency, cost, safety and other dimensions. Records are immutable; live model invocation for evaluation remains owner-gated. Nothing here invokes a model.</p></div></div>
+          <form id="model-evaluation-form" class="agent-governance-form">
+            <h4>Record evaluation</h4>
+            <label>Provider key<input name="provider_key" maxlength="64" required placeholder="e.g. anthropic"></label>
+            <label>Model key<input name="model_key" maxlength="120" required placeholder="e.g. claude-sonnet"></label>
+            <label>Dimension<select name="dimension"><option value="capability" selected>Capability</option><option value="quality">Quality</option><option value="latency">Latency</option><option value="cost">Cost</option><option value="safety">Safety</option><option value="other">Other</option></select></label>
+            <label>Score (0–100, optional)<input name="score" type="number" min="0" max="100" step="any" placeholder="empty = unscored"></label>
+            <label>Verdict<select name="verdict"><option value="unknown" selected>Unknown</option><option value="pass">Pass</option><option value="fail">Fail</option></select></label>
+            <button class="secondary-button" type="submit">Record evaluation</button>
+          </form>
+          <p id="model-evaluation-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="model-evaluation-summary" class="integration-summary"></div>
+          <div id="model-evaluation-list" class="integration-list"></div>
+        </section>
         <div class="workforce-boundary"><strong>Paid AI disabled · Model execution disabled · Budget $0</strong><span>Credentials are encrypted at rest. Connections remain unverified until an approved health-check workflow exists. Model profiles and routing rules are configuration only; no inference, fallback, or paid provider request is performed.</span></div>
         <div id="ai-providers-summary" class="integration-summary">
           <div class="integration-summary-card"><span>PROVIDERS</span><strong>—</strong></div>
