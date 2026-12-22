@@ -35,6 +35,9 @@ echo "=== #56-59 performance, collaboration, delegation, workload ==="
 probe 200 GET /api/agent-performance "" "#56 performance overview"
 probe 200 GET /api/agent-assignments "" "#57/#59 assignment list"
 TASK_ID=$(curl -s -H "$H_OWNER" "$base/api/tasks" | jsonid "['tasks'][0]['id']")
+if [ -z "$TASK_ID" ]; then
+  TASK_ID=$(curl -s -m 10 -X POST -H "$H_OWNER" -H "Content-Type: application/json" -H "Origin: $base" -d '{"title":"Batch4 assignment probe task","priority":"normal"}' "$base/api/tasks" | jsonid "['task']['id']")
+fi
 probe 201 POST "/api/tasks/$TASK_ID/assignment" "{\"agent_id\":\"$AGENT\"}" "#58 delegation assignment"
 probe 400 POST "/api/tasks/$TASK_ID/assignment" '{"agent_id":"missing"}' "#58 unknown-agent rejection"
 

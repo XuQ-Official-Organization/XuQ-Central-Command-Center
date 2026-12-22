@@ -40,7 +40,10 @@ probe 200 PUT "/api/projects/$PROJ_B/dependencies" "{\"dependency_ids\":[\"$PROJ
 probe 409 PUT "/api/projects/$PROJ_A/dependencies" "{\"dependency_ids\":[\"$PROJ_B\"]}" "#19 cycle rejection"
 probe 200 GET "/api/projects/$PROJ_B/impact" "" "#20 impact analysis"
 probe 200 GET "/api/projects/$PROJ_B/dependencies" "" "#18/#19 dependency read"
-TASK_ID=$(curl -s -H "$H_OWNER" "$base/api/tasks" | python3 -c "import json,sys; print(json.load(sys.stdin)['tasks'][0]['id'])")
+TASK_ID=$(curl -s -H "$H_OWNER" "$base/api/tasks" | python3 -c "import json,sys; print(json.load(sys.stdin)['tasks'][0]['id'])" 2>/dev/null)
+if [ -z "$TASK_ID" ]; then
+  TASK_ID=$(curl -s -m 10 -X POST -H "$H_OWNER" -H "Content-Type: application/json" -H "Origin: $base" -d '{"title":"Batch1 orchestration probe task","priority":"normal"}' "$base/api/tasks" | python3 -c "import json,sys; print(json.load(sys.stdin).get('task',{}).get('id',''))")
+fi
 PLAN=$(curl -s -m 10 -X POST -H "$H_OWNER" -H "Content-Type: application/json" -H "Origin: $base" -d "{\"title\":\"Batch1 Probe Plan\",\"task_ids\":[\"$TASK_ID\"]}" "$base/api/orchestration-plans" | python3 -c "import json,sys; print(json.load(sys.stdin).get('plan',{}).get('id',''))")
 [ -n "$PLAN" ] && { PASS=$((PASS+1)); echo "ok   201 POST   /api/orchestration-plans"; } || { FAIL=$((FAIL+1)); echo "FAIL plan creation"; }
 probe 200 GET "/api/orchestration-plans/$PLAN/simulation" "" "#7 simulation dry-run"
