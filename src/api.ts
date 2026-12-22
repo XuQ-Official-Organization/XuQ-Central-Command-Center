@@ -98,6 +98,8 @@ import { createRegressionAlert, listRegressionAlerts, listRegressionAlertEvents,
 import type { RegressionAlertStatus } from "./operations/regression-alert-service";
 import { createPostReleaseVerification, listPostReleaseVerifications, listPostReleaseVerificationEvents, updatePostReleaseVerificationStatus } from "./operations/post-release-verification-service";
 import type { PostReleaseVerificationStatus } from "./operations/post-release-verification-service";
+import { createRetentionPolicy, listRetentionPolicies, listRetentionPolicyEvents, updateRetentionPolicyStatus } from "./operations/data-retention-service";
+import type { DataRetentionStatus, DataRetentionAction } from "./operations/data-retention-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -4232,6 +4234,74 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         post_release_verification_update_conflict: "The verification changed in another request. Refresh and try again."
       };
       return json({ error: messages[code] ?? "The verification could not be updated." }, code === "post_release_verification_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Data Retention Policies (capability #183): owner-scoped register of data
+  // retention policies (domain, window in days, intended action, lifecycle).
+  // Policy register only — automatic enforcement, archival or deletion
+  // execution remains owner-gated; nothing here deletes, archives or purges
+  // anything. Mutations are operator-and-above per the shared workspace route
+  // policy.
+  if (path === "/api/retention-policies" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as DataRetentionStatus | null;
+    try {
+      return json(await listRetentionPolicies(env, ownerId, {
+        status: statusParam,
+        dataDomain: url.searchParams.get("data_domain"),
+        limit: Number(url.searchParams.get("limit") ?? 50)
+      }));
+    } catch {
+      return json({ error: "The retention policy register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/retention-policies" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid retention policy is required." }, 400);
+    try {
+      const policy = await createRetentionPolicy(env, ownerId, actorSubject, {
+        policyKey: cleanText(body.policy_key, 61),
+        dataDomain: cleanText(body.data_domain, 81),
+        retentionDays: Number(body.retention_days),
+        retentionAction: (cleanText(body.retention_action, 20) || "retain") as DataRetentionAction,
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ policy }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        retention_policy_key_invalid: "A policy key of 1–60 characters is required.",
+        retention_policy_domain_invalid: "A data domain of 1–80 characters is required.",
+        retention_policy_days_invalid: "The retention window must be a positive integer number of days.",
+        retention_policy_action_invalid: "Choose a supported retention action.",
+        retention_policy_notes_invalid: "The notes must be 500 characters or fewer.",
+        retention_policy_duplicate: "A policy with this key already exists."
+      };
+      return json({ error: messages[code] ?? "The retention policy could not be recorded." }, code === "retention_policy_duplicate" ? 409 : 400);
+    }
+  }
+  const retentionPolicyEventsMatch = path.match(/^\/api\/retention-policies\/([\w-]+)\/events$/);
+  if (retentionPolicyEventsMatch && request.method === "GET") {
+    const events = await listRetentionPolicyEvents(env, ownerId, retentionPolicyEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const retentionPolicyMatch = path.match(/^\/api\/retention-policies\/([\w-]+)$/);
+  if (retentionPolicyMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const policy = await updateRetentionPolicyStatus(env, ownerId, actorSubject, retentionPolicyMatch[1]!, {
+        status: cleanText(body.status, 8) as DataRetentionStatus
+      });
+      if (!policy) return json({ error: "Retention policy not found." }, 404);
+      return json({ policy });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        retention_policy_status_invalid: "Choose a supported policy status.",
+        retention_policy_update_conflict: "The retention policy changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The retention policy could not be updated." }, code === "retention_policy_update_conflict" ? 409 : 400);
     }
   }
 

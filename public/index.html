@@ -1456,6 +1456,21 @@
           <div class="integration-block-heading"><div><h3 id="admin-events-title">Administrative audit history</h3><p>Owner-scoped append-only records for profile and preference changes.</p></div></div>
           <div id="admin-events" class="integration-list"></div>
         </section>
+        <section class="integration-block" aria-labelledby="retention-policies-title">
+          <div class="integration-block-heading"><div><h3 id="retention-policies-title">Data retention policies</h3><p>Register data retention policies naming a data domain, retention window and intended action (retain / archive / review then delete). Policy register only — automatic enforcement, archival or deletion execution remains owner-gated; nothing here deletes, archives or purges anything.</p></div></div>
+          <form id="retention-policy-form" class="agent-governance-form">
+            <h4>Register policy</h4>
+            <label>Policy key<input name="policy_key" maxlength="60" required placeholder="e.g. audit_event_retention"></label>
+            <label>Data domain<input name="data_domain" maxlength="80" required placeholder="e.g. audit_events"></label>
+            <label>Retention days<input name="retention_days" type="number" min="1" step="1" required></label>
+            <label>Intended action<select name="retention_action"><option value="retain" selected>Retain</option><option value="archive">Archive</option><option value="review_then_delete">Review then delete</option></select></label>
+            <label>Notes<input name="notes" maxlength="500" placeholder="Optional context"></label>
+            <button class="secondary-button" type="submit">Register policy</button>
+          </form>
+          <p id="retention-policy-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="retention-policy-summary" class="integration-summary"></div>
+          <div id="retention-policy-list" class="integration-list"></div>
+        </section>
       </section>
 </main>
   </div>

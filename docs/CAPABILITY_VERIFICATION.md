@@ -900,3 +900,13 @@ Matrix row #127 was already **Partial** (provider credential lifecycle APIs with
 - **Tests**: `tests/post-release-verification.test.mjs` (6 tests); suite **836/836** node+bun, typecheck clean, citation audit 224/224.
 - **Runtime**: create 201 → PATCH passed 200 (notes preserved) → invalid status 400; events `created` + `status_changed` in order; release-ref filter returns the item.
 - **Matrix**: row #164 filled; counts synced to **211 Partial / 13 Unverified**. The Monitoring domain is now fully implemented (#155–158, #161–164).
+
+### #183 Data Retention Policies — COMPLETE vertical slice (2026-12-22)
+
+- **Migration 0071**: owner-scoped `data_retention_policies` (retention_days floor, retention_action CHECK retain/archive/review_then_delete, status CHECK active/paused/retired, unique per-owner key, identity-immutable trigger) + append-only `data_retention_policy_events`; full 71-migration chain validated.
+- **Service**: validated creation (key/domain/days/action/notes bounds, duplicate rejection), owner-scoped register with status counts and domain filter, CAS lifecycle transitions with idempotent same-status no-ops, bounded event history. **Policy register only** — automatic enforcement, archival or deletion execution remains owner-gated; nothing deletes/archives/purges (asserted in tests: no DELETE route exists).
+- **Routes**: `GET/POST /api/retention-policies`, `PATCH /:id`, `GET /:id/events`; mutations operator-and-above per route policy.
+- **UI**: Data retention policies block in the Administration section (policy form + register + lifecycle actions + history view), escaped rendering, bundle parity, browser syntax checked.
+- **Tests**: `tests/data-retention.test.mjs` (6 tests); suite **842/842** node+bun, typecheck clean, citation audit 224/224.
+- **Runtime**: create 201 → duplicate key 409 → PATCH paused 200 → zero-day retention 400; events `created` + `status_changed` in order.
+- **Matrix**: row #183 filled; counts synced to **212 Partial / 12 Unverified**.

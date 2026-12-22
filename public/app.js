@@ -2525,6 +2525,7 @@ const loadAccessReviewDetail = async (reviewId) => {
 
 
 const loadAdmin = async () => {
+  loadRetentionPolicies();
   const notice = $("#admin-notice");
   try {
     const result = await api("/api/admin");
@@ -5748,6 +5749,72 @@ $("#post-release-verification-list").addEventListener("click", async (event) => 
   } catch (error) {
     notice.hidden = false;
     notice.textContent = error.message || "The verification could not be updated.";
+    button.disabled = false;
+  }
+});
+const RETENTION_POLICY_ACTIONS = {
+  active: [["paused", "Pause"], ["retired", "Retire"]],
+  paused: [["active", "Activate"], ["retired", "Retire"]],
+  retired: [["active", "Reactivate"]]
+};
+const loadRetentionPolicies = async () => {
+  const notice = $("#retention-policy-notice"); const list = $("#retention-policy-list"); const summary = $("#retention-policy-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/retention-policies?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.policies) ? data.policies : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No retention policies registered yet. Register the first policy above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' polic' + (counts.total === 1 ? "y" : "ies") + '</strong><small>active ' + (counts.by_status.active || 0) + ' · paused ' + (counts.by_status.paused || 0) + ' · retired ' + (counts.by_status.retired || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "active");
+      const actions = (RETENTION_POLICY_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-retention-policy-status="' + escapeHtml(next) + '" data-retention-policy-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-retention-policy-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.policy_key || "")) + ' · ' + escapeHtml(String(item.data_domain || "")) + ' · ' + escapeHtml(String(item.retention_days)) + ' days · ' + escapeHtml(String(item.retention_action || "retain")) + '</strong><small>' + escapeHtml(status) + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No retention policies registered yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The retention policy register could not be loaded.";
+  }
+};
+$("#retention-policy-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#retention-policy-notice");
+  button.disabled = true;
+  try {
+    await api("/api/retention-policies", { method: "POST", body: JSON.stringify({ policy_key: data.policy_key, data_domain: data.data_domain, retention_days: data.retention_days, retention_action: data.retention_action, notes: data.notes }) });
+    form.reset();
+    notice.hidden = true;
+    await loadRetentionPolicies();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The retention policy could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#retention-policy-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-retention-policy-status]");
+  const historyButton = event.target.closest("[data-retention-policy-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#retention-policy-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/retention-policies/" + encodeURIComponent(button.dataset.retentionPolicyId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.retentionPolicyStatus }) });
+      await loadRetentionPolicies();
+    } else {
+      const data = await api("/api/retention-policies/" + encodeURIComponent(button.dataset.retentionPolicyHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Policy history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this policy.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The retention policy could not be updated.";
     button.disabled = false;
   }
 });
