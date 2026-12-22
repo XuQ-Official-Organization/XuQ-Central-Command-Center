@@ -61,12 +61,26 @@
 - ✅ Matrix counts synchronized (179 Partial / 45 Unverified) with integrity test + checklist; suite 667/667.
 - Remaining 45 Unverified classified: no-implementation (cloud set #44–50, provider set #124–129, analytics #149–152, monitoring #155–164, etc.) vs needs-deeper-check (#72, #91, #93, #96, #105, #106, #115, #126).
 
+### Batches 3–4 complete + deep-check round 1 (commits `79771ebc`, `ea54a848`, `b9e84dfa`)
+
+- ✅ Batch 3 (39–52 Cloud/Infrastructure): `probe-batch3.sh` **13/13** — provider gates fail-closed without live creds (no external API calls), owner-gated provider mutations, backup v2 export + restore fingerprint validation + owner-flag-disabled restore. #44–50 confirmed genuinely unimplemented (Phase 3 queue).
+- ✅ Deep-check round 1: filled #91, #96, #106, #115 (approval decision archive, agent recommendation/routing preview, schedule conflicts + new regression test, incident communications). Recorded #72 (budget CHECK-locked to 0 — policy gate), #105 (retry_limit config only), #93 (no gap detection), #126 (no provider rate-limit monitoring).
+- ✅ Batch 4 (53–64 AI Workforce): `probe-batch4.sh` **16/16** — full agent lifecycle incl. availability-gated delegation, recovery/versions/permissions/trust 201s, all fail-closed gates.
+- Matrix counts now **183 Partial / 41 Unverified / 0 Verified**; integrity test + checklist synced; suite **668/668**; citation audit 224/224 clean.
+
+## Cumulative state (IDs 1–64 verified; 65–224 pending)
+
+- Verified with runtime evidence: batches 1–4 (64 capabilities) + 10 empty-row fills.
+- Probe totals: smoke 18+4, batch1 24/24, batch2 13/13, batch3 13/13, batch4 16/16 — **all green**, all local, zero production/external side effects.
+- Phase 3 implementation queue (confirmed gaps): #35 tech debt, #44–50 cloud set, #93, #105, #124–129 provider set, #138–139, #149–152, #155–164 monitoring set, #183, #188–201 subset, #205, #213, #219, #223 (final classification per-row as batches proceed).
+
 ## Next steps (in order)
 
-1. Deeper checks on the needs-deeper-check group (#72 budget policy columns, #105/#106 automation, #91/#93/#96 knowledge-adjacent, #115, #126).
-2. Batch 3: Cloud and Infrastructure (39–52) domain verification.
-3. Phase 3 implementation queue grows: #35 first; cloud/provider/analytics/monitoring sets after inventory confirms gaps.
-4. UI-session (Playwright) evidence pass for frontend-only capabilities when queued.
+1. Batch 5: Central Agent and Orchestration (65–76) — #71/#72 already inventoried; verify remaining rows + probes.
+2. Continue batches 6–20 (AI Offices 77–84, Knowledge 85–96, Automation 97–108, Communications 109–118, AI Providers 119–130, MCP 131–140, Analytics 141–152, Monitoring 153–164, Security 165–176, Admin 177–186, Release 187–195, Continuity 196–202, Platform Exp 203–213, Extensibility 214–224).
+3. Phase 3 implementations start after each domain's inventory is complete (queue above grows/shrinks per findings).
+4. UI-session (Playwright) evidence pass for frontend-only capabilities (#2, #3, etc.) when queued.
+5. Keep matrix/checklist/ledger synced every batch; integrity test enforces counts.
 
 ## Authorization guardrails (unchanged)
 
