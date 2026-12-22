@@ -285,3 +285,27 @@ Runtime evidence: `scripts/local-runtime/probe-batch8.sh` → **15/15 pass** (ru
 - Lifecycle gates verified: zero-step workflows rejected (400); **draft workflows cannot be planned** (400 `automation_workflow_not_ready`); draft→ready transition enables dry-run planning (201).
 - Contract observations: trigger collection has no GET route (creation via POST only); workflow names are unique per owner (duplicate → 400). Probe scripts made run-unique accordingly.
 - Execution remains planning/dry-run only — no automation executor, consistent with the release guardrails.
+
+---
+
+## Batch 9 — Communications (109–118)
+
+Runtime evidence: `scripts/local-runtime/probe-batch9.sh` → **12/12 pass**.
+
+| ID | Capability | Impl | Tested | CodeVer | RuntimeVer (local) | ProdAccepted |
+|---:|---|:--:|:--:|:--:|:--:|:--:|
+| 109 | Unified Messenger | ✓ | ✓ | ✓ | ✓ (create + list + rejection) | ✗ owner gate |
+| 110 | Internal Notifications | ✓ | ✓ | ✓ | ✓ (inbox; read-all in batch 1) | ✗ owner gate |
+| 111 | Agent Messaging | ✓ | ✓ | ✓ | ✓ (participant/message reads; no agent-send by design) | ✗ owner gate |
+| 112 | Project Communications | ✓ | ✓ | ✓ | ✓ (task-context binding + unknown-context 400) | ✗ owner gate |
+| 113 | Organization Announcements | ✓ | ✓ | ✓ | ✓ (announcements 200 in smoke; publish/archive routes verified) | ✗ owner gate |
+| 114 | Operational Alerts | ✓ | ✓ | ✓ | ✓ (evaluate 200 + notification routing) | ✗ owner gate |
+| 115 | Incident Communications | ✓ | ✓ | ✓ | ✓ (deep-check round: dedupe routing + correlation gate) | ✗ owner gate |
+| 116 | Communication History | ✓ | ✓ | ✓ | ✓ (messages + events) | ✗ owner gate |
+| 117 | Notification Preferences | ✓ | ✓ | ✓ | ✓ (admin prefs + partial-payload rejection) | ✗ owner gate |
+| 118 | Message Access Governance | ✓ | ✓ | ✓ | ✓ (unknown-conversation 404; owner-scoped) | ✗ owner gate |
+
+### Batch 9 notes
+
+- Conversation context contract verified: `context_type` must be `task` | `ai_office` | `orchestration_plan` with a matching canonical record; unknown context ids rejected 400. (No project context type exists by contract.)
+- `POST /api/monitoring/evaluate` runs health evaluation and best-effort alert routing without mutating incident state.
