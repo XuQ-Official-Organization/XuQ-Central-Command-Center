@@ -387,3 +387,29 @@ Runtime evidence: `scripts/local-runtime/probe-batch12.sh` → **5/5 pass**. #14
 
 - Snapshot capture is tolerant of unknown body fields by contract (no strict rejection); repeatable captures verified (201 + immutable snapshot records).
 - Operator reads allowed on analytics surfaces; scheduled snapshot capture runs via the Worker cron handler (`captureScheduledAnalyticsSnapshots`).
+
+---
+
+## Batch 13 — Monitoring and Reliability (153–164)
+
+Runtime evidence: `scripts/local-runtime/probe-batch13.sh` → **7/7 pass**. #155/#156/#158/#161–164 recorded as genuinely unimplemented (Phase 3 queue).
+
+| ID | Capability | Impl | Tested | CodeVer | RuntimeVer (local) | ProdAccepted |
+|---:|---|:--:|:--:|:--:|:--:|:--:|
+| 153 | Unified Monitoring Center | ✓ | ✓ | ✓ | ✓ | ✗ owner gate |
+| 154 | Service Availability Monitoring | ✓ | ✓ | ✓ | ✓ (overview + ops + sync-state) | ✗ owner gate |
+| 155 | Application Performance Monitoring | ✗ | — | — | — | — |
+| 156 | Infrastructure Monitoring | ✗ | — | — | — | — |
+| 157 | Database Health Monitoring | ✓ | ✓ | ✓ | ✓ (D1 checks in overview) | ✗ owner gate |
+| 158 | Error and Exception Tracking | ✗ | — | — | — | — |
+| 159 | Alert Correlation | ✓ | ✓ | ✓ | ✓ (evaluate + security correlation) | ✗ owner gate |
+| 160 | Incident Management | ✓ | ✓ | ✓ | ✓ (list + transition gates) | ✗ owner gate |
+| 161 | Root Cause Investigation | ✗ | — | — | — | — |
+| 162 | Reliability Objectives | ✗ | — | — | — | — |
+| 163 | Regression Detection | ✗ | — | — | — | — |
+| 164 | Post-Release Verification | ✗ | — | — | — | — |
+
+### Batch 13 notes
+
+- **Contract:** no manual incident-creation route exists — incidents arise from `POST /api/monitoring/evaluate` health checks or security-event correlation (`POST /api/security/incidents`, threshold-gated). Status transitions and event history are covered by `tests/monitoring.test.mjs`; unknown-incident transitions/events fail closed (404).
+- Upstream #172-era incident assignment guards and #171 security correlation are in the integrated branch with their tests green.
