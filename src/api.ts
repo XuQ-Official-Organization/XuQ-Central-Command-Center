@@ -80,6 +80,7 @@ import type { IntegrationFailureClass, IntegrationRecoveryStatus } from "./opera
 import { createIntegrationVersionRecord, listIntegrationVersionRecords, listIntegrationVersionEvents, updateIntegrationVersionStatus } from "./operations/integration-version-service";
 import type { IntegrationVersionStatus } from "./operations/integration-version-service";
 import { getRiskIndicators } from "./operations/risk-indicator-service";
+import { listBenchmarks, recordBenchmark } from "./operations/benchmark-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -3659,6 +3660,50 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       return json(await getRiskIndicators(env, ownerId));
     } catch {
       return json({ error: "The risk indicator overview could not be loaded." }, 500);
+    }
+  }
+
+  // Performance Benchmarking (capability #150): owner-scoped benchmark
+  // records with deterministic improved/regressed verdicts derived on read.
+  // Mutations are operator-and-above per the shared workspace route policy.
+  if (path === "/api/performance-benchmarks" && request.method === "GET") {
+    try {
+      return json(await listBenchmarks(env, ownerId, {
+        benchmarkKey: url.searchParams.get("benchmark_key"),
+        benchmarkPeriod: url.searchParams.get("period"),
+        limit: Number(url.searchParams.get("limit") ?? 100)
+      }));
+    } catch {
+      return json({ error: "The benchmark register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/performance-benchmarks" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid benchmark record is required." }, 400);
+    try {
+      const record = await recordBenchmark(env, ownerId, actorSubject, {
+        benchmarkKey: cleanText(body.benchmark_key, 81),
+        subjectLabel: cleanText(body.subject_label, 121),
+        baselineValue: Number(body.baseline_value),
+        observedValue: Number(body.observed_value),
+        higherIsBetter: body.higher_is_better === "1" || body.higher_is_better === 1 || body.higher_is_better === true,
+        unit: cleanText(body.unit, 41),
+        benchmarkPeriod: cleanText(body.benchmark_period, 21),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ record }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        benchmark_key_invalid: "A benchmark key of 1–80 characters is required.",
+        benchmark_subject_invalid: "The subject label must be 120 characters or fewer.",
+        benchmark_baseline_invalid: "The baseline value must be a number.",
+        benchmark_observed_invalid: "The observed value must be a number.",
+        benchmark_unit_invalid: "The unit must be 40 characters or fewer.",
+        benchmark_period_invalid: "A benchmark period of 1–20 characters is required.",
+        benchmark_notes_invalid: "The notes must be 500 characters or fewer."
+      };
+      return json({ error: messages[code] ?? "The benchmark record could not be recorded." }, 400);
     }
   }
 

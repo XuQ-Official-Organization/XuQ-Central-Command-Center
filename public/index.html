@@ -755,6 +755,23 @@
           <div id="risk-indicators-summary" class="integration-summary"></div>
           <div id="risk-indicators-list" class="integration-list"></div>
         </section>
+        <section class="integration-block" aria-labelledby="performance-benchmarks-title">
+          <div class="integration-block-heading"><div><h3 id="performance-benchmarks-title">Performance benchmarks</h3><p>Record baseline-vs-observed benchmark results. Improved/regressed/unchanged verdicts are derived deterministically on read from the recorded values and direction; records are immutable.</p></div></div>
+          <form id="performance-benchmark-form" class="agent-governance-form">
+            <h4>Record benchmark</h4>
+            <label>Benchmark key<input name="benchmark_key" maxlength="80" required placeholder="e.g. task_api_latency"></label>
+            <label>Subject label<input name="subject_label" maxlength="120" placeholder="e.g. GET /api/tasks p95"></label>
+            <label>Baseline value<input name="baseline_value" type="number" step="any" required></label>
+            <label>Observed value<input name="observed_value" type="number" step="any" required></label>
+            <label>Higher is better<select name="higher_is_better"><option value="0" selected>No (lower is better)</option><option value="1">Yes</option></select></label>
+            <label>Unit<input name="unit" maxlength="40" placeholder="e.g. ms, req/s"></label>
+            <label>Benchmark period<input name="benchmark_period" maxlength="20" required placeholder="e.g. 2026-12"></label>
+            <button class="secondary-button" type="submit">Record benchmark</button>
+          </form>
+          <p id="performance-benchmark-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="performance-benchmark-summary" class="integration-summary"></div>
+          <div id="performance-benchmark-list" class="integration-list"></div>
+        </section>
         <div id="analytics-summary" class="integration-summary">
           <div class="integration-summary-card"><span>TASKS</span><strong>—</strong></div>
           <div class="integration-summary-card"><span>OPEN TASKS</span><strong>—</strong></div>

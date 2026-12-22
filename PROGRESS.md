@@ -211,7 +211,11 @@ All work on branch **`integration/eo004-verification-rebase`** (17+ commits ahea
 
 ## Next steps (continued)
 
-1. **Phase 3 implementation continues** — next: #150 Performance Benchmarking, then #151–152, #155/#156/#158/#161–164, #183, #188–223 subset (23 rows remain per the authoritative matrix). Established pattern per slice: migration NN + service + routes + route policy + UI block (test-enforced wiring) + tests + probe script + matrix/counts sync + ledger + commit + bundle re-export.
+23. #150 Performance Benchmarking COMPLETE (migration 0062, 786/786, both-direction verdicts runtime-verified, matrix 202/22).
+
+## Next steps (continued)
+
+1. **Phase 3 implementation continues** — next: #151 Resource Utilization Analytics, then #152, #155/#156/#158/#161–164, #183, #188–223 subset (22 rows remain per the authoritative matrix). Established pattern per slice: migration NN + service + routes + route policy + UI block (test-enforced wiring) + tests + probe script + matrix/counts sync + ledger + commit + bundle re-export.
 2. Owner/infra-gated (cannot proceed without them): branch publication (push credentials), PR reviews/merges (#180–182 + new), migration 0043+ production D1 acceptance, live provider credentials, production deployment approvals.
 3. Keep matrix/checklist/ledger synced every batch; integrity test enforces counts.
 4. Re-export bundle/patches after each milestone so the coordinator can reconcile.

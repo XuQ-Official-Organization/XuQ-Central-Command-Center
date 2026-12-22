@@ -1682,6 +1682,7 @@ const renderAnalyticsSnapshots = (snapshots) => {
 };
 const loadAnalytics = async () => {
   loadRiskIndicators();
+  loadBenchmarks();
   const notice = $("#analytics-notice");
   try {
     const [result, history, projectAnalytics, projectList] = await Promise.all([
@@ -5185,6 +5186,42 @@ const loadRiskIndicators = async () => {
     notice.textContent = error.message || "The risk indicator overview could not be loaded.";
   }
 };
+const loadBenchmarks = async () => {
+  const notice = $("#performance-benchmark-notice"); const list = $("#performance-benchmark-list"); const summary = $("#performance-benchmark-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/performance-benchmarks?limit=100");
+    const totals = data.totals || { record_count: 0, improved: 0, regressed: 0, unchanged: 0 };
+    const items = Array.isArray(data.records) ? data.records : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No benchmark records yet. Record the first benchmark above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + totals.record_count + ' record' + (totals.record_count === 1 ? "" : "s") + ' in view</strong><small>improved ' + totals.improved + ' · regressed ' + totals.regressed + ' · unchanged ' + totals.unchanged + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const verdict = String(item.verdict || "unchanged");
+      const arrow = verdict === "improved" ? "▲" : verdict === "regressed" ? "▼" : "•";
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.benchmark_key || "")) + ' ' + arrow + ' ' + escapeHtml(verdict) + '</strong><small>' + escapeHtml(String(item.baseline_value)) + ' → ' + escapeHtml(String(item.observed_value)) + (item.unit ? ' ' + escapeHtml(String(item.unit)) : '') + ' (Δ ' + escapeHtml(String(item.delta)) + ') · ' + escapeHtml(String(item.benchmark_period || "")) + (item.subject_label ? ' · ' + escapeHtml(String(item.subject_label)) : '') + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + '</small></div></article>';
+    }).join("") || '<p class="integration-empty">No benchmark records yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The benchmark register could not be loaded.";
+  }
+};
+$("#performance-benchmark-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#performance-benchmark-notice");
+  button.disabled = true;
+  try {
+    await api("/api/performance-benchmarks", { method: "POST", body: JSON.stringify({ benchmark_key: data.benchmark_key, subject_label: data.subject_label, baseline_value: data.baseline_value, observed_value: data.observed_value, higher_is_better: data.higher_is_better, unit: data.unit, benchmark_period: data.benchmark_period }) });
+    form.reset();
+    notice.hidden = true;
+    await loadBenchmarks();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The benchmark record could not be recorded.";
+  } finally { button.disabled = false; }
+});
 const loadTechDebt = async () => {
   const notice = $("#tech-debt-notice"); const list = $("#tech-debt-list"); const summary = $("#tech-debt-summary");
   if (!list || !summary || !notice) return;

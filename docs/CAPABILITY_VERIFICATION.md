@@ -800,3 +800,13 @@ Matrix row #127 was already **Partial** (provider credential lifecycle APIs with
 - **Tests**: `tests/risk-indicators.test.mjs` (3 tests); suite **781/781** node+bun, typecheck clean, citation audit 224/224.
 - **Runtime**: 5 indicators returned, 1 active — capacity over-threshold `elevated` from probe data; all others `clear`.
 - **Matrix**: row #149 filled; counts synced to **201 Partial / 23 Unverified**.
+
+### #150 Performance Benchmarking — COMPLETE vertical slice (2026-12-22)
+
+- **Migration 0062**: owner-scoped immutable `performance_benchmark_records` (baseline/observed NOT NULL, higher-is-better direction CHECK 0/1, unit/period bounds, immutability + retention triggers); full 62-migration chain validated.
+- **Service**: validated recording; improved/regressed/unchanged verdicts + deltas derived **deterministically on read** from recorded values and direction (never stored, never inferred from other data); owner-scoped parameterized filters with limit clamp.
+- **Routes**: `GET/POST /api/performance-benchmarks`; mutations operator-and-above per route policy. Form string direction (`"0"`/`"1"`) normalized to boolean at the route (caught during implementation — the raw form string would otherwise always evaluate false).
+- **UI**: Performance benchmarks block in the Analytics section (baseline/observed form with direction flag + register with verdict arrows and deltas), escaped rendering, bundle parity, browser syntax checked.
+- **Tests**: `tests/performance-benchmarking.test.mjs` (5 tests); suite **786/786** node+bun, typecheck clean, citation audit 224/224.
+- **Runtime**: latency 250→180 improved (Δ −70); throughput 100→140 improved (Δ +40); totals improved: 2.
+- **Matrix**: row #150 filled; counts synced to **202 Partial / 22 Unverified**. Automated benchmark execution remains owner-gated.
