@@ -2092,6 +2092,7 @@ const filterAutomation = () => {
   for (const item of $("#automation-workflows").children) item.hidden = Boolean(query) && !item.textContent.toLowerCase().includes(query);
 };
 const loadAIProviders = async () => {
+  loadProviderUsage();
   const notice = $("#ai-providers-notice");
   try {
     const result = await api("/api/ai-providers");
@@ -4785,6 +4786,40 @@ $("#recovery-case-list").addEventListener("click", async (event) => {
     notice.textContent = error.message || "The recovery case could not be updated.";
     button.disabled = false;
   }
+});
+const loadProviderUsage = async () => {
+  const notice = $("#provider-usage-notice"); const list = $("#provider-usage-list"); const summary = $("#provider-usage-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/provider-usage?limit=100");
+    const totals = data.totals || { observation_count: 0, by_provider: [], by_metric: [] };
+    const items = Array.isArray(data.observations) ? data.observations : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No usage observations recorded yet. Record the first observation above."; }
+    const providerText = totals.by_provider.map((row) => row.provider_key + ": " + row.total_value + " (" + row.observation_count + ")").join(" · ") || "none";
+    const metricText = totals.by_metric.slice(0, 5).map((row) => escapeHtml(row.metric_key) + ": " + row.total_value + (row.unit ? " " + escapeHtml(row.unit) : "")).join(" · ") || "none";
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + totals.observation_count + ' observation' + (totals.observation_count === 1 ? "" : "s") + ' in view</strong><small>by provider: ' + escapeHtml(providerText) + '</small></div></article><article class="integration-row"><div><strong>By metric</strong><small>' + metricText + '</small></div></article>';
+    list.innerHTML = items.map((item) => '<article class="integration-row"><div><strong>' + escapeHtml(String(item.provider_key || "")) + ' · ' + escapeHtml(String(item.metric_key || "")) + '</strong><small>' + escapeHtml(String(item.value)) + (item.unit ? ' ' + escapeHtml(String(item.unit)) : '') + ' · ' + escapeHtml(String(item.usage_period || "")) + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + ' · ' + escapeHtml(String(item.recorded_at || "")) + '</small></div></article>').join("") || '<p class="integration-empty">No usage observations recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The usage register could not be loaded.";
+  }
+};
+$("#provider-usage-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#provider-usage-notice");
+  button.disabled = true;
+  try {
+    await api("/api/provider-usage", { method: "POST", body: JSON.stringify({ provider_key: data.provider_key, metric_key: data.metric_key, value: data.value, unit: data.unit, usage_period: data.usage_period }) });
+    form.reset();
+    notice.hidden = true;
+    await loadProviderUsage();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The usage observation could not be recorded.";
+  } finally { button.disabled = false; }
 });
 const loadTechDebt = async () => {
   const notice = $("#tech-debt-notice"); const list = $("#tech-debt-list"); const summary = $("#tech-debt-summary");

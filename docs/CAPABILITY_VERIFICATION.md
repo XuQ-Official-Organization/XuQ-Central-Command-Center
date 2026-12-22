@@ -708,3 +708,13 @@ Script-hardening notes recorded during the run: the pre-flow API cleanup require
 - **Tests**: `tests/execution-recovery.test.mjs` (6 tests); suite **735/735** node+bun, typecheck clean (one exactOptionalPropertyTypes fix), citation audit 224/224.
 - **Runtime**: create 201 → PATCH in_progress 200 → invalid status 400; events `created` + `status_changed` in order; register aggregates `in_progress: 1`.
 - **Matrix**: row #105 filled; counts synced to **193 Partial / 31 Unverified**. Live recovery execution remains policy-disabled; production acceptance owner-gated.
+
+### #124 Usage Monitoring — COMPLETE vertical slice (2026-12-22)
+
+- **Migration 0054**: owner-scoped immutable `provider_usage_observations` (optional owner-match connection FK with SET NULL, non-negative value CHECK, unit/period bounds, immutability + retention triggers); full 54-migration chain validated.
+- **Service**: validated recording with optional owner-checked connection linkage; owner-scoped parameterized filters (provider, metric, period); per-provider/per-metric aggregation; usage never inferred from other data.
+- **Routes**: `GET/POST /api/provider-usage`; mutations operator-and-above per route policy.
+- **UI**: Usage block in the AI Providers section (observation form + register with per-provider/per-metric totals), escaped rendering, bundle parity, browser syntax checked.
+- **Tests**: `tests/usage-monitoring.test.mjs` (5 tests); suite **740/740** node+bun, typecheck clean, citation audit 224/224.
+- **Runtime**: tokens recording 201; negative value 400; register aggregates anthropic 1500 tokens.
+- **Matrix**: row #124 filled; counts synced to **194 Partial / 30 Unverified**. Live provider-side metering remains owner-gated.

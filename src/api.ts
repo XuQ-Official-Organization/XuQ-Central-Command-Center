@@ -66,6 +66,7 @@ import { createKnowledgeGap, listKnowledgeGaps, listKnowledgeGapEvents, updateKn
 import type { KnowledgeGapPriority, KnowledgeGapStatus } from "./operations/knowledge-gap-service";
 import { createRecoveryCase, listRecoveryCases, listRecoveryCaseEvents, updateRecoveryCaseStatus } from "./operations/recovery-service";
 import type { RecoveryCaseStatus, RecoveryFailureClass } from "./operations/recovery-service";
+import { listProviderUsage, recordProviderUsageObservation } from "./operations/usage-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -3222,6 +3223,51 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         recovery_case_update_conflict: "The recovery case changed in another request. Refresh and try again."
       };
       return json({ error: messages[code] ?? "The recovery case could not be updated." }, code === "recovery_case_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Usage Monitoring (capability #124): owner-scoped point-in-time provider
+  // usage observations. Mutations are operator-and-above per the shared
+  // workspace route policy. Usage is never inferred from other data.
+  if (path === "/api/provider-usage" && request.method === "GET") {
+    try {
+      return json(await listProviderUsage(env, ownerId, {
+        providerKey: url.searchParams.get("provider_key"),
+        metricKey: url.searchParams.get("metric_key"),
+        usagePeriod: url.searchParams.get("period"),
+        limit: Number(url.searchParams.get("limit") ?? 100)
+      }));
+    } catch {
+      return json({ error: "The usage register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/provider-usage" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid usage observation is required." }, 400);
+    try {
+      const observation = await recordProviderUsageObservation(env, ownerId, actorSubject, {
+        providerKey: cleanText(body.provider_key, 65),
+        connectionId: body.connection_id === null || body.connection_id === "" ? null : cleanText(body.connection_id, 129),
+        metricKey: cleanText(body.metric_key, 81),
+        value: Number(body.value),
+        unit: cleanText(body.unit, 41),
+        usagePeriod: cleanText(body.usage_period, 21),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ observation }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        usage_provider_invalid: "A provider key of 2–64 characters is required.",
+        usage_metric_invalid: "A metric key of 1–80 characters is required.",
+        usage_value_invalid: "The value must be a non-negative number.",
+        usage_unit_invalid: "The unit must be 40 characters or fewer.",
+        usage_period_invalid: "A usage period of 1–20 characters is required.",
+        usage_notes_invalid: "The notes must be 500 characters or fewer.",
+        usage_connection_invalid: "The connection reference is invalid.",
+        usage_connection_not_found: "The connection was not found in this workspace."
+      };
+      return json({ error: messages[code] ?? "The usage observation could not be recorded." }, code === "usage_connection_not_found" ? 404 : 400);
     }
   }
 
