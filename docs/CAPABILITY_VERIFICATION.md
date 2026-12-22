@@ -769,3 +769,13 @@ Matrix row #127 was already **Partial** (provider credential lifecycle APIs with
 - **Tests**: `tests/model-evaluation.test.mjs` (5 tests); suite **766/766** node+bun, typecheck clean, citation audit 224/224.
 - **Runtime**: pass/92 recording 201; score 101 rejected 400; register shows anthropic/claude-sonnet latest pass avg 92.
 - **Matrix**: row #129 filled; counts synced to **198 Partial / 26 Unverified**. Live model invocation for evaluation remains owner-gated.
+
+### #138 Integration Failure Recovery — COMPLETE vertical slice (2026-12-22)
+
+- **Migration 0060**: owner-scoped `integration_recovery_cases` (failure-class CHECK timeout/error/auth/quota/unavailable/other, status CHECK open/in_progress/recovered/abandoned, optional owner-match MCP server FK with SET NULL, identity-immutable trigger) + append-only `integration_recovery_events`; full 60-migration chain validated.
+- **Service**: validated creation with optional owner-checked server linkage, owner-scoped register with status/failure-class aggregation and open-unavailable surfacing, CAS lifecycle transitions preserving the recovery plan, bounded event history. External MCP execution remains disabled — nothing dispatches.
+- **Routes**: `GET/POST /api/integration-recovery-cases`, `PATCH /:id`, `GET /:id/events`; mutations operator-and-above per route policy.
+- **UI**: Failure recovery block in the MCP section (record form + register + lifecycle actions + history view), escaped rendering, bundle parity, browser syntax checked.
+- **Tests**: `tests/integration-failure-recovery.test.mjs` (6 tests); suite **772/772** node+bun, typecheck clean, citation audit 224/224.
+- **Runtime**: create 201 → PATCH in_progress 200 → invalid status 400; events `created` + `status_changed` in order.
+- **Matrix**: row #138 filled; counts synced to **199 Partial / 25 Unverified**.

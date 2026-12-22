@@ -2165,6 +2165,7 @@ const filterAIProviders = () => {
   }
 };
 const loadMCPRegistry = async () => {
+  loadIntegrationRecovery();
   const notice = $("#mcp-notice");
   try {
     const result = await api("/api/mcp");
@@ -5032,6 +5033,73 @@ $("#model-evaluation-form").addEventListener("submit", async (event) => {
     notice.hidden = false;
     notice.textContent = error.message || "The model evaluation could not be recorded.";
   } finally { button.disabled = false; }
+});
+const INTEGRATION_RECOVERY_ACTIONS = {
+  open: [["in_progress", "Start recovery"], ["abandoned", "Abandon"]],
+  in_progress: [["recovered", "Mark recovered"], ["abandoned", "Abandon"]],
+  recovered: [["open", "Reopen"]],
+  abandoned: [["open", "Reopen"]]
+};
+const loadIntegrationRecovery = async () => {
+  const notice = $("#integration-recovery-notice"); const list = $("#integration-recovery-list"); const summary = $("#integration-recovery-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/integration-recovery-cases?limit=50");
+    const counts = data.counts || { total: 0, by_status: {}, by_failure_class: {}, open_unavailable: 0 };
+    const items = Array.isArray(data.cases) ? data.cases : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No recovery cases recorded yet. Record the first case above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' case' + (counts.total === 1 ? "" : "s") + '</strong><small>open ' + (counts.by_status.open || 0) + ' · in progress ' + (counts.by_status.in_progress || 0) + ' · recovered ' + (counts.by_status.recovered || 0) + ' · abandoned ' + (counts.by_status.abandoned || 0) + (counts.open_unavailable ? ' · ' + counts.open_unavailable + ' open unavailable' : '') + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "open");
+      const actions = (INTEGRATION_RECOVERY_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-integration-recovery-status="' + escapeHtml(next) + '" data-integration-recovery-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-integration-recovery-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.title || "")) + ' · ' + escapeHtml(String(item.failure_class || "other")) + '</strong><small>' + escapeHtml(status.replaceAll("_", " ")) + (item.recovery_plan ? ' · ' + escapeHtml(String(item.recovery_plan)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No recovery cases recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The integration recovery register could not be loaded.";
+  }
+};
+$("#integration-recovery-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#integration-recovery-notice");
+  button.disabled = true;
+  try {
+    await api("/api/integration-recovery-cases", { method: "POST", body: JSON.stringify({ title: data.title, failure_class: data.failure_class, recovery_plan: data.recovery_plan }) });
+    form.reset();
+    notice.hidden = true;
+    await loadIntegrationRecovery();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The recovery case could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#integration-recovery-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-integration-recovery-status]");
+  const historyButton = event.target.closest("[data-integration-recovery-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#integration-recovery-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/integration-recovery-cases/" + encodeURIComponent(button.dataset.integrationRecoveryId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.integrationRecoveryStatus }) });
+      await loadIntegrationRecovery();
+    } else {
+      const data = await api("/api/integration-recovery-cases/" + encodeURIComponent(button.dataset.integrationRecoveryHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Case history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this case.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The recovery case could not be updated.";
+    button.disabled = false;
+  }
 });
 const loadTechDebt = async () => {
   const notice = $("#tech-debt-notice"); const list = $("#tech-debt-list"); const summary = $("#tech-debt-summary");

@@ -75,6 +75,8 @@ import { createFailoverPolicy, listFailoverPolicies, listFailoverPolicyEvents, u
 import type { FailoverPolicyStatus, FailoverTriggerClass } from "./operations/provider-failover-service";
 import { listModelEvaluations, recordModelEvaluation } from "./operations/model-evaluation-service";
 import type { ModelEvaluationDimension, ModelEvaluationVerdict } from "./operations/model-evaluation-service";
+import { createIntegrationRecoveryCase, listIntegrationRecoveryCases, listIntegrationRecoveryEvents, updateIntegrationRecoveryStatus } from "./operations/integration-recovery-service";
+import type { IntegrationFailureClass, IntegrationRecoveryStatus } from "./operations/integration-recovery-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -3518,6 +3520,69 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         model_evaluation_notes_invalid: "The notes must be 500 characters or fewer."
       };
       return json({ error: messages[code] ?? "The model evaluation could not be recorded." }, 400);
+    }
+  }
+
+  // Integration Failure Recovery (capability #138): owner-scoped recovery-case
+  // register for MCP and external integration failures. External MCP execution
+  // remains disabled by policy; nothing here dispatches or executes. Mutations
+  // are operator-and-above per the shared workspace route policy.
+  if (path === "/api/integration-recovery-cases" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as IntegrationRecoveryStatus | null;
+    const classParam = url.searchParams.get("failure_class") as IntegrationFailureClass | null;
+    try {
+      return json(await listIntegrationRecoveryCases(env, ownerId, { status: statusParam, failureClass: classParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The integration recovery register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/integration-recovery-cases" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid recovery case is required." }, 400);
+    try {
+      const recoveryCase = await createIntegrationRecoveryCase(env, ownerId, actorSubject, {
+        title: cleanText(body.title, 161),
+        mcpServerId: body.mcp_server_id === null || body.mcp_server_id === "" ? null : cleanText(body.mcp_server_id, 129),
+        failureClass: (cleanText(body.failure_class, 12) || "other") as IntegrationFailureClass,
+        recoveryPlan: cleanText(body.recovery_plan, 2001)
+      });
+      return json({ case: recoveryCase }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        integration_recovery_title_invalid: "A case title of 1–160 characters is required.",
+        integration_recovery_plan_invalid: "The recovery plan must be 2,000 characters or fewer.",
+        integration_recovery_class_invalid: "Choose a supported failure class.",
+        integration_recovery_server_invalid: "The server reference is invalid.",
+        integration_recovery_server_not_found: "The server was not found in this workspace."
+      };
+      return json({ error: messages[code] ?? "The recovery case could not be recorded." }, code === "integration_recovery_server_not_found" ? 404 : 400);
+    }
+  }
+  const integrationRecoveryEventsMatch = path.match(/^\/api\/integration-recovery-cases\/([\w-]+)\/events$/);
+  if (integrationRecoveryEventsMatch && request.method === "GET") {
+    const events = await listIntegrationRecoveryEvents(env, ownerId, integrationRecoveryEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const integrationRecoveryMatch = path.match(/^\/api\/integration-recovery-cases\/([\w-]+)$/);
+  if (integrationRecoveryMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const recoveryCase = await updateIntegrationRecoveryStatus(env, ownerId, actorSubject, integrationRecoveryMatch[1]!, {
+        status: cleanText(body.status, 14) as IntegrationRecoveryStatus,
+        recoveryPlan: body.recovery_plan === undefined ? undefined : cleanText(body.recovery_plan, 2001)
+      });
+      if (!recoveryCase) return json({ error: "Recovery case not found." }, 404);
+      return json({ case: recoveryCase });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        integration_recovery_status_invalid: "Choose a supported case status.",
+        integration_recovery_plan_invalid: "The recovery plan must be 2,000 characters or fewer.",
+        integration_recovery_update_conflict: "The recovery case changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The recovery case could not be updated." }, code === "integration_recovery_update_conflict" ? 409 : 400);
     }
   }
 
