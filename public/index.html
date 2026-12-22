@@ -381,6 +381,19 @@
           <button id="refresh-automation" class="secondary-button" type="button">↻ Refresh</button>
         </div>
         <div id="automation-notice" class="notice" role="status" aria-live="polite"></div>
+        <section class="integration-block" aria-labelledby="recovery-cases-title">
+          <div class="integration-block-heading"><div><h3 id="recovery-cases-title">Recovery cases</h3><p>Track recovery cases for failed automation or task executions. Automation execution remains disabled by policy; cases are recorded explicitly and never dispatch anything.</p></div></div>
+          <form id="recovery-case-form" class="agent-governance-form">
+            <h4>Record recovery case</h4>
+            <label>Title<input name="title" maxlength="160" required placeholder="e.g. Nightly workflow timeout"></label>
+            <label>Failure class<select name="failure_class"><option value="timeout">Timeout</option><option value="error">Error</option><option value="blocked">Blocked</option><option value="cancelled">Cancelled</option><option value="other" selected>Other</option></select></label>
+            <label>Recovery plan<textarea name="recovery_plan" maxlength="2000" rows="2" placeholder="Optional recovery steps"></textarea></label>
+            <button class="secondary-button" type="submit">Record case</button>
+          </form>
+          <p id="recovery-case-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="recovery-case-summary" class="integration-summary"></div>
+          <div id="recovery-case-list" class="integration-list"></div>
+        </section>
         <div class="workforce-boundary"><strong>Execution disabled · Triggers disabled</strong><span>Workflows can be versioned and planned only. All write, provider, MCP, and paid-AI steps are blocked in plans. Schedules and event triggers are stored disabled. No worker, agent, or external service is invoked.</span></div>
         <div id="automation-summary" class="integration-summary">
           <div class="integration-summary-card"><span>WORKFLOWS</span><strong>—</strong></div>

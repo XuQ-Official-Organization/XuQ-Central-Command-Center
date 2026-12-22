@@ -698,3 +698,13 @@ Script-hardening notes recorded during the run: the pre-flow API cleanup require
 - **Tests**: `tests/knowledge-gap-detection.test.mjs` (6 tests); suite **729/729** node+bun, typecheck clean, citation audit 224/224.
 - **Runtime**: create 201 → PATCH investigating 200; events `created` + `status_changed` in order; register aggregates 1 gap; `/api/knowledge/gaps` resolves to the register (route-order confirmed).
 - **Matrix**: row #93 filled; counts synced to **192 Partial / 32 Unverified**. Detection heuristics over document content remain future work (recorded honestly, not fabricated).
+
+### #105 Execution Recovery — COMPLETE vertical slice (2026-12-22)
+
+- **Migration 0053**: owner-scoped `execution_recovery_cases` (failure-class CHECK timeout/error/blocked/cancelled/other, status CHECK open/in_progress/recovered/abandoned, optional owner-match run FK with SET NULL, identity-immutable trigger) + append-only `execution_recovery_events`; full 53-migration chain validated.
+- **Service**: validated creation with optional owner-checked run linkage, owner-scoped register with status/failure-class aggregation and open-blocked surfacing, CAS lifecycle transitions preserving the recovery plan, bounded event history.
+- **Routes**: `GET/POST /api/recovery-cases`, `PATCH /:id`, `GET /:id/events`; mutations operator-and-above per route policy. Automation execution remains disabled — nothing dispatches.
+- **UI**: Recovery cases block in the Automation section (record form + register + lifecycle actions + history view), escaped rendering, bundle parity, browser syntax checked.
+- **Tests**: `tests/execution-recovery.test.mjs` (6 tests); suite **735/735** node+bun, typecheck clean (one exactOptionalPropertyTypes fix), citation audit 224/224.
+- **Runtime**: create 201 → PATCH in_progress 200 → invalid status 400; events `created` + `status_changed` in order; register aggregates `in_progress: 1`.
+- **Matrix**: row #105 filled; counts synced to **193 Partial / 31 Unverified**. Live recovery execution remains policy-disabled; production acceptance owner-gated.

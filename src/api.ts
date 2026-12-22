@@ -64,6 +64,8 @@ import type { CapacityState } from "./operations/capacity-service";
 import { listInfrastructureCosts, recordInfrastructureCost } from "./operations/cost-service";
 import { createKnowledgeGap, listKnowledgeGaps, listKnowledgeGapEvents, updateKnowledgeGapStatus } from "./operations/knowledge-gap-service";
 import type { KnowledgeGapPriority, KnowledgeGapStatus } from "./operations/knowledge-gap-service";
+import { createRecoveryCase, listRecoveryCases, listRecoveryCaseEvents, updateRecoveryCaseStatus } from "./operations/recovery-service";
+import type { RecoveryCaseStatus, RecoveryFailureClass } from "./operations/recovery-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -3157,6 +3159,69 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         cost_resource_not_found: "The resource was not found in this workspace."
       };
       return json({ error: messages[code] ?? "The cost record could not be recorded." }, code === "cost_resource_not_found" ? 404 : 400);
+    }
+  }
+
+  // Execution Recovery (capability #105): owner-scoped recovery-case register
+  // for failed automation/task executions. Automation execution remains
+  // disabled by policy; nothing here dispatches or executes. Mutations are
+  // operator-and-above per the shared workspace route policy.
+  if (path === "/api/recovery-cases" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as RecoveryCaseStatus | null;
+    const classParam = url.searchParams.get("failure_class") as RecoveryFailureClass | null;
+    try {
+      return json(await listRecoveryCases(env, ownerId, { status: statusParam, failureClass: classParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The recovery case register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/recovery-cases" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid recovery case is required." }, 400);
+    try {
+      const recoveryCase = await createRecoveryCase(env, ownerId, actorSubject, {
+        title: cleanText(body.title, 161),
+        automationRunId: body.automation_run_id === null || body.automation_run_id === "" ? null : cleanText(body.automation_run_id, 129),
+        failureClass: (cleanText(body.failure_class, 12) || "other") as RecoveryFailureClass,
+        recoveryPlan: cleanText(body.recovery_plan, 2001)
+      });
+      return json({ case: recoveryCase }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        recovery_case_title_invalid: "A case title of 1–160 characters is required.",
+        recovery_case_plan_invalid: "The recovery plan must be 2,000 characters or fewer.",
+        recovery_case_class_invalid: "Choose a supported failure class.",
+        recovery_case_run_invalid: "The run reference is invalid.",
+        recovery_case_run_not_found: "The referenced run was not found in this workspace."
+      };
+      return json({ error: messages[code] ?? "The recovery case could not be recorded." }, code === "recovery_case_run_not_found" ? 404 : 400);
+    }
+  }
+  const recoveryCaseEventsMatch = path.match(/^\/api\/recovery-cases\/([\w-]+)\/events$/);
+  if (recoveryCaseEventsMatch && request.method === "GET") {
+    const events = await listRecoveryCaseEvents(env, ownerId, recoveryCaseEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const recoveryCaseMatch = path.match(/^\/api\/recovery-cases\/([\w-]+)$/);
+  if (recoveryCaseMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const recoveryCase = await updateRecoveryCaseStatus(env, ownerId, actorSubject, recoveryCaseMatch[1]!, {
+        status: cleanText(body.status, 14) as RecoveryCaseStatus,
+        recoveryPlan: body.recovery_plan === undefined ? undefined : cleanText(body.recovery_plan, 2001)
+      });
+      if (!recoveryCase) return json({ error: "Recovery case not found." }, 404);
+      return json({ case: recoveryCase });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        recovery_case_status_invalid: "Choose a supported case status.",
+        recovery_case_plan_invalid: "The recovery plan must be 2,000 characters or fewer.",
+        recovery_case_update_conflict: "The recovery case changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The recovery case could not be updated." }, code === "recovery_case_update_conflict" ? 409 : 400);
     }
   }
 
