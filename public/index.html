@@ -944,6 +944,21 @@
           <div id="reliability-objective-summary" class="integration-summary"></div>
           <div id="reliability-objective-list" class="integration-list"></div>
         </section>
+        <section class="integration-block" aria-labelledby="regression-alerts-title">
+          <div class="integration-block-heading"><div><h3 id="regression-alerts-title">Regression alerts</h3><p>Raise regression alerts when recorded performance or behavior regressions are identified, with lifecycle (detected/confirmed/false_positive/resolved) and optional baseline references. Automated detection pipelines remain owner-gated; nothing here computes or infers regressions automatically.</p></div></div>
+          <form id="regression-alert-form" class="agent-governance-form">
+            <h4>Raise alert</h4>
+            <label>Benchmark key<input name="benchmark_key" maxlength="80" required placeholder="e.g. task_api_latency"></label>
+            <label>Alert title<input name="alert_title" maxlength="120" required placeholder="e.g. p95 latency regressed 40%"></label>
+            <label>Observed delta<input name="observed_delta" type="number" step="any" placeholder="Optional"></label>
+            <label>Baseline reference<input name="baseline_ref" maxlength="120" placeholder="e.g. 2026-11 baseline"></label>
+            <label>Notes<input name="notes" maxlength="500" placeholder="Optional context"></label>
+            <button class="secondary-button" type="submit">Raise alert</button>
+          </form>
+          <p id="regression-alert-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="regression-alert-summary" class="integration-summary"></div>
+          <div id="regression-alert-list" class="integration-list"></div>
+        </section>
         <div id="monitoring-status" class="monitoring-status state-catalog"><strong>—</strong><span>Waiting for diagnostics</span></div>
         <div id="monitoring-checks" class="integration-summary">
           <div class="integration-summary-card"><span>PROVIDER ISSUES</span><strong>—</strong></div>

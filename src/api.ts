@@ -94,6 +94,8 @@ import { createRootCauseCase, listRootCauseCases, listRootCauseEvents, updateRoo
 import type { RootCauseStatus } from "./operations/root-cause-investigation-service";
 import { createReliabilityObjective, listReliabilityObjectives, listReliabilityObjectiveEvents, updateReliabilityObjectiveStatus } from "./operations/reliability-objective-service";
 import type { ReliabilityObjectiveStatus, ReliabilityObjectiveMetric, ReliabilityObjectiveComparison } from "./operations/reliability-objective-service";
+import { createRegressionAlert, listRegressionAlerts, listRegressionAlertEvents, updateRegressionAlertStatus } from "./operations/regression-alert-service";
+import type { RegressionAlertStatus } from "./operations/regression-alert-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -4096,6 +4098,72 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         reliability_objective_update_conflict: "The objective changed in another request. Refresh and try again."
       };
       return json({ error: messages[code] ?? "The reliability objective could not be updated." }, code === "reliability_objective_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Regression Detection (capability #163): owner-scoped register of
+  // regression alerts raised by operators, with lifecycle and optional
+  // baseline references. Automated detection pipelines remain owner-gated;
+  // nothing here computes or infers regressions automatically. Mutations are
+  // operator-and-above per the shared workspace route policy.
+  if (path === "/api/regression-alerts" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as RegressionAlertStatus | null;
+    try {
+      return json(await listRegressionAlerts(env, ownerId, {
+        status: statusParam,
+        benchmarkKey: url.searchParams.get("benchmark_key"),
+        limit: Number(url.searchParams.get("limit") ?? 50)
+      }));
+    } catch {
+      return json({ error: "The regression alert register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/regression-alerts" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid regression alert is required." }, 400);
+    try {
+      const alert = await createRegressionAlert(env, ownerId, actorSubject, {
+        benchmarkKey: cleanText(body.benchmark_key, 81),
+        alertTitle: cleanText(body.alert_title, 121),
+        observedDelta: body.observed_delta === undefined || body.observed_delta === null || body.observed_delta === "" ? null : Number(body.observed_delta),
+        baselineRef: cleanText(body.baseline_ref, 121),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ alert }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        regression_alert_key_invalid: "A benchmark key of 1–80 characters is required.",
+        regression_alert_title_invalid: "An alert title of 1–120 characters is required.",
+        regression_alert_baseline_invalid: "The baseline reference must be 120 characters or fewer.",
+        regression_alert_notes_invalid: "The notes must be 500 characters or fewer.",
+        regression_alert_delta_invalid: "The observed delta must be a number."
+      };
+      return json({ error: messages[code] ?? "The regression alert could not be recorded." }, 400);
+    }
+  }
+  const regressionAlertEventsMatch = path.match(/^\/api\/regression-alerts\/([\w-]+)\/events$/);
+  if (regressionAlertEventsMatch && request.method === "GET") {
+    const events = await listRegressionAlertEvents(env, ownerId, regressionAlertEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const regressionAlertMatch = path.match(/^\/api\/regression-alerts\/([\w-]+)$/);
+  if (regressionAlertMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const alert = await updateRegressionAlertStatus(env, ownerId, actorSubject, regressionAlertMatch[1]!, {
+        status: cleanText(body.status, 16) as RegressionAlertStatus
+      });
+      if (!alert) return json({ error: "Regression alert not found." }, 404);
+      return json({ alert });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        regression_alert_status_invalid: "Choose a supported alert status.",
+        regression_alert_update_conflict: "The regression alert changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The regression alert could not be updated." }, code === "regression_alert_update_conflict" ? 409 : 400);
     }
   }
 

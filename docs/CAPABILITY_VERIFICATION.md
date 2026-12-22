@@ -880,3 +880,13 @@ Matrix row #127 was already **Partial** (provider credential lifecycle APIs with
 - **Tests**: `tests/reliability-objectives.test.mjs` (6 tests); suite **824/824** node+bun, typecheck clean, citation audit 224/224.
 - **Runtime**: create 201 → duplicate key 409 → PATCH retired 200 → invalid status 400; events `created` + `status_changed` in order.
 - **Matrix**: row #162 filled; counts synced to **209 Partial / 15 Unverified**.
+
+### #163 Regression Detection — COMPLETE vertical slice (2026-12-22)
+
+- **Migration 0069**: owner-scoped `regression_alerts` (alert_status CHECK detected/confirmed/false_positive/resolved, optional observed delta, baseline ref bounds, identity-immutable trigger) + append-only `regression_alert_events`; full 69-migration chain validated.
+- **Service**: validated creation (key/title/baseline/notes/delta bounds), owner-scoped register with status counts and benchmark-key filter, CAS lifecycle transitions with idempotent same-status no-ops, bounded event history. Automated detection pipelines remain owner-gated — nothing computes or infers regressions automatically.
+- **Routes**: `GET/POST /api/regression-alerts`, `PATCH /:id`, `GET /:id/events`; mutations operator-and-above per route policy.
+- **UI**: Regression alerts block in the Monitoring section (raise-alert form + register with lifecycle actions + history view), escaped rendering, bundle parity, browser syntax checked.
+- **Tests**: `tests/regression-detection.test.mjs` (6 tests); suite **830/830** node+bun, typecheck clean, citation audit 224/224. One test-file defect caught and fixed during the run (a TypeScript cast leaked into the .mjs harness — removed).
+- **Runtime**: create 201 → PATCH confirmed 200 → invalid status 400; events `created` + `status_changed` in order; benchmark-key filter returns the alert with delta 70 preserved.
+- **Matrix**: row #163 filled; counts synced to **210 Partial / 14 Unverified**.

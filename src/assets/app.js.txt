@@ -1481,6 +1481,7 @@ const loadMonitoring = async () => {
   loadErrorTracking();
   loadRootCauseInvestigations();
   loadReliabilityObjectives();
+  loadRegressionAlerts();
   const notice = $("#monitoring-notice");
   try {
     const [result, incidentResult] = await Promise.all([
@@ -5612,6 +5613,73 @@ $("#reliability-objective-list").addEventListener("click", async (event) => {
   } catch (error) {
     notice.hidden = false;
     notice.textContent = error.message || "The reliability objective could not be updated.";
+    button.disabled = false;
+  }
+});
+const REGRESSION_ALERT_ACTIONS = {
+  detected: [["confirmed", "Confirm"], ["false_positive", "False positive"], ["resolved", "Resolve"]],
+  confirmed: [["resolved", "Resolve"], ["detected", "Reopen"]],
+  false_positive: [["detected", "Reopen"]],
+  resolved: [["detected", "Reopen"]]
+};
+const loadRegressionAlerts = async () => {
+  const notice = $("#regression-alert-notice"); const list = $("#regression-alert-list"); const summary = $("#regression-alert-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/regression-alerts?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.alerts) ? data.alerts : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No regression alerts raised yet. Raise the first alert above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' alert' + (counts.total === 1 ? "" : "s") + '</strong><small>detected ' + (counts.by_status.detected || 0) + ' · confirmed ' + (counts.by_status.confirmed || 0) + ' · false positive ' + (counts.by_status.false_positive || 0) + ' · resolved ' + (counts.by_status.resolved || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.alert_status || "detected");
+      const actions = (REGRESSION_ALERT_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-regression-alert-status="' + escapeHtml(next) + '" data-regression-alert-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-regression-alert-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.alert_title || "")) + ' · ' + escapeHtml(String(item.benchmark_key || "")) + '</strong><small>' + escapeHtml(status) + (item.observed_delta !== null && item.observed_delta !== undefined ? ' · Δ ' + escapeHtml(String(item.observed_delta)) : '') + (item.baseline_ref ? ' · baseline: ' + escapeHtml(String(item.baseline_ref)) : '') + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No regression alerts raised yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The regression alert register could not be loaded.";
+  }
+};
+$("#regression-alert-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#regression-alert-notice");
+  button.disabled = true;
+  try {
+    await api("/api/regression-alerts", { method: "POST", body: JSON.stringify({ benchmark_key: data.benchmark_key, alert_title: data.alert_title, observed_delta: data.observed_delta, baseline_ref: data.baseline_ref, notes: data.notes }) });
+    form.reset();
+    notice.hidden = true;
+    await loadRegressionAlerts();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The regression alert could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#regression-alert-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-regression-alert-status]");
+  const historyButton = event.target.closest("[data-regression-alert-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#regression-alert-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/regression-alerts/" + encodeURIComponent(button.dataset.regressionAlertId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.regressionAlertStatus }) });
+      await loadRegressionAlerts();
+    } else {
+      const data = await api("/api/regression-alerts/" + encodeURIComponent(button.dataset.regressionAlertHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Alert history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this alert.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The regression alert could not be updated.";
     button.disabled = false;
   }
 });
