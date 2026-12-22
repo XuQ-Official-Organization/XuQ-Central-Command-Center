@@ -413,3 +413,44 @@ Runtime evidence: `scripts/local-runtime/probe-batch13.sh` → **7/7 pass**. #15
 
 - **Contract:** no manual incident-creation route exists — incidents arise from `POST /api/monitoring/evaluate` health checks or security-event correlation (`POST /api/security/incidents`, threshold-gated). Status transitions and event history are covered by `tests/monitoring.test.mjs`; unknown-incident transitions/events fail closed (404).
 - Upstream #172-era incident assignment guards and #171 security correlation are in the integrated branch with their tests green.
+
+---
+
+## Batch 14 — Security (165–176)
+
+Runtime evidence: `scripts/local-runtime/probe-batch14.sh` → **8/8 pass**, plus guards verified across earlier batches.
+
+| ID | Capability | Impl | Tested | CodeVer | RuntimeVer (local) | ProdAccepted |
+|---:|---|:--:|:--:|:--:|:--:|:--:|
+| 165 | Central Security Center | ✓ | ✓ | ✓ | ✓ (credential vault status) | ✗ owner gate |
+| 166 | Identity and Access Management | ✓ | ✓ | ✓ | ✓ (JWKS validation, 401/403 gates) | ✗ owner gate |
+| 167 | Role-Based Access Control | ✓ | ✓ | ✓ | ✓ (role hierarchy + route policy) | ✗ owner gate |
+| 168 | Permission Auditing | ✓ | ✓ | ✓ | ✓ (admin catalog + audit trail) | ✗ owner gate |
+| 169 | Privileged Access Governance | ✓ | ✓ | ✓ | ✓ (exact-target approval gates on AI/MCP writes) | ✗ owner gate |
+| 170 | Secret Exposure Detection | ✓ | ✓ | ✓ | ✓ (CI secret scanning; safe metadata normalization) | ✗ owner gate |
+| 171 | Security Event Correlation | ✓ | ✓ | ✓ | ✓ (bounded correlation window) | ✗ owner gate |
+| 172 | Security Incident Management | ✓ | ✓ | ✓ | ✓ (correlation threshold + validation gates) | ✗ owner gate |
+| 173 | Audit Integrity Monitoring | ✓ | ✓ | ✓ | ✓ (operations integrity diagnostics) | ✗ owner gate |
+| 174 | Session Management | ✓ | ✓ | ✓ | ✓ (session cookies, revocation, anonymous 401) | ✗ owner gate |
+| 175 | Security Policy Enforcement | ✓ | ✓ | ✓ | ✓ (same-origin guard 403, rate limits, fail-closed policy) | ✗ owner gate |
+| 176 | Threat and Risk Assessment | ✓ | ✓ | ✓ | ✓ (risk classification in action policy) | ✗ owner gate |
+
+### Batch 14 notes
+
+- Same-origin mutation guard verified (403 without Origin header); anonymous access 401; operator blocked from admin routes 403.
+- Credential vault status, correlation window bounds, and incident validation gates all verified live.
+- Secret scanning is a CI-workflow control (Gitleaks in GitHub Actions) — repository-level evidence, not runtime-probeable.
+
+---
+
+## Cumulative verification state (this integration branch)
+
+**Batches 1–14 complete: IDs 1–176 assessed** (166 capabilities with runtime/local evidence + 10 recorded-unimplemented rows entering the Phase 3 queue).
+
+**Remaining for follow-up sessions (batches 15–20):**
+- Batch 15: Administration and Governance (177–186) — #182 already filled; probe admin/org-governance surfaces.
+- Batch 16: Release and Deployment Management (187–195) — #188/#189/#195 unimplemented; verify release/backup surfaces.
+- Batch 17: Business Continuity (196–202) — #197/#199/#200/#201 unimplemented; verify backup/restore surfaces.
+- Batch 18: Platform Experience (203–213) — #205/#213 unimplemented; UI-session (Playwright) evidence pass belongs here.
+- Batch 19: Platform Extensibility (214–224) — #219/#223 unimplemented.
+- Cross-cutting: 17-versus-16 project inventory reconciliation (production-data dependent, owner-gated); migration 0043 production D1 acceptance (owner-gated); push credentials for branch publication (infra).
