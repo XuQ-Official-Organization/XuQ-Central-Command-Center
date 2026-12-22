@@ -698,6 +698,7 @@ const loadIntegrations = async (append = false) => {
   const notice = $("#integrations-notice");
   loadInfraDependencies();
   loadInfraDeployments();
+  loadInfraHealth();
   try {
     const offset = append ? state.resourceOffset : 0;
     const [providersResult, connectionsResult, resourcesResult, syncResult, auditResult] = await Promise.allSettled([
@@ -4302,7 +4303,7 @@ const loadInfraDependencies = async () => {
     const data = await api("/api/infrastructure/dependencies");
     const nodes = Array.isArray(data.nodes) ? data.nodes : [];
     const edges = Array.isArray(data.edges) ? data.edges : [];
-    for (const attr of ["data-infra-source", "data-infra-target", "data-config-baseline-resource", "data-config-drift-resource", "data-infra-deployment-resource"]) {
+    for (const attr of ["data-infra-source", "data-infra-target", "data-config-baseline-resource", "data-config-drift-resource", "data-infra-deployment-resource", "data-infra-health-resource"]) {
       const select = document.querySelector("[" + attr + "]");
       if (!select) continue;
       const previous = select.value;
@@ -4447,6 +4448,60 @@ $("#infra-deployment-list").addEventListener("click", async (event) => {
     notice.hidden = false;
     notice.textContent = error.message || "The deployment record could not be updated.";
     button.disabled = false;
+  }
+});
+const loadInfraHealth = async () => {
+  const notice = $("#infra-health-notice"); const list = $("#infra-health-list"); const summary = $("#infra-health-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/infrastructure/health");
+    const counts = data.counts || { resources_observed: 0, by_state: {}, total_observations: 0 };
+    const resources = Array.isArray(data.resources) ? data.resources : [];
+    if (resources.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No health observations recorded yet. Record the first observation above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.resources_observed + ' resource' + (counts.resources_observed === 1 ? "" : "s") + ' observed</strong><small>healthy ' + (counts.by_state.healthy || 0) + ' · degraded ' + (counts.by_state.degraded || 0) + ' · down ' + (counts.by_state.down || 0) + ' · attention ' + (counts.by_state.attention || 0) + ' · unknown ' + (counts.by_state.unknown || 0) + ' · ' + counts.total_observations + ' total observations</small></div></article>';
+    list.innerHTML = resources.map((item) => '<article class="integration-row"><div><strong>' + escapeHtml(String(item.display_name || item.resource_id || "")) + '</strong><small>' + escapeHtml(String(item.resource_type || "")) + ' · ' + escapeHtml(String(item.current_state || "unknown")) + ' · ' + escapeHtml(String(item.recorded_at || "")) + '</small></div><div class="provider-discovery-actions"><button class="mini-button" type="button" data-infra-health-history="' + escapeHtml(String(item.resource_id)) + '">History</button></div></article>').join("") || '<p class="integration-empty">No health observations recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The infrastructure health overview could not be loaded.";
+  }
+};
+$("#infra-health-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#infra-health-notice");
+  let details = {};
+  if (String(data.details || "").trim()) {
+    try { details = JSON.parse(String(data.details)); } catch { notice.hidden = false; notice.textContent = "The observation details must be valid JSON."; return; }
+  }
+  button.disabled = true;
+  try {
+    await api("/api/infrastructure/health", { method: "POST", body: JSON.stringify({ resource_id: data.resource_id, state: data.state, details }) });
+    form.reset();
+    notice.hidden = true;
+    await loadInfraHealth();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The health observation could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#infra-health-list").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-infra-health-history]");
+  if (!button) return;
+  const notice = $("#infra-health-notice");
+  const list = $("#infra-health-list");
+  try {
+    const data = await api("/api/infrastructure/health/" + encodeURIComponent(button.dataset.infraHealthHistory));
+    const history = Array.isArray(data.history) ? data.history : [];
+    notice.hidden = false;
+    notice.textContent = history.length ? "Observation history for " + button.dataset.infraHealthHistory + " (" + history.length + "):" : "No observations recorded for this resource.";
+    if (history.length) {
+      list.innerHTML = history.map((item) => '<article class="integration-row"><div><strong>' + escapeHtml(String(item.state || "unknown")) + '</strong><small>' + escapeHtml(String(item.recorded_at || "")) + ' · ' + escapeHtml(String(item.recorded_by || "")) + '</small></div></article>').join("");
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The health history could not be loaded.";
   }
 });
 const loadTechDebt = async () => {

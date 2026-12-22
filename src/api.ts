@@ -55,6 +55,8 @@ import type { InfrastructureDependencyType } from "./operations/infrastructure-d
 import { getInfrastructureDriftReport, recordInfrastructureBaseline } from "./operations/configuration-drift-service";
 import { createInfrastructureDeployment, listInfrastructureDeployments, listInfrastructureDeploymentEvents, updateInfrastructureDeploymentStatus } from "./operations/infrastructure-deployment-service";
 import type { InfrastructureDeploymentStatus } from "./operations/infrastructure-deployment-service";
+import { getInfrastructureHealthOverview, listInfrastructureHealthHistory, recordInfrastructureHealthObservation } from "./operations/infrastructure-health-service";
+import type { InfrastructureHealthState } from "./operations/infrastructure-health-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -2908,6 +2910,44 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       };
       return json({ error: messages[code] ?? "The deployment record could not be updated." }, code === "infra_deployment_update_conflict" ? 409 : 400);
     }
+  }
+
+  // Infrastructure Health Monitoring (capability #48): owner-scoped point-in-time
+  // health observations for discovered resources. Mutations are
+  // operator-and-above per the shared workspace route policy.
+  if (path === "/api/infrastructure/health" && request.method === "GET") {
+    try {
+      return json(await getInfrastructureHealthOverview(env, ownerId));
+    } catch {
+      return json({ error: "The infrastructure health overview could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/infrastructure/health" && request.method === "POST") {
+    const body = await readSmallJson(request, 8_192);
+    if (!body) return json({ error: "A valid health observation is required." }, 400);
+    try {
+      const observation = await recordInfrastructureHealthObservation(env, ownerId, actorSubject, {
+        resourceId: cleanText(body.resource_id, 128),
+        state: cleanText(body.state, 12) as InfrastructureHealthState,
+        details: body.details && typeof body.details === "object" && !Array.isArray(body.details)
+          ? body.details as Record<string, unknown> : {}
+      });
+      return json({ observation }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        infra_health_resource_invalid: "Choose a resource.",
+        infra_health_state_invalid: "Choose a supported health state.",
+        infra_health_details_too_large: "The observation details must be 2,048 bytes or fewer.",
+        infra_health_resource_not_found: "The resource was not found in this workspace."
+      };
+      return json({ error: messages[code] ?? "The health observation could not be recorded." }, code === "infra_health_resource_not_found" ? 404 : 400);
+    }
+  }
+  const infraHealthHistoryMatch = path.match(/^\/api\/infrastructure\/health\/([\w-]+)$/);
+  if (infraHealthHistoryMatch && request.method === "GET") {
+    const history = await listInfrastructureHealthHistory(env, ownerId, infraHealthHistoryMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ history });
   }
 
   if (request.method === "POST" && path === "/api/provider-connections") {

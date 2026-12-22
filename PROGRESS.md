@@ -150,7 +150,12 @@ All work on branch **`integration/eo004-verification-rebase`** (17+ commits ahea
 
 ## Next steps (continued)
 
-1. **Phase 3 implementation continues** — next: #48 Infrastructure Health Monitoring, then #49–50, #93, #105, #124–127, #128–129, #138–139, #149–152, #155–164 subset (34 rows remain in the queue). Established pattern per slice: migration NN + service + routes + route policy + UI block (test-enforced wiring) + tests + probe script + matrix/counts sync + ledger + commit + bundle re-export.
+7. #48 Infrastructure Health Monitoring COMPLETE (migration 0048, 705/705, current-state + history runtime-verified, matrix 188/36).
+8. Queue reconciliation: #47 Environment Management was accidentally omitted from prior queue lists; the authoritative matrix keeps it Unverified. True remaining queue: 34 rows — #47, #49–50, #93, #105, #124–127, #128–129, #138–139, #149–152, #155/#156/#158/#161–164.
+
+## Next steps (continued)
+
+1. **Phase 3 implementation continues** — next: #47 Environment Management (restored to queue), then #49–50, #93, #105, #124–127, #128–129, #138–139, #149–152, #155–164 subset (34 rows remain). Established pattern per slice: migration NN + service + routes + route policy + UI block (test-enforced wiring) + tests + probe script + matrix/counts sync + ledger + commit + bundle re-export.
 2. Owner/infra-gated (cannot proceed without them): branch publication (push credentials), PR reviews/merges (#180–182 + new), migration 0043+ production D1 acceptance, live provider credentials, production deployment approvals.
 3. Keep matrix/checklist/ledger synced every batch; integrity test enforces counts.
 4. Re-export bundle/patches after each milestone so the coordinator can reconcile.

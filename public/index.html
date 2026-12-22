@@ -851,6 +851,19 @@
           <div id="infra-deployment-summary" class="integration-summary"></div>
           <div id="infra-deployment-list" class="integration-list"></div>
         </section>
+        <section class="integration-block" aria-labelledby="infra-health-title">
+          <div class="integration-block-heading"><div><h3 id="infra-health-title">Infrastructure health</h3><p>Record point-in-time health observations for discovered resources. The newest observation is the current state; history is retained append-only. Live provider-side probing remains owner-gated.</p></div></div>
+          <form id="infra-health-form" class="agent-governance-form">
+            <h4>Record observation</h4>
+            <label>Resource<select name="resource_id" data-infra-health-resource required></select></label>
+            <label>Health state<select name="state"><option value="healthy">Healthy</option><option value="degraded">Degraded</option><option value="down">Down</option><option value="attention">Attention</option><option value="unknown">Unknown</option></select></label>
+            <label>Details JSON<textarea name="details" rows="2" placeholder="{}"></textarea></label>
+            <button class="secondary-button" type="submit">Record observation</button>
+          </form>
+          <p id="infra-health-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="infra-health-summary" class="integration-summary"></div>
+          <div id="infra-health-list" class="integration-list"></div>
+        </section>
         <section id="github-pull-requests-panel" class="integration-block" aria-labelledby="github-pull-requests-title" hidden>
           <div class="integration-block-heading"><div><h3 id="github-pull-requests-title">GitHub repository review</h3><p id="github-pull-requests-context">Read-only repository intelligence for a connected organization repository.</p></div><button id="github-pull-requests-close" class="secondary-button" type="button">Close</button></div>
           <div id="github-pull-request-controls" class="github-pull-request-controls"><label for="github-pull-request-state">Pull request state</label><select id="github-pull-request-state"><option value="open">Open</option><option value="closed">Closed</option><option value="all">All</option></select></div>

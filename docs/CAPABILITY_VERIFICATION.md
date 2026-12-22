@@ -644,3 +644,17 @@ Script-hardening notes recorded during the run: the pre-flow API cleanup require
 - **Tests**: `tests/infrastructure-deployments.test.mjs` (6 tests); suite **700/700** node+bun, typecheck clean, citation audit 224/224.
 - **Runtime**: create 201 → PATCH in_progress 200 → PATCH succeeded 200; event history shows created + two status_changed in order; register aggregates `succeeded: 1`.
 - **Matrix**: row #46 filled; counts synced to **187 Partial / 37 Unverified**. Live deployment execution remains owner-gated.
+
+### #48 Infrastructure Health Monitoring — COMPLETE vertical slice (2026-12-22)
+
+- **Migration 0048**: owner-scoped immutable `infrastructure_health_observations` (resource owner-match trigger, state CHECK across healthy/degraded/down/unknown/attention, JSON details bound 2KB, immutability + retention triggers); full 48-migration chain validated.
+- **Service**: validated observation recording, newest-observation-per-resource current-state overview via owner-scoped grouped query, bounded append-only history.
+- **Routes**: `GET/POST /api/infrastructure/health`, `GET /api/infrastructure/health/:resourceId`; mutations operator-and-above per route policy.
+- **UI**: Infrastructure health block in Integrations (observation form + current-state register + per-resource history view), escaped rendering, bundle parity, browser syntax checked.
+- **Tests**: `tests/infrastructure-health.test.mjs` (5 tests); suite **705/705** node+bun, typecheck clean, citation audit 224/224.
+- **Runtime**: healthy 201 → degraded 201 → invalid state 400; overview shows 1 resource / 2 observations with current state `degraded` (newest); history returns `['degraded','healthy']` newest-first.
+- **Matrix**: row #48 filled; counts synced to **188 Partial / 36 Unverified**. Live provider-side probing remains owner-gated.
+
+### Queue reconciliation note (2026-12-22)
+
+**#47 Environment Management was accidentally omitted from the Phase 3 queue lists** in prior checkpoints (a typo cascade from "#44–50" to "#44–46, #48–50"). The authoritative matrix still records #47 as Unverified. The true remaining queue after #48 is **34 rows including #47**: #47, #49–50, #93, #105, #124–127, #128–129, #138–139, #149–152, and the #155–164 unimplemented subset (#155, #156, #158, #161–164). PROGRESS.md corrected accordingly.
