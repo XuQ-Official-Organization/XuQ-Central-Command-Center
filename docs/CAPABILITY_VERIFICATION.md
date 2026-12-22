@@ -125,3 +125,33 @@ Findings recorded, rows left Unverified where implementation is genuinely absent
 - **#105 Execution Recovery:** automation steps carry `retry_limit` (0–3) configuration; no execution-level recovery/retry engine found. Recorded as configuration-only.
 - **#93 Knowledge Gap Detection:** history-analysis explicitly documents it does *not* infer semantic gaps; no gap-detection implementation. Phase 3 queue.
 - **#126 Rate Limit Monitoring:** app-level request rate limiting exists (`src/security/rate-limit.ts`) but provider-usage rate-limit monitoring is absent. Phase 3 queue.
+
+---
+
+## Batch 3 — Cloud and Infrastructure (39–52)
+
+Runtime evidence: `scripts/local-runtime/probe-batch3.sh` → **13/13 pass**. Provider routes probed fail-closed **without live Cloudflare credentials; no external Cloudflare API calls**.
+
+| ID | Capability | Impl | Tested | CodeVer | RuntimeVer (local) | ProdAccepted |
+|---:|---|:--:|:--:|:--:|:--:|:--:|
+| 39 | Cloud Account Management | ✓ | ✓ | ✓ | ✓ (gate chain) | ✗ owner gate |
+| 40 | Cloud Resource Inventory | ✓ | ✓ | ✓ | ✓ (gates + inventory) | ✗ owner gate |
+| 41 | Worker and Service Management | ✓ | ✓ | ✓ | ✓ (discover gate) | ✗ owner gate |
+| 42 | Database Management | ✓ | ✓ | ✓ | ✓ (discover gate) | ✗ owner gate |
+| 43 | Storage Management | ✓ | ✓ | ✓ | ✓ (discover gate) | ✗ owner gate |
+| 44 | Infrastructure Dependency Mapping | ✗ | — | — | — | — |
+| 45 | Configuration Drift Detection | ✗ | — | — | — | — |
+| 46 | Deployment Management | ✗ | — | — | — | — |
+| 47 | Environment Management | ✗ | — | — | — | — |
+| 48 | Infrastructure Health Monitoring | ✗ | — | — | — | — |
+| 49 | Capacity Monitoring | ✗ | — | — | — | — |
+| 50 | Cost Intelligence | ✗ | — | — | — | — |
+| 51 | Backup Verification | ✓ | ✓ | ✓ | ✓ (export + preview gate) | ✗ owner gate |
+| 52 | Disaster Recovery Readiness | ✓ | ✓ | ✓ | ✓ (restore status + exec gate) | ✗ owner gate |
+
+### Batch 3 notes
+
+- **#39–43:** connection list owner-scoped 200; verify/create invalid-payload 400; discover validates resource type then fails 404 without a connection; provider mutations owner-gated (operator 403), list readable (operator 200). Live discovery requires a real Cloudflare API credential (owner-gated integration).
+- **#44–50 verified genuinely unimplemented:** the "capacity" keyword hit is backup restore-size limits; the "drift" hit is access-review snapshot drift (#182 scope), not infrastructure configuration drift. These seven rows enter the Phase 3 implementation queue.
+- **#51:** `GET /api/export` returns the full backup v2 envelope (200); restore preview rejects invalid envelopes (400).
+- **#52:** restore status enforces fingerprint format (400) and answers unknown fingerprints (`available/restored`); restore execution stays disabled behind the owner-controlled flag (404 `backup_restore_disabled`) — correct fail-closed posture.
