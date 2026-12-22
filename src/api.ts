@@ -61,6 +61,7 @@ import { createInfrastructureEnvironment, listInfrastructureEnvironments, update
 import type { EnvironmentStatus, EnvironmentType } from "./operations/environment-service";
 import { getInfrastructureCapacityOverview, listInfrastructureCapacityHistory, recordInfrastructureCapacityObservation } from "./operations/capacity-service";
 import type { CapacityState } from "./operations/capacity-service";
+import { listInfrastructureCosts, recordInfrastructureCost } from "./operations/cost-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -3049,6 +3050,49 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
   if (capacityHistoryMatch && request.method === "GET") {
     const history = await listInfrastructureCapacityHistory(env, ownerId, capacityHistoryMatch[1]!, url.searchParams.get("metric_key"), Number(url.searchParams.get("limit") ?? 50));
     return json({ history });
+  }
+
+  // Cost Intelligence (capability #50): owner-scoped cost records for discovered
+  // resources and account-level spend. Amounts are never summed across
+  // currencies. Mutations are operator-and-above per the shared workspace policy.
+  if (path === "/api/infrastructure/costs" && request.method === "GET") {
+    try {
+      return json(await listInfrastructureCosts(env, ownerId, {
+        resourceId: url.searchParams.get("resource_id"),
+        costPeriod: url.searchParams.get("period"),
+        currency: url.searchParams.get("currency"),
+        limit: Number(url.searchParams.get("limit") ?? 100)
+      }));
+    } catch {
+      return json({ error: "The cost register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/infrastructure/costs" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid cost record is required." }, 400);
+    try {
+      const record = await recordInfrastructureCost(env, ownerId, actorSubject, {
+        resourceId: body.resource_id === null || body.resource_id === "" ? null : cleanText(body.resource_id, 129),
+        costPeriod: cleanText(body.cost_period, 21),
+        amount: Number(body.amount),
+        currency: body.currency === undefined || body.currency === "" ? "USD" : cleanText(body.currency, 4),
+        category: cleanText(body.category, 61),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ record }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        cost_period_invalid: "A cost period of 1–20 characters is required.",
+        cost_amount_invalid: "The amount must be a non-negative number.",
+        cost_currency_invalid: "The currency must be a three-letter ISO code.",
+        cost_category_invalid: "The category must be 60 characters or fewer.",
+        cost_notes_invalid: "The notes must be 500 characters or fewer.",
+        cost_resource_invalid: "The resource reference is invalid.",
+        cost_resource_not_found: "The resource was not found in this workspace."
+      };
+      return json({ error: messages[code] ?? "The cost record could not be recorded." }, code === "cost_resource_not_found" ? 404 : 400);
+    }
   }
 
   if (request.method === "POST" && path === "/api/provider-connections") {

@@ -678,3 +678,13 @@ Script-hardening notes recorded during the run: the pre-flow API cleanup require
 - **Tests**: `tests/capacity-monitoring.test.mjs` (6 tests incl. derivation boundary cases); suite **717/717** node+bun, typecheck clean, citation audit 224/224.
 - **Runtime**: 95/100 recording 201 with derived utilization 95% + above_threshold true; negative used value 400; overview threshold counts correct.
 - **Matrix**: row #49 filled; counts synced to **190 Partial / 34 Unverified**. Live provider-side metric collection remains owner-gated.
+
+### #50 Cost Intelligence — COMPLETE vertical slice (2026-12-22)
+
+- **Migration 0051**: owner-scoped immutable `infrastructure_cost_records` (nullable resource FK with owner-match trigger, non-negative amount CHECK, ISO currency GLOB CHECK, immutability + retention triggers); full 51-migration chain validated.
+- **Service**: validated recording (currency normalized to uppercase ISO), account-level (NULL resource) and resource-level records; per-currency/category/resource aggregation that never sums across currencies; owner-scoped parameterized filters (resource, period, currency).
+- **Routes**: `GET/POST /api/infrastructure/costs`; mutations operator-and-above per route policy.
+- **UI**: Costs block in Integrations (record form incl. account-level option + register with per-currency/category totals), escaped rendering, bundle parity, browser syntax checked.
+- **Tests**: `tests/cost-intelligence.test.mjs` (6 tests); suite **723/723** node+bun, typecheck clean, citation audit 224/224.
+- **Runtime defect found and fixed**: the by-currency/by-category aggregate queries referenced the `c.` filter prefix without the table alias — mock-database tests could not catch the SQL error; the runtime probe surfaced it (500 catch-all) and the fix was verified (register returns 2 records, USD 52.50 total, categories network 40 + compute 12.5; negative amount 400).
+- **Matrix**: row #50 filled; counts synced to **191 Partial / 33 Unverified**. Live provider-side billing collection remains owner-gated.

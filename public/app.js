@@ -701,6 +701,7 @@ const loadIntegrations = async (append = false) => {
   loadInfraHealth();
   loadInfraEnvironments();
   loadInfraCapacity();
+  loadInfraCosts();
   try {
     const offset = append ? state.resourceOffset : 0;
     const [providersResult, connectionsResult, resourcesResult, syncResult, auditResult] = await Promise.allSettled([
@@ -4313,6 +4314,10 @@ const loadInfraDependencies = async () => {
         + nodes.map((n) => '<option value="'+escapeHtml(String(n.id))+'">'+escapeHtml(String(n.display_name||n.id))+' ('+escapeHtml(String(n.resource_type||""))+')</option>').join("");
       if (previous) select.value = previous;
     }
+    const costSelect = document.querySelector("[data-infra-cost-resource]");
+    if (costSelect && costSelect.options.length && costSelect.options[0].value === "") {
+      costSelect.options[0].textContent = "Account-level (no specific resource)";
+    }
     if (edges.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No dependency edges recorded yet. Discover resources, then record edges above."; }
     list.innerHTML = edges.map((edge) => '<article class="integration-row"><div><strong>'+escapeHtml(String(edge.source_name||edge.source_resource_id))+' → '+escapeHtml(String(edge.target_name||edge.target_resource_id))+'</strong><small>'+escapeHtml(String(edge.dependency_type||""))+(edge.note?' · '+escapeHtml(String(edge.note)):'')+'</small></div><div class="provider-discovery-actions"><button class="mini-button" type="button" data-infra-dependency-remove="'+escapeHtml(String(edge.id))+'">Remove</button></div></article>').join("") || '<p class="integration-empty">No dependency edges recorded yet.</p>';
   } catch (error) {
@@ -4611,6 +4616,40 @@ $("#infra-capacity-list").addEventListener("click", async (event) => {
     notice.hidden = false;
     notice.textContent = error.message || "The capacity history could not be loaded.";
   }
+});
+const loadInfraCosts = async () => {
+  const notice = $("#infra-cost-notice"); const list = $("#infra-cost-list"); const summary = $("#infra-cost-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/infrastructure/costs?limit=100");
+    const totals = data.totals || { record_count: 0, by_currency: [], by_category: [], by_resource: [] };
+    const items = Array.isArray(data.records) ? data.records : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No cost records yet. Record the first cost above."; }
+    const currencyText = totals.by_currency.map((row) => row.total_amount.toFixed(2) + " " + row.currency + " (" + row.record_count + ")").join(" · ") || "none";
+    const categoryText = totals.by_category.slice(0, 5).map((row) => escapeHtml(row.category) + ": " + row.total_amount.toFixed(2)).join(" · ") || "none";
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + totals.record_count + ' record' + (totals.record_count === 1 ? "" : "s") + ' in view</strong><small>totals: ' + escapeHtml(currencyText) + '</small></div></article><article class="integration-row"><div><strong>By category</strong><small>' + categoryText + '</small></div></article>';
+    list.innerHTML = items.map((item) => '<article class="integration-row"><div><strong>' + escapeHtml(String(item.resource_name || "Account-level")) + ' · ' + escapeHtml(String(item.cost_period || "")) + '</strong><small>' + escapeHtml(String(item.amount)) + ' ' + escapeHtml(String(item.currency || "")) + ' · ' + escapeHtml(String(item.category || "other")) + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + ' · ' + escapeHtml(String(item.recorded_at || "")) + '</small></div></article>').join("") || '<p class="integration-empty">No cost records yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The cost register could not be loaded.";
+  }
+};
+$("#infra-cost-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#infra-cost-notice");
+  button.disabled = true;
+  try {
+    await api("/api/infrastructure/costs", { method: "POST", body: JSON.stringify({ resource_id: data.resource_id || null, cost_period: data.cost_period, amount: data.amount, currency: data.currency, category: data.category, notes: data.notes }) });
+    form.reset();
+    notice.hidden = true;
+    await loadInfraCosts();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The cost record could not be recorded.";
+  } finally { button.disabled = false; }
 });
 const loadTechDebt = async () => {
   const notice = $("#tech-debt-notice"); const list = $("#tech-debt-list"); const summary = $("#tech-debt-summary");

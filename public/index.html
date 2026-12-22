@@ -893,6 +893,22 @@
           <div id="infra-capacity-summary" class="integration-summary"></div>
           <div id="infra-capacity-list" class="integration-list"></div>
         </section>
+        <section class="integration-block" aria-labelledby="infra-costs-title">
+          <div class="integration-block-heading"><div><h3 id="infra-costs-title">Costs</h3><p>Record cost observations per resource or for account-level spend. Amounts are never summed across currencies; history is retained append-only. Live provider-side billing collection remains owner-gated.</p></div></div>
+          <form id="infra-cost-form" class="agent-governance-form">
+            <h4>Record cost</h4>
+            <label>Resource<select name="resource_id" data-infra-cost-resource></select></label>
+            <label>Cost period<input name="cost_period" maxlength="20" required placeholder="e.g. 2026-12"></label>
+            <label>Amount<input name="amount" type="number" min="0" step="any" required></label>
+            <label>Currency<input name="currency" maxlength="3" placeholder="USD" required></label>
+            <label>Category<input name="category" maxlength="60" placeholder="e.g. compute, storage, network"></label>
+            <label>Notes<input name="notes" maxlength="500" placeholder="Optional context"></label>
+            <button class="secondary-button" type="submit">Record cost</button>
+          </form>
+          <p id="infra-cost-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="infra-cost-summary" class="integration-summary"></div>
+          <div id="infra-cost-list" class="integration-list"></div>
+        </section>
         <section id="github-pull-requests-panel" class="integration-block" aria-labelledby="github-pull-requests-title" hidden>
           <div class="integration-block-heading"><div><h3 id="github-pull-requests-title">GitHub repository review</h3><p id="github-pull-requests-context">Read-only repository intelligence for a connected organization repository.</p></div><button id="github-pull-requests-close" class="secondary-button" type="button">Close</button></div>
           <div id="github-pull-request-controls" class="github-pull-request-controls"><label for="github-pull-request-state">Pull request state</label><select id="github-pull-request-state"><option value="open">Open</option><option value="closed">Closed</option><option value="all">All</option></select></div>

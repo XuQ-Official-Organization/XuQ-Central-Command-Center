@@ -163,7 +163,11 @@ All work on branch **`integration/eo004-verification-rebase`** (17+ commits ahea
 
 ## Next steps (continued)
 
-1. **Phase 3 implementation continues** — next: #50 Cost Intelligence, then #93, #105, #124–127, #128–129, #138–139, #149–152, #155–164 subset (32 rows remain). Established pattern per slice: migration NN + service + routes + route policy + UI block (test-enforced wiring) + tests + probe script + matrix/counts sync + ledger + commit + bundle re-export.
+11. #50 Cost Intelligence COMPLETE (migration 0051, 723/723, aggregation runtime-verified after fixing an alias defect the runtime probe caught).
+
+## Next steps (continued)
+
+1. **Phase 3 implementation continues** — next: #93 Knowledge Gap Detection, then #105, #124–127, #128–129, #138–139, #149–152, #155–164 subset (31 rows remain). Established pattern per slice: migration NN + service + routes + route policy + UI block (test-enforced wiring) + tests + probe script + matrix/counts sync + ledger + commit + bundle re-export.
 2. Owner/infra-gated (cannot proceed without them): branch publication (push credentials), PR reviews/merges (#180–182 + new), migration 0043+ production D1 acceptance, live provider credentials, production deployment approvals.
 3. Keep matrix/checklist/ledger synced every batch; integrity test enforces counts.
 4. Re-export bundle/patches after each milestone so the coordinator can reconcile.
