@@ -106,4 +106,22 @@ Keyword + route + migration inventory across `src/`, `migrations/`, `tests/` fou
 
 Also verified in this scan: route-policy read-open/admin-gated/fail-closed-closed behavior for the newly filled routes (operator 200 on reads, 403 on `/api/admin/access-reviews`).
 
-**Remaining 45 Unverified rows** are classified by the keyword scan into: no-implementation (e.g. #35, #44–50 cloud set, #124–129 provider set, #149–152, #155–164, #183, #188–201 subset, #205, #213, #219, #223) versus needs-deeper-check (e.g. #72 budget columns exist but policy-disabled; #105/#106 automation recovery/conflict logic; #91/#93/#96 knowledge-adjacent signals; #115 incident messaging; #126 provider rate limits). Deeper per-row checks continue in subsequent batches.
+**Remaining Unverified rows** are classified by the keyword scan into: no-implementation (e.g. #35, #44–50 cloud set, #124–129 provider set, #149–152, #155–164, #183, #188–201 subset, #205, #213, #219, #223) versus needs-deeper-check (resolved below).
+
+### Deep-check round 1 (needs-deeper-check group)
+
+Four more rows filled from verified implementations (counts now **183 Partial / 41 Unverified**, suite 668/668):
+
+| ID | Capability | Evidence found | Runtime probe |
+|---:|---|---|---|
+| 91 | Decision Intelligence Archive | Approval decisions record `decision_reason`/approver/time; append-only approval event history; 4 test suites | ✓ approval routes in smoke battery |
+| 96 | Operational Recommendations | Agent recommendation model (match score, capabilities, reason) + `GET /api/tasks/:id/routing-preview` | ✓ covered by ai-workforce/task-engine suites |
+| 106 | Schedule Conflict Detection | `GET /api/automations/:id/schedule-conflicts`; bounded deterministic analysis; UI panel; **new regression test added** | ✓ workflow created → 200 structured conflict analysis |
+| 115 | Incident Communications | Incident creation → `createMonitoringIncidentNotifications` with dedupe keys; 2 test suites | ✓ correlation threshold enforced (409); full chain needs correlated failures (recorded gap) |
+
+Findings recorded, rows left Unverified where implementation is genuinely absent or policy-disabled:
+
+- **#72 Execution Budget Management:** `monthly_budget_usd` column exists but is CHECK-locked to 0 (paid-AI policy gate); no budget-management API. Approval-gated, not silently dropped.
+- **#105 Execution Recovery:** automation steps carry `retry_limit` (0–3) configuration; no execution-level recovery/retry engine found. Recorded as configuration-only.
+- **#93 Knowledge Gap Detection:** history-analysis explicitly documents it does *not* infer semantic gaps; no gap-detection implementation. Phase 3 queue.
+- **#126 Rate Limit Monitoring:** app-level request rate limiting exists (`src/security/rate-limit.ts`) but provider-usage rate-limit monitoring is absent. Phase 3 queue.

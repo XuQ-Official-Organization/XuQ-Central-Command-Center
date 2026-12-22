@@ -14,7 +14,7 @@ This section supersedes older candidate snapshots below for test-suite status. I
 
 ## Remaining continuation gates (unchanged)
 
-- [ ] Capability verification: matrix now **179 Partial, 45 Unverified, 0 Verified** of 224 (batches 1–2 + six empty-row inventories complete); update rows only from inspected implementation + acceptance evidence (authenticated runtime acceptance still outstanding).
+- [ ] Capability verification: matrix now **183 Partial, 41 Unverified, 0 Verified** of 224 (batches 1–2 + ten empty-row inventories complete); update rows only from inspected implementation + acceptance evidence (authenticated runtime acceptance still outstanding).
 - [ ] Reconcile remaining safe PR #168 deltas onto the current candidate; preserve newer main behavior.
 - [ ] Route-by-route tenant isolation and multi-role authorization acceptance in an authenticated browser session.
 - [ ] Read-only re-verification of Cloudflare account, Worker, routes, bindings, D1 identity and migration ledger before any release discussion.
@@ -65,7 +65,7 @@ This section supersedes the older Worker v31 snapshot below for repository-candi
 - **Current main:** `aa12c4859aede844c8c513d609ae3bd5c3c00805` (read from the GitHub `main` ref).
 - **Consolidated candidate:** [PR #150](https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/pull/150), branch `feat/in-app-notification-center`; open, draft, unmerged.
 - **Code verification:** commit `d2b4266c6c7fbc248d4e2a86e6a32ee4ce7e1b63` passed TypeScript, **631/631 tests**, browser JavaScript syntax, formatting/whitespace, dependency audit, full-history secret scan, and Worker/static build artifact generation. The build did not deploy. The verified candidate includes Security event correlation, incident creation/assignment, append-only investigation notes/history, acknowledgement/resolution, owner/admin route restrictions, canonical asset synchronization, and clarified Organization tenant-management UI.
-- **Capability matrix:** 179 Partial, 45 Unverified, and 0 Verified rows (224 total).
+- **Capability matrix:** 183 Partial, 41 Unverified, and 0 Verified rows (224 total).
 - **Repository inventory:** 80 test files; 38 sequential migrations; 20 capability domains; 224 baseline capabilities. The canonical matrix currently reports **173 Partial, 51 Unverified, 0 Verified**. The 224 are not a scope ceiling; the catalog permits additional stable-ID capabilities.
 - **Automation notification increment:** best-effort recipient-scoped alerts now cover workflow creation/status, disabled trigger registration, dry-run planning and dry-run cancellation. Existing workspace-level `in_app_automation` preference is respected; notification failure does not roll back the originating operation. Automation execution and triggers remain disabled.
 - **Production state:** the last recorded production evidence in the historical section below refers to Worker v31. The current Worker version, account, traffic allocation, D1 state, Access role mapping and authenticated runtime have **not** been re-verified in this continuation.

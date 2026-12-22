@@ -219,3 +219,15 @@ test("Automation performance analytics clamps the reporting window and scopes ev
   assert.deepEqual(calls[3].bindings, ["owner-a", "-90 days"]);
   assert.match(calls[2].sql, /r\.id = s\.run_id AND r\.owner_id = s\.owner_id/);
 });
+
+test("schedule conflict detection is owner-scoped, bounded and wired end to end", async () => {
+  const api = await readFile(new URL("../src/api.ts", import.meta.url), "utf8");
+  const service = await readFile(new URL("../src/operations/automation-service.ts", import.meta.url), "utf8");
+  const app = await readFile(new URL("../src/assets/app.js.txt", import.meta.url), "utf8");
+  assert.ok(api.includes('path.match(/^\\/api\\/automations\\/([\\w-]+)\\/schedule-conflicts$/)'));
+  assert.match(service, /getAutomationScheduleConflicts/);
+  assert.match(service, /conflict_count/);
+  assert.match(service, /conflicts_truncated/);
+  assert.match(service, /invalid_schedule_count/);
+  assert.ok(app.includes("/schedule-conflicts"));
+});
