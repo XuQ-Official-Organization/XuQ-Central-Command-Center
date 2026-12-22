@@ -45,12 +45,19 @@
    - Suite now **667/667**, typecheck clean.
 4. ⚠️ Constraint learned: owner-scoped tables + append-only event tables make scratch-DB pollution permanent; any stray row with a non-canonical `owner_id` flips migration status to `blocked`. All test writes must go through the API (which binds the canonical owner) — never raw CLI inserts with arbitrary owner ids. Recovery = wipe `.wrangler/state` + re-bootstrap.
 
+### Batch 1 complete (commit `b072e2fd`)
+
+- ✅ Citation audit extended: combined-route regexes + text-module assets recognized → **224/224 rows clean**.
+- ✅ Matrix citation errors fixed: #70 (`PATCH /api/task-runs/:id`), #210 (Worker-served PWA assets). #113 confirmed valid (combined `(publish|archive)` route).
+- ✅ `scripts/local-runtime/probe-batch1.sh`: **24/24 pass** — including project hierarchy, dependency edges, cycle rejection (409), impact analysis, orchestration plan creation + simulation, notification read-all/prefs, project lifecycle patch, and the independent-Owner project-deletion gate (403 fail-closed, by design).
+- ✅ `docs/CAPABILITY_VERIFICATION.md` created: per-capability ledger for IDs 1–24 (Implemented/Tested/CodeVer/RuntimeVer-local/ProdAccepted + gaps classified engineering vs approval-gated).
+- Learned: probe helper must send Origin/Content-Type on all mutations (same-origin guard); project DELETE requires second-Owner approval (verified).
+
 ## Next steps (in order)
 
-1. Begin Phase 2 batch 1: per-capability verification records for Command and Control (IDs 1–12) + Ecosystem Management (13–24): code-level acceptance-criteria checks + runtime probes where applicable.
-2. Fix the 3 matrix citation errors (#70, #113, #210) in the same doc batch.
-3. Continue domain batches; runtime-probe write paths carefully (API-only writes; watch append-only tables).
-4. Commit doc/ledger updates in logical batches (local commits authorized; no PR merges/deploys).
+1. Batch 2: IDs 25–38 (Engineering and GitHub) — extract claims, runtime-probe GitHub routes (expect fail-closed without live installation — itself evidence), record ledger entries.
+2. Continue domain batches 3–20; UI-session (Playwright) evidence pass for frontend-only capabilities (#2, #3, etc.) when queued.
+3. Commit doc/ledger updates in logical batches (local commits authorized; no PR merges/deploys).
 
 ## Authorization guardrails (unchanged)
 
