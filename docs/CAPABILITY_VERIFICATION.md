@@ -155,3 +155,30 @@ Runtime evidence: `scripts/local-runtime/probe-batch3.sh` → **13/13 pass**. Pr
 - **#44–50 verified genuinely unimplemented:** the "capacity" keyword hit is backup restore-size limits; the "drift" hit is access-review snapshot drift (#182 scope), not infrastructure configuration drift. These seven rows enter the Phase 3 implementation queue.
 - **#51:** `GET /api/export` returns the full backup v2 envelope (200); restore preview rejects invalid envelopes (400).
 - **#52:** restore status enforces fingerprint format (400) and answers unknown fingerprints (`available/restored`); restore execution stays disabled behind the owner-controlled flag (404 `backup_restore_disabled`) — correct fail-closed posture.
+
+---
+
+## Batch 4 — AI Workforce (53–64)
+
+Runtime evidence: `scripts/local-runtime/probe-batch4.sh` → **16/16 pass**. Full agent lifecycle exercised on the scratch DB under the canonical owner.
+
+| ID | Capability | Impl | Tested | CodeVer | RuntimeVer (local) | ProdAccepted |
+|---:|---|:--:|:--:|:--:|:--:|:--:|
+| 53 | AI Agent Registry | ✓ | ✓ | ✓ | ✓ (create/status/gates) | ✗ owner gate |
+| 54 | AI Capability Directory | ✓ | ✓ | ✓ | ✓ (capabilities round-trip) | ✗ owner gate |
+| 55 | Agent Responsibility Management | ✓ | ✓ | ✓ | ✓ (lifecycle + 400/404 gates) | ✗ owner gate |
+| 56 | Agent Performance Monitoring | ✓ | ✓ | ✓ | ✓ | ✗ owner gate |
+| 57 | Agent Collaboration | ✓ | ✓ | ✓ | ✓ (assignments/events) | ✗ owner gate |
+| 58 | Agent Delegation | ✓ | ✓ | ✓ | ✓ (assignment 201 + availability gate) | ✗ owner gate |
+| 59 | Agent Workload Distribution | ✓ | ✓ | ✓ | ✓ | ✗ owner gate |
+| 60 | Agent Failure Recovery | ✓ | ✓ | ✓ | ✓ (recovery case 201) | ✗ owner gate |
+| 61 | Agent Version Management | ✓ | ✓ | ✓ | ✓ (version snapshot 201) | ✗ owner gate |
+| 62 | Agent Permission Management | ✓ | ✓ | ✓ | ✓ (permission request 201) | ✗ owner gate |
+| 63 | Agent Trust Assessment | ✓ | ✓ | ✓ | ✓ (five-check assessment 201) | ✗ owner gate |
+| 64 | Agent Activity History | ✓ | ✓ | ✓ | ✓ (bounded events) | ✗ owner gate |
+
+### Batch 4 notes
+
+- Fail-closed validation verified at runtime: invalid agent status 400, unknown agent 404, assignment to unavailable/unknown agent 400 ("Only an available agent can receive a proposed assignment"), malformed recovery/permission/trust payloads rejected with explicit guidance.
+- Permission model is request-based (`permission_key` + justification, `effective: false` until reviewed) — governance-by-design, consistent with the execution-disabled policy.
+- Trust assessments require all five explicit boolean checks + risk level + rationale; decision logic (trusted/conditional/restricted) is deterministic.
