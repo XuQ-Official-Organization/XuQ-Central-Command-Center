@@ -512,6 +512,35 @@ Runtime evidence: `scripts/local-runtime/probe-batch17.sh` → **6/6 pass**. #19
 
 ---
 
+## Batch 18 — Platform Experience (203–213)
+
+Runtime evidence: `scripts/local-runtime/probe-batch18.sh` → **8/8 static** + **`scripts/local-runtime/ui-smoke.mjs` → 5/5 authenticated Playwright pass** (chromium headless against the local scratch deployment; screenshots in `/data/tmp/opencode/ui-evidence/`: unauthenticated shell, authenticated shell, tasks module with API data, 390×844 mobile viewport).
+
+**This is the first authenticated browser acceptance evidence for this project** — the app shell, sidebar navigation (>5 `data-view` destinations), and the API-backed Tasks module were rendered in a real browser with an owner session cookie; the anonymous session correctly sees the gated shell (API 401).
+
+| ID | Capability | Impl | Tested | CodeVer | RuntimeVer (local) | ProdAccepted |
+|---:|---|:--:|:--:|:--:|:--:|:--:|
+| 203 | Universal Global Search | ✓ | ✓ | ✓ | ✓ (shell; frontend suites) | ✗ owner gate |
+| 204 | Command Shortcuts | ✓ | ✓ | ✓ | ✓ (command palette; frontend suites) | ✗ owner gate |
+| 205 | Customizable Dashboard | ✗ | — | — | — | — |
+| 206 | Favorites and Pinned Resources | ✓ | ✓ | ✓ | ✓ (favorites view in bundle) | ✗ owner gate |
+| 207 | Recently Opened Resources | ✓ | ✓ | ✓ | ✓ (recent view in bundle) | ✗ owner gate |
+| 208 | Personalized Workspace Layout | ✓ | ✓ | ✓ | ✓ (default_landing_view preference) | ✗ owner gate |
+| 209 | Mobile-First Experience | ✓ | ✓ | ✓ | ✓ (390×844 viewport render) | ✗ owner gate |
+| 210 | Installable PWA Experience | ✓ | ✓ | ✓ | ✓ (manifest/sw/icon 200 + cache-exclusion tests) | ✗ owner gate |
+| 211 | Accessibility Controls | ✓ | ✓ | ✓ | ✓ (aria/role=status markup; frontend suites) | ✗ owner gate |
+| 212 | Unified Navigation | ✓ | ✓ | ✓ | ✓ (Playwright navigation pass) | ✗ owner gate |
+| 213 | Contextual Help and Documentation | ◐ | ✓ | ✓ | fragments | ✗ owner gate |
+
+### Batch 18 notes
+
+- **#213:** contextual `field-help` guidance and command-catalog descriptions exist in the UI, but there is no dedicated help/documentation system — recorded as minimal fragment, kept in the Phase 3 queue.
+- **#205:** no customizable-dashboard/widget configuration source exists — genuinely unimplemented.
+- Playwright ran with `playwright-core` installed `--no-save` (package.json untouched) against `/usr/bin/chromium`.
+- Android/desktop production browser acceptance remains owner-gated; this is local-runtime evidence only.
+
+---
+
 ## Cumulative verification state (this integration branch)
 
 **Batches 1–14 complete: IDs 1–176 assessed** (166 capabilities with runtime/local evidence + 10 recorded-unimplemented rows entering the Phase 3 queue).
