@@ -2,6 +2,30 @@
 
 **Resumed:** 2026-12-21 (checkpoint created after session interruption; no prior PROGRESS.md existed for this project — the one in /data/home/restore/ belongs to a different project).
 
+## Master-prompt reconciliation (2026-12-22) — PHASE 1 COMPLETE
+
+The master prompt reported main at 173/51 without PROGRESS.md/CAPABILITY_VERIFICATION.md. Resolution: **all EO 004 work existed locally on unpushed `main`** (15 commits ahead of the merge base `7e1d017f`), while `origin/main` had advanced 40 commits (merges of PRs #173–#179: knowledge freshness, shared-workspace baseline integrity, Access JWK validation, task-retry lineage #177, orchestrator blocked-task guard #178, AI-workforce blocked-task assignment guard #179 incl. migration 0043).
+
+**Integration performed:** created `integration/eo004-verification-rebase` from `origin/main` (8ee5c8bf) and cherry-picked all 15 local commits — **zero conflicts**. The two workstreams were complementary (upstream: security/behavior fixes; local: harness repair, runtime verification, ledger).
+
+**Post-integration verification (all on the merged branch):**
+- `npm test` (node --test, upstream CI runner): **678/678 pass** (upstream's +10 new tests for #177–#179 plus my regression tests).
+- `bun test`: **678/678 pass**; `tsc --noEmit` clean.
+- Local scratch DB rebuilt from scratch with **43 migrations** (incl. 0043); bootstrap + consolidation via real API.
+- Probe re-verification on merged code: smoke 18+4, **batch1 24/24, batch2 13/13, batch3 13/13, batch4 16/16** — all green. Probe scripts fixed to create their own task fixtures (fresh DBs have no pre-existing tasks).
+
+**Probe-count reconciliation (master prompt §3):** probe counts ≠ capability counts by design. Batch 2 covers 14 capabilities with 13 probes (#35 unimplemented at probe time); batch 3 covers 14 with 13 (#44–50 verified by one shared gate-chain probe + inventory). Receipts are the committed probe scripts + their outputs recorded in docs/CAPABILITY_VERIFICATION.md.
+
+**Open PR branches inspected (read-only; do not duplicate or merge):**
+- `fix/task-run-blocked-task-guard` (#180, 3 commits): rejects manual task runs on blocked tasks — unique, CI-green, awaiting owner merge.
+- `test/execute-agent-assignment-guard-sqlite` (#181, 1 commit): SQLite execution of migration 0043 — unique, awaiting owner merge.
+- `docs/refresh-release-evidence-2026-12-22` (#182, 1 commit): documentation refresh — awaiting owner merge.
+These remain separate owner-gated PRs; duplicating their content locally is prohibited by the no-duplicate rule.
+
+**Infrastructure dependency:** this machine has **no GitHub push credentials** (gh unauthenticated, no credential helper). The integration branch (16 commits) is local-only until a push token/credential is provided or the branch is pushed manually. No PR was merged, closed, or deleted.
+
+**Local `main` preserved** at `016e2d3f` (pre-integration state); integration branch is the working line from now on.
+
 ## Verified state (re-confirmed 2026-12-21 post-resume)
 
 - Branch `main`, HEAD `7cdb8919`, tree clean except untracked `bun.lock`.
