@@ -697,6 +697,7 @@ const renderIntegrationRows = (container, rows, emptyMessage, renderRow) => {
 const loadIntegrations = async (append = false) => {
   const notice = $("#integrations-notice");
   loadInfraDependencies();
+  loadInfraDeployments();
   try {
     const offset = append ? state.resourceOffset : 0;
     const [providersResult, connectionsResult, resourcesResult, syncResult, auditResult] = await Promise.allSettled([
@@ -4301,7 +4302,7 @@ const loadInfraDependencies = async () => {
     const data = await api("/api/infrastructure/dependencies");
     const nodes = Array.isArray(data.nodes) ? data.nodes : [];
     const edges = Array.isArray(data.edges) ? data.edges : [];
-    for (const attr of ["data-infra-source", "data-infra-target", "data-config-baseline-resource", "data-config-drift-resource"]) {
+    for (const attr of ["data-infra-source", "data-infra-target", "data-config-baseline-resource", "data-config-drift-resource", "data-infra-deployment-resource"]) {
       const select = document.querySelector("[" + attr + "]");
       if (!select) continue;
       const previous = select.value;
@@ -4388,6 +4389,64 @@ $("#config-drift-check").addEventListener("click", async () => {
   } catch (error) {
     notice.hidden = false;
     notice.textContent = error.message || "The drift report could not be loaded.";
+  }
+});
+const INFRA_DEPLOYMENT_ACTIONS = {
+  planned: [["in_progress", "Start"], ["failed", "Mark failed"]],
+  in_progress: [["succeeded", "Succeeded"], ["failed", "Failed"], ["rolled_back", "Rolled back"]],
+  succeeded: [["failed", "Mark failed"], ["rolled_back", "Rolled back"]],
+  failed: [["in_progress", "Retry"], ["succeeded", "Succeeded"], ["rolled_back", "Rolled back"]],
+  rolled_back: [["planned", "Reopen"]]
+};
+const loadInfraDeployments = async () => {
+  const notice = $("#infra-deployment-notice"); const list = $("#infra-deployment-list"); const summary = $("#infra-deployment-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/infrastructure/deployments?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.deployments) ? data.deployments : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No deployment records yet. Record the first deployment above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' deployment record' + (counts.total === 1 ? "" : "s") + '</strong><small>planned ' + (counts.by_status.planned || 0) + ' · in progress ' + (counts.by_status.in_progress || 0) + ' · succeeded ' + (counts.by_status.succeeded || 0) + ' · failed ' + (counts.by_status.failed || 0) + ' · rolled back ' + (counts.by_status.rolled_back || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "planned");
+      const actions = (INFRA_DEPLOYMENT_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-infra-deployment-status="' + escapeHtml(next) + '" data-infra-deployment-id="' + id + '">' + escapeHtml(label) + '</button>').join("");
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.resource_name || item.resource_id || "")) + ' · ' + escapeHtml(String(item.version_ref || "")) + '</strong><small>' + escapeHtml(String(item.resource_type || "")) + ' · ' + escapeHtml(status.replaceAll("_", " ")) + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No deployment records yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The deployment register could not be loaded.";
+  }
+};
+$("#infra-deployment-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#infra-deployment-notice");
+  button.disabled = true;
+  try {
+    await api("/api/infrastructure/deployments", { method: "POST", body: JSON.stringify({ resource_id: data.resource_id, version_ref: data.version_ref, notes: data.notes }) });
+    form.reset();
+    notice.hidden = true;
+    await loadInfraDeployments();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The deployment record could not be created.";
+  } finally { button.disabled = false; }
+});
+$("#infra-deployment-list").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-infra-deployment-status]");
+  if (!button) return;
+  button.disabled = true;
+  const notice = $("#infra-deployment-notice");
+  try {
+    await api("/api/infrastructure/deployments/" + encodeURIComponent(button.dataset.infraDeploymentId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.infraDeploymentStatus }) });
+    await loadInfraDeployments();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The deployment record could not be updated.";
+    button.disabled = false;
   }
 });
 const loadTechDebt = async () => {

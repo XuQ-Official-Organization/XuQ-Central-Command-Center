@@ -634,3 +634,13 @@ Script-hardening notes recorded during the run: the pre-flow API cleanup require
 - **Tests**: `tests/configuration-drift.test.mjs` (5 tests: migration, validation, four states + determinism incl. nested key order, owner scope, wiring); suite **694/694** node+bun, typecheck clean.
 - **Runtime**: observation recorded (201); single observation → `insufficient_observations`; drifted second observation → `drift_detected` with changed/added keys.
 - **Matrix**: row #45 filled; counts synced to **186 Partial / 38 Unverified**. Live provider-side snapshot collection remains owner-gated.
+
+### #46 Deployment Management — COMPLETE vertical slice (2026-12-22)
+
+- **Migration 0047**: owner-scoped `infrastructure_deployments` register (resource owner-match + identity-immutable triggers, lifecycle CHECK) + append-only `infrastructure_deployment_events` (owner-match + no-update/no-delete); full 47-migration chain validated.
+- **Service**: validated creation, owner-scoped register with status-count aggregation (limit-clamped 200), CAS lifecycle transitions (planned/in_progress/succeeded/failed/rolled_back) with atomic events, bounded event history.
+- **Routes**: `GET/POST /api/infrastructure/deployments`, `PATCH /:id`, `GET /:id/events`; mutations operator-and-above per route policy.
+- **UI**: Infrastructure deployments block in Integrations (record form + register + per-status lifecycle actions), escaped rendering, bundle parity, browser syntax checked.
+- **Tests**: `tests/infrastructure-deployments.test.mjs` (6 tests); suite **700/700** node+bun, typecheck clean, citation audit 224/224.
+- **Runtime**: create 201 → PATCH in_progress 200 → PATCH succeeded 200; event history shows created + two status_changed in order; register aggregates `succeeded: 1`.
+- **Matrix**: row #46 filled; counts synced to **187 Partial / 37 Unverified**. Live deployment execution remains owner-gated.

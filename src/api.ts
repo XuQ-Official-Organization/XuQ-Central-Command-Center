@@ -53,6 +53,8 @@ import type { TechDebtSeverity, TechDebtStatus } from "./operations/tech-debt-se
 import { addInfrastructureDependency, getInfrastructureDependencyGraph, listInfrastructureDependencyEvents, removeInfrastructureDependency } from "./operations/infrastructure-dependency-service";
 import type { InfrastructureDependencyType } from "./operations/infrastructure-dependency-service";
 import { getInfrastructureDriftReport, recordInfrastructureBaseline } from "./operations/configuration-drift-service";
+import { createInfrastructureDeployment, listInfrastructureDeployments, listInfrastructureDeploymentEvents, updateInfrastructureDeploymentStatus } from "./operations/infrastructure-deployment-service";
+import type { InfrastructureDeploymentStatus } from "./operations/infrastructure-deployment-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -2845,6 +2847,67 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
   if (configDriftMatch && request.method === "GET") {
     const report = await getInfrastructureDriftReport(env, ownerId, configDriftMatch[1]!);
     return json(report);
+  }
+
+  // Deployment Management (capability #46): owner-scoped deployment register
+  // for discovered infrastructure resources with append-only transition
+  // history. Mutations are operator-and-above per the shared workspace policy.
+  if (path === "/api/infrastructure/deployments" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as InfrastructureDeploymentStatus | null;
+    try {
+      return json(await listInfrastructureDeployments(env, ownerId, {
+        resourceId: url.searchParams.get("resource_id"), status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50)
+      }));
+    } catch {
+      return json({ error: "The deployment register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/infrastructure/deployments" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid deployment record is required." }, 400);
+    try {
+      const deployment = await createInfrastructureDeployment(env, ownerId, actorSubject, {
+        resourceId: cleanText(body.resource_id, 128),
+        versionRef: cleanText(body.version_ref, 161),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ deployment }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        infra_deployment_resource_invalid: "Choose a resource.",
+        infra_deployment_version_invalid: "A version reference of 1–160 characters is required.",
+        infra_deployment_notes_invalid: "The deployment notes must be 500 characters or fewer.",
+        infra_deployment_resource_not_found: "The resource was not found in this workspace."
+      };
+      return json({ error: messages[code] ?? "The deployment record could not be created." }, code === "infra_deployment_resource_not_found" ? 404 : 400);
+    }
+  }
+  const infraDeploymentEventsMatch = path.match(/^\/api\/infrastructure\/deployments\/([\w-]+)\/events$/);
+  if (infraDeploymentEventsMatch && request.method === "GET") {
+    const events = await listInfrastructureDeploymentEvents(env, ownerId, infraDeploymentEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const infraDeploymentMatch = path.match(/^\/api\/infrastructure\/deployments\/([\w-]+)$/);
+  if (infraDeploymentMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const deployment = await updateInfrastructureDeploymentStatus(env, ownerId, actorSubject, infraDeploymentMatch[1]!, {
+        status: cleanText(body.status, 16) as InfrastructureDeploymentStatus,
+        notes: cleanText(body.notes, 501)
+      });
+      if (!deployment) return json({ error: "Deployment record not found." }, 404);
+      return json({ deployment });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        infra_deployment_status_invalid: "Choose a supported deployment status.",
+        infra_deployment_notes_invalid: "The deployment notes must be 500 characters or fewer.",
+        infra_deployment_update_conflict: "The deployment record changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The deployment record could not be updated." }, code === "infra_deployment_update_conflict" ? 409 : 400);
+    }
   }
 
   if (request.method === "POST" && path === "/api/provider-connections") {
