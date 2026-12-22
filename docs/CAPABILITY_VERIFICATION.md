@@ -58,3 +58,33 @@ Runtime evidence: `scripts/local-runtime/probe-batch1.sh` → **24/24 pass** (re
 
 - #1 configurable command surface; #2 configurable commands; #5 unified prioritization/acknowledgement lifecycle; #10 unified command journal; #12 searchable timeline; #15 broad provider integration; #17 upstream lifecycle APIs; #18 ecosystem-wide graph traversal; #21 cross-provider change history; #22 health correlation; #23 unified readiness gating; #24 search result quality.
 - Owner-gated: authenticated production/browser acceptance for every row; paid-AI interpretation (#3); execution enablement (#6/#9).
+
+---
+
+## Batch 2 — Engineering and GitHub (25–38)
+
+Runtime evidence: `scripts/local-runtime/probe-batch2.sh` → **13/13 pass**. GitHub provider routes were probed for their fail-closed gate chain **without live credentials; no external GitHub API calls were made** (route → 400 param validation → 404 no-connection → 403 owner binding → 503 credential layers; deeper layers require a real GitHub App installation, owner-gated).
+
+| ID | Capability | Impl | Tested | CodeVer | RuntimeVer (local) | ProdAccepted |
+|---:|---|:--:|:--:|:--:|:--:|:--:|
+| 25 | GitHub Organization Management | ✓ | ✓ | ✓ | ✓ (gates + role boundaries) | ✗ owner gate |
+| 26 | Repository Management | ✓ | ✓ | ✓ | ✓ (gate chain) | ✗ owner gate |
+| 27 | Pull Request Intelligence | ✓ | ✓ | ✓ | ✓ (gate chain) | ✗ owner gate |
+| 28 | Commit and Change Tracking | ✓ | ✓ | ✓ | ✓ (gate chain) | ✗ owner gate |
+| 29 | Branch Management | ✓ | ✓ | ✓ | ✓ (gate chain) | ✗ owner gate |
+| 30 | Code Ownership | ✓ | ✓ | ✓ | ✓ (gate chain) | ✗ owner gate |
+| 31 | CI/CD Monitoring | ✓ | ✓ | ✓ | ✓ (gate chain) | ✗ owner gate |
+| 32 | Build Artifact Verification | ✓ | ✓ | ✓ | ✓ (CI artifact evidence) | ✗ owner gate |
+| 33 | Code Quality Intelligence | ✓ | ✓ | ✓ | ✓ (gate chain) | ✗ owner gate |
+| 34 | Dependency Vulnerability Monitoring | ✓ | ✓ | ✓ | ✓ (gate chain) | ✗ owner gate |
+| 35 | Technical Debt Management | ✗ | — | — | — | — |
+| 36 | Release Provenance | ✓ | ✓ | ✓ | ✓ (audit evidence) | ✗ owner gate |
+| 37 | Engineering Risk Analysis | ✓ | ✓ | ✓ | ✓ (gate chain) | ✗ owner gate |
+| 38 | Repository Compliance | ✓ | ✓ | ✓ | ✓ (gate chain) | ✗ owner gate |
+
+### Batch 2 notes
+
+- **#25 runtime-verified governance:** invitation list/audit 200 (owner); invalid invitation payload 400; operator blocked 403 from member listing, invitations, and role-escalation attempts (administrator-gated, fail closed).
+- **#26–34, 37–38:** route + owner-binding + credential gates verified fail-closed locally; live provider data requires a real GitHub App installation (owner-gated integration, recorded not faked).
+- **#35 Technical Debt Management:** inventory found **no implementation anywhere in `src/`** (the only "debt" mentions are catalog/matrix text). Genuinely missing → first Phase 3 implementation target for this batch. Status remains Unverified until implemented + tested.
+- **#32:** CI Production build artifact evidence exists per matrix (CI workflow); signed provenance (#36) remains incomplete.
