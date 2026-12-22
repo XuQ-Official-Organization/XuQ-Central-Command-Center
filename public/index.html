@@ -1136,6 +1136,22 @@
           <div id="infra-deployment-summary" class="integration-summary"></div>
           <div id="infra-deployment-list" class="integration-list"></div>
         </section>
+        <section class="integration-block" aria-labelledby="release-readiness-title">
+          <div class="integration-block-heading"><div><h3 id="release-readiness-title">Release readiness</h3><p>Record readiness criteria per release reference (security/quality/operations/documentation categories, required or optional). The per-release verdict (ready/blocked/in_progress) is derived deterministically on read from the recorded criteria. Deployment execution remains owner-gated; nothing here deploys or releases anything.</p></div></div>
+          <form id="release-readiness-form" class="agent-governance-form">
+            <h4>Add criterion</h4>
+            <label>Release reference<input name="release_ref" maxlength="120" required placeholder="e.g. release 2026-12"></label>
+            <label>Criterion key<input name="criterion_key" maxlength="60" required placeholder="e.g. rollback_plan"></label>
+            <label>Criterion label<input name="criterion_label" maxlength="200" placeholder="e.g. Rollback plan documented"></label>
+            <label>Category<select name="category"><option value="quality" selected>Quality</option><option value="security">Security</option><option value="operations">Operations</option><option value="documentation">Documentation</option><option value="other">Other</option></select></label>
+            <label>Required<select name="required"><option value="1" selected>Required</option><option value="0">Optional</option></select></label>
+            <label>Notes<input name="notes" maxlength="500" placeholder="Optional context"></label>
+            <button class="secondary-button" type="submit">Add criterion</button>
+          </form>
+          <p id="release-readiness-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="release-readiness-summary" class="integration-summary"></div>
+          <div id="release-readiness-list" class="integration-list"></div>
+        </section>
         <section class="integration-block" aria-labelledby="infra-health-title">
           <div class="integration-block-heading"><div><h3 id="infra-health-title">Infrastructure health</h3><p>Record point-in-time health observations for discovered resources. The newest observation is the current state; history is retained append-only. Live provider-side probing remains owner-gated.</p></div></div>
           <form id="infra-health-form" class="agent-governance-form">

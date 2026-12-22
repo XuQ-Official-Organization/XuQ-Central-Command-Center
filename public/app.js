@@ -698,6 +698,7 @@ const loadIntegrations = async (append = false) => {
   const notice = $("#integrations-notice");
   loadInfraDependencies();
   loadInfraDeployments();
+  loadReleaseReadiness();
   loadInfraHealth();
   loadInfraEnvironments();
   loadInfraCapacity();
@@ -5815,6 +5816,74 @@ $("#retention-policy-list").addEventListener("click", async (event) => {
   } catch (error) {
     notice.hidden = false;
     notice.textContent = error.message || "The retention policy could not be updated.";
+    button.disabled = false;
+  }
+});
+const RELEASE_READINESS_ACTIONS = {
+  pending: [["met", "Mark met"], ["unmet", "Mark unmet"], ["not_applicable", "Not applicable"]],
+  met: [["unmet", "Mark unmet"], ["pending", "Reopen"]],
+  unmet: [["met", "Mark met"], ["pending", "Reopen"]],
+  not_applicable: [["pending", "Reopen"]]
+};
+const loadReleaseReadiness = async () => {
+  const notice = $("#release-readiness-notice"); const list = $("#release-readiness-list"); const summary = $("#release-readiness-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/release-readiness?limit=100");
+    const criteria = Array.isArray(data.criteria) ? data.criteria : [];
+    const readiness = Array.isArray(data.readiness) ? data.readiness : [];
+    if (criteria.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No readiness criteria recorded yet. Add the first criterion above."; }
+    const verdictText = readiness.map((row) => escapeHtml(row.release_ref) + ": " + escapeHtml(row.verdict) + " (" + row.required_met + "/" + row.required_total + " required met)").join(" · ") || "none";
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + criteria.length + ' criterion' + (criteria.length === 1 ? "" : "s") + ' · ' + readiness.length + ' release' + (readiness.length === 1 ? "" : "s") + '</strong><small>' + verdictText + '</small></div></article>';
+    list.innerHTML = criteria.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.criterion_status || "pending");
+      const actions = (RELEASE_READINESS_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-release-readiness-status="' + escapeHtml(next) + '" data-release-readiness-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-release-readiness-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.criterion_label || item.criterion_key || "")) + ' · ' + escapeHtml(String(item.category || "quality")) + (Number(item.required) === 1 ? ' · required' : ' · optional') + '</strong><small>' + escapeHtml(status) + ' · ' + escapeHtml(String(item.release_ref || "")) + ' · ' + escapeHtml(String(item.criterion_key || "")) + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No readiness criteria recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The release readiness register could not be loaded.";
+  }
+};
+$("#release-readiness-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#release-readiness-notice");
+  button.disabled = true;
+  try {
+    await api("/api/release-readiness", { method: "POST", body: JSON.stringify({ release_ref: data.release_ref, criterion_key: data.criterion_key, criterion_label: data.criterion_label, category: data.category, required: data.required, notes: data.notes }) });
+    form.reset();
+    notice.hidden = true;
+    await loadReleaseReadiness();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The readiness criterion could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#release-readiness-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-release-readiness-status]");
+  const historyButton = event.target.closest("[data-release-readiness-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#release-readiness-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/release-readiness/" + encodeURIComponent(button.dataset.releaseReadinessId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.releaseReadinessStatus }) });
+      await loadReleaseReadiness();
+    } else {
+      const data = await api("/api/release-readiness/" + encodeURIComponent(button.dataset.releaseReadinessHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Criterion history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this criterion.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The criterion could not be updated.";
     button.disabled = false;
   }
 });

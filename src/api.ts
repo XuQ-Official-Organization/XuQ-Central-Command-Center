@@ -100,6 +100,8 @@ import { createPostReleaseVerification, listPostReleaseVerifications, listPostRe
 import type { PostReleaseVerificationStatus } from "./operations/post-release-verification-service";
 import { createRetentionPolicy, listRetentionPolicies, listRetentionPolicyEvents, updateRetentionPolicyStatus } from "./operations/data-retention-service";
 import type { DataRetentionStatus, DataRetentionAction } from "./operations/data-retention-service";
+import { createReleaseReadinessCriterion, listReleaseReadiness, listReleaseReadinessEvents, updateReleaseReadinessCriterionStatus } from "./operations/release-readiness-service";
+import type { ReleaseReadinessStatus, ReleaseReadinessCategory } from "./operations/release-readiness-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -4302,6 +4304,73 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         retention_policy_update_conflict: "The retention policy changed in another request. Refresh and try again."
       };
       return json({ error: messages[code] ?? "The retention policy could not be updated." }, code === "retention_policy_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Release Readiness Checklist (capability #188): owner-scoped register of
+  // readiness criteria per release reference. The per-release verdict
+  // (ready/blocked/in_progress) is derived deterministically on read from the
+  // recorded criteria. Deployment execution remains owner-gated; nothing here
+  // deploys or releases anything. Mutations are operator-and-above per the
+  // shared workspace route policy.
+  if (path === "/api/release-readiness" && request.method === "GET") {
+    try {
+      return json(await listReleaseReadiness(env, ownerId, {
+        releaseRef: url.searchParams.get("release_ref"),
+        limit: Number(url.searchParams.get("limit") ?? 100)
+      }));
+    } catch {
+      return json({ error: "The release readiness register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/release-readiness" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid readiness criterion is required." }, 400);
+    try {
+      const criterion = await createReleaseReadinessCriterion(env, ownerId, actorSubject, {
+        releaseRef: cleanText(body.release_ref, 121),
+        criterionKey: cleanText(body.criterion_key, 61),
+        criterionLabel: cleanText(body.criterion_label, 201),
+        category: (cleanText(body.category, 14) || "quality") as ReleaseReadinessCategory,
+        required: !(body.required === "0" || body.required === 0 || body.required === false || body.required === "false"),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ criterion }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        release_readiness_ref_invalid: "A release reference of 1–120 characters is required.",
+        release_readiness_key_invalid: "A criterion key of 1–60 characters is required.",
+        release_readiness_label_invalid: "The criterion label must be 200 characters or fewer.",
+        release_readiness_category_invalid: "Choose a supported category.",
+        release_readiness_notes_invalid: "The notes must be 500 characters or fewer.",
+        release_readiness_duplicate: "This criterion already exists for the release."
+      };
+      return json({ error: messages[code] ?? "The readiness criterion could not be recorded." }, code === "release_readiness_duplicate" ? 409 : 400);
+    }
+  }
+  const releaseReadinessEventsMatch = path.match(/^\/api\/release-readiness\/([\w-]+)\/events$/);
+  if (releaseReadinessEventsMatch && request.method === "GET") {
+    const events = await listReleaseReadinessEvents(env, ownerId, releaseReadinessEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const releaseReadinessMatch = path.match(/^\/api\/release-readiness\/([\w-]+)$/);
+  if (releaseReadinessMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const criterion = await updateReleaseReadinessCriterionStatus(env, ownerId, actorSubject, releaseReadinessMatch[1]!, {
+        status: cleanText(body.status, 16) as ReleaseReadinessStatus
+      });
+      if (!criterion) return json({ error: "Readiness criterion not found." }, 404);
+      return json({ criterion });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        release_readiness_status_invalid: "Choose a supported criterion status.",
+        release_readiness_update_conflict: "The criterion changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The criterion could not be updated." }, code === "release_readiness_update_conflict" ? 409 : 400);
     }
   }
 

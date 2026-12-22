@@ -910,3 +910,13 @@ Matrix row #127 was already **Partial** (provider credential lifecycle APIs with
 - **Tests**: `tests/data-retention.test.mjs` (6 tests); suite **842/842** node+bun, typecheck clean, citation audit 224/224.
 - **Runtime**: create 201 → duplicate key 409 → PATCH paused 200 → zero-day retention 400; events `created` + `status_changed` in order.
 - **Matrix**: row #183 filled; counts synced to **212 Partial / 12 Unverified**.
+
+### #188 Release Readiness Checklist — COMPLETE vertical slice (2026-12-22)
+
+- **Migration 0072**: owner-scoped `release_readiness_criteria` (category CHECK security/quality/operations/documentation/other, required 0/1, criterion_status CHECK pending/met/unmet/not_applicable, unique per owner+release+key, identity-immutable trigger) + append-only `release_readiness_events`; full 72-migration chain validated.
+- **Service**: validated creation with duplicate rejection per release, owner-scoped listing with release filter and limit clamp, CAS lifecycle transitions with idempotent same-status no-ops, bounded event history. Per-release verdict (ready/blocked/in_progress) **derived deterministically on read** from recorded criteria — never stored, never inferred. Deployment execution remains owner-gated.
+- **Routes**: `GET/POST /api/release-readiness`, `PATCH /:id`, `GET /:id/events`; mutations operator-and-above per route policy.
+- **UI**: Release readiness block in the Integrations section (criterion form + register + lifecycle actions + history view + per-release verdict summary), escaped rendering, bundle parity, browser syntax checked.
+- **Runtime defect found and fixed**: the route's form-string `required` normalization was inverted (`body.required === "0" || ...` without negation bound every form criterion as optional — the probe showed `required_total: 0`). Fixed with explicit negation, wiring assertion strengthened, and re-verified end to end: new required criterion binds 1, optional binds 0, verdict flipped pending → in_progress → **ready** (1/1 required met) after marking met.
+- **Tests**: `tests/release-readiness.test.mjs` (7 tests incl. direct verdict-derivation cases); suite **849/849** node+bun, typecheck clean, citation audit 224/224.
+- **Matrix**: row #188 filled; counts synced to **213 Partial / 11 Unverified**.
