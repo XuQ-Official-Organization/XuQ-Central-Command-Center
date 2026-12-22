@@ -749,3 +749,13 @@ Matrix row #127 was already **Partial** (provider credential lifecycle APIs with
 - **Tests**: `tests/credential-governance.test.mjs` (5 tests); suite **755/755** node+bun, typecheck clean, citation audit 224/224.
 - **Runtime**: rotated event 201 with expiry 2027-06-30; invalid type 400; latest-per-provider aggregation correct.
 - **Matrix**: row #127 left Partial (status/blocker unchanged — accurate); counts remain **196 Partial / 28 Unverified**. Live vault rotation/revocation orchestration remains owner-gated.
+
+### #128 Provider Failover — COMPLETE vertical slice (2026-12-22)
+
+- **Migration 0058**: owner-scoped `provider_failover_policies` (unique per-owner name, JSON-valid fallback list ≤2KB, trigger CHECK error/timeout/quota/unavailable/any, status CHECK draft/active/disabled, identity-immutable trigger) + append-only `provider_failover_events`; full 58-migration chain validated.
+- **Service**: validated creation with strict fallback ordering (no primary-in-fallbacks, no duplicates, 1–10 entries), owner-scoped register with status counts, CAS lifecycle transitions with atomic events, bounded event history. No traffic is routed or executed.
+- **Routes**: `GET/POST /api/provider-failover-policies`, `PATCH /:id`, `GET /:id/events`; mutations operator-and-above per route policy.
+- **UI**: Failover policies block in the AI Providers section (policy form + register + lifecycle actions + history view), escaped rendering, bundle parity, browser syntax checked.
+- **Tests**: `tests/provider-failover.test.mjs` (6 tests); suite **761/761** node+bun, typecheck clean, citation audit 224/224.
+- **Runtime**: create 201 → PATCH active 200 → invalid status 400 → duplicate name 409; events `created` + `status_changed` in order.
+- **Matrix**: row #128 filled; counts synced to **197 Partial / 27 Unverified**. Live failover execution remains policy-disabled; production acceptance owner-gated.

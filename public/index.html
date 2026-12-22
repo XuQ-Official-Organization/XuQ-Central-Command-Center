@@ -505,6 +505,20 @@
           <div id="provider-credential-event-summary" class="integration-summary"></div>
           <div id="provider-credential-event-list" class="integration-list"></div>
         </section>
+        <section class="integration-block" aria-labelledby="failover-policies-title">
+          <div class="integration-block-heading"><div><h3 id="failover-policies-title">Failover policies</h3><p>Define ordered fallback providers and trigger classes for review and routing readiness. No traffic is routed or executed by this register; live failover execution remains owner-gated.</p></div></div>
+          <form id="failover-policy-form" class="agent-governance-form">
+            <h4>Record policy</h4>
+            <label>Name<input name="name" maxlength="80" required placeholder="e.g. Anthropic primary failover"></label>
+            <label>Primary provider<input name="primary_provider_key" maxlength="64" required placeholder="e.g. anthropic"></label>
+            <label>Fallback providers (comma-separated)<input name="fallback_providers" maxlength="600" required placeholder="e.g. openai, mistral"></label>
+            <label>Trigger class<select name="trigger_class"><option value="any" selected>Any</option><option value="error">Error</option><option value="timeout">Timeout</option><option value="quota">Quota</option><option value="unavailable">Unavailable</option></select></label>
+            <button class="secondary-button" type="submit">Record policy</button>
+          </form>
+          <p id="failover-policy-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="failover-policy-summary" class="integration-summary"></div>
+          <div id="failover-policy-list" class="integration-list"></div>
+        </section>
         <div class="workforce-boundary"><strong>Paid AI disabled · Model execution disabled · Budget $0</strong><span>Credentials are encrypted at rest. Connections remain unverified until an approved health-check workflow exists. Model profiles and routing rules are configuration only; no inference, fallback, or paid provider request is performed.</span></div>
         <div id="ai-providers-summary" class="integration-summary">
           <div class="integration-summary-card"><span>PROVIDERS</span><strong>—</strong></div>

@@ -2096,6 +2096,7 @@ const loadAIProviders = async () => {
   loadProviderCosts();
   loadProviderRateLimits();
   loadProviderCredentialEvents();
+  loadFailoverPolicies();
   const notice = $("#ai-providers-notice");
   try {
     const result = await api("/api/ai-providers");
@@ -4929,6 +4930,74 @@ $("#provider-credential-event-form").addEventListener("submit", async (event) =>
     notice.hidden = false;
     notice.textContent = error.message || "The credential event could not be recorded.";
   } finally { button.disabled = false; }
+});
+const FAILOVER_POLICY_ACTIONS = {
+  draft: [["active", "Activate"], ["disabled", "Disable"]],
+  active: [["disabled", "Disable"]],
+  disabled: [["active", "Reactivate"], ["draft", "Reset to draft"]]
+};
+const loadFailoverPolicies = async () => {
+  const notice = $("#failover-policy-notice"); const list = $("#failover-policy-list"); const summary = $("#failover-policy-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/provider-failover-policies?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.policies) ? data.policies : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No failover policies recorded yet. Record the first policy above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' polic' + (counts.total === 1 ? "y" : "ies") + '</strong><small>active ' + (counts.by_status.active || 0) + ' · draft ' + (counts.by_status.draft || 0) + ' · disabled ' + (counts.by_status.disabled || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "draft");
+      let fallbacks = [];
+      try { fallbacks = JSON.parse(String(item.fallback_providers_json || "[]")); } catch { fallbacks = []; }
+      const actions = (FAILOVER_POLICY_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-failover-policy-status="' + escapeHtml(next) + '" data-failover-policy-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-failover-policy-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.name || "")) + ' · ' + escapeHtml(String(item.primary_provider_key || "")) + '</strong><small>' + escapeHtml(status) + ' · fallbacks: ' + escapeHtml(fallbacks.join(", ") || "none") + ' · trigger: ' + escapeHtml(String(item.trigger_class || "any")) + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No failover policies recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The failover policy register could not be loaded.";
+  }
+};
+$("#failover-policy-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#failover-policy-notice");
+  button.disabled = true;
+  try {
+    await api("/api/provider-failover-policies", { method: "POST", body: JSON.stringify({ name: data.name, primary_provider_key: data.primary_provider_key, fallback_providers: data.fallback_providers, trigger_class: data.trigger_class }) });
+    form.reset();
+    notice.hidden = true;
+    await loadFailoverPolicies();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The failover policy could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#failover-policy-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-failover-policy-status]");
+  const historyButton = event.target.closest("[data-failover-policy-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#failover-policy-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/provider-failover-policies/" + encodeURIComponent(button.dataset.failoverPolicyId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.failoverPolicyStatus }) });
+      await loadFailoverPolicies();
+    } else {
+      const data = await api("/api/provider-failover-policies/" + encodeURIComponent(button.dataset.failoverPolicyHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Policy history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this policy.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The failover policy could not be updated.";
+    button.disabled = false;
+  }
 });
 const loadTechDebt = async () => {
   const notice = $("#tech-debt-notice"); const list = $("#tech-debt-list"); const summary = $("#tech-debt-summary");

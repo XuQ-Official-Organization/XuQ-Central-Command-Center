@@ -71,6 +71,8 @@ import { listProviderCosts, recordProviderCost } from "./operations/provider-cos
 import { listProviderRateLimits, recordProviderRateLimitObservation } from "./operations/rate-limit-service";
 import { listProviderCredentialEvents, recordProviderCredentialEvent } from "./operations/credential-governance-service";
 import type { CredentialEventType } from "./operations/credential-governance-service";
+import { createFailoverPolicy, listFailoverPolicies, listFailoverPolicyEvents, updateFailoverPolicyStatus } from "./operations/provider-failover-service";
+import type { FailoverPolicyStatus, FailoverTriggerClass } from "./operations/provider-failover-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -3404,6 +3406,74 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         credential_event_connection_not_found: "The connection was not found in this workspace."
       };
       return json({ error: messages[code] ?? "The credential event could not be recorded." }, code === "credential_event_connection_not_found" ? 404 : 400);
+    }
+  }
+
+  // Provider Failover (capability #128): owner-scoped failover policy register.
+  // No traffic is routed or executed by this register. Mutations are
+  // operator-and-above per the shared workspace route policy.
+  if (path === "/api/provider-failover-policies" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as FailoverPolicyStatus | null;
+    try {
+      return json(await listFailoverPolicies(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The failover policy register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/provider-failover-policies" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid failover policy is required." }, 400);
+    const rawFallbacks = Array.isArray(body.fallback_providers)
+      ? body.fallback_providers.filter((value): value is string => typeof value === "string")
+      : typeof body.fallback_providers === "string"
+        ? body.fallback_providers.split(",").map((value: string) => value.trim()).filter(Boolean)
+        : [];
+    try {
+      const policy = await createFailoverPolicy(env, ownerId, actorSubject, {
+        name: cleanText(body.name, 81),
+        primaryProviderKey: cleanText(body.primary_provider_key, 65),
+        fallbackProviders: rawFallbacks,
+        triggerClass: (cleanText(body.trigger_class, 12) || "any") as FailoverTriggerClass,
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ policy }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        failover_policy_name_invalid: "A policy name of 1–80 characters is required.",
+        failover_policy_primary_invalid: "A primary provider key of 2–64 characters is required.",
+        failover_policy_notes_invalid: "The notes must be 500 characters or fewer.",
+        failover_policy_trigger_invalid: "Choose a supported trigger class.",
+        failover_policy_fallbacks_invalid: "Provide 1–10 valid fallback provider keys.",
+        failover_policy_primary_in_fallbacks: "The primary provider cannot also be a fallback.",
+        failover_policy_duplicate_fallback: "Fallback provider keys must be unique.",
+        failover_policy_duplicate: "A policy with this name already exists."
+      };
+      return json({ error: messages[code] ?? "The failover policy could not be recorded." }, code === "failover_policy_duplicate" ? 409 : 400);
+    }
+  }
+  const failoverPolicyEventsMatch = path.match(/^\/api\/provider-failover-policies\/([\w-]+)\/events$/);
+  if (failoverPolicyEventsMatch && request.method === "GET") {
+    const events = await listFailoverPolicyEvents(env, ownerId, failoverPolicyEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const failoverPolicyMatch = path.match(/^\/api\/provider-failover-policies\/([\w-]+)$/);
+  if (failoverPolicyMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const policy = await updateFailoverPolicyStatus(env, ownerId, actorSubject, failoverPolicyMatch[1]!, {
+        status: cleanText(body.status, 10) as FailoverPolicyStatus
+      });
+      if (!policy) return json({ error: "Failover policy not found." }, 404);
+      return json({ policy });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        failover_policy_status_invalid: "Choose a supported policy status.",
+        failover_policy_update_conflict: "The failover policy changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The failover policy could not be updated." }, code === "failover_policy_update_conflict" ? 409 : 400);
     }
   }
 
