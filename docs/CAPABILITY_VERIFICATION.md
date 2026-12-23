@@ -980,3 +980,14 @@ Matrix row #127 was already **Partial** (provider credential lifecycle APIs with
 - **Tests**: `tests/incident-recovery.test.mjs` (6 tests); suite **884/884** node+bun, typecheck clean, citation audit 224/224.
 - **Runtime**: create 201 → PATCH stabilization 200 → invalid phase 400; events `created` + `phase_changed` in order; phase counts confirmed.
 - **Matrix**: row #201 filled; counts synced to **219 Partial / 5 Unverified** (#72, #205, #213, #219, #223).
+
+### #72 Execution Budget Management — COMPLETE vertical slice (2026-12-23)
+
+- **Queue-tracking note**: this row was missed in the Phase 3 queue tracking (the matrix was authoritative); re-added and delivered here.
+- **Migration 0079**: owner-scoped `execution_budgets` (positive limit CHECK, period CHECK per_run/per_day/per_week/per_month, unit bounds, status CHECK active/paused/retired, unique per-owner key, identity-immutable trigger) + append-only `execution_budget_events`; full 79-migration chain validated.
+- **Service**: validated creation (key/scope/limit/period/unit bounds, duplicate rejection), owner-scoped register with status counts, CAS lifecycle transitions with idempotent same-status no-ops, bounded event history. **Budget register only** — automatic enforcement (blocking/throttling over-budget executions) remains owner-gated; nothing measures usage against budgets, blocks or throttles (asserted in tests: no usage/enforce/delete routes exist).
+- **Routes**: `GET/POST /api/execution-budgets`, `PATCH /:id`, `GET /:id/events`; mutations operator-and-above per route policy.
+- **UI**: Execution budgets block in the Central Agent section (budget form + register with lifecycle actions + history view), escaped rendering, bundle parity, browser syntax checked.
+- **Tests**: `tests/execution-budget.test.mjs` (6 tests); suite **890/890** node+bun, typecheck clean, citation audit 224/224.
+- **Runtime**: create 201 → duplicate key 409 → zero limit 400 → PATCH paused 200; events `created` + `status_changed` in order.
+- **Matrix**: row #72 filled; counts synced to **220 Partial / 4 Unverified** (#205, #213, #219, #223).

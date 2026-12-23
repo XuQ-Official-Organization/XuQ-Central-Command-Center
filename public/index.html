@@ -300,6 +300,21 @@
           <div class="integration-block-heading"><div><h3 id="central-agent-context-title">Workspace context</h3><p>Read-only summaries from canonical modules; no duplicate project or task records are created.</p></div></div>
           <div id="central-agent-context" class="central-agent-context"><div class="loading">Loading authorized workspace context…</div></div>
         </section>
+        <section class="integration-block" aria-labelledby="execution-budgets-title">
+          <div class="integration-block-heading"><div><h3 id="execution-budgets-title">Execution budgets</h3><p>Register execution budgets for agent/orchestration work (named scope, positive limit, period, unit) with lifecycle (active/paused/retired). Budget register only — automatic enforcement remains owner-gated; nothing here measures usage against budgets, blocks or throttles anything.</p></div></div>
+          <form id="execution-budget-form" class="agent-governance-form">
+            <h4>Register budget</h4>
+            <label>Budget key<input name="budget_key" maxlength="60" required placeholder="e.g. central_agent_daily"></label>
+            <label>Scope label<input name="scope_label" maxlength="120" placeholder="e.g. Central agent orchestration"></label>
+            <label>Budget limit<input name="budget_limit" type="number" min="0.01" step="any" required></label>
+            <label>Period<select name="period"><option value="per_run" selected>Per run</option><option value="per_day">Per day</option><option value="per_week">Per week</option><option value="per_month">Per month</option></select></label>
+            <label>Unit<input name="unit" maxlength="40" placeholder="e.g. units, tokens, credits"></label>
+            <button class="secondary-button" type="submit">Register budget</button>
+          </form>
+          <p id="execution-budget-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="execution-budget-summary" class="integration-summary"></div>
+          <div id="execution-budget-list" class="integration-list"></div>
+        </section>
         <section class="integration-block" aria-labelledby="central-agent-intakes-title">
           <div class="integration-block-heading"><div><h3 id="central-agent-intakes-title">Recent intakes</h3><p>Requests accepted into the Task Engine with their linked task status.</p></div></div>
           <div id="central-agent-intakes" class="integration-list"><div class="loading">Loading intake history…</div></div>

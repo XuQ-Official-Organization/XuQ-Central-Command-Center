@@ -114,6 +114,8 @@ import { createCriticalResourcePriority, listCriticalResourcePriorities, listCri
 import type { CriticalResourcePriorityStatus } from "./operations/critical-resource-priority-service";
 import { createIncidentRecoveryRecord, listIncidentRecoveryRecords, listIncidentRecoveryEvents, updateIncidentRecoveryPhase } from "./operations/incident-recovery-service";
 import type { IncidentRecoveryPhase } from "./operations/incident-recovery-service";
+import { createExecutionBudget, listExecutionBudgets, listExecutionBudgetEvents, updateExecutionBudgetStatus } from "./operations/execution-budget-service";
+import type { ExecutionBudgetStatus, ExecutionBudgetPeriod } from "./operations/execution-budget-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -4742,6 +4744,70 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         incident_recovery_update_conflict: "The coordination record changed in another request. Refresh and try again."
       };
       return json({ error: messages[code] ?? "The coordination record could not be updated." }, code === "incident_recovery_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Execution Budget Management (capability #72): owner-scoped register of
+  // execution budgets for agent/orchestration work. Budget register only —
+  // automatic enforcement (blocking or throttling executions that exceed a
+  // budget) remains owner-gated; nothing here measures usage against
+  // budgets, blocks or throttles anything. Mutations are operator-and-above
+  // per the shared workspace route policy.
+  if (path === "/api/execution-budgets" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as ExecutionBudgetStatus | null;
+    try {
+      return json(await listExecutionBudgets(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The execution budget register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/execution-budgets" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid execution budget is required." }, 400);
+    try {
+      const budget = await createExecutionBudget(env, ownerId, actorSubject, {
+        budgetKey: cleanText(body.budget_key, 61),
+        scopeLabel: cleanText(body.scope_label, 121),
+        budgetLimit: Number(body.budget_limit),
+        period: (cleanText(body.period, 10) || "per_run") as ExecutionBudgetPeriod,
+        unit: cleanText(body.unit, 41) || "units"
+      });
+      return json({ budget }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        execution_budget_key_invalid: "A budget key of 1–60 characters is required.",
+        execution_budget_scope_invalid: "The scope label must be 120 characters or fewer.",
+        execution_budget_limit_invalid: "The budget limit must be a positive number.",
+        execution_budget_period_invalid: "Choose a supported period.",
+        execution_budget_unit_invalid: "The unit must be 1–40 characters.",
+        execution_budget_duplicate: "A budget with this key already exists."
+      };
+      return json({ error: messages[code] ?? "The execution budget could not be recorded." }, code === "execution_budget_duplicate" ? 409 : 400);
+    }
+  }
+  const executionBudgetEventsMatch = path.match(/^\/api\/execution-budgets\/([\w-]+)\/events$/);
+  if (executionBudgetEventsMatch && request.method === "GET") {
+    const events = await listExecutionBudgetEvents(env, ownerId, executionBudgetEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const executionBudgetMatch = path.match(/^\/api\/execution-budgets\/([\w-]+)$/);
+  if (executionBudgetMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const budget = await updateExecutionBudgetStatus(env, ownerId, actorSubject, executionBudgetMatch[1]!, {
+        status: cleanText(body.status, 8) as ExecutionBudgetStatus
+      });
+      if (!budget) return json({ error: "Execution budget not found." }, 404);
+      return json({ budget });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        execution_budget_status_invalid: "Choose a supported budget status.",
+        execution_budget_update_conflict: "The execution budget changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The execution budget could not be updated." }, code === "execution_budget_update_conflict" ? 409 : 400);
     }
   }
 
