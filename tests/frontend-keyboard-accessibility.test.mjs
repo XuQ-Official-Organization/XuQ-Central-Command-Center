@@ -32,7 +32,7 @@ test("every native dialog has a valid accessible heading and named close control
     assert.ok(labelId, `${id} must reference its accessible heading`);
     assert.match(html, new RegExp(`<h[1-6][^>]*id=["']${labelId}["']`), `${id} heading target must exist`);
     const closeButtons = [...content.matchAll(/<button\\b([^>]*)>([\\s\\S]*?)<\\/button>/gi)]
-      .filter(([, buttonAttributes]) => /\\bclose-dialog\\b/.test(buttonAttributes));
+      .filter(([, buttonAttributes]) => /\\bclose-dialog\\b/.test(buttonAttributes) || /mobile-more-close/.test(buttonAttributes));
     assert.ok(closeButtons.length >= 1, `${id} must provide a close control`);
     for (const [, buttonAttributes, buttonContent] of closeButtons) {
       const accessibleName = buttonAttributes.match(/\\baria-label=["']([^"']+)["']/)?.[1]
