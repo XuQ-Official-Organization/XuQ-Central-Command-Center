@@ -2529,6 +2529,7 @@ const loadAccessReviewDetail = async (reviewId) => {
 
 const loadAdmin = async () => {
   loadRetentionPolicies();
+  loadRecoveryPlans();
   const notice = $("#admin-notice");
   try {
     const result = await api("/api/admin");
@@ -5986,6 +5987,73 @@ $("#post-deployment-assessment-list").addEventListener("click", async (event) =>
   } catch (error) {
     notice.hidden = false;
     notice.textContent = error.message || "The assessment could not be updated.";
+    button.disabled = false;
+  }
+});
+const RECOVERY_PLAN_ACTIONS = {
+  draft: [["active", "Activate"], ["retired", "Retire"]],
+  active: [["superseded", "Supersede"], ["retired", "Retire"]],
+  superseded: [["active", "Reactivate"], ["retired", "Retire"]],
+  retired: [["draft", "Reopen as draft"]]
+};
+const loadRecoveryPlans = async () => {
+  const notice = $("#recovery-plan-notice"); const list = $("#recovery-plan-list"); const summary = $("#recovery-plan-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/recovery-plans?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.plans) ? data.plans : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No recovery plans registered yet. Register the first plan above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' plan' + (counts.total === 1 ? "" : "s") + '</strong><small>draft ' + (counts.by_status.draft || 0) + ' · active ' + (counts.by_status.active || 0) + ' · superseded ' + (counts.by_status.superseded || 0) + ' · retired ' + (counts.by_status.retired || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "draft");
+      const actions = (RECOVERY_PLAN_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-recovery-plan-status="' + escapeHtml(next) + '" data-recovery-plan-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-recovery-plan-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.title || "")) + '</strong><small>' + escapeHtml(status) + ' · ' + escapeHtml(String(item.plan_key || "")) + (item.target_recovery_time ? ' · RTO: ' + escapeHtml(String(item.target_recovery_time)) : '') + (item.target_data_loss ? ' · RPO: ' + escapeHtml(String(item.target_data_loss)) : '') + (item.scope ? ' · ' + escapeHtml(String(item.scope)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No recovery plans registered yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The recovery plan register could not be loaded.";
+  }
+};
+$("#recovery-plan-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#recovery-plan-notice");
+  button.disabled = true;
+  try {
+    await api("/api/recovery-plans", { method: "POST", body: JSON.stringify({ plan_key: data.plan_key, title: data.title, scope: data.scope, target_recovery_time: data.target_recovery_time, target_data_loss: data.target_data_loss }) });
+    form.reset();
+    notice.hidden = true;
+    await loadRecoveryPlans();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The recovery plan could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#recovery-plan-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-recovery-plan-status]");
+  const historyButton = event.target.closest("[data-recovery-plan-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#recovery-plan-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/recovery-plans/" + encodeURIComponent(button.dataset.recoveryPlanId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.recoveryPlanStatus }) });
+      await loadRecoveryPlans();
+    } else {
+      const data = await api("/api/recovery-plans/" + encodeURIComponent(button.dataset.recoveryPlanHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Plan history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this plan.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The recovery plan could not be updated.";
     button.disabled = false;
   }
 });

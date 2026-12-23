@@ -940,3 +940,13 @@ Matrix row #127 was already **Partial** (provider credential lifecycle APIs with
 - **Tests**: `tests/post-deployment-assessment.test.mjs` (6 tests); suite **860/860** node+bun, typecheck clean, citation audit 224/224.
 - **Runtime**: create 201 (follow-up flag 1) → PATCH incident 200 → invalid status 400; events `created` + `status_changed` in order; register follow-up total 1.
 - **Matrix**: row #195 filled; counts synced to **215 Partial / 9 Unverified**.
+
+### #197 Recovery Plan Registry — COMPLETE vertical slice (2026-12-23)
+
+- **Migration 0075**: owner-scoped `recovery_plans` (plan_key unique per owner, scope/RTO/RPO bounds, status CHECK draft/active/superseded/retired, identity-immutable trigger) + append-only `recovery_plan_events`; full 75-migration chain validated.
+- **Service**: validated creation with duplicate rejection, owner-scoped register with status counts, CAS lifecycle transitions with idempotent same-status no-ops, bounded event history. Automated recovery execution remains owner-gated — nothing executes, restores or fails over anything.
+- **Routes**: `GET/POST /api/recovery-plans`, `PATCH /:id`, `GET /:id/events`; mutations operator-and-above per route policy.
+- **UI**: Recovery plans block in the Administration section (plan form + register with lifecycle actions + history view), escaped rendering, bundle parity, browser syntax checked. First Business Continuity slice.
+- **Tests**: `tests/recovery-plan-registry.test.mjs` (6 tests); suite **866/866** node+bun, typecheck clean, citation audit 224/224.
+- **Runtime**: create 201 → duplicate key 409 → PATCH active 200 → invalid status 400; events `created` + `status_changed` in order.
+- **Matrix**: row #197 filled; counts synced to **216 Partial / 8 Unverified**.

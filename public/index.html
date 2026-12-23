@@ -1515,6 +1515,21 @@
           <div id="retention-policy-summary" class="integration-summary"></div>
           <div id="retention-policy-list" class="integration-list"></div>
         </section>
+        <section class="integration-block" aria-labelledby="recovery-plans-title">
+          <div class="integration-block-heading"><div><h3 id="recovery-plans-title">Recovery plans</h3><p>Register recovery plans for critical resources and functions with scope and recovery targets, tracked through lifecycle (draft/active/superseded/retired). Automated recovery execution remains owner-gated; nothing here executes, restores or fails over anything.</p></div></div>
+          <form id="recovery-plan-form" class="agent-governance-form">
+            <h4>Register plan</h4>
+            <label>Plan key<input name="plan_key" maxlength="60" required placeholder="e.g. d1_restore_plan"></label>
+            <label>Title<input name="title" maxlength="160" required placeholder="e.g. D1 point-in-time restore"></label>
+            <label>Scope<input name="scope" maxlength="1000" placeholder="What this plan covers"></label>
+            <label>Target recovery time<input name="target_recovery_time" maxlength="80" placeholder="e.g. &lt; 4 hours"></label>
+            <label>Target data loss<input name="target_data_loss" maxlength="80" placeholder="e.g. &lt; 15 minutes"></label>
+            <button class="secondary-button" type="submit">Register plan</button>
+          </form>
+          <p id="recovery-plan-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="recovery-plan-summary" class="integration-summary"></div>
+          <div id="recovery-plan-list" class="integration-list"></div>
+        </section>
       </section>
 </main>
   </div>

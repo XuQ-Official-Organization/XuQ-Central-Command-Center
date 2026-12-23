@@ -106,6 +106,8 @@ import { recordReleaseDeployment, listReleaseDeploymentHistory } from "./operati
 import type { DeploymentOutcome } from "./operations/deployment-history-service";
 import { createPostDeploymentAssessment, listPostDeploymentAssessments, listPostDeploymentAssessmentEvents, updatePostDeploymentAssessmentStatus } from "./operations/post-deployment-assessment-service";
 import type { PostDeploymentAssessmentStatus } from "./operations/post-deployment-assessment-service";
+import { createRecoveryPlan, listRecoveryPlans, listRecoveryPlanEvents, updateRecoveryPlanStatus } from "./operations/recovery-plan-service";
+import type { RecoveryPlanStatus } from "./operations/recovery-plan-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -4479,6 +4481,69 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         post_deployment_assessment_update_conflict: "The assessment changed in another request. Refresh and try again."
       };
       return json({ error: messages[code] ?? "The assessment could not be updated." }, code === "post_deployment_assessment_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Recovery Plan Registry (capability #197): owner-scoped register of
+  // recovery plans for critical resources and functions, with scope, recovery
+  // targets and lifecycle. Automated recovery execution remains owner-gated;
+  // nothing here executes, restores or fails over anything. Mutations are
+  // operator-and-above per the shared workspace route policy.
+  if (path === "/api/recovery-plans" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as RecoveryPlanStatus | null;
+    try {
+      return json(await listRecoveryPlans(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The recovery plan register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/recovery-plans" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid recovery plan is required." }, 400);
+    try {
+      const plan = await createRecoveryPlan(env, ownerId, actorSubject, {
+        planKey: cleanText(body.plan_key, 61),
+        title: cleanText(body.title, 161),
+        scope: cleanText(body.scope, 1001),
+        targetRecoveryTime: cleanText(body.target_recovery_time, 81),
+        targetDataLoss: cleanText(body.target_data_loss, 81)
+      });
+      return json({ plan }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        recovery_plan_key_invalid: "A plan key of 1–60 characters is required.",
+        recovery_plan_title_invalid: "A title of 1–160 characters is required.",
+        recovery_plan_scope_invalid: "The scope must be 1000 characters or fewer.",
+        recovery_plan_rto_invalid: "The recovery time target must be 80 characters or fewer.",
+        recovery_plan_rpo_invalid: "The data loss target must be 80 characters or fewer.",
+        recovery_plan_duplicate: "A plan with this key already exists."
+      };
+      return json({ error: messages[code] ?? "The recovery plan could not be recorded." }, code === "recovery_plan_duplicate" ? 409 : 400);
+    }
+  }
+  const recoveryPlanEventsMatch = path.match(/^\/api\/recovery-plans\/([\w-]+)\/events$/);
+  if (recoveryPlanEventsMatch && request.method === "GET") {
+    const events = await listRecoveryPlanEvents(env, ownerId, recoveryPlanEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const recoveryPlanMatch = path.match(/^\/api\/recovery-plans\/([\w-]+)$/);
+  if (recoveryPlanMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const plan = await updateRecoveryPlanStatus(env, ownerId, actorSubject, recoveryPlanMatch[1]!, {
+        status: cleanText(body.status, 12) as RecoveryPlanStatus
+      });
+      if (!plan) return json({ error: "Recovery plan not found." }, 404);
+      return json({ plan });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        recovery_plan_status_invalid: "Choose a supported plan status.",
+        recovery_plan_update_conflict: "The recovery plan changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The recovery plan could not be updated." }, code === "recovery_plan_update_conflict" ? 409 : 400);
     }
   }
 
