@@ -13,7 +13,7 @@ test("keyboard users can skip repeated navigation to the main landmark", () => {
 });
 
 test("skip navigation is visible on keyboard focus and respects reduced motion", () => {
-  assert.match(css, /\.skip-link:focus(?:-visible)?\s*\{/);
+  assert.match(css, /\.skip-link:focus,\.skip-link:focus-visible\s*\{/);
   assert.match(css, /\.skip-link:focus-visible\s*\{[^}]*outline:/s);
   assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{\s*\.skip-link\s*\{\s*transition:\s*none/s);
 });
