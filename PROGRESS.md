@@ -305,6 +305,8 @@ All work on branch **`integration/eo004-verification-rebase`** (17+ commits ahea
 
 46. #223 Platform Version Management COMPLETE (migration 0083, 914/914, demotion behavior runtime-verified, matrix **224 Partial / 0 Unverified**).
 
+47. Consolidated evidence sweep complete: probe-batch20 (77/77 across all Phase 3 endpoint families incl. demotion check) + ui-phase3-smoke (57/57 browser checks, zero uncaught JS errors, screenshots captured). Sweep-side hardening: rate-limit window pause + session refresh + id-extraction ordering (app unchanged).
+
 ## Phase 3 COMPLETE — all 224 capabilities implemented, tested, locally runtime-verified
 
 Migrations 0044–0083 (40 Phase 3 slices). Remaining to Full Production Release is exclusively owner-gated: branch publication credentials, PR merges (#180–182 + new), production D1 migrations 0034–0083 acceptance, production deployment, live provider credentials, authenticated production browser acceptance. Rows remain Partial (not Verified) because Verified requires production acceptance evidence only the Owner can authorize. Established pattern per slice: migration NN + service + routes + route policy + UI block (test-enforced wiring) + tests + probe script + matrix/counts sync + ledger + commit + bundle re-export.

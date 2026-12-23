@@ -1036,3 +1036,19 @@ Matrix row #127 was already **Partial** (provider credential lifecycle APIs with
 ## Phase 3 completion note (2026-12-23)
 
 All 24 originally-unverified capabilities (#149–152, #155/#156/#158/#161–164, #183, #188–189, #195, #197, #199–201, #205, #213, #219, #223) plus the queue-tracking recovery (#72) are delivered as full vertical slices across migrations 0062–0083. Remaining gap to "Full Production Release" is exclusively owner-gated: branch publication credentials, PR merges, production D1 migrations 0034–0083 acceptance, production deployment, live provider credentials, authenticated production browser acceptance. Rows remain **Partial** (not Verified) because Verified requires production acceptance evidence that only the Owner can authorize; no placeholder or mock substitution was used anywhere.
+
+## Phase 3 consolidated evidence sweep (2026-12-23)
+
+### probe-batch20 — consolidated runtime sweep across all Phase 3 endpoint families
+
+- **`scripts/local-runtime/probe-batch20.sh`**: single deterministic pass over every Phase 3 endpoint family (#72, #149–152, #155–158, #161–164, #183, #188–189, #195, #197, #199–201, #205, #213, #219, #223) — read-only analytics, register creation with run-unique keys, validation rejections, lifecycle transitions, duplicate handling, event history, and the #223 demotion behavior. **Result: PASS=77 FAIL=0.**
+- Two sweep-side corrections were made during hardening (app behavior unchanged): id extraction reordered before duplicate probes overwrote the response file; a mid-sweep pause straddles the app's 60-changes/60s mutation rate-limit window (src/security/rate-limit.ts) — the 429 observed on the first unpaused run is itself rate-limiter evidence — plus a session refresh afterwards because the 60s membership-recheck window ages during the pause.
+
+### ui-phase3-smoke — real-browser verification of all Phase 3 blocks
+
+- **`scripts/local-runtime/ui-phase3-smoke.mjs`** (Playwright + chromium, authenticated owner session): visits analytics, monitoring, integrations, admin and central-agent views; asserts every Phase 3 block's form/list wiring and heading; confirms **real probe data renders** (ProbeTimeout in Error tracking, probe_worker records in Platform versions); captures **zero uncaught JS errors** across all views. **Result: 57 pass, 0 fail.**
+- Screenshots: `/data/tmp/opencode/ui-evidence/phase3-{analytics,monitoring,integrations,admin,central-agent}.png`.
+
+### Combined evidence state
+
+All 224 capabilities: implemented (83 migrations), unit+integration tested (914/914 node+bun), typecheck-clean, citation-audited (224/224), individually runtime-probed, consolidated-swept (77/77) and browser-verified (57/57). Remaining to Full Production Release is exclusively owner-gated (branch publication, PR merges, production D1 acceptance 0034–0083, deployment, live provider credentials, authenticated production acceptance).
