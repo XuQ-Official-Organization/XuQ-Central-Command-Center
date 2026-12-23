@@ -18,7 +18,7 @@ State at handoff:
   --audit-level=high` → 0 vulnerabilities; `npx wrangler deploy --dry-run`
   → builds clean (bindings `env.DB`, `env.APP_NAME` resolve).
 
-## Step 1 — Publish the branch (requires push credentials)
+## Step 1 — Publish the branch — ✅ DONE 2026-12-23
 
 ```bash
 git push <remote> integration/eo004-verification-rebase
@@ -30,8 +30,9 @@ integration/eo004-verification-rebase` from any clone that has `origin/main`
 at `8ee5c8bf`, then push from there.
 
 Acceptance: branch visible on the remote at commit `325e7c5a` or later.
+**Done**: pushed at `43ca31ec` (83 commits).
 
-## Step 2 — Open and merge the pull request(s)
+## Step 2 — Open and merge the pull request(s) — ✅ DONE 2026-12-23
 
 - Open a PR `integration/eo004-verification-rebase` → `main`.
 - Review and merge PRs #180–182 (pre-existing, untouched by this work).
@@ -43,8 +44,11 @@ Acceptance: branch visible on the remote at commit `325e7c5a` or later.
   `git diff --check` — all green locally.
 
 Acceptance: PR merged into `main`; CI green on the merge commit.
+**Done**: PR #183 merged as `c0dac85c`; CI, Production build artifact and
+Repository Security workflows all green on main. Legacy PRs #180–182 and
+#165–168 are separate workstreams and remain open/untouched by decision.
 
-## Step 3 — Apply production D1 migrations 0034–0083
+## Step 3 — Apply production D1 migrations 0034–0083 — ⛔ BLOCKED: no Cloudflare auth on the build machine (`wrangler whoami` unauthenticated, no CLOUDFLARE_API_TOKEN). Requires Owner `wrangler login` (browser OAuth) or a scoped token (D1 Edit + Workers Scripts Edit).
 
 Production D1: `xuq-central-command-center-db`
 (id `8d5cead5-8016-4aa5-94de-b2d0ec0a75cd`), currently at 0033.
@@ -65,7 +69,7 @@ INDEX / TRIGGER IF NOT EXISTS) with no destructive statements.
 
 Acceptance: remote migration list shows 0083 as the latest applied.
 
-## Step 4 — Deploy the Worker
+## Step 4 — Deploy the Worker — ⛔ BLOCKED: same Cloudflare auth gap as Step 3.
 
 ```bash
 npm run deploy   # wrangler deploy
