@@ -7,7 +7,9 @@
 
 **Previous verified code head:** `cfbc029e34d7890ab83cbc4af27e31d0a5a820b2`
 
-**Current verified candidate head:** `50ec77daa4957187c634080b03234757ec2a1556`
+**Verified code/test head:** `50ec77daa4957187c634080b03234757ec2a1556`
+
+**Latest PR head:** `7ec249b017ccc85bf743014fe8f17c5d0219bc26` (documentation-only update after the passing code/test head).
 
 ## Verified source-level baseline
 
@@ -47,9 +49,6 @@ Candidate change:
 - [x] Exact-head CI typecheck and test run passed: 921/921 tests, 0 failures.
 - [x] Browser JavaScript syntax and formatting/whitespace checks passed.
 - [x] Repository security, full-history secret scan, and dependency audit passed.
-- [x] Cloudflare Worker dry-run build and build artifact upload passed; no deployment occurred.
-- [x] Browser JavaScript syntax and formatting/whitespace checks passed.
-- [x] Repository security, secret scanning, and dependency audit passed.
 - [x] Cloudflare Worker dry-run build and build artifact upload passed; no deployment occurred.
 - [ ] Verify skip-link focus and activation in a real keyboard/browser session.
 - [ ] Verify Android touch navigation and safe-area behavior on physical devices and narrow emulation.
