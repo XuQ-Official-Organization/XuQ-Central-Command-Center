@@ -700,6 +700,7 @@ const loadIntegrations = async (append = false) => {
   loadInfraDeployments();
   loadReleaseReadiness();
   loadDeploymentHistory();
+  loadPostDeploymentAssessments();
   loadInfraHealth();
   loadInfraEnvironments();
   loadInfraCapacity();
@@ -5920,6 +5921,73 @@ $("#deployment-history-form").addEventListener("submit", async (event) => {
     notice.hidden = false;
     notice.textContent = error.message || "The deployment history entry could not be recorded.";
   } finally { button.disabled = false; }
+});
+const POST_DEPLOYMENT_ACTIONS = {
+  pending_review: [["healthy", "Mark healthy"], ["degraded", "Mark degraded"], ["incident", "Mark incident"]],
+  healthy: [["degraded", "Mark degraded"], ["incident", "Mark incident"], ["pending_review", "Reopen review"]],
+  degraded: [["healthy", "Mark healthy"], ["incident", "Mark incident"], ["pending_review", "Reopen review"]],
+  incident: [["healthy", "Mark healthy"], ["degraded", "Mark degraded"], ["pending_review", "Reopen review"]]
+};
+const loadPostDeploymentAssessments = async () => {
+  const notice = $("#post-deployment-assessment-notice"); const list = $("#post-deployment-assessment-list"); const summary = $("#post-deployment-assessment-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/post-deployment-assessments?limit=50");
+    const counts = data.counts || { total: 0, by_status: {}, follow_up_required: 0 };
+    const items = Array.isArray(data.assessments) ? data.assessments : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No post-deployment assessments recorded yet. Record the first assessment above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' assessment' + (counts.total === 1 ? "" : "s") + ' · ' + (counts.follow_up_required || 0) + ' needing follow-up</strong><small>pending ' + (counts.by_status.pending_review || 0) + ' · healthy ' + (counts.by_status.healthy || 0) + ' · degraded ' + (counts.by_status.degraded || 0) + ' · incident ' + (counts.by_status.incident || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.assessment_status || "pending_review");
+      const actions = (POST_DEPLOYMENT_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-post-deployment-status="' + escapeHtml(next) + '" data-post-deployment-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-post-deployment-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.release_ref || "")) + ' @ ' + escapeHtml(String(item.environment || "")) + (Number(item.follow_up_required) === 1 ? ' · FOLLOW-UP' : '') + '</strong><small>' + escapeHtml(status) + (item.findings ? ' · ' + escapeHtml(String(item.findings)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No post-deployment assessments recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The post-deployment assessment register could not be loaded.";
+  }
+};
+$("#post-deployment-assessment-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#post-deployment-assessment-notice");
+  button.disabled = true;
+  try {
+    await api("/api/post-deployment-assessments", { method: "POST", body: JSON.stringify({ release_ref: data.release_ref, environment: data.environment, findings: data.findings, follow_up_required: data.follow_up_required }) });
+    form.reset();
+    notice.hidden = true;
+    await loadPostDeploymentAssessments();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The assessment could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#post-deployment-assessment-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-post-deployment-status]");
+  const historyButton = event.target.closest("[data-post-deployment-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#post-deployment-assessment-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/post-deployment-assessments/" + encodeURIComponent(button.dataset.postDeploymentId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.postDeploymentStatus }) });
+      await loadPostDeploymentAssessments();
+    } else {
+      const data = await api("/api/post-deployment-assessments/" + encodeURIComponent(button.dataset.postDeploymentHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Assessment history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this assessment.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The assessment could not be updated.";
+    button.disabled = false;
+  }
 });
 const loadTechDebt = async () => {
   const notice = $("#tech-debt-notice"); const list = $("#tech-debt-list"); const summary = $("#tech-debt-summary");

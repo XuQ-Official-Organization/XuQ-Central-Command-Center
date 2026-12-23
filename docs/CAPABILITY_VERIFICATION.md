@@ -930,3 +930,13 @@ Matrix row #127 was already **Partial** (provider credential lifecycle APIs with
 - **Tests**: `tests/deployment-history.test.mjs` (5 tests); suite **854/854** node+bun, typecheck clean, citation audit 224/224.
 - **Runtime**: staging success 201 → production failed 201 → invalid outcome 400; latest-per-release correctly resolves to the newest entry (production failed).
 - **Matrix**: row #189 filled; counts synced to **214 Partial / 10 Unverified**.
+
+### #195 Post-Deployment Assessment — COMPLETE vertical slice (2026-12-22)
+
+- **Migration 0074**: owner-scoped `post_deployment_assessments` (assessment_status CHECK pending_review/healthy/degraded/incident, follow-up flag, findings bounds, identity-immutable trigger) + append-only `post_deployment_assessment_events`; full 74-migration chain validated.
+- **Service**: validated creation (release ref/environment/findings bounds, follow-up flag), owner-scoped register with status counts and follow-up totals, CAS lifecycle transitions with idempotent same-status no-ops, bounded event history. Automated assessment remains owner-gated — nothing evaluates anything automatically.
+- **Routes**: `GET/POST /api/post-deployment-assessments`, `PATCH /:id`, `GET /:id/events`; mutations operator-and-above per route policy. Form string follow-up flag normalized at the route.
+- **UI**: Post-deployment assessments block in the Integrations section (assessment form + register with lifecycle actions + history view), escaped rendering, bundle parity, browser syntax checked. Completes the Release and Deployment Management domain (#188–189, #195).
+- **Tests**: `tests/post-deployment-assessment.test.mjs` (6 tests); suite **860/860** node+bun, typecheck clean, citation audit 224/224.
+- **Runtime**: create 201 (follow-up flag 1) → PATCH incident 200 → invalid status 400; events `created` + `status_changed` in order; register follow-up total 1.
+- **Matrix**: row #195 filled; counts synced to **215 Partial / 9 Unverified**.

@@ -1166,6 +1166,20 @@
           <div id="deployment-history-summary" class="integration-summary"></div>
           <div id="deployment-history-list" class="integration-list"></div>
         </section>
+        <section class="integration-block" aria-labelledby="post-deployment-assessment-title">
+          <div class="integration-block-heading"><div><h3 id="post-deployment-assessment-title">Post-deployment assessments</h3><p>Record the judgment about a release deployment (pending review → healthy / degraded / incident) with findings and a follow-up flag. Complements the deployment history and post-release verification registers. Automated assessment remains owner-gated; nothing here evaluates anything automatically.</p></div></div>
+          <form id="post-deployment-assessment-form" class="agent-governance-form">
+            <h4>Record assessment</h4>
+            <label>Release reference<input name="release_ref" maxlength="120" required placeholder="e.g. release 2026-12"></label>
+            <label>Environment<input name="environment" maxlength="40" required placeholder="e.g. production"></label>
+            <label>Findings<input name="findings" maxlength="1000" placeholder="Optional observations"></label>
+            <label>Follow-up required<select name="follow_up_required"><option value="0" selected>No</option><option value="1">Yes</option></select></label>
+            <button class="secondary-button" type="submit">Record assessment</button>
+          </form>
+          <p id="post-deployment-assessment-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="post-deployment-assessment-summary" class="integration-summary"></div>
+          <div id="post-deployment-assessment-list" class="integration-list"></div>
+        </section>
         <section class="integration-block" aria-labelledby="infra-health-title">
           <div class="integration-block-heading"><div><h3 id="infra-health-title">Infrastructure health</h3><p>Record point-in-time health observations for discovered resources. The newest observation is the current state; history is retained append-only. Live provider-side probing remains owner-gated.</p></div></div>
           <form id="infra-health-form" class="agent-governance-form">

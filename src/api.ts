@@ -104,6 +104,8 @@ import { createReleaseReadinessCriterion, listReleaseReadiness, listReleaseReadi
 import type { ReleaseReadinessStatus, ReleaseReadinessCategory } from "./operations/release-readiness-service";
 import { recordReleaseDeployment, listReleaseDeploymentHistory } from "./operations/deployment-history-service";
 import type { DeploymentOutcome } from "./operations/deployment-history-service";
+import { createPostDeploymentAssessment, listPostDeploymentAssessments, listPostDeploymentAssessmentEvents, updatePostDeploymentAssessmentStatus } from "./operations/post-deployment-assessment-service";
+import type { PostDeploymentAssessmentStatus } from "./operations/post-deployment-assessment-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -4413,6 +4415,70 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         deployment_history_notes_invalid: "The notes must be 500 characters or fewer."
       };
       return json({ error: messages[code] ?? "The deployment history entry could not be recorded." }, 400);
+    }
+  }
+
+  // Post-Deployment Assessment (capability #195): owner-scoped register of
+  // the operator's judgment about a release deployment (pending_review →
+  // healthy/degraded/incident) with findings and a follow-up flag. Automated
+  // assessment remains owner-gated; nothing here evaluates anything
+  // automatically. Mutations are operator-and-above per the shared workspace
+  // route policy.
+  if (path === "/api/post-deployment-assessments" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as PostDeploymentAssessmentStatus | null;
+    try {
+      return json(await listPostDeploymentAssessments(env, ownerId, {
+        status: statusParam,
+        releaseRef: url.searchParams.get("release_ref"),
+        limit: Number(url.searchParams.get("limit") ?? 50)
+      }));
+    } catch {
+      return json({ error: "The post-deployment assessment register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/post-deployment-assessments" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid assessment is required." }, 400);
+    try {
+      const assessment = await createPostDeploymentAssessment(env, ownerId, actorSubject, {
+        releaseRef: cleanText(body.release_ref, 121),
+        environment: cleanText(body.environment, 41),
+        findings: cleanText(body.findings, 1001),
+        followUpRequired: body.follow_up_required === "1" || body.follow_up_required === 1 || body.follow_up_required === true
+      });
+      return json({ assessment }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        post_deployment_ref_invalid: "A release reference of 1–120 characters is required.",
+        post_deployment_environment_invalid: "An environment of 1–40 characters is required.",
+        post_deployment_findings_invalid: "The findings must be 1000 characters or fewer."
+      };
+      return json({ error: messages[code] ?? "The assessment could not be recorded." }, 400);
+    }
+  }
+  const postDeploymentAssessmentEventsMatch = path.match(/^\/api\/post-deployment-assessments\/([\w-]+)\/events$/);
+  if (postDeploymentAssessmentEventsMatch && request.method === "GET") {
+    const events = await listPostDeploymentAssessmentEvents(env, ownerId, postDeploymentAssessmentEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const postDeploymentAssessmentMatch = path.match(/^\/api\/post-deployment-assessments\/([\w-]+)$/);
+  if (postDeploymentAssessmentMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const assessment = await updatePostDeploymentAssessmentStatus(env, ownerId, actorSubject, postDeploymentAssessmentMatch[1]!, {
+        status: cleanText(body.status, 16) as PostDeploymentAssessmentStatus
+      });
+      if (!assessment) return json({ error: "Assessment not found." }, 404);
+      return json({ assessment });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        post_deployment_assessment_status_invalid: "Choose a supported assessment status.",
+        post_deployment_assessment_update_conflict: "The assessment changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The assessment could not be updated." }, code === "post_deployment_assessment_update_conflict" ? 409 : 400);
     }
   }
 
