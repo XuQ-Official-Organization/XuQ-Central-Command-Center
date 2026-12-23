@@ -5,6 +5,8 @@
 **Branch:** `frontend/phase2-keyboard-accessibility`  
 **Scope:** Frontend only.
 
+**Latest verified candidate head:** `cfbc029e34d7890ab83cbc4af27e31d0a5a820b2`
+
 ## Verified source-level baseline
 
 - 23 distinct `data-view` destinations are present in the static HTML.
@@ -32,11 +34,16 @@ Candidate change:
 
 - `public/index.html`
 - `public/styles.css`
+- `src/assets/styles.css.txt` (kept byte-for-byte synchronized)
 - `tests/frontend-keyboard-accessibility.test.mjs`
+- `docs/PHASE2_KEYBOARD_ACCESSIBILITY.md`
 
 ## Remaining acceptance work
 
-- [ ] Run the exact-head `npm test` and `npm run typecheck` checks in CI.
+- [x] Exact-head CI typecheck and test run passed: 919/919 tests, 0 failures.
+- [x] Browser JavaScript syntax and formatting/whitespace checks passed.
+- [x] Repository security, secret scanning, and dependency audit passed.
+- [x] Cloudflare Worker dry-run build and build artifact upload passed; no deployment occurred.
 - [ ] Verify skip-link focus and activation in a real keyboard/browser session.
 - [ ] Verify Android touch navigation and safe-area behavior on physical devices and narrow emulation.
 - [ ] Test all 23 views while authenticated, including loading, empty, error, and unauthorized states.
