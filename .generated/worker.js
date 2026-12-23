@@ -7148,6 +7148,3430 @@ async function completeAccessReview(env, ownerId, actorSubject, reviewId) {
 }
 __name(completeAccessReview, "completeAccessReview");
 
+// src/operations/tech-debt-service.ts
+var TECH_DEBT_SEVERITIES = /* @__PURE__ */ new Set(["low", "medium", "high", "critical"]);
+var TECH_DEBT_STATUSES = /* @__PURE__ */ new Set(["open", "accepted", "mitigated", "resolved"]);
+var emptyStatusCounts = /* @__PURE__ */ __name(() => ({ open: 0, accepted: 0, mitigated: 0, resolved: 0 }), "emptyStatusCounts");
+var emptySeverityCounts = /* @__PURE__ */ __name(() => ({ low: 0, medium: 0, high: 0, critical: 0 }), "emptySeverityCounts");
+async function createTechDebtItem(env, ownerId, actorId, input) {
+  const title = input.title.trim();
+  const area = (input.area ?? "").trim();
+  const description = (input.description ?? "").trim();
+  const sourceRef = (input.sourceRef ?? "").trim();
+  const severity = input.severity ?? "medium";
+  if (title.length < 1 || title.length > 160) throw new Error("tech_debt_title_invalid");
+  if (area.length > 80) throw new Error("tech_debt_area_invalid");
+  if (description.length > 4e3) throw new Error("tech_debt_description_invalid");
+  if (sourceRef.length > 240) throw new Error("tech_debt_source_invalid");
+  if (!TECH_DEBT_SEVERITIES.has(severity)) throw new Error("tech_debt_severity_invalid");
+  const id = crypto.randomUUID();
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO tech_debt_items (id, owner_id, title, area, severity, status, description, source_ref, created_by, updated_by) VALUES (?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)"
+    ).bind(id, ownerId, title, area, severity, description, sourceRef, actorId, actorId),
+    env.DB.prepare(
+      "INSERT INTO tech_debt_events (id, owner_id, item_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'tech_debt.created', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, id, actorId, JSON.stringify({ title, area, severity }))
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("tech_debt_create_failed");
+  const item = await env.DB.prepare("SELECT * FROM tech_debt_items WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
+  if (!item) throw new Error("tech_debt_create_failed");
+  return item;
+}
+__name(createTechDebtItem, "createTechDebtItem");
+async function listTechDebtOverview(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 50;
+  const where = ["owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.status && TECH_DEBT_STATUSES.has(filters.status)) {
+    where.push("status = ?");
+    bindings.push(filters.status);
+  }
+  if (filters.severity && TECH_DEBT_SEVERITIES.has(filters.severity)) {
+    where.push("severity = ?");
+    bindings.push(filters.severity);
+  }
+  const [items, totals] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, title, area, severity, status, description, source_ref, created_by, updated_by, created_at, updated_at FROM tech_debt_items WHERE " + where.join(" AND ") + " ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, created_at DESC, id DESC LIMIT ?"
+    ).bind(...bindings, limit).all(),
+    env.DB.prepare(
+      "SELECT status, severity, COUNT(*) AS count FROM tech_debt_items WHERE owner_id = ? GROUP BY status, severity"
+    ).bind(ownerId).all()
+  ]);
+  const byStatus = emptyStatusCounts();
+  const bySeverity = emptySeverityCounts();
+  let total = 0;
+  let openCritical = 0;
+  for (const row of totals.results) {
+    const count2 = Number(row.count ?? 0);
+    total += count2;
+    if (TECH_DEBT_STATUSES.has(row.status)) byStatus[row.status] += count2;
+    if (TECH_DEBT_SEVERITIES.has(row.severity)) bySeverity[row.severity] += count2;
+    if (row.severity === "critical" && row.status === "open") openCritical += count2;
+  }
+  return {
+    items: items.results,
+    counts: { total, by_status: byStatus, by_severity: bySeverity, open_critical: openCritical }
+  };
+}
+__name(listTechDebtOverview, "listTechDebtOverview");
+async function updateTechDebtItemStatus(env, ownerId, actorId, itemId, input) {
+  const note = (input.note ?? "").trim();
+  if (note.length > 500) throw new Error("tech_debt_note_invalid");
+  if (!TECH_DEBT_STATUSES.has(input.status)) throw new Error("tech_debt_status_invalid");
+  const current = await env.DB.prepare("SELECT id, status FROM tech_debt_items WHERE id = ? AND owner_id = ?").bind(itemId, ownerId).first();
+  if (!current) return null;
+  if (current.status === input.status) return await env.DB.prepare("SELECT * FROM tech_debt_items WHERE id = ? AND owner_id = ?").bind(itemId, ownerId).first();
+  const update = env.DB.prepare(
+    "UPDATE tech_debt_items SET status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?"
+  ).bind(input.status, actorId, itemId, ownerId, current.status);
+  const event = env.DB.prepare(
+    "INSERT INTO tech_debt_events (id, owner_id, item_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'tech_debt.status_changed', ? WHERE changes() = 1"
+  ).bind(crypto.randomUUID(), ownerId, itemId, actorId, JSON.stringify({ from: current.status, to: input.status, note }));
+  const results = await env.DB.batch([update, event]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("tech_debt_update_conflict");
+  return await env.DB.prepare("SELECT * FROM tech_debt_items WHERE id = ? AND owner_id = ?").bind(itemId, ownerId).first();
+}
+__name(updateTechDebtItemStatus, "updateTechDebtItemStatus");
+async function listTechDebtEvents(env, ownerId, itemId, limit = 50) {
+  const bounded = Number.isSafeInteger(limit) ? Math.min(Math.max(Number(limit), 1), 200) : 50;
+  const result = await env.DB.prepare(
+    "SELECT id, item_id, actor_id, event_type, details_json, created_at FROM tech_debt_events WHERE owner_id = ? AND item_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+  ).bind(ownerId, itemId, bounded).all();
+  return result.results;
+}
+__name(listTechDebtEvents, "listTechDebtEvents");
+
+// src/operations/infrastructure-dependency-service.ts
+var INFRASTRUCTURE_DEPENDENCY_TYPES = /* @__PURE__ */ new Set(["depends_on", "binds", "serves", "routes_to"]);
+var NODE_LIMIT = 500;
+var EDGE_LIMIT = 2e3;
+async function addInfrastructureDependency(env, ownerId, actorId, input) {
+  const note = (input.note ?? "").trim();
+  const dependencyType = input.dependencyType ?? "depends_on";
+  if (!input.sourceResourceId || input.sourceResourceId.length > 128) throw new Error("infra_dependency_source_invalid");
+  if (!input.targetResourceId || input.targetResourceId.length > 128) throw new Error("infra_dependency_target_invalid");
+  if (input.sourceResourceId === input.targetResourceId) throw new Error("infra_dependency_self_reference");
+  if (note.length > 500) throw new Error("infra_dependency_note_invalid");
+  if (!INFRASTRUCTURE_DEPENDENCY_TYPES.has(dependencyType)) throw new Error("infra_dependency_type_invalid");
+  const resources = await env.DB.prepare(
+    "SELECT id FROM resource_inventory WHERE owner_id = ? AND id IN (?, ?)"
+  ).bind(ownerId, input.sourceResourceId, input.targetResourceId).all();
+  if (resources.results.length !== 2) throw new Error("infra_dependency_resource_not_found");
+  const edges = await env.DB.prepare(
+    "SELECT id, source_resource_id, target_resource_id FROM infrastructure_dependencies WHERE owner_id = ? LIMIT ?"
+  ).bind(ownerId, EDGE_LIMIT).all();
+  if (edges.results.length >= EDGE_LIMIT) throw new Error("infra_dependency_graph_too_large");
+  const adjacency = /* @__PURE__ */ new Map();
+  for (const edge of edges.results) {
+    const list = adjacency.get(edge.source_resource_id) ?? [];
+    list.push(edge.target_resource_id);
+    adjacency.set(edge.source_resource_id, list);
+  }
+  const seen = /* @__PURE__ */ new Set([input.targetResourceId]);
+  const queue = [input.targetResourceId];
+  while (queue.length) {
+    const current = queue.shift();
+    if (current === input.sourceResourceId) throw new Error("infra_dependency_cycle");
+    for (const next of adjacency.get(current) ?? []) {
+      if (!seen.has(next)) {
+        seen.add(next);
+        queue.push(next);
+      }
+    }
+  }
+  const existing = await env.DB.prepare(
+    "SELECT id FROM infrastructure_dependencies WHERE owner_id = ? AND source_resource_id = ? AND target_resource_id = ? AND dependency_type = ?"
+  ).bind(ownerId, input.sourceResourceId, input.targetResourceId, dependencyType).first();
+  if (existing) throw new Error("infra_dependency_duplicate");
+  const id = crypto.randomUUID();
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO infrastructure_dependencies (id, owner_id, source_resource_id, target_resource_id, dependency_type, note, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)"
+    ).bind(id, ownerId, input.sourceResourceId, input.targetResourceId, dependencyType, note, actorId),
+    env.DB.prepare(
+      "INSERT INTO infrastructure_dependency_events (id, owner_id, dependency_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'infrastructure_dependency.created', ? WHERE changes() = 1"
+    ).bind(
+      crypto.randomUUID(),
+      ownerId,
+      id,
+      actorId,
+      JSON.stringify({ source_resource_id: input.sourceResourceId, target_resource_id: input.targetResourceId, dependency_type: dependencyType, note })
+    )
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("infra_dependency_create_failed");
+  const dependency = await env.DB.prepare("SELECT * FROM infrastructure_dependencies WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
+  if (!dependency) throw new Error("infra_dependency_create_failed");
+  return dependency;
+}
+__name(addInfrastructureDependency, "addInfrastructureDependency");
+async function removeInfrastructureDependency(env, ownerId, actorId, dependencyId) {
+  const current = await env.DB.prepare("SELECT id FROM infrastructure_dependencies WHERE id = ? AND owner_id = ?").bind(dependencyId, ownerId).first();
+  if (!current) return false;
+  const statements = [
+    env.DB.prepare("DELETE FROM infrastructure_dependencies WHERE id = ? AND owner_id = ?").bind(dependencyId, ownerId),
+    env.DB.prepare(
+      "INSERT INTO infrastructure_dependency_events (id, owner_id, dependency_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'infrastructure_dependency.removed', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, dependencyId, actorId, JSON.stringify({ dependency_id: dependencyId }))
+  ];
+  const results = await env.DB.batch(statements);
+  return (results[0]?.meta?.changes ?? 0) === 1;
+}
+__name(removeInfrastructureDependency, "removeInfrastructureDependency");
+async function getInfrastructureDependencyGraph(env, ownerId) {
+  const [nodes, edges] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, provider_key, resource_type, external_resource_id, display_name, status FROM resource_inventory WHERE owner_id = ? ORDER BY provider_key, display_name LIMIT ?"
+    ).bind(ownerId, NODE_LIMIT).all(),
+    env.DB.prepare(
+      "SELECT d.id, d.source_resource_id, d.target_resource_id, d.dependency_type, d.note, d.created_by, d.created_at, s.display_name AS source_name, s.resource_type AS source_type, t.display_name AS target_name, t.resource_type AS target_type FROM infrastructure_dependencies d JOIN resource_inventory s ON s.id = d.source_resource_id AND s.owner_id = d.owner_id JOIN resource_inventory t ON t.id = d.target_resource_id AND t.owner_id = d.owner_id WHERE d.owner_id = ? ORDER BY d.created_at DESC, d.id DESC LIMIT ?"
+    ).bind(ownerId, EDGE_LIMIT).all()
+  ]);
+  return {
+    nodes: nodes.results,
+    edges: edges.results,
+    counts: { nodes: nodes.results.length, edges: edges.results.length },
+    truncated: nodes.results.length >= NODE_LIMIT || edges.results.length >= EDGE_LIMIT
+  };
+}
+__name(getInfrastructureDependencyGraph, "getInfrastructureDependencyGraph");
+async function listInfrastructureDependencyEvents(env, ownerId, dependencyId, limit = 50) {
+  const bounded = Number.isSafeInteger(limit) ? Math.min(Math.max(Number(limit), 1), 200) : 50;
+  const result = await env.DB.prepare(
+    "SELECT id, dependency_id, actor_id, event_type, details_json, created_at FROM infrastructure_dependency_events WHERE owner_id = ? AND dependency_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+  ).bind(ownerId, dependencyId, bounded).all();
+  return result.results;
+}
+__name(listInfrastructureDependencyEvents, "listInfrastructureDependencyEvents");
+
+// src/operations/configuration-drift-service.ts
+var canonicalize = /* @__PURE__ */ __name((value) => {
+  if (Array.isArray(value)) return value.map(canonicalize);
+  if (value && typeof value === "object") {
+    const out = {};
+    for (const key of Object.keys(value).sort()) {
+      out[key] = canonicalize(value[key]);
+    }
+    return out;
+  }
+  return value;
+}, "canonicalize");
+var stableJson = /* @__PURE__ */ __name((value) => JSON.stringify(canonicalize(value)), "stableJson");
+var isPlainObject = /* @__PURE__ */ __name((value) => Boolean(value) && typeof value === "object" && !Array.isArray(value), "isPlainObject");
+async function recordInfrastructureBaseline(env, ownerId, actorId, input) {
+  if (!input.resourceId || input.resourceId.length > 128) throw new Error("config_baseline_resource_invalid");
+  const resource = await env.DB.prepare("SELECT id FROM resource_inventory WHERE id = ? AND owner_id = ?").bind(input.resourceId, ownerId).first();
+  if (!resource) throw new Error("config_baseline_resource_not_found");
+  if (!isPlainObject(input.config)) throw new Error("config_baseline_payload_invalid");
+  const serialized = stableJson(input.config);
+  if (new TextEncoder().encode(serialized).byteLength > 8192) throw new Error("config_baseline_too_large");
+  const id = crypto.randomUUID();
+  const result = await env.DB.prepare(
+    "INSERT INTO infrastructure_config_baselines (id, owner_id, resource_id, config_json, recorded_by) VALUES (?, ?, ?, ?, ?)"
+  ).bind(id, ownerId, input.resourceId, serialized, actorId).run();
+  if ((result.meta?.changes ?? 0) !== 1) throw new Error("config_baseline_record_failed");
+  return await env.DB.prepare(
+    "SELECT id, resource_id, config_json, recorded_by, recorded_at FROM infrastructure_config_baselines WHERE id = ? AND owner_id = ?"
+  ).bind(id, ownerId).first() ?? { id };
+}
+__name(recordInfrastructureBaseline, "recordInfrastructureBaseline");
+var parseConfig = /* @__PURE__ */ __name((value) => {
+  try {
+    const parsed = JSON.parse(String(value ?? "{}"));
+    return isPlainObject(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}, "parseConfig");
+async function getInfrastructureDriftReport(env, ownerId, resourceId) {
+  const empty = {
+    state: "unavailable_evidence",
+    resource_id: resourceId,
+    observation_count: 0,
+    baseline_recorded_at: null,
+    current_recorded_at: null,
+    changed: [],
+    added: [],
+    removed: []
+  };
+  if (!resourceId || resourceId.length > 128) return { ...empty, state: "unavailable_evidence" };
+  const observations = await env.DB.prepare(
+    "SELECT config_json, recorded_at FROM infrastructure_config_baselines WHERE owner_id = ? AND resource_id = ? ORDER BY recorded_at DESC, id DESC LIMIT 2"
+  ).bind(ownerId, resourceId).all();
+  const rows = observations.results;
+  if (rows.length === 0) return empty;
+  if (rows.length === 1) {
+    return {
+      state: "insufficient_observations",
+      resource_id: resourceId,
+      observation_count: 1,
+      baseline_recorded_at: null,
+      current_recorded_at: rows[0].recorded_at,
+      changed: [],
+      added: [],
+      removed: []
+    };
+  }
+  const current = parseConfig(rows[0].config_json);
+  const baseline = parseConfig(rows[1].config_json);
+  const changed = [];
+  const added = [];
+  const removed = [];
+  for (const key of Object.keys(current).sort()) {
+    if (Object.hasOwn(baseline, key)) {
+      if (stableJson(baseline[key]) !== stableJson(current[key])) {
+        changed.push({ key, baseline: baseline[key], current: current[key] });
+      }
+    } else {
+      added.push({ key, current: current[key] });
+    }
+  }
+  for (const key of Object.keys(baseline).sort()) {
+    if (!Object.hasOwn(current, key)) removed.push({ key, baseline: baseline[key] });
+  }
+  const hasDrift = changed.length + added.length + removed.length > 0;
+  return {
+    state: hasDrift ? "drift_detected" : "no_drift_detected",
+    resource_id: resourceId,
+    observation_count: rows.length,
+    baseline_recorded_at: rows[1].recorded_at,
+    current_recorded_at: rows[0].recorded_at,
+    changed,
+    added,
+    removed
+  };
+}
+__name(getInfrastructureDriftReport, "getInfrastructureDriftReport");
+
+// src/operations/infrastructure-deployment-service.ts
+var INFRASTRUCTURE_DEPLOYMENT_STATUSES = /* @__PURE__ */ new Set(["planned", "in_progress", "succeeded", "failed", "rolled_back"]);
+var emptyStatusCounts2 = /* @__PURE__ */ __name(() => ({ planned: 0, in_progress: 0, succeeded: 0, failed: 0, rolled_back: 0 }), "emptyStatusCounts");
+async function createInfrastructureDeployment(env, ownerId, actorId, input) {
+  const versionRef = (input.versionRef ?? "").trim();
+  const notes = (input.notes ?? "").trim();
+  if (!input.resourceId || input.resourceId.length > 128) throw new Error("infra_deployment_resource_invalid");
+  if (versionRef.length < 1 || versionRef.length > 160) throw new Error("infra_deployment_version_invalid");
+  if (notes.length > 500) throw new Error("infra_deployment_notes_invalid");
+  const resource = await env.DB.prepare("SELECT id FROM resource_inventory WHERE id = ? AND owner_id = ?").bind(input.resourceId, ownerId).first();
+  if (!resource) throw new Error("infra_deployment_resource_not_found");
+  const id = crypto.randomUUID();
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO infrastructure_deployments (id, owner_id, resource_id, version_ref, status, notes, created_by, updated_by) VALUES (?, ?, ?, ?, 'planned', ?, ?, ?)"
+    ).bind(id, ownerId, input.resourceId, versionRef, notes, actorId, actorId),
+    env.DB.prepare(
+      "INSERT INTO infrastructure_deployment_events (id, owner_id, deployment_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'infrastructure_deployment.created', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, id, actorId, JSON.stringify({ resource_id: input.resourceId, version_ref: versionRef, notes }))
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("infra_deployment_create_failed");
+  const deployment = await env.DB.prepare("SELECT * FROM infrastructure_deployments WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
+  if (!deployment) throw new Error("infra_deployment_create_failed");
+  return deployment;
+}
+__name(createInfrastructureDeployment, "createInfrastructureDeployment");
+async function listInfrastructureDeployments(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 50;
+  const where = ["d.owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.resourceId) {
+    where.push("d.resource_id = ?");
+    bindings.push(filters.resourceId);
+  }
+  if (filters.status && INFRASTRUCTURE_DEPLOYMENT_STATUSES.has(filters.status)) {
+    where.push("d.status = ?");
+    bindings.push(filters.status);
+  }
+  const [deployments, totals] = await Promise.all([
+    env.DB.prepare(
+      "SELECT d.id, d.resource_id, d.version_ref, d.status, d.notes, d.created_by, d.updated_by, d.created_at, d.updated_at, r.display_name AS resource_name, r.resource_type AS resource_type FROM infrastructure_deployments d JOIN resource_inventory r ON r.id = d.resource_id AND r.owner_id = d.owner_id WHERE " + where.join(" AND ") + " ORDER BY d.created_at DESC, d.id DESC LIMIT ?"
+    ).bind(...bindings, limit).all(),
+    env.DB.prepare("SELECT status, COUNT(*) AS count FROM infrastructure_deployments WHERE owner_id = ? GROUP BY status").bind(ownerId).all()
+  ]);
+  const byStatus = emptyStatusCounts2();
+  let total = 0;
+  for (const row of totals.results) {
+    const count2 = Number(row.count ?? 0);
+    total += count2;
+    if (INFRASTRUCTURE_DEPLOYMENT_STATUSES.has(row.status)) {
+      byStatus[row.status] += count2;
+    }
+  }
+  return { deployments: deployments.results, counts: { total, by_status: byStatus } };
+}
+__name(listInfrastructureDeployments, "listInfrastructureDeployments");
+async function updateInfrastructureDeploymentStatus(env, ownerId, actorId, deploymentId, input) {
+  const notes = (input.notes ?? "").trim();
+  if (notes.length > 500) throw new Error("infra_deployment_notes_invalid");
+  if (!INFRASTRUCTURE_DEPLOYMENT_STATUSES.has(input.status)) throw new Error("infra_deployment_status_invalid");
+  const current = await env.DB.prepare("SELECT id, status FROM infrastructure_deployments WHERE id = ? AND owner_id = ?").bind(deploymentId, ownerId).first();
+  if (!current) return null;
+  if (current.status === input.status && notes === "") {
+    return await env.DB.prepare("SELECT * FROM infrastructure_deployments WHERE id = ? AND owner_id = ?").bind(deploymentId, ownerId).first();
+  }
+  const update = env.DB.prepare(
+    "UPDATE infrastructure_deployments SET status = ?, notes = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?"
+  ).bind(input.status, notes, actorId, deploymentId, ownerId, current.status);
+  const event = env.DB.prepare(
+    "INSERT INTO infrastructure_deployment_events (id, owner_id, deployment_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'infrastructure_deployment.status_changed', ? WHERE changes() = 1"
+  ).bind(crypto.randomUUID(), ownerId, deploymentId, actorId, JSON.stringify({ from: current.status, to: input.status, notes }));
+  const results = await env.DB.batch([update, event]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("infra_deployment_update_conflict");
+  return await env.DB.prepare("SELECT * FROM infrastructure_deployments WHERE id = ? AND owner_id = ?").bind(deploymentId, ownerId).first();
+}
+__name(updateInfrastructureDeploymentStatus, "updateInfrastructureDeploymentStatus");
+async function listInfrastructureDeploymentEvents(env, ownerId, deploymentId, limit = 50) {
+  const bounded = Number.isSafeInteger(limit) ? Math.min(Math.max(Number(limit), 1), 200) : 50;
+  const result = await env.DB.prepare(
+    "SELECT id, deployment_id, actor_id, event_type, details_json, created_at FROM infrastructure_deployment_events WHERE owner_id = ? AND deployment_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+  ).bind(ownerId, deploymentId, bounded).all();
+  return result.results;
+}
+__name(listInfrastructureDeploymentEvents, "listInfrastructureDeploymentEvents");
+
+// src/operations/infrastructure-health-service.ts
+var INFRASTRUCTURE_HEALTH_STATES = /* @__PURE__ */ new Set(["healthy", "degraded", "down", "unknown", "attention"]);
+var emptyStateCounts = /* @__PURE__ */ __name(() => ({ healthy: 0, degraded: 0, down: 0, unknown: 0, attention: 0 }), "emptyStateCounts");
+async function recordInfrastructureHealthObservation(env, ownerId, actorId, input) {
+  if (!input.resourceId || input.resourceId.length > 128) throw new Error("infra_health_resource_invalid");
+  if (!INFRASTRUCTURE_HEALTH_STATES.has(input.state)) throw new Error("infra_health_state_invalid");
+  const details = input.details && typeof input.details === "object" && !Array.isArray(input.details) ? input.details : {};
+  const serialized = JSON.stringify(details);
+  if (new TextEncoder().encode(serialized).byteLength > 2048) throw new Error("infra_health_details_too_large");
+  const resource = await env.DB.prepare("SELECT id FROM resource_inventory WHERE id = ? AND owner_id = ?").bind(input.resourceId, ownerId).first();
+  if (!resource) throw new Error("infra_health_resource_not_found");
+  const id = crypto.randomUUID();
+  const result = await env.DB.prepare(
+    "INSERT INTO infrastructure_health_observations (id, owner_id, resource_id, state, details_json, recorded_by) VALUES (?, ?, ?, ?, ?, ?)"
+  ).bind(id, ownerId, input.resourceId, input.state, serialized, actorId).run();
+  if ((result.meta?.changes ?? 0) !== 1) throw new Error("infra_health_record_failed");
+  return await env.DB.prepare(
+    "SELECT id, resource_id, state, details_json, recorded_by, recorded_at FROM infrastructure_health_observations WHERE id = ? AND owner_id = ?"
+  ).bind(id, ownerId).first() ?? { id };
+}
+__name(recordInfrastructureHealthObservation, "recordInfrastructureHealthObservation");
+async function getInfrastructureHealthOverview(env, ownerId) {
+  const [latest, totals] = await Promise.all([
+    env.DB.prepare(
+      "SELECT o.resource_id, o.state AS current_state, o.recorded_at, o.details_json, r.display_name, r.resource_type, r.provider_key FROM infrastructure_health_observations o JOIN resource_inventory r ON r.id = o.resource_id AND r.owner_id = o.owner_id WHERE o.owner_id = ? AND o.recorded_at = (SELECT MAX(o2.recorded_at) FROM infrastructure_health_observations o2 WHERE o2.owner_id = o.owner_id AND o2.resource_id = o.resource_id) ORDER BY o.recorded_at DESC, o.resource_id LIMIT 200"
+    ).bind(ownerId).all(),
+    env.DB.prepare(
+      "SELECT (SELECT COUNT(*) FROM infrastructure_health_observations WHERE owner_id = ?) AS total_observations"
+    ).bind(ownerId).first()
+  ]);
+  const byState = emptyStateCounts();
+  const seen = /* @__PURE__ */ new Set();
+  const resources = [];
+  for (const row of latest.results) {
+    const key = String(row.resource_id);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (INFRASTRUCTURE_HEALTH_STATES.has(row.current_state)) {
+      byState[row.current_state] += 1;
+    }
+    resources.push(row);
+  }
+  return {
+    resources,
+    counts: {
+      resources_observed: resources.length,
+      by_state: byState,
+      total_observations: Number(totals?.total_observations ?? 0)
+    }
+  };
+}
+__name(getInfrastructureHealthOverview, "getInfrastructureHealthOverview");
+async function listInfrastructureHealthHistory(env, ownerId, resourceId, limit = 50) {
+  if (!resourceId || resourceId.length > 128) return [];
+  const bounded = Number.isSafeInteger(limit) ? Math.min(Math.max(Number(limit), 1), 200) : 50;
+  const result = await env.DB.prepare(
+    "SELECT id, resource_id, state, details_json, recorded_by, recorded_at FROM infrastructure_health_observations WHERE owner_id = ? AND resource_id = ? ORDER BY recorded_at DESC, id DESC LIMIT ?"
+  ).bind(ownerId, resourceId, bounded).all();
+  return result.results;
+}
+__name(listInfrastructureHealthHistory, "listInfrastructureHealthHistory");
+
+// src/operations/environment-service.ts
+var ENVIRONMENT_TYPES = /* @__PURE__ */ new Set(["production", "staging", "development", "administration", "documentation", "other"]);
+var ENVIRONMENT_STATUSES = /* @__PURE__ */ new Set(["active", "inactive", "archived"]);
+var emptyStatusCounts3 = /* @__PURE__ */ __name(() => ({ active: 0, inactive: 0, archived: 0 }), "emptyStatusCounts");
+async function createInfrastructureEnvironment(env, ownerId, actorId, input) {
+  const name = (input.name ?? "").trim();
+  const description = (input.description ?? "").trim();
+  const environmentType = input.environmentType ?? "development";
+  if (name.length < 1 || name.length > 80) throw new Error("environment_name_invalid");
+  if (description.length > 500) throw new Error("environment_description_invalid");
+  if (!ENVIRONMENT_TYPES.has(environmentType)) throw new Error("environment_type_invalid");
+  const duplicate = await env.DB.prepare(
+    "SELECT id FROM infrastructure_environments WHERE owner_id = ? AND name = ?"
+  ).bind(ownerId, name).first();
+  if (duplicate) throw new Error("environment_duplicate");
+  const id = crypto.randomUUID();
+  const result = await env.DB.prepare(
+    "INSERT INTO infrastructure_environments (id, owner_id, name, environment_type, status, description, created_by, updated_by) VALUES (?, ?, ?, ?, 'active', ?, ?, ?)"
+  ).bind(id, ownerId, name, environmentType, description, actorId, actorId).run();
+  if ((result.meta?.changes ?? 0) !== 1) throw new Error("environment_create_failed");
+  return await env.DB.prepare(
+    "SELECT * FROM infrastructure_environments WHERE id = ? AND owner_id = ?"
+  ).bind(id, ownerId).first() ?? { id };
+}
+__name(createInfrastructureEnvironment, "createInfrastructureEnvironment");
+async function listInfrastructureEnvironments(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 100;
+  const where = ["owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.status && ENVIRONMENT_STATUSES.has(filters.status)) {
+    where.push("status = ?");
+    bindings.push(filters.status);
+  }
+  const [environments, totals] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, name, environment_type, status, description, created_by, updated_by, created_at, updated_at FROM infrastructure_environments WHERE " + where.join(" AND ") + " ORDER BY status, name LIMIT ?"
+    ).bind(...bindings, limit).all(),
+    env.DB.prepare("SELECT status, environment_type, COUNT(*) AS count FROM infrastructure_environments WHERE owner_id = ? GROUP BY status, environment_type").bind(ownerId).all()
+  ]);
+  const byStatus = emptyStatusCounts3();
+  const byType = {};
+  let total = 0;
+  for (const row of totals.results) {
+    const count2 = Number(row.count ?? 0);
+    total += count2;
+    if (ENVIRONMENT_STATUSES.has(row.status)) byStatus[row.status] += count2;
+    byType[row.environment_type] = (byType[row.environment_type] ?? 0) + count2;
+  }
+  return { environments: environments.results, counts: { total, by_status: byStatus, by_type: byType } };
+}
+__name(listInfrastructureEnvironments, "listInfrastructureEnvironments");
+async function updateInfrastructureEnvironment(env, ownerId, actorId, environmentId, input) {
+  if (input.status !== void 0 && !ENVIRONMENT_STATUSES.has(input.status)) throw new Error("environment_status_invalid");
+  const description = input.description === void 0 ? void 0 : (input.description ?? "").trim();
+  if (description !== void 0 && description.length > 500) throw new Error("environment_description_invalid");
+  const current = await env.DB.prepare("SELECT id, status, description FROM infrastructure_environments WHERE id = ? AND owner_id = ?").bind(environmentId, ownerId).first();
+  if (!current) return null;
+  const nextStatus = input.status ?? current.status;
+  const nextDescription = description ?? current.description;
+  if (nextStatus === current.status && nextDescription === current.description) {
+    return await env.DB.prepare("SELECT * FROM infrastructure_environments WHERE id = ? AND owner_id = ?").bind(environmentId, ownerId).first();
+  }
+  const update = env.DB.prepare(
+    "UPDATE infrastructure_environments SET status = ?, description = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?"
+  ).bind(nextStatus, nextDescription, actorId, environmentId, ownerId, current.status);
+  const result = await update.run();
+  if ((result.meta?.changes ?? 0) !== 1) throw new Error("environment_update_conflict");
+  return await env.DB.prepare("SELECT * FROM infrastructure_environments WHERE id = ? AND owner_id = ?").bind(environmentId, ownerId).first();
+}
+__name(updateInfrastructureEnvironment, "updateInfrastructureEnvironment");
+
+// src/operations/capacity-service.ts
+var CAPACITY_STATES = /* @__PURE__ */ new Set(["ok", "warning", "critical", "unknown"]);
+var CAPACITY_THRESHOLD_PERCENT = 90;
+var emptyStateCounts2 = /* @__PURE__ */ __name(() => ({ ok: 0, warning: 0, critical: 0, unknown: 0 }), "emptyStateCounts");
+var deriveUtilization = /* @__PURE__ */ __name((used, total) => {
+  const usedNum = Number(used);
+  const totalNum = Number(total);
+  if (!Number.isFinite(usedNum) || total === null || total === void 0 || !Number.isFinite(totalNum) || totalNum <= 0) {
+    return { utilization_percent: null, above_threshold: false };
+  }
+  const percent = Math.round(usedNum / totalNum * 1e3) / 10;
+  return { utilization_percent: percent, above_threshold: percent >= CAPACITY_THRESHOLD_PERCENT };
+}, "deriveUtilization");
+async function recordInfrastructureCapacityObservation(env, ownerId, actorId, input) {
+  if (!input.resourceId || input.resourceId.length > 128) throw new Error("capacity_resource_invalid");
+  const metricKey = (input.metricKey ?? "").trim();
+  if (metricKey.length < 1 || metricKey.length > 80) throw new Error("capacity_metric_invalid");
+  const used = Number(input.usedValue);
+  if (!Number.isFinite(used) || used < 0) throw new Error("capacity_used_invalid");
+  let total = null;
+  if (input.totalValue !== null && input.totalValue !== void 0) {
+    total = Number(input.totalValue);
+    if (!Number.isFinite(total) || total <= 0) throw new Error("capacity_total_invalid");
+  }
+  const unit = (input.unit ?? "").trim();
+  if (unit.length > 40) throw new Error("capacity_unit_invalid");
+  const state = input.state ?? "unknown";
+  if (!CAPACITY_STATES.has(state)) throw new Error("capacity_state_invalid");
+  const resource = await env.DB.prepare("SELECT id FROM resource_inventory WHERE id = ? AND owner_id = ?").bind(input.resourceId, ownerId).first();
+  if (!resource) throw new Error("capacity_resource_not_found");
+  const id = crypto.randomUUID();
+  const result = await env.DB.prepare(
+    "INSERT INTO infrastructure_capacity_observations (id, owner_id, resource_id, metric_key, used_value, total_value, unit, state, recorded_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+  ).bind(id, ownerId, input.resourceId, metricKey, used, total, unit, state, actorId).run();
+  if ((result.meta?.changes ?? 0) !== 1) throw new Error("capacity_record_failed");
+  const row = await env.DB.prepare(
+    "SELECT id, resource_id, metric_key, used_value, total_value, unit, state, recorded_by, recorded_at FROM infrastructure_capacity_observations WHERE id = ? AND owner_id = ?"
+  ).bind(id, ownerId).first();
+  if (!row) throw new Error("capacity_record_failed");
+  return { ...row, ...deriveUtilization(row.used_value, row.total_value) };
+}
+__name(recordInfrastructureCapacityObservation, "recordInfrastructureCapacityObservation");
+async function getInfrastructureCapacityOverview(env, ownerId) {
+  const [latest, totals] = await Promise.all([
+    env.DB.prepare(
+      "SELECT o.resource_id, o.metric_key, o.used_value, o.total_value, o.unit, o.state, o.recorded_at, r.display_name, r.resource_type FROM infrastructure_capacity_observations o JOIN resource_inventory r ON r.id = o.resource_id AND r.owner_id = o.owner_id WHERE o.owner_id = ? AND o.recorded_at = (SELECT MAX(o2.recorded_at) FROM infrastructure_capacity_observations o2 WHERE o2.owner_id = o.owner_id AND o2.resource_id = o.resource_id AND o2.metric_key = o.metric_key) ORDER BY o.recorded_at DESC, o.resource_id, o.metric_key LIMIT 400"
+    ).bind(ownerId).all(),
+    env.DB.prepare(
+      "SELECT (SELECT COUNT(*) FROM infrastructure_capacity_observations WHERE owner_id = ?) AS total_observations"
+    ).bind(ownerId).first()
+  ]);
+  const byState = emptyStateCounts2();
+  const seen = /* @__PURE__ */ new Set();
+  let thresholdExceeded = 0;
+  const observations = [];
+  for (const row of latest.results) {
+    const key = String(row.resource_id) + "::" + String(row.metric_key);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const derived = deriveUtilization(row.used_value, row.total_value);
+    if (derived.above_threshold) thresholdExceeded += 1;
+    if (CAPACITY_STATES.has(row.state)) byState[row.state] += 1;
+    observations.push({ ...row, ...derived });
+  }
+  return {
+    observations,
+    counts: {
+      metrics_observed: observations.length,
+      by_state: byState,
+      threshold_exceeded: thresholdExceeded,
+      total_observations: Number(totals?.total_observations ?? 0)
+    }
+  };
+}
+__name(getInfrastructureCapacityOverview, "getInfrastructureCapacityOverview");
+async function listInfrastructureCapacityHistory(env, ownerId, resourceId, metricKey, limit = 50) {
+  if (!resourceId || resourceId.length > 128) return [];
+  const bounded = Number.isSafeInteger(limit) ? Math.min(Math.max(Number(limit), 1), 200) : 50;
+  const where = ["owner_id = ?", "resource_id = ?"];
+  const bindings = [ownerId, resourceId];
+  if (metricKey) {
+    where.push("metric_key = ?");
+    bindings.push(metricKey);
+  }
+  const result = await env.DB.prepare(
+    "SELECT id, resource_id, metric_key, used_value, total_value, unit, state, recorded_by, recorded_at FROM infrastructure_capacity_observations WHERE " + where.join(" AND ") + " ORDER BY recorded_at DESC, id DESC LIMIT ?"
+  ).bind(...bindings, bounded).all();
+  return result.results.map((row) => ({ ...row, ...deriveUtilization(row.used_value, row.total_value) }));
+}
+__name(listInfrastructureCapacityHistory, "listInfrastructureCapacityHistory");
+
+// src/operations/cost-service.ts
+var CURRENCY_PATTERN = /^[A-Z]{3}$/;
+async function recordInfrastructureCost(env, ownerId, actorId, input) {
+  const costPeriod = (input.costPeriod ?? "").trim();
+  if (costPeriod.length < 1 || costPeriod.length > 20) throw new Error("cost_period_invalid");
+  const amount = Number(input.amount);
+  if (!Number.isFinite(amount) || amount < 0) throw new Error("cost_amount_invalid");
+  const currency = (input.currency ?? "USD").trim().toUpperCase();
+  if (!CURRENCY_PATTERN.test(currency)) throw new Error("cost_currency_invalid");
+  const category = (input.category ?? "other").trim() || "other";
+  if (category.length > 60) throw new Error("cost_category_invalid");
+  const notes = (input.notes ?? "").trim();
+  if (notes.length > 500) throw new Error("cost_notes_invalid");
+  let resourceId = null;
+  if (input.resourceId) {
+    resourceId = input.resourceId;
+    if (resourceId.length > 128) throw new Error("cost_resource_invalid");
+    const resource = await env.DB.prepare("SELECT id FROM resource_inventory WHERE id = ? AND owner_id = ?").bind(resourceId, ownerId).first();
+    if (!resource) throw new Error("cost_resource_not_found");
+  }
+  const id = crypto.randomUUID();
+  const result = await env.DB.prepare(
+    "INSERT INTO infrastructure_cost_records (id, owner_id, resource_id, cost_period, amount, currency, category, notes, recorded_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+  ).bind(id, ownerId, resourceId, costPeriod, amount, currency, category, notes, actorId).run();
+  if ((result.meta?.changes ?? 0) !== 1) throw new Error("cost_record_failed");
+  return await env.DB.prepare(
+    "SELECT id, resource_id, cost_period, amount, currency, category, notes, recorded_by, recorded_at FROM infrastructure_cost_records WHERE id = ? AND owner_id = ?"
+  ).bind(id, ownerId).first() ?? { id };
+}
+__name(recordInfrastructureCost, "recordInfrastructureCost");
+async function listInfrastructureCosts(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 100;
+  const where = ["c.owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.resourceId) {
+    where.push("c.resource_id = ?");
+    bindings.push(filters.resourceId);
+  }
+  if (filters.costPeriod) {
+    where.push("c.cost_period = ?");
+    bindings.push(filters.costPeriod);
+  }
+  if (filters.currency && CURRENCY_PATTERN.test(filters.currency.toUpperCase())) {
+    where.push("c.currency = ?");
+    bindings.push(filters.currency.toUpperCase());
+  }
+  const whereSql = where.join(" AND ");
+  const [records, byCurrency, byCategory, byResource] = await Promise.all([
+    env.DB.prepare(
+      "SELECT c.id, c.resource_id, c.cost_period, c.amount, c.currency, c.category, c.notes, c.recorded_by, c.recorded_at, r.display_name AS resource_name FROM infrastructure_cost_records c LEFT JOIN resource_inventory r ON r.id = c.resource_id AND r.owner_id = c.owner_id WHERE " + whereSql + " ORDER BY c.recorded_at DESC, c.id DESC LIMIT ?"
+    ).bind(...bindings, limit).all(),
+    env.DB.prepare(
+      "SELECT currency, SUM(amount) AS total_amount, COUNT(*) AS record_count FROM infrastructure_cost_records c WHERE " + whereSql + " GROUP BY currency ORDER BY currency"
+    ).bind(...bindings).all(),
+    env.DB.prepare(
+      "SELECT category, SUM(amount) AS total_amount, COUNT(*) AS record_count FROM infrastructure_cost_records c WHERE " + whereSql + " GROUP BY category ORDER BY total_amount DESC, category LIMIT 20"
+    ).bind(...bindings).all(),
+    env.DB.prepare(
+      "SELECT c.resource_id, MAX(r.display_name) AS resource_name, SUM(c.amount) AS total_amount, COUNT(*) AS record_count FROM infrastructure_cost_records c LEFT JOIN resource_inventory r ON r.id = c.resource_id AND r.owner_id = c.owner_id WHERE " + whereSql + " GROUP BY c.resource_id ORDER BY total_amount DESC, c.resource_id LIMIT 20"
+    ).bind(...bindings).all()
+  ]);
+  return {
+    records: records.results,
+    totals: {
+      record_count: records.results.length,
+      by_currency: byCurrency.results.map((row) => ({ currency: row.currency, total_amount: Number(row.total_amount ?? 0), record_count: Number(row.record_count ?? 0) })),
+      by_category: byCategory.results.map((row) => ({ category: row.category, total_amount: Number(row.total_amount ?? 0), record_count: Number(row.record_count ?? 0) })),
+      by_resource: byResource.results.map((row) => ({ resource_id: row.resource_id, resource_name: row.resource_name, total_amount: Number(row.total_amount ?? 0), record_count: Number(row.record_count ?? 0) }))
+    }
+  };
+}
+__name(listInfrastructureCosts, "listInfrastructureCosts");
+
+// src/operations/knowledge-gap-service.ts
+var KNOWLEDGE_GAP_PRIORITIES = /* @__PURE__ */ new Set(["low", "medium", "high", "critical"]);
+var KNOWLEDGE_GAP_STATUSES = /* @__PURE__ */ new Set(["open", "investigating", "resolved"]);
+var emptyStatusCounts4 = /* @__PURE__ */ __name(() => ({ open: 0, investigating: 0, resolved: 0 }), "emptyStatusCounts");
+var emptyPriorityCounts = /* @__PURE__ */ __name(() => ({ low: 0, medium: 0, high: 0, critical: 0 }), "emptyPriorityCounts");
+async function createKnowledgeGap(env, ownerId, actorId, input) {
+  const topic = (input.topic ?? "").trim();
+  const description = (input.description ?? "").trim();
+  const sourceHint = (input.sourceHint ?? "").trim();
+  const priority = input.priority ?? "medium";
+  if (topic.length < 1 || topic.length > 160) throw new Error("knowledge_gap_topic_invalid");
+  if (description.length > 2e3) throw new Error("knowledge_gap_description_invalid");
+  if (sourceHint.length > 240) throw new Error("knowledge_gap_source_invalid");
+  if (!KNOWLEDGE_GAP_PRIORITIES.has(priority)) throw new Error("knowledge_gap_priority_invalid");
+  const id = crypto.randomUUID();
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO knowledge_gaps (id, owner_id, topic, description, priority, status, source_hint, created_by, updated_by) VALUES (?, ?, ?, ?, ?, 'open', ?, ?, ?)"
+    ).bind(id, ownerId, topic, description, priority, sourceHint, actorId, actorId),
+    env.DB.prepare(
+      "INSERT INTO knowledge_gap_events (id, owner_id, gap_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'knowledge_gap.created', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, id, actorId, JSON.stringify({ topic, priority, source_hint: sourceHint }))
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("knowledge_gap_create_failed");
+  const gap = await env.DB.prepare("SELECT * FROM knowledge_gaps WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
+  if (!gap) throw new Error("knowledge_gap_create_failed");
+  return gap;
+}
+__name(createKnowledgeGap, "createKnowledgeGap");
+async function listKnowledgeGaps(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 50;
+  const where = ["owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.status && KNOWLEDGE_GAP_STATUSES.has(filters.status)) {
+    where.push("status = ?");
+    bindings.push(filters.status);
+  }
+  if (filters.priority && KNOWLEDGE_GAP_PRIORITIES.has(filters.priority)) {
+    where.push("priority = ?");
+    bindings.push(filters.priority);
+  }
+  const [gaps, totals] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, topic, description, priority, status, source_hint, resolution_notes, created_by, updated_by, created_at, updated_at FROM knowledge_gaps WHERE " + where.join(" AND ") + " ORDER BY CASE priority WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, created_at DESC, id DESC LIMIT ?"
+    ).bind(...bindings, limit).all(),
+    env.DB.prepare("SELECT status, priority, COUNT(*) AS count FROM knowledge_gaps WHERE owner_id = ? GROUP BY status, priority").bind(ownerId).all()
+  ]);
+  const byStatus = emptyStatusCounts4();
+  const byPriority = emptyPriorityCounts();
+  let total = 0;
+  let openCritical = 0;
+  for (const row of totals.results) {
+    const count2 = Number(row.count ?? 0);
+    total += count2;
+    if (KNOWLEDGE_GAP_STATUSES.has(row.status)) byStatus[row.status] += count2;
+    if (KNOWLEDGE_GAP_PRIORITIES.has(row.priority)) byPriority[row.priority] += count2;
+    if (row.priority === "critical" && row.status === "open") openCritical += count2;
+  }
+  return { gaps: gaps.results, counts: { total, by_status: byStatus, by_priority: byPriority, open_critical: openCritical } };
+}
+__name(listKnowledgeGaps, "listKnowledgeGaps");
+async function updateKnowledgeGapStatus(env, ownerId, actorId, gapId, input) {
+  const resolutionNotes = (input.resolutionNotes ?? "").trim();
+  if (resolutionNotes.length > 2e3) throw new Error("knowledge_gap_resolution_invalid");
+  if (!KNOWLEDGE_GAP_STATUSES.has(input.status)) throw new Error("knowledge_gap_status_invalid");
+  const current = await env.DB.prepare("SELECT id, status FROM knowledge_gaps WHERE id = ? AND owner_id = ?").bind(gapId, ownerId).first();
+  if (!current) return null;
+  if (current.status === input.status && resolutionNotes === "") {
+    return await env.DB.prepare("SELECT * FROM knowledge_gaps WHERE id = ? AND owner_id = ?").bind(gapId, ownerId).first();
+  }
+  const update = env.DB.prepare(
+    "UPDATE knowledge_gaps SET status = ?, resolution_notes = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?"
+  ).bind(input.status, resolutionNotes, actorId, gapId, ownerId, current.status);
+  const event = env.DB.prepare(
+    "INSERT INTO knowledge_gap_events (id, owner_id, gap_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'knowledge_gap.status_changed', ? WHERE changes() = 1"
+  ).bind(crypto.randomUUID(), ownerId, gapId, actorId, JSON.stringify({ from: current.status, to: input.status, resolution_notes: resolutionNotes }));
+  const results = await env.DB.batch([update, event]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("knowledge_gap_update_conflict");
+  return await env.DB.prepare("SELECT * FROM knowledge_gaps WHERE id = ? AND owner_id = ?").bind(gapId, ownerId).first();
+}
+__name(updateKnowledgeGapStatus, "updateKnowledgeGapStatus");
+async function listKnowledgeGapEvents(env, ownerId, gapId, limit = 50) {
+  const bounded = Number.isSafeInteger(limit) ? Math.min(Math.max(Number(limit), 1), 200) : 50;
+  const result = await env.DB.prepare(
+    "SELECT id, gap_id, actor_id, event_type, details_json, created_at FROM knowledge_gap_events WHERE owner_id = ? AND gap_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+  ).bind(ownerId, gapId, bounded).all();
+  return result.results;
+}
+__name(listKnowledgeGapEvents, "listKnowledgeGapEvents");
+
+// src/operations/recovery-service.ts
+var RECOVERY_FAILURE_CLASSES = /* @__PURE__ */ new Set(["timeout", "error", "blocked", "cancelled", "other"]);
+var RECOVERY_CASE_STATUSES = /* @__PURE__ */ new Set(["open", "in_progress", "recovered", "abandoned"]);
+var emptyStatusCounts5 = /* @__PURE__ */ __name(() => ({ open: 0, in_progress: 0, recovered: 0, abandoned: 0 }), "emptyStatusCounts");
+async function createRecoveryCase(env, ownerId, actorId, input) {
+  const title = (input.title ?? "").trim();
+  const recoveryPlan = (input.recoveryPlan ?? "").trim();
+  const failureClass = input.failureClass ?? "other";
+  if (title.length < 1 || title.length > 160) throw new Error("recovery_case_title_invalid");
+  if (recoveryPlan.length > 2e3) throw new Error("recovery_case_plan_invalid");
+  if (!RECOVERY_FAILURE_CLASSES.has(failureClass)) throw new Error("recovery_case_class_invalid");
+  let runId = null;
+  if (input.automationRunId) {
+    runId = input.automationRunId;
+    if (runId.length > 128) throw new Error("recovery_case_run_invalid");
+    const run = await env.DB.prepare("SELECT id FROM automation_runs WHERE id = ? AND owner_id = ?").bind(runId, ownerId).first();
+    if (!run) throw new Error("recovery_case_run_not_found");
+  }
+  const id = crypto.randomUUID();
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO execution_recovery_cases (id, owner_id, title, automation_run_id, failure_class, recovery_plan, status, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?)"
+    ).bind(id, ownerId, title, runId, failureClass, recoveryPlan, actorId, actorId),
+    env.DB.prepare(
+      "INSERT INTO execution_recovery_events (id, owner_id, case_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'recovery_case.created', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, id, actorId, JSON.stringify({ title, failure_class: failureClass, automation_run_id: runId }))
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("recovery_case_create_failed");
+  const recoveryCase = await env.DB.prepare("SELECT * FROM execution_recovery_cases WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
+  if (!recoveryCase) throw new Error("recovery_case_create_failed");
+  return recoveryCase;
+}
+__name(createRecoveryCase, "createRecoveryCase");
+async function listRecoveryCases(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 50;
+  const where = ["owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.status && RECOVERY_CASE_STATUSES.has(filters.status)) {
+    where.push("status = ?");
+    bindings.push(filters.status);
+  }
+  if (filters.failureClass && RECOVERY_FAILURE_CLASSES.has(filters.failureClass)) {
+    where.push("failure_class = ?");
+    bindings.push(filters.failureClass);
+  }
+  const [cases, totals] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, title, automation_run_id, failure_class, recovery_plan, status, created_by, updated_by, created_at, updated_at FROM execution_recovery_cases WHERE " + where.join(" AND ") + " ORDER BY CASE status WHEN 'open' THEN 0 WHEN 'in_progress' THEN 1 ELSE 2 END, created_at DESC, id DESC LIMIT ?"
+    ).bind(...bindings, limit).all(),
+    env.DB.prepare("SELECT status, failure_class, COUNT(*) AS count FROM execution_recovery_cases WHERE owner_id = ? GROUP BY status, failure_class").bind(ownerId).all()
+  ]);
+  const byStatus = emptyStatusCounts5();
+  const byFailureClass = {};
+  let total = 0;
+  let openBlocked = 0;
+  for (const row of totals.results) {
+    const count2 = Number(row.count ?? 0);
+    total += count2;
+    if (RECOVERY_CASE_STATUSES.has(row.status)) byStatus[row.status] += count2;
+    byFailureClass[row.failure_class] = (byFailureClass[row.failure_class] ?? 0) + count2;
+    if (row.status === "open" && row.failure_class === "blocked") openBlocked += count2;
+  }
+  return { cases: cases.results, counts: { total, by_status: byStatus, by_failure_class: byFailureClass, open_blocked: openBlocked } };
+}
+__name(listRecoveryCases, "listRecoveryCases");
+async function updateRecoveryCaseStatus(env, ownerId, actorId, caseId, input) {
+  const recoveryPlan = input.recoveryPlan === void 0 ? void 0 : (input.recoveryPlan ?? "").trim();
+  if (recoveryPlan !== void 0 && recoveryPlan.length > 2e3) throw new Error("recovery_case_plan_invalid");
+  if (!RECOVERY_CASE_STATUSES.has(input.status)) throw new Error("recovery_case_status_invalid");
+  const current = await env.DB.prepare("SELECT id, status, recovery_plan FROM execution_recovery_cases WHERE id = ? AND owner_id = ?").bind(caseId, ownerId).first();
+  if (!current) return null;
+  const nextPlan = recoveryPlan ?? current.recovery_plan;
+  if (current.status === input.status && nextPlan === current.recovery_plan) {
+    return await env.DB.prepare("SELECT * FROM execution_recovery_cases WHERE id = ? AND owner_id = ?").bind(caseId, ownerId).first();
+  }
+  const update = env.DB.prepare(
+    "UPDATE execution_recovery_cases SET status = ?, recovery_plan = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?"
+  ).bind(input.status, nextPlan, actorId, caseId, ownerId, current.status);
+  const event = env.DB.prepare(
+    "INSERT INTO execution_recovery_events (id, owner_id, case_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'recovery_case.status_changed', ? WHERE changes() = 1"
+  ).bind(crypto.randomUUID(), ownerId, caseId, actorId, JSON.stringify({ from: current.status, to: input.status, recovery_plan: nextPlan }));
+  const results = await env.DB.batch([update, event]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("recovery_case_update_conflict");
+  return await env.DB.prepare("SELECT * FROM execution_recovery_cases WHERE id = ? AND owner_id = ?").bind(caseId, ownerId).first();
+}
+__name(updateRecoveryCaseStatus, "updateRecoveryCaseStatus");
+async function listRecoveryCaseEvents(env, ownerId, caseId, limit = 50) {
+  const bounded = Number.isSafeInteger(limit) ? Math.min(Math.max(Number(limit), 1), 200) : 50;
+  const result = await env.DB.prepare(
+    "SELECT id, case_id, actor_id, event_type, details_json, created_at FROM execution_recovery_events WHERE owner_id = ? AND case_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+  ).bind(ownerId, caseId, bounded).all();
+  return result.results;
+}
+__name(listRecoveryCaseEvents, "listRecoveryCaseEvents");
+
+// src/operations/usage-service.ts
+async function recordProviderUsageObservation(env, ownerId, actorId, input) {
+  const providerKey = (input.providerKey ?? "").trim();
+  if (providerKey.length < 2 || providerKey.length > 64) throw new Error("usage_provider_invalid");
+  const metricKey = (input.metricKey ?? "").trim();
+  if (metricKey.length < 1 || metricKey.length > 80) throw new Error("usage_metric_invalid");
+  const value = Number(input.value);
+  if (!Number.isFinite(value) || value < 0) throw new Error("usage_value_invalid");
+  const unit = (input.unit ?? "").trim();
+  if (unit.length > 40) throw new Error("usage_unit_invalid");
+  const usagePeriod = (input.usagePeriod ?? "").trim();
+  if (usagePeriod.length < 1 || usagePeriod.length > 20) throw new Error("usage_period_invalid");
+  const notes = (input.notes ?? "").trim();
+  if (notes.length > 500) throw new Error("usage_notes_invalid");
+  let connectionId = null;
+  if (input.connectionId) {
+    connectionId = input.connectionId;
+    if (connectionId.length > 128) throw new Error("usage_connection_invalid");
+    const connection = await env.DB.prepare("SELECT id FROM ai_provider_connections WHERE id = ? AND owner_id = ?").bind(connectionId, ownerId).first();
+    if (!connection) throw new Error("usage_connection_not_found");
+  }
+  const id = crypto.randomUUID();
+  const result = await env.DB.prepare(
+    "INSERT INTO provider_usage_observations (id, owner_id, provider_key, connection_id, metric_key, value, unit, usage_period, notes, recorded_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+  ).bind(id, ownerId, providerKey, connectionId, metricKey, value, unit, usagePeriod, notes, actorId).run();
+  if ((result.meta?.changes ?? 0) !== 1) throw new Error("usage_record_failed");
+  return await env.DB.prepare(
+    "SELECT id, provider_key, connection_id, metric_key, value, unit, usage_period, notes, recorded_by, recorded_at FROM provider_usage_observations WHERE id = ? AND owner_id = ?"
+  ).bind(id, ownerId).first() ?? { id };
+}
+__name(recordProviderUsageObservation, "recordProviderUsageObservation");
+async function listProviderUsage(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 100;
+  const where = ["owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.providerKey) {
+    where.push("provider_key = ?");
+    bindings.push(filters.providerKey);
+  }
+  if (filters.metricKey) {
+    where.push("metric_key = ?");
+    bindings.push(filters.metricKey);
+  }
+  if (filters.usagePeriod) {
+    where.push("usage_period = ?");
+    bindings.push(filters.usagePeriod);
+  }
+  const whereSql = where.join(" AND ");
+  const [observations, byProvider, byMetric] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, provider_key, connection_id, metric_key, value, unit, usage_period, notes, recorded_by, recorded_at FROM provider_usage_observations WHERE " + whereSql + " ORDER BY recorded_at DESC, id DESC LIMIT ?"
+    ).bind(...bindings, limit).all(),
+    env.DB.prepare(
+      "SELECT provider_key, SUM(value) AS total_value, COUNT(*) AS observation_count FROM provider_usage_observations WHERE " + whereSql + " GROUP BY provider_key ORDER BY provider_key"
+    ).bind(...bindings).all(),
+    env.DB.prepare(
+      "SELECT metric_key, unit, SUM(value) AS total_value, COUNT(*) AS observation_count FROM provider_usage_observations WHERE " + whereSql + " GROUP BY metric_key, unit ORDER BY total_value DESC, metric_key LIMIT 20"
+    ).bind(...bindings).all()
+  ]);
+  return {
+    observations: observations.results,
+    totals: {
+      observation_count: observations.results.length,
+      by_provider: byProvider.results.map((row) => ({ provider_key: row.provider_key, total_value: Number(row.total_value ?? 0), observation_count: Number(row.observation_count ?? 0) })),
+      by_metric: byMetric.results.map((row) => ({ metric_key: row.metric_key, unit: row.unit, total_value: Number(row.total_value ?? 0), observation_count: Number(row.observation_count ?? 0) }))
+    }
+  };
+}
+__name(listProviderUsage, "listProviderUsage");
+
+// src/operations/provider-cost-service.ts
+var CURRENCY_PATTERN2 = /^[A-Z]{3}$/;
+async function recordProviderCost(env, ownerId, actorId, input) {
+  const providerKey = (input.providerKey ?? "").trim();
+  if (providerKey.length < 2 || providerKey.length > 64) throw new Error("provider_cost_provider_invalid");
+  const costPeriod = (input.costPeriod ?? "").trim();
+  if (costPeriod.length < 1 || costPeriod.length > 20) throw new Error("provider_cost_period_invalid");
+  const amount = Number(input.amount);
+  if (!Number.isFinite(amount) || amount < 0) throw new Error("provider_cost_amount_invalid");
+  const currency = (input.currency ?? "USD").trim().toUpperCase();
+  if (!CURRENCY_PATTERN2.test(currency)) throw new Error("provider_cost_currency_invalid");
+  const category = (input.category ?? "other").trim() || "other";
+  if (category.length > 60) throw new Error("provider_cost_category_invalid");
+  const notes = (input.notes ?? "").trim();
+  if (notes.length > 500) throw new Error("provider_cost_notes_invalid");
+  let connectionId = null;
+  if (input.connectionId) {
+    connectionId = input.connectionId;
+    if (connectionId.length > 128) throw new Error("provider_cost_connection_invalid");
+    const connection = await env.DB.prepare("SELECT id FROM ai_provider_connections WHERE id = ? AND owner_id = ?").bind(connectionId, ownerId).first();
+    if (!connection) throw new Error("provider_cost_connection_not_found");
+  }
+  const id = crypto.randomUUID();
+  const result = await env.DB.prepare(
+    "INSERT INTO ai_provider_cost_records (id, owner_id, provider_key, connection_id, cost_period, amount, currency, category, notes, recorded_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+  ).bind(id, ownerId, providerKey, connectionId, costPeriod, amount, currency, category, notes, actorId).run();
+  if ((result.meta?.changes ?? 0) !== 1) throw new Error("provider_cost_record_failed");
+  return await env.DB.prepare(
+    "SELECT id, provider_key, connection_id, cost_period, amount, currency, category, notes, recorded_by, recorded_at FROM ai_provider_cost_records WHERE id = ? AND owner_id = ?"
+  ).bind(id, ownerId).first() ?? { id };
+}
+__name(recordProviderCost, "recordProviderCost");
+async function listProviderCosts(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 100;
+  const where = ["owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.providerKey) {
+    where.push("provider_key = ?");
+    bindings.push(filters.providerKey);
+  }
+  if (filters.costPeriod) {
+    where.push("cost_period = ?");
+    bindings.push(filters.costPeriod);
+  }
+  if (filters.currency && CURRENCY_PATTERN2.test(filters.currency.toUpperCase())) {
+    where.push("currency = ?");
+    bindings.push(filters.currency.toUpperCase());
+  }
+  const whereSql = where.join(" AND ");
+  const [records, byCurrency, byProvider, byCategory] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, provider_key, connection_id, cost_period, amount, currency, category, notes, recorded_by, recorded_at FROM ai_provider_cost_records WHERE " + whereSql + " ORDER BY recorded_at DESC, id DESC LIMIT ?"
+    ).bind(...bindings, limit).all(),
+    env.DB.prepare(
+      "SELECT currency, SUM(amount) AS total_amount, COUNT(*) AS record_count FROM ai_provider_cost_records WHERE " + whereSql + " GROUP BY currency ORDER BY currency"
+    ).bind(...bindings).all(),
+    env.DB.prepare(
+      "SELECT provider_key, SUM(amount) AS total_amount, COUNT(*) AS record_count FROM ai_provider_cost_records WHERE " + whereSql + " GROUP BY provider_key ORDER BY total_amount DESC, provider_key"
+    ).bind(...bindings).all(),
+    env.DB.prepare(
+      "SELECT category, SUM(amount) AS total_amount, COUNT(*) AS record_count FROM ai_provider_cost_records WHERE " + whereSql + " GROUP BY category ORDER BY total_amount DESC, category LIMIT 20"
+    ).bind(...bindings).all()
+  ]);
+  return {
+    records: records.results,
+    totals: {
+      record_count: records.results.length,
+      by_currency: byCurrency.results.map((row) => ({ currency: row.currency, total_amount: Number(row.total_amount ?? 0), record_count: Number(row.record_count ?? 0) })),
+      by_provider: byProvider.results.map((row) => ({ provider_key: row.provider_key, total_amount: Number(row.total_amount ?? 0), record_count: Number(row.record_count ?? 0) })),
+      by_category: byCategory.results.map((row) => ({ category: row.category, total_amount: Number(row.total_amount ?? 0), record_count: Number(row.record_count ?? 0) }))
+    }
+  };
+}
+__name(listProviderCosts, "listProviderCosts");
+
+// src/operations/rate-limit-service.ts
+async function recordProviderRateLimitObservation(env, ownerId, actorId, input) {
+  const providerKey = (input.providerKey ?? "").trim();
+  if (providerKey.length < 2 || providerKey.length > 64) throw new Error("rate_limit_provider_invalid");
+  const limitKey = (input.limitKey ?? "").trim();
+  if (limitKey.length < 1 || limitKey.length > 80) throw new Error("rate_limit_key_invalid");
+  const limitValue = Number(input.limitValue);
+  if (!Number.isFinite(limitValue) || limitValue <= 0) throw new Error("rate_limit_value_invalid");
+  const observedPeak = input.observedPeak === void 0 || input.observedPeak === null ? 0 : Number(input.observedPeak);
+  if (!Number.isFinite(observedPeak) || observedPeak < 0) throw new Error("rate_limit_peak_invalid");
+  const unit = (input.unit ?? "").trim();
+  if (unit.length > 40) throw new Error("rate_limit_unit_invalid");
+  const rateLimitPeriod = (input.rateLimitPeriod ?? "").trim();
+  if (rateLimitPeriod.length < 1 || rateLimitPeriod.length > 20) throw new Error("rate_limit_period_invalid");
+  const notes = (input.notes ?? "").trim();
+  if (notes.length > 500) throw new Error("rate_limit_notes_invalid");
+  let connectionId = null;
+  if (input.connectionId) {
+    connectionId = input.connectionId;
+    if (connectionId.length > 128) throw new Error("rate_limit_connection_invalid");
+    const connection = await env.DB.prepare("SELECT id FROM ai_provider_connections WHERE id = ? AND owner_id = ?").bind(connectionId, ownerId).first();
+    if (!connection) throw new Error("rate_limit_connection_not_found");
+  }
+  const id = crypto.randomUUID();
+  const result = await env.DB.prepare(
+    "INSERT INTO provider_rate_limit_observations (id, owner_id, provider_key, connection_id, limit_key, limit_value, observed_peak, unit, rate_limit_period, notes, recorded_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+  ).bind(id, ownerId, providerKey, connectionId, limitKey, limitValue, observedPeak, unit, rateLimitPeriod, notes, actorId).run();
+  if ((result.meta?.changes ?? 0) !== 1) throw new Error("rate_limit_record_failed");
+  return await env.DB.prepare(
+    "SELECT id, provider_key, connection_id, limit_key, limit_value, observed_peak, unit, rate_limit_period, notes, recorded_by, recorded_at FROM provider_rate_limit_observations WHERE id = ? AND owner_id = ?"
+  ).bind(id, ownerId).first() ?? { id };
+}
+__name(recordProviderRateLimitObservation, "recordProviderRateLimitObservation");
+async function listProviderRateLimits(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 100;
+  const where = ["owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.providerKey) {
+    where.push("provider_key = ?");
+    bindings.push(filters.providerKey);
+  }
+  if (filters.rateLimitPeriod) {
+    where.push("rate_limit_period = ?");
+    bindings.push(filters.rateLimitPeriod);
+  }
+  const whereSql = where.join(" AND ");
+  const [observations, byProvider] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, provider_key, connection_id, limit_key, limit_value, observed_peak, unit, rate_limit_period, notes, recorded_by, recorded_at FROM provider_rate_limit_observations WHERE " + whereSql + " ORDER BY recorded_at DESC, id DESC LIMIT ?"
+    ).bind(...bindings, limit).all(),
+    env.DB.prepare(
+      "SELECT provider_key, COUNT(*) AS observation_count FROM provider_rate_limit_observations WHERE " + whereSql + " GROUP BY provider_key ORDER BY provider_key"
+    ).bind(...bindings).all()
+  ]);
+  return {
+    observations: observations.results,
+    totals: {
+      observation_count: observations.results.length,
+      by_provider: byProvider.results.map((row) => ({ provider_key: row.provider_key, observation_count: Number(row.observation_count ?? 0) }))
+    }
+  };
+}
+__name(listProviderRateLimits, "listProviderRateLimits");
+
+// src/operations/credential-governance-service.ts
+var CREDENTIAL_EVENT_TYPES = /* @__PURE__ */ new Set(["issued", "rotated", "revoked", "expiring", "expired"]);
+async function recordProviderCredentialEvent(env, ownerId, actorId, input) {
+  const providerKey = (input.providerKey ?? "").trim();
+  if (providerKey.length < 2 || providerKey.length > 64) throw new Error("credential_event_provider_invalid");
+  if (!CREDENTIAL_EVENT_TYPES.has(input.eventType)) throw new Error("credential_event_type_invalid");
+  const expiryDate = (input.expiryDate ?? "").trim();
+  if (expiryDate.length > 40) throw new Error("credential_event_expiry_invalid");
+  const notes = (input.notes ?? "").trim();
+  if (notes.length > 500) throw new Error("credential_event_notes_invalid");
+  let connectionId = null;
+  if (input.connectionId) {
+    connectionId = input.connectionId;
+    if (connectionId.length > 128) throw new Error("credential_event_connection_invalid");
+    const connection = await env.DB.prepare("SELECT id FROM ai_provider_connections WHERE id = ? AND owner_id = ?").bind(connectionId, ownerId).first();
+    if (!connection) throw new Error("credential_event_connection_not_found");
+  }
+  const id = crypto.randomUUID();
+  const result = await env.DB.prepare(
+    "INSERT INTO provider_credential_events (id, owner_id, provider_key, connection_id, event_type, expiry_date, notes, recorded_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+  ).bind(id, ownerId, providerKey, connectionId, input.eventType, expiryDate, notes, actorId).run();
+  if ((result.meta?.changes ?? 0) !== 1) throw new Error("credential_event_record_failed");
+  return await env.DB.prepare(
+    "SELECT id, provider_key, connection_id, event_type, expiry_date, notes, recorded_by, recorded_at FROM provider_credential_events WHERE id = ? AND owner_id = ?"
+  ).bind(id, ownerId).first() ?? { id };
+}
+__name(recordProviderCredentialEvent, "recordProviderCredentialEvent");
+async function listProviderCredentialEvents(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 100;
+  const where = ["owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.providerKey) {
+    where.push("provider_key = ?");
+    bindings.push(filters.providerKey);
+  }
+  if (filters.eventType && CREDENTIAL_EVENT_TYPES.has(filters.eventType)) {
+    where.push("event_type = ?");
+    bindings.push(filters.eventType);
+  }
+  const whereSql = where.join(" AND ");
+  const [events, byProvider, byType, latest] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, provider_key, connection_id, event_type, expiry_date, notes, recorded_by, recorded_at FROM provider_credential_events WHERE " + whereSql + " ORDER BY recorded_at DESC, id DESC LIMIT ?"
+    ).bind(...bindings, limit).all(),
+    env.DB.prepare(
+      "SELECT provider_key, COUNT(*) AS event_count FROM provider_credential_events WHERE " + whereSql + " GROUP BY provider_key ORDER BY provider_key"
+    ).bind(...bindings).all(),
+    env.DB.prepare(
+      "SELECT event_type, COUNT(*) AS event_count FROM provider_credential_events WHERE " + whereSql + " GROUP BY event_type ORDER BY event_count DESC, event_type"
+    ).bind(...bindings).all(),
+    env.DB.prepare(
+      "SELECT provider_key, event_type, expiry_date, recorded_at FROM provider_credential_events WHERE " + whereSql.replace(/owner_id = \?/, "owner_id = ?") + " AND recorded_at = (SELECT MAX(e2.recorded_at) FROM provider_credential_events e2 WHERE e2.owner_id = provider_credential_events.owner_id AND e2.provider_key = provider_credential_events.provider_key) ORDER BY provider_key"
+    ).bind(...bindings).all()
+  ]);
+  return {
+    events: events.results,
+    totals: {
+      event_count: events.results.length,
+      by_provider: byProvider.results.map((row) => ({ provider_key: row.provider_key, event_count: Number(row.event_count ?? 0) })),
+      by_event_type: byType.results.map((row) => ({ event_type: row.event_type, event_count: Number(row.event_count ?? 0) })),
+      latest_by_provider: latest.results
+    }
+  };
+}
+__name(listProviderCredentialEvents, "listProviderCredentialEvents");
+
+// src/operations/provider-failover-service.ts
+var FAILOVER_TRIGGER_CLASSES = /* @__PURE__ */ new Set(["error", "timeout", "quota", "unavailable", "any"]);
+var FAILOVER_POLICY_STATUSES = /* @__PURE__ */ new Set(["draft", "active", "disabled"]);
+var emptyStatusCounts6 = /* @__PURE__ */ __name(() => ({ draft: 0, active: 0, disabled: 0 }), "emptyStatusCounts");
+var validProviderKey = /* @__PURE__ */ __name((value) => typeof value === "string" && value.trim().length >= 2 && value.trim().length <= 64, "validProviderKey");
+async function createFailoverPolicy(env, ownerId, actorId, input) {
+  const name = (input.name ?? "").trim();
+  const primary = (input.primaryProviderKey ?? "").trim();
+  const notes = (input.notes ?? "").trim();
+  const triggerClass = input.triggerClass ?? "any";
+  if (name.length < 1 || name.length > 80) throw new Error("failover_policy_name_invalid");
+  if (primary.length < 2 || primary.length > 64) throw new Error("failover_policy_primary_invalid");
+  if (notes.length > 500) throw new Error("failover_policy_notes_invalid");
+  if (!FAILOVER_TRIGGER_CLASSES.has(triggerClass)) throw new Error("failover_policy_trigger_invalid");
+  if (!Array.isArray(input.fallbackProviders) || input.fallbackProviders.length === 0 || input.fallbackProviders.length > 10) {
+    throw new Error("failover_policy_fallbacks_invalid");
+  }
+  const fallbacks = [];
+  for (const entry of input.fallbackProviders) {
+    if (!validProviderKey(entry)) throw new Error("failover_policy_fallbacks_invalid");
+    const key = entry.trim();
+    if (key === primary) throw new Error("failover_policy_primary_in_fallbacks");
+    if (fallbacks.includes(key)) throw new Error("failover_policy_duplicate_fallback");
+    fallbacks.push(key);
+  }
+  const duplicate = await env.DB.prepare(
+    "SELECT id FROM provider_failover_policies WHERE owner_id = ? AND name = ?"
+  ).bind(ownerId, name).first();
+  if (duplicate) throw new Error("failover_policy_duplicate");
+  const serialized = JSON.stringify(fallbacks);
+  const id = crypto.randomUUID();
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO provider_failover_policies (id, owner_id, name, primary_provider_key, fallback_providers_json, trigger_class, status, notes, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?)"
+    ).bind(id, ownerId, name, primary, serialized, triggerClass, notes, actorId, actorId),
+    env.DB.prepare(
+      "INSERT INTO provider_failover_events (id, owner_id, policy_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'failover_policy.created', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, id, actorId, JSON.stringify({ name, primary_provider_key: primary, fallback_providers: fallbacks, trigger_class: triggerClass }))
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("failover_policy_create_failed");
+  const policy = await env.DB.prepare("SELECT * FROM provider_failover_policies WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
+  if (!policy) throw new Error("failover_policy_create_failed");
+  return policy;
+}
+__name(createFailoverPolicy, "createFailoverPolicy");
+async function listFailoverPolicies(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 50;
+  const where = ["owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.status && FAILOVER_POLICY_STATUSES.has(filters.status)) {
+    where.push("status = ?");
+    bindings.push(filters.status);
+  }
+  const [policies, totals] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, name, primary_provider_key, fallback_providers_json, trigger_class, status, notes, created_by, updated_by, created_at, updated_at FROM provider_failover_policies WHERE " + where.join(" AND ") + " ORDER BY CASE status WHEN 'active' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END, name LIMIT ?"
+    ).bind(...bindings, limit).all(),
+    env.DB.prepare("SELECT status, COUNT(*) AS count FROM provider_failover_policies WHERE owner_id = ? GROUP BY status").bind(ownerId).all()
+  ]);
+  const byStatus = emptyStatusCounts6();
+  let total = 0;
+  for (const row of totals.results) {
+    const count2 = Number(row.count ?? 0);
+    total += count2;
+    if (FAILOVER_POLICY_STATUSES.has(row.status)) byStatus[row.status] += count2;
+  }
+  return { policies: policies.results, counts: { total, by_status: byStatus } };
+}
+__name(listFailoverPolicies, "listFailoverPolicies");
+async function updateFailoverPolicyStatus(env, ownerId, actorId, policyId, input) {
+  if (!FAILOVER_POLICY_STATUSES.has(input.status)) throw new Error("failover_policy_status_invalid");
+  const current = await env.DB.prepare("SELECT id, status FROM provider_failover_policies WHERE id = ? AND owner_id = ?").bind(policyId, ownerId).first();
+  if (!current) return null;
+  if (current.status === input.status) {
+    return await env.DB.prepare("SELECT * FROM provider_failover_policies WHERE id = ? AND owner_id = ?").bind(policyId, ownerId).first();
+  }
+  const update = env.DB.prepare(
+    "UPDATE provider_failover_policies SET status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?"
+  ).bind(input.status, actorId, policyId, ownerId, current.status);
+  const event = env.DB.prepare(
+    "INSERT INTO provider_failover_events (id, owner_id, policy_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'failover_policy.status_changed', ? WHERE changes() = 1"
+  ).bind(crypto.randomUUID(), ownerId, policyId, actorId, JSON.stringify({ from: current.status, to: input.status }));
+  const results = await env.DB.batch([update, event]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("failover_policy_update_conflict");
+  return await env.DB.prepare("SELECT * FROM provider_failover_policies WHERE id = ? AND owner_id = ?").bind(policyId, ownerId).first();
+}
+__name(updateFailoverPolicyStatus, "updateFailoverPolicyStatus");
+async function listFailoverPolicyEvents(env, ownerId, policyId, limit = 50) {
+  const bounded = Number.isSafeInteger(limit) ? Math.min(Math.max(Number(limit), 1), 200) : 50;
+  const result = await env.DB.prepare(
+    "SELECT id, policy_id, actor_id, event_type, details_json, created_at FROM provider_failover_events WHERE owner_id = ? AND policy_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+  ).bind(ownerId, policyId, bounded).all();
+  return result.results;
+}
+__name(listFailoverPolicyEvents, "listFailoverPolicyEvents");
+
+// src/operations/model-evaluation-service.ts
+var MODEL_EVALUATION_DIMENSIONS = /* @__PURE__ */ new Set(["capability", "quality", "latency", "cost", "safety", "other"]);
+var MODEL_EVALUATION_VERDICTS = /* @__PURE__ */ new Set(["pass", "fail", "unknown"]);
+async function recordModelEvaluation(env, ownerId, actorId, input) {
+  const providerKey = (input.providerKey ?? "").trim();
+  if (providerKey.length < 2 || providerKey.length > 64) throw new Error("model_evaluation_provider_invalid");
+  const modelKey = (input.modelKey ?? "").trim();
+  if (modelKey.length < 1 || modelKey.length > 120) throw new Error("model_evaluation_model_invalid");
+  const dimension = input.dimension ?? "other";
+  if (!MODEL_EVALUATION_DIMENSIONS.has(dimension)) throw new Error("model_evaluation_dimension_invalid");
+  let score = null;
+  if (input.score !== void 0 && input.score !== null) {
+    score = Number(input.score);
+    if (!Number.isFinite(score) || score < 0 || score > 100) throw new Error("model_evaluation_score_invalid");
+  }
+  const verdict = input.verdict ?? "unknown";
+  if (!MODEL_EVALUATION_VERDICTS.has(verdict)) throw new Error("model_evaluation_verdict_invalid");
+  const notes = (input.notes ?? "").trim();
+  if (notes.length > 500) throw new Error("model_evaluation_notes_invalid");
+  const id = crypto.randomUUID();
+  const result = await env.DB.prepare(
+    "INSERT INTO model_evaluation_records (id, owner_id, provider_key, model_key, dimension, score, verdict, notes, recorded_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+  ).bind(id, ownerId, providerKey, modelKey, dimension, score, verdict, notes, actorId).run();
+  if ((result.meta?.changes ?? 0) !== 1) throw new Error("model_evaluation_record_failed");
+  return await env.DB.prepare(
+    "SELECT id, provider_key, model_key, dimension, score, verdict, notes, recorded_by, recorded_at FROM model_evaluation_records WHERE id = ? AND owner_id = ?"
+  ).bind(id, ownerId).first() ?? { id };
+}
+__name(recordModelEvaluation, "recordModelEvaluation");
+async function listModelEvaluations(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 100;
+  const where = ["owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.providerKey) {
+    where.push("provider_key = ?");
+    bindings.push(filters.providerKey);
+  }
+  if (filters.modelKey) {
+    where.push("model_key = ?");
+    bindings.push(filters.modelKey);
+  }
+  if (filters.dimension && MODEL_EVALUATION_DIMENSIONS.has(filters.dimension)) {
+    where.push("dimension = ?");
+    bindings.push(filters.dimension);
+  }
+  const whereSql = where.join(" AND ");
+  const [records, byModel] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, provider_key, model_key, dimension, score, verdict, notes, recorded_by, recorded_at FROM model_evaluation_records WHERE " + whereSql + " ORDER BY recorded_at DESC, id DESC LIMIT ?"
+    ).bind(...bindings, limit).all(),
+    env.DB.prepare(
+      "SELECT provider_key, model_key, COUNT(*) AS record_count, AVG(score) AS average_score FROM model_evaluation_records WHERE " + whereSql + " GROUP BY provider_key, model_key ORDER BY provider_key, model_key"
+    ).bind(...bindings).all()
+  ]);
+  const latestByModel = /* @__PURE__ */ new Map();
+  for (const record of records.results) {
+    const key = String(record.provider_key) + "::" + String(record.model_key);
+    if (!latestByModel.has(key)) {
+      latestByModel.set(key, { verdict: String(record.verdict ?? "unknown"), recorded_at: String(record.recorded_at ?? "") });
+    }
+  }
+  return {
+    records: records.results,
+    totals: {
+      record_count: records.results.length,
+      by_model: byModel.results.map((row) => {
+        const key = row.provider_key + "::" + row.model_key;
+        const latest = latestByModel.get(key);
+        return {
+          provider_key: row.provider_key,
+          model_key: row.model_key,
+          record_count: Number(row.record_count ?? 0),
+          latest_verdict: latest?.verdict ?? "unknown",
+          latest_recorded_at: latest?.recorded_at ?? "",
+          average_score: row.average_score === null || row.average_score === void 0 ? null : Math.round(Number(row.average_score) * 10) / 10
+        };
+      })
+    }
+  };
+}
+__name(listModelEvaluations, "listModelEvaluations");
+
+// src/operations/integration-recovery-service.ts
+var INTEGRATION_FAILURE_CLASSES = /* @__PURE__ */ new Set(["timeout", "error", "auth", "quota", "unavailable", "other"]);
+var INTEGRATION_RECOVERY_STATUSES = /* @__PURE__ */ new Set(["open", "in_progress", "recovered", "abandoned"]);
+var emptyStatusCounts7 = /* @__PURE__ */ __name(() => ({ open: 0, in_progress: 0, recovered: 0, abandoned: 0 }), "emptyStatusCounts");
+async function createIntegrationRecoveryCase(env, ownerId, actorId, input) {
+  const title = (input.title ?? "").trim();
+  const recoveryPlan = (input.recoveryPlan ?? "").trim();
+  const failureClass = input.failureClass ?? "other";
+  if (title.length < 1 || title.length > 160) throw new Error("integration_recovery_title_invalid");
+  if (recoveryPlan.length > 2e3) throw new Error("integration_recovery_plan_invalid");
+  if (!INTEGRATION_FAILURE_CLASSES.has(failureClass)) throw new Error("integration_recovery_class_invalid");
+  let serverId = null;
+  if (input.mcpServerId) {
+    serverId = input.mcpServerId;
+    if (serverId.length > 128) throw new Error("integration_recovery_server_invalid");
+    const server = await env.DB.prepare("SELECT id FROM mcp_servers WHERE id = ? AND owner_id = ?").bind(serverId, ownerId).first();
+    if (!server) throw new Error("integration_recovery_server_not_found");
+  }
+  const id = crypto.randomUUID();
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO integration_recovery_cases (id, owner_id, title, mcp_server_id, failure_class, recovery_plan, status, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?)"
+    ).bind(id, ownerId, title, serverId, failureClass, recoveryPlan, actorId, actorId),
+    env.DB.prepare(
+      "INSERT INTO integration_recovery_events (id, owner_id, case_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'integration_recovery.created', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, id, actorId, JSON.stringify({ title, failure_class: failureClass, mcp_server_id: serverId }))
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("integration_recovery_create_failed");
+  const recoveryCase = await env.DB.prepare("SELECT * FROM integration_recovery_cases WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
+  if (!recoveryCase) throw new Error("integration_recovery_create_failed");
+  return recoveryCase;
+}
+__name(createIntegrationRecoveryCase, "createIntegrationRecoveryCase");
+async function listIntegrationRecoveryCases(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 50;
+  const where = ["owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.status && INTEGRATION_RECOVERY_STATUSES.has(filters.status)) {
+    where.push("status = ?");
+    bindings.push(filters.status);
+  }
+  if (filters.failureClass && INTEGRATION_FAILURE_CLASSES.has(filters.failureClass)) {
+    where.push("failure_class = ?");
+    bindings.push(filters.failureClass);
+  }
+  const [cases, totals] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, title, mcp_server_id, failure_class, recovery_plan, status, created_by, updated_by, created_at, updated_at FROM integration_recovery_cases WHERE " + where.join(" AND ") + " ORDER BY CASE status WHEN 'open' THEN 0 WHEN 'in_progress' THEN 1 ELSE 2 END, created_at DESC, id DESC LIMIT ?"
+    ).bind(...bindings, limit).all(),
+    env.DB.prepare("SELECT status, failure_class, COUNT(*) AS count FROM integration_recovery_cases WHERE owner_id = ? GROUP BY status, failure_class").bind(ownerId).all()
+  ]);
+  const byStatus = emptyStatusCounts7();
+  const byFailureClass = {};
+  let total = 0;
+  let openUnavailable = 0;
+  for (const row of totals.results) {
+    const count2 = Number(row.count ?? 0);
+    total += count2;
+    if (INTEGRATION_RECOVERY_STATUSES.has(row.status)) byStatus[row.status] += count2;
+    byFailureClass[row.failure_class] = (byFailureClass[row.failure_class] ?? 0) + count2;
+    if (row.status === "open" && row.failure_class === "unavailable") openUnavailable += count2;
+  }
+  return { cases: cases.results, counts: { total, by_status: byStatus, by_failure_class: byFailureClass, open_unavailable: openUnavailable } };
+}
+__name(listIntegrationRecoveryCases, "listIntegrationRecoveryCases");
+async function updateIntegrationRecoveryStatus(env, ownerId, actorId, caseId, input) {
+  const recoveryPlan = input.recoveryPlan === void 0 ? void 0 : (input.recoveryPlan ?? "").trim();
+  if (recoveryPlan !== void 0 && recoveryPlan.length > 2e3) throw new Error("integration_recovery_plan_invalid");
+  if (!INTEGRATION_RECOVERY_STATUSES.has(input.status)) throw new Error("integration_recovery_status_invalid");
+  const current = await env.DB.prepare("SELECT id, status, recovery_plan FROM integration_recovery_cases WHERE id = ? AND owner_id = ?").bind(caseId, ownerId).first();
+  if (!current) return null;
+  const nextPlan = recoveryPlan ?? current.recovery_plan;
+  if (current.status === input.status && nextPlan === current.recovery_plan) {
+    return await env.DB.prepare("SELECT * FROM integration_recovery_cases WHERE id = ? AND owner_id = ?").bind(caseId, ownerId).first();
+  }
+  const update = env.DB.prepare(
+    "UPDATE integration_recovery_cases SET status = ?, recovery_plan = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?"
+  ).bind(input.status, nextPlan, actorId, caseId, ownerId, current.status);
+  const event = env.DB.prepare(
+    "INSERT INTO integration_recovery_events (id, owner_id, case_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'integration_recovery.status_changed', ? WHERE changes() = 1"
+  ).bind(crypto.randomUUID(), ownerId, caseId, actorId, JSON.stringify({ from: current.status, to: input.status, recovery_plan: nextPlan }));
+  const results = await env.DB.batch([update, event]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("integration_recovery_update_conflict");
+  return await env.DB.prepare("SELECT * FROM integration_recovery_cases WHERE id = ? AND owner_id = ?").bind(caseId, ownerId).first();
+}
+__name(updateIntegrationRecoveryStatus, "updateIntegrationRecoveryStatus");
+async function listIntegrationRecoveryEvents(env, ownerId, caseId, limit = 50) {
+  const bounded = Number.isSafeInteger(limit) ? Math.min(Math.max(Number(limit), 1), 200) : 50;
+  const result = await env.DB.prepare(
+    "SELECT id, case_id, actor_id, event_type, details_json, created_at FROM integration_recovery_events WHERE owner_id = ? AND case_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+  ).bind(ownerId, caseId, bounded).all();
+  return result.results;
+}
+__name(listIntegrationRecoveryEvents, "listIntegrationRecoveryEvents");
+
+// src/operations/integration-version-service.ts
+var INTEGRATION_VERSION_STATUSES = /* @__PURE__ */ new Set(["current", "superseded", "retired"]);
+var emptyStatusCounts8 = /* @__PURE__ */ __name(() => ({ current: 0, superseded: 0, retired: 0 }), "emptyStatusCounts");
+async function createIntegrationVersionRecord(env, ownerId, actorId, input) {
+  const versionRef = (input.versionRef ?? "").trim();
+  const changeSummary = (input.changeSummary ?? "").trim();
+  if (versionRef.length < 1 || versionRef.length > 80) throw new Error("integration_version_ref_invalid");
+  if (changeSummary.length > 500) throw new Error("integration_version_summary_invalid");
+  let serverId = null;
+  if (input.mcpServerId) {
+    serverId = input.mcpServerId;
+    if (serverId.length > 128) throw new Error("integration_version_server_invalid");
+    const server = await env.DB.prepare("SELECT id FROM mcp_servers WHERE id = ? AND owner_id = ?").bind(serverId, ownerId).first();
+    if (!server) throw new Error("integration_version_server_not_found");
+  }
+  const id = crypto.randomUUID();
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO integration_version_records (id, owner_id, mcp_server_id, version_ref, change_summary, status, created_by, updated_by) VALUES (?, ?, ?, ?, ?, 'current', ?, ?)"
+    ).bind(id, ownerId, serverId, versionRef, changeSummary, actorId, actorId),
+    env.DB.prepare(
+      "INSERT INTO integration_version_events (id, owner_id, record_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'integration_version.created', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, id, actorId, JSON.stringify({ version_ref: versionRef, mcp_server_id: serverId }))
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("integration_version_create_failed");
+  const record = await env.DB.prepare("SELECT * FROM integration_version_records WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
+  if (!record) throw new Error("integration_version_create_failed");
+  return record;
+}
+__name(createIntegrationVersionRecord, "createIntegrationVersionRecord");
+async function listIntegrationVersionRecords(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 50;
+  const where = ["owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.mcpServerId) {
+    where.push("mcp_server_id = ?");
+    bindings.push(filters.mcpServerId);
+  }
+  if (filters.status && INTEGRATION_VERSION_STATUSES.has(filters.status)) {
+    where.push("status = ?");
+    bindings.push(filters.status);
+  }
+  const [records, totals] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, mcp_server_id, version_ref, change_summary, status, created_by, updated_by, created_at, updated_at FROM integration_version_records WHERE " + where.join(" AND ") + " ORDER BY CASE status WHEN 'current' THEN 0 WHEN 'superseded' THEN 1 ELSE 2 END, created_at DESC, id DESC LIMIT ?"
+    ).bind(...bindings, limit).all(),
+    env.DB.prepare("SELECT status, COUNT(*) AS count FROM integration_version_records WHERE owner_id = ? GROUP BY status").bind(ownerId).all()
+  ]);
+  const byStatus = emptyStatusCounts8();
+  let total = 0;
+  for (const row of totals.results) {
+    const count2 = Number(row.count ?? 0);
+    total += count2;
+    if (INTEGRATION_VERSION_STATUSES.has(row.status)) byStatus[row.status] += count2;
+  }
+  return { records: records.results, counts: { total, by_status: byStatus } };
+}
+__name(listIntegrationVersionRecords, "listIntegrationVersionRecords");
+async function updateIntegrationVersionStatus(env, ownerId, actorId, recordId, input) {
+  const changeSummary = input.changeSummary === void 0 ? void 0 : (input.changeSummary ?? "").trim();
+  if (changeSummary !== void 0 && changeSummary.length > 500) throw new Error("integration_version_summary_invalid");
+  if (!INTEGRATION_VERSION_STATUSES.has(input.status)) throw new Error("integration_version_status_invalid");
+  const current = await env.DB.prepare("SELECT id, status, change_summary FROM integration_version_records WHERE id = ? AND owner_id = ?").bind(recordId, ownerId).first();
+  if (!current) return null;
+  const nextSummary = changeSummary ?? current.change_summary;
+  if (current.status === input.status && nextSummary === current.change_summary) {
+    return await env.DB.prepare("SELECT * FROM integration_version_records WHERE id = ? AND owner_id = ?").bind(recordId, ownerId).first();
+  }
+  const update = env.DB.prepare(
+    "UPDATE integration_version_records SET status = ?, change_summary = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?"
+  ).bind(input.status, nextSummary, actorId, recordId, ownerId, current.status);
+  const event = env.DB.prepare(
+    "INSERT INTO integration_version_events (id, owner_id, record_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'integration_version.status_changed', ? WHERE changes() = 1"
+  ).bind(crypto.randomUUID(), ownerId, recordId, actorId, JSON.stringify({ from: current.status, to: input.status, change_summary: nextSummary }));
+  const results = await env.DB.batch([update, event]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("integration_version_update_conflict");
+  return await env.DB.prepare("SELECT * FROM integration_version_records WHERE id = ? AND owner_id = ?").bind(recordId, ownerId).first();
+}
+__name(updateIntegrationVersionStatus, "updateIntegrationVersionStatus");
+async function listIntegrationVersionEvents(env, ownerId, recordId, limit = 50) {
+  const bounded = Number.isSafeInteger(limit) ? Math.min(Math.max(Number(limit), 1), 200) : 50;
+  const result = await env.DB.prepare(
+    "SELECT id, record_id, actor_id, event_type, details_json, created_at FROM integration_version_events WHERE owner_id = ? AND record_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+  ).bind(ownerId, recordId, bounded).all();
+  return result.results;
+}
+__name(listIntegrationVersionEvents, "listIntegrationVersionEvents");
+
+// src/operations/risk-indicator-service.ts
+var severityFor = /* @__PURE__ */ __name((count2, criticalAt, elevatedAt) => {
+  if (count2 >= criticalAt) return "critical";
+  if (count2 >= elevatedAt) return "elevated";
+  return "clear";
+}, "severityFor");
+async function getRiskIndicators(env, ownerId) {
+  const [gaps, recoveries, integrations, capacity, health] = await Promise.all([
+    env.DB.prepare(
+      "SELECT COUNT(*) AS count FROM knowledge_gaps WHERE owner_id = ? AND status = 'open' AND priority = 'critical'"
+    ).bind(ownerId).first(),
+    env.DB.prepare(
+      "SELECT COUNT(*) AS count FROM execution_recovery_cases WHERE owner_id = ? AND status = 'open' AND failure_class = 'blocked'"
+    ).bind(ownerId).first(),
+    env.DB.prepare(
+      "SELECT COUNT(*) AS count FROM integration_recovery_cases WHERE owner_id = ? AND status = 'open' AND failure_class = 'unavailable'"
+    ).bind(ownerId).first(),
+    env.DB.prepare(
+      "SELECT COUNT(*) AS count FROM infrastructure_capacity_observations WHERE owner_id = ? AND total_value IS NOT NULL AND total_value > 0 AND used_value >= 0.9 * total_value"
+    ).bind(ownerId).first(),
+    env.DB.prepare(
+      "SELECT COUNT(*) AS count FROM infrastructure_health_observations WHERE owner_id = ? AND state IN ('down','attention')"
+    ).bind(ownerId).first()
+  ]);
+  const indicators = [
+    { key: "open_critical_knowledge_gaps", label: "Open critical knowledge gaps", count: Number(gaps?.count ?? 0), severity: severityFor(Number(gaps?.count ?? 0), 1, 1), source: "knowledge_gaps" },
+    { key: "open_blocked_execution_recoveries", label: "Open blocked execution recoveries", count: Number(recoveries?.count ?? 0), severity: severityFor(Number(recoveries?.count ?? 0), 2, 1), source: "execution_recovery_cases" },
+    { key: "open_unavailable_integration_failures", label: "Open unavailable integration failures", count: Number(integrations?.count ?? 0), severity: severityFor(Number(integrations?.count ?? 0), 2, 1), source: "integration_recovery_cases" },
+    { key: "capacity_observations_over_threshold", label: "Capacity observations at/above 90% of limit", count: Number(capacity?.count ?? 0), severity: severityFor(Number(capacity?.count ?? 0), 2, 1), source: "infrastructure_capacity_observations" },
+    { key: "degraded_health_observations", label: "Down/attention health observations", count: Number(health?.count ?? 0), severity: severityFor(Number(health?.count ?? 0), 2, 1), source: "infrastructure_health_observations" }
+  ];
+  return {
+    indicators,
+    active_indicator_count: indicators.filter((indicator) => indicator.count > 0).length,
+    generated_at: (/* @__PURE__ */ new Date()).toISOString()
+  };
+}
+__name(getRiskIndicators, "getRiskIndicators");
+
+// src/operations/benchmark-service.ts
+var deriveVerdict = /* @__PURE__ */ __name((baseline, observed, higherIsBetter) => {
+  const base = Number(baseline);
+  const obs = Number(observed);
+  const delta = Math.round((obs - base) * 1e3) / 1e3;
+  if (!Number.isFinite(base) || !Number.isFinite(obs) || delta === 0) return { verdict: "unchanged", delta: 0 };
+  const better = higherIsBetter === 1 || higherIsBetter === true ? delta > 0 : delta < 0;
+  return { verdict: better ? "improved" : "regressed", delta };
+}, "deriveVerdict");
+async function recordBenchmark(env, ownerId, actorId, input) {
+  const benchmarkKey = (input.benchmarkKey ?? "").trim();
+  if (benchmarkKey.length < 1 || benchmarkKey.length > 80) throw new Error("benchmark_key_invalid");
+  const subjectLabel = (input.subjectLabel ?? "").trim();
+  if (subjectLabel.length > 120) throw new Error("benchmark_subject_invalid");
+  const baseline = Number(input.baselineValue);
+  if (!Number.isFinite(baseline)) throw new Error("benchmark_baseline_invalid");
+  const observed = Number(input.observedValue);
+  if (!Number.isFinite(observed)) throw new Error("benchmark_observed_invalid");
+  const unit = (input.unit ?? "").trim();
+  if (unit.length > 40) throw new Error("benchmark_unit_invalid");
+  const benchmarkPeriod = (input.benchmarkPeriod ?? "").trim();
+  if (benchmarkPeriod.length < 1 || benchmarkPeriod.length > 20) throw new Error("benchmark_period_invalid");
+  const notes = (input.notes ?? "").trim();
+  if (notes.length > 500) throw new Error("benchmark_notes_invalid");
+  const higherIsBetter = input.higherIsBetter === true || input.higherIsBetter === 1 ? 1 : 0;
+  const id = crypto.randomUUID();
+  const result = await env.DB.prepare(
+    "INSERT INTO performance_benchmark_records (id, owner_id, benchmark_key, subject_label, baseline_value, observed_value, higher_is_better, unit, benchmark_period, notes, recorded_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+  ).bind(id, ownerId, benchmarkKey, subjectLabel, baseline, observed, higherIsBetter, unit, benchmarkPeriod, notes, actorId).run();
+  if ((result.meta?.changes ?? 0) !== 1) throw new Error("benchmark_record_failed");
+  const row = await env.DB.prepare(
+    "SELECT id, benchmark_key, subject_label, baseline_value, observed_value, higher_is_better, unit, benchmark_period, notes, recorded_by, recorded_at FROM performance_benchmark_records WHERE id = ? AND owner_id = ?"
+  ).bind(id, ownerId).first();
+  if (!row) throw new Error("benchmark_record_failed");
+  return { ...row, ...deriveVerdict(row.baseline_value, row.observed_value, row.higher_is_better) };
+}
+__name(recordBenchmark, "recordBenchmark");
+async function listBenchmarks(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 100;
+  const where = ["owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.benchmarkKey) {
+    where.push("benchmark_key = ?");
+    bindings.push(filters.benchmarkKey);
+  }
+  if (filters.benchmarkPeriod) {
+    where.push("benchmark_period = ?");
+    bindings.push(filters.benchmarkPeriod);
+  }
+  const result = await env.DB.prepare(
+    "SELECT id, benchmark_key, subject_label, baseline_value, observed_value, higher_is_better, unit, benchmark_period, notes, recorded_by, recorded_at FROM performance_benchmark_records WHERE " + where.join(" AND ") + " ORDER BY recorded_at DESC, id DESC LIMIT ?"
+  ).bind(...bindings, limit).all();
+  let improved = 0;
+  let regressed = 0;
+  let unchanged = 0;
+  const records = result.results.map((row) => {
+    const derived = deriveVerdict(row.baseline_value, row.observed_value, row.higher_is_better);
+    if (derived.verdict === "improved") improved += 1;
+    else if (derived.verdict === "regressed") regressed += 1;
+    else unchanged += 1;
+    return { ...row, ...derived };
+  });
+  return {
+    records,
+    totals: { record_count: records.length, improved, regressed, unchanged }
+  };
+}
+__name(listBenchmarks, "listBenchmarks");
+
+// src/operations/resource-utilization-service.ts
+var deriveUtilizationPercent = /* @__PURE__ */ __name((used, total) => {
+  const usedNum = Number(used);
+  const totalNum = Number(total);
+  if (!Number.isFinite(usedNum) || total === null || total === void 0 || !Number.isFinite(totalNum) || totalNum <= 0) {
+    return null;
+  }
+  return Math.round(usedNum / totalNum * 1e3) / 10;
+}, "deriveUtilizationPercent");
+async function getResourceUtilization(env, ownerId) {
+  const [byType, capacity, providerUsage] = await Promise.all([
+    env.DB.prepare(
+      "SELECT resource_type, COUNT(*) AS count FROM resource_inventory WHERE owner_id = ? GROUP BY resource_type ORDER BY resource_type"
+    ).bind(ownerId).all(),
+    env.DB.prepare(
+      "SELECT o.resource_id, o.metric_key, o.used_value, o.total_value, o.unit, o.recorded_at, r.display_name, r.resource_type FROM infrastructure_capacity_observations o JOIN resource_inventory r ON r.id = o.resource_id AND r.owner_id = o.owner_id WHERE o.owner_id = ? AND o.recorded_at = (SELECT MAX(o2.recorded_at) FROM infrastructure_capacity_observations o2 WHERE o2.owner_id = o.owner_id AND o2.resource_id = o.resource_id AND o2.metric_key = o.metric_key) ORDER BY o.recorded_at DESC, o.resource_id, o.metric_key LIMIT 400"
+    ).bind(ownerId).all(),
+    env.DB.prepare(
+      "SELECT provider_key, SUM(value) AS total_value, COUNT(*) AS observation_count FROM provider_usage_observations WHERE owner_id = ? GROUP BY provider_key ORDER BY provider_key"
+    ).bind(ownerId).all()
+  ]);
+  const seen = /* @__PURE__ */ new Set();
+  const utilization = [];
+  for (const row of capacity.results) {
+    const key = String(row.resource_id) + "::" + String(row.metric_key);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const percent = deriveUtilizationPercent(row.used_value, row.total_value);
+    utilization.push({ ...row, utilization_percent: percent, above_threshold: percent !== null && percent >= 90 });
+  }
+  return {
+    resources: {
+      total: byType.results.reduce((sum, row) => sum + Number(row.count ?? 0), 0),
+      by_resource_type: byType.results.map((row) => ({ resource_type: row.resource_type, count: Number(row.count ?? 0) }))
+    },
+    utilization,
+    provider_usage: providerUsage.results.map((row) => ({ provider_key: row.provider_key, total_value: Number(row.total_value ?? 0), observation_count: Number(row.observation_count ?? 0) })),
+    generated_at: (/* @__PURE__ */ new Date()).toISOString()
+  };
+}
+__name(getResourceUtilization, "getResourceUtilization");
+
+// src/operations/custom-report-service.ts
+var CUSTOM_REPORT_STATUSES = /* @__PURE__ */ new Set(["active", "paused"]);
+var emptyStatusCounts9 = /* @__PURE__ */ __name(() => ({ active: 0, paused: 0 }), "emptyStatusCounts");
+async function createCustomReportDefinition(env, ownerId, actorId, input) {
+  const name = (input.name ?? "").trim();
+  const reportKey = (input.reportKey ?? "").trim();
+  const description = (input.description ?? "").trim();
+  const scheduleHint = (input.scheduleHint ?? "").trim();
+  if (name.length < 1 || name.length > 80) throw new Error("custom_report_name_invalid");
+  if (reportKey.length < 1 || reportKey.length > 60) throw new Error("custom_report_key_invalid");
+  if (description.length > 500) throw new Error("custom_report_description_invalid");
+  if (scheduleHint.length > 80) throw new Error("custom_report_schedule_invalid");
+  const duplicate = await env.DB.prepare(
+    "SELECT id FROM custom_report_definitions WHERE owner_id = ? AND name = ?"
+  ).bind(ownerId, name).first();
+  if (duplicate) throw new Error("custom_report_duplicate");
+  const id = crypto.randomUUID();
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO custom_report_definitions (id, owner_id, name, report_key, description, schedule_hint, status, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?)"
+    ).bind(id, ownerId, name, reportKey, description, scheduleHint, actorId, actorId),
+    env.DB.prepare(
+      "INSERT INTO custom_report_events (id, owner_id, definition_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'custom_report.created', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, id, actorId, JSON.stringify({ name, report_key: reportKey }))
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("custom_report_create_failed");
+  const definition = await env.DB.prepare("SELECT * FROM custom_report_definitions WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
+  if (!definition) throw new Error("custom_report_create_failed");
+  return definition;
+}
+__name(createCustomReportDefinition, "createCustomReportDefinition");
+async function listCustomReportDefinitions(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 50;
+  const where = ["owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.status && CUSTOM_REPORT_STATUSES.has(filters.status)) {
+    where.push("status = ?");
+    bindings.push(filters.status);
+  }
+  const [definitions, totals] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, name, report_key, description, schedule_hint, status, created_by, updated_by, created_at, updated_at FROM custom_report_definitions WHERE " + where.join(" AND ") + " ORDER BY status, name LIMIT ?"
+    ).bind(...bindings, limit).all(),
+    env.DB.prepare("SELECT status, COUNT(*) AS count FROM custom_report_definitions WHERE owner_id = ? GROUP BY status").bind(ownerId).all()
+  ]);
+  const byStatus = emptyStatusCounts9();
+  let total = 0;
+  for (const row of totals.results) {
+    const count2 = Number(row.count ?? 0);
+    total += count2;
+    if (CUSTOM_REPORT_STATUSES.has(row.status)) byStatus[row.status] += count2;
+  }
+  return { definitions: definitions.results, counts: { total, by_status: byStatus } };
+}
+__name(listCustomReportDefinitions, "listCustomReportDefinitions");
+async function updateCustomReportStatus(env, ownerId, actorId, definitionId, input) {
+  if (!CUSTOM_REPORT_STATUSES.has(input.status)) throw new Error("custom_report_status_invalid");
+  const current = await env.DB.prepare("SELECT id, status FROM custom_report_definitions WHERE id = ? AND owner_id = ?").bind(definitionId, ownerId).first();
+  if (!current) return null;
+  if (current.status === input.status) {
+    return await env.DB.prepare("SELECT * FROM custom_report_definitions WHERE id = ? AND owner_id = ?").bind(definitionId, ownerId).first();
+  }
+  const update = env.DB.prepare(
+    "UPDATE custom_report_definitions SET status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?"
+  ).bind(input.status, actorId, definitionId, ownerId, current.status);
+  const event = env.DB.prepare(
+    "INSERT INTO custom_report_events (id, owner_id, definition_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'custom_report.status_changed', ? WHERE changes() = 1"
+  ).bind(crypto.randomUUID(), ownerId, definitionId, actorId, JSON.stringify({ from: current.status, to: input.status }));
+  const results = await env.DB.batch([update, event]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("custom_report_update_conflict");
+  return await env.DB.prepare("SELECT * FROM custom_report_definitions WHERE id = ? AND owner_id = ?").bind(definitionId, ownerId).first();
+}
+__name(updateCustomReportStatus, "updateCustomReportStatus");
+async function listCustomReportEvents(env, ownerId, definitionId, limit = 50) {
+  const bounded = Number.isSafeInteger(limit) ? Math.min(Math.max(Number(limit), 1), 200) : 50;
+  const result = await env.DB.prepare(
+    "SELECT id, definition_id, actor_id, event_type, details_json, created_at FROM custom_report_events WHERE owner_id = ? AND definition_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+  ).bind(ownerId, definitionId, bounded).all();
+  return result.results;
+}
+__name(listCustomReportEvents, "listCustomReportEvents");
+
+// src/operations/application-performance-service.ts
+var APPLICATION_PERFORMANCE_METRICS = /* @__PURE__ */ new Set(["latency", "error_rate", "throughput", "other"]);
+async function recordApplicationPerformanceObservation(env, ownerId, actorId, input) {
+  const serviceName = (input.serviceName ?? "").trim();
+  if (serviceName.length < 1 || serviceName.length > 80) throw new Error("app_performance_service_invalid");
+  const endpoint = (input.endpoint ?? "").trim();
+  if (endpoint.length > 200) throw new Error("app_performance_endpoint_invalid");
+  const metric = input.metric ?? "latency";
+  if (!APPLICATION_PERFORMANCE_METRICS.has(metric)) throw new Error("app_performance_metric_invalid");
+  const value = Number(input.value);
+  if (!Number.isFinite(value) || value < 0) throw new Error("app_performance_value_invalid");
+  const unit = (input.unit ?? "").trim();
+  if (unit.length > 40) throw new Error("app_performance_unit_invalid");
+  const observationPeriod = (input.observationPeriod ?? "").trim();
+  if (observationPeriod.length < 1 || observationPeriod.length > 20) throw new Error("app_performance_period_invalid");
+  const notes = (input.notes ?? "").trim();
+  if (notes.length > 500) throw new Error("app_performance_notes_invalid");
+  const id = crypto.randomUUID();
+  const result = await env.DB.prepare(
+    "INSERT INTO application_performance_observations (id, owner_id, service_name, endpoint, metric, value, unit, observation_period, notes, recorded_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+  ).bind(id, ownerId, serviceName, endpoint, metric, value, unit, observationPeriod, notes, actorId).run();
+  if ((result.meta?.changes ?? 0) !== 1) throw new Error("app_performance_record_failed");
+  return await env.DB.prepare(
+    "SELECT id, service_name, endpoint, metric, value, unit, observation_period, notes, recorded_by, recorded_at FROM application_performance_observations WHERE id = ? AND owner_id = ?"
+  ).bind(id, ownerId).first() ?? { id };
+}
+__name(recordApplicationPerformanceObservation, "recordApplicationPerformanceObservation");
+async function listApplicationPerformance(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 100;
+  const where = ["owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.serviceName) {
+    where.push("service_name = ?");
+    bindings.push(filters.serviceName);
+  }
+  if (filters.observationPeriod) {
+    where.push("observation_period = ?");
+    bindings.push(filters.observationPeriod);
+  }
+  const whereSql = where.join(" AND ");
+  const [observations, byService] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, service_name, endpoint, metric, value, unit, observation_period, notes, recorded_by, recorded_at FROM application_performance_observations WHERE " + whereSql + " ORDER BY recorded_at DESC, id DESC LIMIT ?"
+    ).bind(...bindings, limit).all(),
+    env.DB.prepare(
+      "SELECT service_name, COUNT(*) AS observation_count, AVG(value) AS average_value FROM application_performance_observations WHERE " + whereSql + " GROUP BY service_name ORDER BY service_name"
+    ).bind(...bindings).all()
+  ]);
+  return {
+    observations: observations.results,
+    totals: {
+      observation_count: observations.results.length,
+      by_service: byService.results.map((row) => ({ service_name: row.service_name, observation_count: Number(row.observation_count ?? 0), average_value: row.average_value === null || row.average_value === void 0 ? null : Math.round(Number(row.average_value) * 10) / 10 }))
+    }
+  };
+}
+__name(listApplicationPerformance, "listApplicationPerformance");
+
+// src/operations/infrastructure-watch-service.ts
+var INFRASTRUCTURE_WATCH_STATUSES = /* @__PURE__ */ new Set(["active", "paused"]);
+var INFRASTRUCTURE_WATCH_SEVERITIES = /* @__PURE__ */ new Set(["normal", "elevated", "critical"]);
+var emptyStatusCounts10 = /* @__PURE__ */ __name(() => ({ active: 0, paused: 0 }), "emptyStatusCounts");
+async function createInfrastructureWatch(env, ownerId, actorId, input) {
+  const watchLabel = (input.watchLabel ?? "").trim();
+  if (watchLabel.length < 1 || watchLabel.length > 80) throw new Error("infrastructure_watch_label_invalid");
+  const watchReason = (input.watchReason ?? "").trim();
+  if (watchReason.length > 500) throw new Error("infrastructure_watch_reason_invalid");
+  const expectedSeverity = input.expectedSeverity ?? "normal";
+  if (!INFRASTRUCTURE_WATCH_SEVERITIES.has(expectedSeverity)) throw new Error("infrastructure_watch_severity_invalid");
+  const resourceId = (input.resourceId ?? "").trim() || null;
+  if (resourceId !== null) {
+    const resource = await env.DB.prepare("SELECT id FROM resource_inventory WHERE id = ? AND owner_id = ?").bind(resourceId, ownerId).first();
+    if (!resource) throw new Error("infrastructure_watch_resource_not_found");
+  }
+  const duplicate = await env.DB.prepare("SELECT id FROM infrastructure_watch_entries WHERE owner_id = ? AND watch_label = ?").bind(ownerId, watchLabel).first();
+  if (duplicate) throw new Error("infrastructure_watch_duplicate");
+  const id = crypto.randomUUID();
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO infrastructure_watch_entries (id, owner_id, watch_label, resource_id, watch_reason, expected_severity, status, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?)"
+    ).bind(id, ownerId, watchLabel, resourceId, watchReason, expectedSeverity, actorId, actorId),
+    env.DB.prepare(
+      "INSERT INTO infrastructure_watch_events (id, owner_id, watch_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'infrastructure_watch.created', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, id, actorId, JSON.stringify({ watch_label: watchLabel, expected_severity: expectedSeverity }))
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("infrastructure_watch_create_failed");
+  const entry = await env.DB.prepare("SELECT * FROM infrastructure_watch_entries WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
+  if (!entry) throw new Error("infrastructure_watch_create_failed");
+  return entry;
+}
+__name(createInfrastructureWatch, "createInfrastructureWatch");
+async function listInfrastructureWatches(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 50;
+  const where = ["w.owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.status && INFRASTRUCTURE_WATCH_STATUSES.has(filters.status)) {
+    where.push("w.status = ?");
+    bindings.push(filters.status);
+  }
+  const [entries, totals] = await Promise.all([
+    env.DB.prepare(
+      "SELECT w.id, w.watch_label, w.resource_id, w.watch_reason, w.expected_severity, w.status, w.created_by, w.updated_by, w.created_at, w.updated_at, r.display_name AS resource_name FROM infrastructure_watch_entries w LEFT JOIN resource_inventory r ON r.id = w.resource_id AND r.owner_id = w.owner_id WHERE " + where.join(" AND ") + " ORDER BY w.status, w.watch_label LIMIT ?"
+    ).bind(...bindings, limit).all(),
+    env.DB.prepare("SELECT status, COUNT(*) AS count FROM infrastructure_watch_entries WHERE owner_id = ? GROUP BY status").bind(ownerId).all()
+  ]);
+  const byStatus = emptyStatusCounts10();
+  let total = 0;
+  for (const row of totals.results) {
+    const count2 = Number(row.count ?? 0);
+    total += count2;
+    if (INFRASTRUCTURE_WATCH_STATUSES.has(row.status)) byStatus[row.status] += count2;
+  }
+  return { entries: entries.results, counts: { total, by_status: byStatus } };
+}
+__name(listInfrastructureWatches, "listInfrastructureWatches");
+async function updateInfrastructureWatchStatus(env, ownerId, actorId, watchId, input) {
+  if (!INFRASTRUCTURE_WATCH_STATUSES.has(input.status)) throw new Error("infrastructure_watch_status_invalid");
+  const current = await env.DB.prepare("SELECT id, status FROM infrastructure_watch_entries WHERE id = ? AND owner_id = ?").bind(watchId, ownerId).first();
+  if (!current) return null;
+  if (current.status === input.status) {
+    return await env.DB.prepare("SELECT * FROM infrastructure_watch_entries WHERE id = ? AND owner_id = ?").bind(watchId, ownerId).first();
+  }
+  const update = env.DB.prepare(
+    "UPDATE infrastructure_watch_entries SET status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?"
+  ).bind(input.status, actorId, watchId, ownerId, current.status);
+  const event = env.DB.prepare(
+    "INSERT INTO infrastructure_watch_events (id, owner_id, watch_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'infrastructure_watch.status_changed', ? WHERE changes() = 1"
+  ).bind(crypto.randomUUID(), ownerId, watchId, actorId, JSON.stringify({ from: current.status, to: input.status }));
+  const results = await env.DB.batch([update, event]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("infrastructure_watch_update_conflict");
+  return await env.DB.prepare("SELECT * FROM infrastructure_watch_entries WHERE id = ? AND owner_id = ?").bind(watchId, ownerId).first();
+}
+__name(updateInfrastructureWatchStatus, "updateInfrastructureWatchStatus");
+async function listInfrastructureWatchEvents(env, ownerId, watchId, limit = 50) {
+  const bounded = Number.isSafeInteger(limit) ? Math.min(Math.max(Number(limit), 1), 200) : 50;
+  const result = await env.DB.prepare(
+    "SELECT id, watch_id, actor_id, event_type, details_json, created_at FROM infrastructure_watch_events WHERE owner_id = ? AND watch_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+  ).bind(ownerId, watchId, bounded).all();
+  return result.results;
+}
+__name(listInfrastructureWatchEvents, "listInfrastructureWatchEvents");
+
+// src/operations/error-tracking-service.ts
+var ERROR_TRACKING_STATUSES = /* @__PURE__ */ new Set(["open", "acknowledged", "resolved"]);
+var ERROR_TRACKING_SEVERITIES = /* @__PURE__ */ new Set(["low", "medium", "high", "critical"]);
+var emptyStatusCounts11 = /* @__PURE__ */ __name(() => ({ open: 0, acknowledged: 0, resolved: 0 }), "emptyStatusCounts");
+async function createErrorRecord(env, ownerId, actorId, input) {
+  const source = (input.source ?? "").trim();
+  if (source.length < 1 || source.length > 80) throw new Error("error_tracking_source_invalid");
+  const errorType = (input.errorType ?? "").trim();
+  if (errorType.length < 1 || errorType.length > 60) throw new Error("error_tracking_type_invalid");
+  const message = (input.message ?? "").trim();
+  if (message.length > 500) throw new Error("error_tracking_message_invalid");
+  const severity = input.severity ?? "medium";
+  if (!ERROR_TRACKING_SEVERITIES.has(severity)) throw new Error("error_tracking_severity_invalid");
+  const occurrenceCount = input.occurrenceCount === void 0 ? 1 : Number(input.occurrenceCount);
+  if (!Number.isSafeInteger(occurrenceCount) || occurrenceCount < 1) throw new Error("error_tracking_occurrences_invalid");
+  const id = crypto.randomUUID();
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO error_tracking_records (id, owner_id, source, error_type, message, occurrence_count, severity, status, recorded_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)"
+    ).bind(id, ownerId, source, errorType, message, occurrenceCount, severity, actorId, actorId),
+    env.DB.prepare(
+      "INSERT INTO error_tracking_events (id, owner_id, error_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'error_tracking.created', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, id, actorId, JSON.stringify({ source, error_type: errorType, severity }))
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("error_tracking_create_failed");
+  const record = await env.DB.prepare("SELECT * FROM error_tracking_records WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
+  if (!record) throw new Error("error_tracking_create_failed");
+  return record;
+}
+__name(createErrorRecord, "createErrorRecord");
+async function listErrorRecords(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 50;
+  const where = ["owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.status && ERROR_TRACKING_STATUSES.has(filters.status)) {
+    where.push("status = ?");
+    bindings.push(filters.status);
+  }
+  if (filters.source) {
+    where.push("source = ?");
+    bindings.push(filters.source);
+  }
+  const [records, totals] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, source, error_type, message, occurrence_count, severity, status, recorded_by, updated_by, recorded_at, updated_at FROM error_tracking_records WHERE " + where.join(" AND ") + " ORDER BY status, severity, recorded_at DESC LIMIT ?"
+    ).bind(...bindings, limit).all(),
+    env.DB.prepare(
+      "SELECT status, COUNT(*) AS count, SUM(occurrence_count) AS occurrences FROM error_tracking_records WHERE owner_id = ? GROUP BY status"
+    ).bind(ownerId).all()
+  ]);
+  const byStatus = emptyStatusCounts11();
+  let total = 0;
+  let totalOccurrences = 0;
+  for (const row of totals.results) {
+    const count2 = Number(row.count ?? 0);
+    const occurrences = Number(row.occurrences ?? 0);
+    total += count2;
+    totalOccurrences += occurrences;
+    if (ERROR_TRACKING_STATUSES.has(row.status)) byStatus[row.status] += count2;
+  }
+  return { records: records.results, counts: { total, total_occurrences: totalOccurrences, by_status: byStatus } };
+}
+__name(listErrorRecords, "listErrorRecords");
+async function updateErrorRecordStatus(env, ownerId, actorId, errorId, input) {
+  if (!ERROR_TRACKING_STATUSES.has(input.status)) throw new Error("error_tracking_status_invalid");
+  const current = await env.DB.prepare("SELECT id, status FROM error_tracking_records WHERE id = ? AND owner_id = ?").bind(errorId, ownerId).first();
+  if (!current) return null;
+  if (current.status === input.status) {
+    return await env.DB.prepare("SELECT * FROM error_tracking_records WHERE id = ? AND owner_id = ?").bind(errorId, ownerId).first();
+  }
+  const update = env.DB.prepare(
+    "UPDATE error_tracking_records SET status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?"
+  ).bind(input.status, actorId, errorId, ownerId, current.status);
+  const event = env.DB.prepare(
+    "INSERT INTO error_tracking_events (id, owner_id, error_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'error_tracking.status_changed', ? WHERE changes() = 1"
+  ).bind(crypto.randomUUID(), ownerId, errorId, actorId, JSON.stringify({ from: current.status, to: input.status }));
+  const results = await env.DB.batch([update, event]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("error_tracking_update_conflict");
+  return await env.DB.prepare("SELECT * FROM error_tracking_records WHERE id = ? AND owner_id = ?").bind(errorId, ownerId).first();
+}
+__name(updateErrorRecordStatus, "updateErrorRecordStatus");
+async function bumpErrorRecurrence(env, ownerId, actorId, errorId) {
+  const current = await env.DB.prepare("SELECT id, occurrence_count FROM error_tracking_records WHERE id = ? AND owner_id = ?").bind(errorId, ownerId).first();
+  if (!current) return null;
+  const next = Number(current.occurrence_count) + 1;
+  const update = env.DB.prepare(
+    "UPDATE error_tracking_records SET occurrence_count = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?"
+  ).bind(next, actorId, errorId, ownerId);
+  const event = env.DB.prepare(
+    "INSERT INTO error_tracking_events (id, owner_id, error_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'error_tracking.recurrence', ? WHERE changes() = 1"
+  ).bind(crypto.randomUUID(), ownerId, errorId, actorId, JSON.stringify({ occurrences: next }));
+  const results = await env.DB.batch([update, event]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("error_tracking_update_conflict");
+  return await env.DB.prepare("SELECT * FROM error_tracking_records WHERE id = ? AND owner_id = ?").bind(errorId, ownerId).first();
+}
+__name(bumpErrorRecurrence, "bumpErrorRecurrence");
+async function listErrorRecordEvents(env, ownerId, errorId, limit = 50) {
+  const bounded = Number.isSafeInteger(limit) ? Math.min(Math.max(Number(limit), 1), 200) : 50;
+  const result = await env.DB.prepare(
+    "SELECT id, error_id, actor_id, event_type, details_json, created_at FROM error_tracking_events WHERE owner_id = ? AND error_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+  ).bind(ownerId, errorId, bounded).all();
+  return result.results;
+}
+__name(listErrorRecordEvents, "listErrorRecordEvents");
+
+// src/operations/root-cause-investigation-service.ts
+var ROOT_CAUSE_STATUSES = /* @__PURE__ */ new Set(["investigating", "identified", "mitigated", "closed"]);
+var emptyStatusCounts12 = /* @__PURE__ */ __name(() => ({ investigating: 0, identified: 0, mitigated: 0, closed: 0 }), "emptyStatusCounts");
+async function createRootCauseCase(env, ownerId, actorId, input) {
+  const title = (input.title ?? "").trim();
+  if (title.length < 1 || title.length > 120) throw new Error("root_cause_title_invalid");
+  const summary = (input.summary ?? "").trim();
+  if (summary.length > 1e3) throw new Error("root_cause_summary_invalid");
+  const correctiveAction = (input.correctiveAction ?? "").trim();
+  if (correctiveAction.length > 1e3) throw new Error("root_cause_corrective_invalid");
+  const errorId = (input.errorId ?? "").trim() || null;
+  if (errorId !== null) {
+    const error = await env.DB.prepare("SELECT id FROM error_tracking_records WHERE id = ? AND owner_id = ?").bind(errorId, ownerId).first();
+    if (!error) throw new Error("root_cause_error_not_found");
+  }
+  const id = crypto.randomUUID();
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO root_cause_investigation_cases (id, owner_id, title, summary, error_id, investigation_status, corrective_action, created_by, updated_by) VALUES (?, ?, ?, ?, ?, 'investigating', ?, ?, ?)"
+    ).bind(id, ownerId, title, summary, errorId, correctiveAction, actorId, actorId),
+    env.DB.prepare(
+      "INSERT INTO root_cause_investigation_events (id, owner_id, case_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'root_cause.created', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, id, actorId, JSON.stringify({ title }))
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("root_cause_create_failed");
+  const investigation = await env.DB.prepare("SELECT * FROM root_cause_investigation_cases WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
+  if (!investigation) throw new Error("root_cause_create_failed");
+  return investigation;
+}
+__name(createRootCauseCase, "createRootCauseCase");
+async function listRootCauseCases(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 50;
+  const where = ["c.owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.status && ROOT_CAUSE_STATUSES.has(filters.status)) {
+    where.push("c.investigation_status = ?");
+    bindings.push(filters.status);
+  }
+  const [cases, totals] = await Promise.all([
+    env.DB.prepare(
+      "SELECT c.id, c.title, c.summary, c.error_id, c.investigation_status, c.corrective_action, c.created_by, c.updated_by, c.created_at, c.updated_at, e.error_type AS linked_error_type FROM root_cause_investigation_cases c LEFT JOIN error_tracking_records e ON e.id = c.error_id AND e.owner_id = c.owner_id WHERE " + where.join(" AND ") + " ORDER BY c.investigation_status, c.created_at DESC LIMIT ?"
+    ).bind(...bindings, limit).all(),
+    env.DB.prepare("SELECT investigation_status, COUNT(*) AS count FROM root_cause_investigation_cases WHERE owner_id = ? GROUP BY investigation_status").bind(ownerId).all()
+  ]);
+  const byStatus = emptyStatusCounts12();
+  let total = 0;
+  for (const row of totals.results) {
+    const count2 = Number(row.count ?? 0);
+    total += count2;
+    if (ROOT_CAUSE_STATUSES.has(row.investigation_status)) byStatus[row.investigation_status] += count2;
+  }
+  return { cases: cases.results, counts: { total, by_status: byStatus } };
+}
+__name(listRootCauseCases, "listRootCauseCases");
+async function updateRootCauseStatus(env, ownerId, actorId, caseId, input) {
+  if (!ROOT_CAUSE_STATUSES.has(input.status)) throw new Error("root_cause_status_invalid");
+  const correctiveAction = (input.correctiveAction ?? "").trim();
+  if (correctiveAction.length > 1e3) throw new Error("root_cause_corrective_invalid");
+  const current = await env.DB.prepare("SELECT id, investigation_status FROM root_cause_investigation_cases WHERE id = ? AND owner_id = ?").bind(caseId, ownerId).first();
+  if (!current) return null;
+  const update = env.DB.prepare(
+    "UPDATE root_cause_investigation_cases SET investigation_status = ?, corrective_action = CASE WHEN ? = '' THEN corrective_action ELSE ? END, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND investigation_status = ?"
+  ).bind(input.status, correctiveAction, correctiveAction, actorId, caseId, ownerId, current.investigation_status);
+  const event = env.DB.prepare(
+    "INSERT INTO root_cause_investigation_events (id, owner_id, case_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'root_cause.status_changed', ? WHERE changes() = 1"
+  ).bind(crypto.randomUUID(), ownerId, caseId, actorId, JSON.stringify({ from: current.investigation_status, to: input.status }));
+  const results = await env.DB.batch([update, event]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("root_cause_update_conflict");
+  return await env.DB.prepare("SELECT * FROM root_cause_investigation_cases WHERE id = ? AND owner_id = ?").bind(caseId, ownerId).first();
+}
+__name(updateRootCauseStatus, "updateRootCauseStatus");
+async function listRootCauseEvents(env, ownerId, caseId, limit = 50) {
+  const bounded = Number.isSafeInteger(limit) ? Math.min(Math.max(Number(limit), 1), 200) : 50;
+  const result = await env.DB.prepare(
+    "SELECT id, case_id, actor_id, event_type, details_json, created_at FROM root_cause_investigation_events WHERE owner_id = ? AND case_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+  ).bind(ownerId, caseId, bounded).all();
+  return result.results;
+}
+__name(listRootCauseEvents, "listRootCauseEvents");
+
+// src/operations/reliability-objective-service.ts
+var RELIABILITY_OBJECTIVE_STATUSES = /* @__PURE__ */ new Set(["active", "paused", "retired"]);
+var RELIABILITY_OBJECTIVE_METRICS = /* @__PURE__ */ new Set(["availability_percent", "latency_ms", "error_rate_percent", "throughput_rps", "other"]);
+var RELIABILITY_OBJECTIVE_COMPARISONS = /* @__PURE__ */ new Set(["at_least", "at_most", "exact"]);
+var emptyStatusCounts13 = /* @__PURE__ */ __name(() => ({ active: 0, paused: 0, retired: 0 }), "emptyStatusCounts");
+async function createReliabilityObjective(env, ownerId, actorId, input) {
+  const objectiveKey = (input.objectiveKey ?? "").trim();
+  if (objectiveKey.length < 1 || objectiveKey.length > 60) throw new Error("reliability_objective_key_invalid");
+  const title = (input.title ?? "").trim();
+  if (title.length < 1 || title.length > 120) throw new Error("reliability_objective_title_invalid");
+  if (!RELIABILITY_OBJECTIVE_METRICS.has(input.targetMetric)) throw new Error("reliability_objective_metric_invalid");
+  const targetValue = Number(input.targetValue);
+  if (!Number.isFinite(targetValue)) throw new Error("reliability_objective_value_invalid");
+  const comparison = input.comparison ?? "at_least";
+  if (!RELIABILITY_OBJECTIVE_COMPARISONS.has(comparison)) throw new Error("reliability_objective_comparison_invalid");
+  const unit = (input.unit ?? "").trim();
+  if (unit.length > 40) throw new Error("reliability_objective_unit_invalid");
+  const duplicate = await env.DB.prepare("SELECT id FROM reliability_objectives WHERE owner_id = ? AND objective_key = ?").bind(ownerId, objectiveKey).first();
+  if (duplicate) throw new Error("reliability_objective_duplicate");
+  const id = crypto.randomUUID();
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO reliability_objectives (id, owner_id, objective_key, title, target_metric, target_value, comparison, unit, status, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)"
+    ).bind(id, ownerId, objectiveKey, title, input.targetMetric, targetValue, comparison, unit, actorId, actorId),
+    env.DB.prepare(
+      "INSERT INTO reliability_objective_events (id, owner_id, objective_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'reliability_objective.created', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, id, actorId, JSON.stringify({ objective_key: objectiveKey, target_metric: input.targetMetric, target_value: targetValue }))
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("reliability_objective_create_failed");
+  const objective = await env.DB.prepare("SELECT * FROM reliability_objectives WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
+  if (!objective) throw new Error("reliability_objective_create_failed");
+  return objective;
+}
+__name(createReliabilityObjective, "createReliabilityObjective");
+async function listReliabilityObjectives(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 50;
+  const where = ["owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.status && RELIABILITY_OBJECTIVE_STATUSES.has(filters.status)) {
+    where.push("status = ?");
+    bindings.push(filters.status);
+  }
+  const [objectives, totals] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, objective_key, title, target_metric, target_value, comparison, unit, status, created_by, updated_by, created_at, updated_at FROM reliability_objectives WHERE " + where.join(" AND ") + " ORDER BY status, objective_key LIMIT ?"
+    ).bind(...bindings, limit).all(),
+    env.DB.prepare("SELECT status, COUNT(*) AS count FROM reliability_objectives WHERE owner_id = ? GROUP BY status").bind(ownerId).all()
+  ]);
+  const byStatus = emptyStatusCounts13();
+  let total = 0;
+  for (const row of totals.results) {
+    const count2 = Number(row.count ?? 0);
+    total += count2;
+    if (RELIABILITY_OBJECTIVE_STATUSES.has(row.status)) byStatus[row.status] += count2;
+  }
+  return { objectives: objectives.results, counts: { total, by_status: byStatus } };
+}
+__name(listReliabilityObjectives, "listReliabilityObjectives");
+async function updateReliabilityObjectiveStatus(env, ownerId, actorId, objectiveId, input) {
+  if (!RELIABILITY_OBJECTIVE_STATUSES.has(input.status)) throw new Error("reliability_objective_status_invalid");
+  const current = await env.DB.prepare("SELECT id, status FROM reliability_objectives WHERE id = ? AND owner_id = ?").bind(objectiveId, ownerId).first();
+  if (!current) return null;
+  if (current.status === input.status) {
+    return await env.DB.prepare("SELECT * FROM reliability_objectives WHERE id = ? AND owner_id = ?").bind(objectiveId, ownerId).first();
+  }
+  const update = env.DB.prepare(
+    "UPDATE reliability_objectives SET status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?"
+  ).bind(input.status, actorId, objectiveId, ownerId, current.status);
+  const event = env.DB.prepare(
+    "INSERT INTO reliability_objective_events (id, owner_id, objective_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'reliability_objective.status_changed', ? WHERE changes() = 1"
+  ).bind(crypto.randomUUID(), ownerId, objectiveId, actorId, JSON.stringify({ from: current.status, to: input.status }));
+  const results = await env.DB.batch([update, event]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("reliability_objective_update_conflict");
+  return await env.DB.prepare("SELECT * FROM reliability_objectives WHERE id = ? AND owner_id = ?").bind(objectiveId, ownerId).first();
+}
+__name(updateReliabilityObjectiveStatus, "updateReliabilityObjectiveStatus");
+async function listReliabilityObjectiveEvents(env, ownerId, objectiveId, limit = 50) {
+  const bounded = Number.isSafeInteger(limit) ? Math.min(Math.max(Number(limit), 1), 200) : 50;
+  const result = await env.DB.prepare(
+    "SELECT id, objective_id, actor_id, event_type, details_json, created_at FROM reliability_objective_events WHERE owner_id = ? AND objective_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+  ).bind(ownerId, objectiveId, bounded).all();
+  return result.results;
+}
+__name(listReliabilityObjectiveEvents, "listReliabilityObjectiveEvents");
+
+// src/operations/regression-alert-service.ts
+var REGRESSION_ALERT_STATUSES = /* @__PURE__ */ new Set(["detected", "confirmed", "false_positive", "resolved"]);
+var emptyStatusCounts14 = /* @__PURE__ */ __name(() => ({ detected: 0, confirmed: 0, false_positive: 0, resolved: 0 }), "emptyStatusCounts");
+async function createRegressionAlert(env, ownerId, actorId, input) {
+  const benchmarkKey = (input.benchmarkKey ?? "").trim();
+  if (benchmarkKey.length < 1 || benchmarkKey.length > 80) throw new Error("regression_alert_key_invalid");
+  const alertTitle = (input.alertTitle ?? "").trim();
+  if (alertTitle.length < 1 || alertTitle.length > 120) throw new Error("regression_alert_title_invalid");
+  const baselineRef = (input.baselineRef ?? "").trim();
+  if (baselineRef.length > 120) throw new Error("regression_alert_baseline_invalid");
+  const notes = (input.notes ?? "").trim();
+  if (notes.length > 500) throw new Error("regression_alert_notes_invalid");
+  let observedDelta = null;
+  if (input.observedDelta !== void 0 && input.observedDelta !== null) {
+    const delta = Number(input.observedDelta);
+    if (!Number.isFinite(delta)) throw new Error("regression_alert_delta_invalid");
+    observedDelta = delta;
+  }
+  const id = crypto.randomUUID();
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO regression_alerts (id, owner_id, benchmark_key, alert_title, observed_delta, baseline_ref, alert_status, notes, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, 'detected', ?, ?, ?)"
+    ).bind(id, ownerId, benchmarkKey, alertTitle, observedDelta, baselineRef, notes, actorId, actorId),
+    env.DB.prepare(
+      "INSERT INTO regression_alert_events (id, owner_id, alert_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'regression_alert.created', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, id, actorId, JSON.stringify({ benchmark_key: benchmarkKey, alert_title: alertTitle }))
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("regression_alert_create_failed");
+  const alert = await env.DB.prepare("SELECT * FROM regression_alerts WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
+  if (!alert) throw new Error("regression_alert_create_failed");
+  return alert;
+}
+__name(createRegressionAlert, "createRegressionAlert");
+async function listRegressionAlerts(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 50;
+  const where = ["owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.status && REGRESSION_ALERT_STATUSES.has(filters.status)) {
+    where.push("alert_status = ?");
+    bindings.push(filters.status);
+  }
+  if (filters.benchmarkKey) {
+    where.push("benchmark_key = ?");
+    bindings.push(filters.benchmarkKey);
+  }
+  const [alerts, totals] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, benchmark_key, alert_title, observed_delta, baseline_ref, alert_status, notes, created_by, updated_by, created_at, updated_at FROM regression_alerts WHERE " + where.join(" AND ") + " ORDER BY alert_status, created_at DESC LIMIT ?"
+    ).bind(...bindings, limit).all(),
+    env.DB.prepare("SELECT alert_status, COUNT(*) AS count FROM regression_alerts WHERE owner_id = ? GROUP BY alert_status").bind(ownerId).all()
+  ]);
+  const byStatus = emptyStatusCounts14();
+  let total = 0;
+  for (const row of totals.results) {
+    const count2 = Number(row.count ?? 0);
+    total += count2;
+    if (REGRESSION_ALERT_STATUSES.has(row.alert_status)) byStatus[row.alert_status] += count2;
+  }
+  return { alerts: alerts.results, counts: { total, by_status: byStatus } };
+}
+__name(listRegressionAlerts, "listRegressionAlerts");
+async function updateRegressionAlertStatus(env, ownerId, actorId, alertId, input) {
+  if (!REGRESSION_ALERT_STATUSES.has(input.status)) throw new Error("regression_alert_status_invalid");
+  const current = await env.DB.prepare("SELECT id, alert_status FROM regression_alerts WHERE id = ? AND owner_id = ?").bind(alertId, ownerId).first();
+  if (!current) return null;
+  if (current.alert_status === input.status) {
+    return await env.DB.prepare("SELECT * FROM regression_alerts WHERE id = ? AND owner_id = ?").bind(alertId, ownerId).first();
+  }
+  const update = env.DB.prepare(
+    "UPDATE regression_alerts SET alert_status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND alert_status = ?"
+  ).bind(input.status, actorId, alertId, ownerId, current.alert_status);
+  const event = env.DB.prepare(
+    "INSERT INTO regression_alert_events (id, owner_id, alert_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'regression_alert.status_changed', ? WHERE changes() = 1"
+  ).bind(crypto.randomUUID(), ownerId, alertId, actorId, JSON.stringify({ from: current.alert_status, to: input.status }));
+  const results = await env.DB.batch([update, event]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("regression_alert_update_conflict");
+  return await env.DB.prepare("SELECT * FROM regression_alerts WHERE id = ? AND owner_id = ?").bind(alertId, ownerId).first();
+}
+__name(updateRegressionAlertStatus, "updateRegressionAlertStatus");
+async function listRegressionAlertEvents(env, ownerId, alertId, limit = 50) {
+  const bounded = Number.isSafeInteger(limit) ? Math.min(Math.max(Number(limit), 1), 200) : 50;
+  const result = await env.DB.prepare(
+    "SELECT id, alert_id, actor_id, event_type, details_json, created_at FROM regression_alert_events WHERE owner_id = ? AND alert_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+  ).bind(ownerId, alertId, bounded).all();
+  return result.results;
+}
+__name(listRegressionAlertEvents, "listRegressionAlertEvents");
+
+// src/operations/post-release-verification-service.ts
+var POST_RELEASE_VERIFICATION_STATUSES = /* @__PURE__ */ new Set(["pending", "passed", "failed", "skipped"]);
+var emptyStatusCounts15 = /* @__PURE__ */ __name(() => ({ pending: 0, passed: 0, failed: 0, skipped: 0 }), "emptyStatusCounts");
+async function createPostReleaseVerification(env, ownerId, actorId, input) {
+  const releaseRef = (input.releaseRef ?? "").trim();
+  if (releaseRef.length < 1 || releaseRef.length > 120) throw new Error("post_release_ref_invalid");
+  const checkItem = (input.checkItem ?? "").trim();
+  if (checkItem.length < 1 || checkItem.length > 200) throw new Error("post_release_check_invalid");
+  const expectedResult = (input.expectedResult ?? "").trim();
+  if (expectedResult.length > 500) throw new Error("post_release_expected_invalid");
+  const notes = (input.notes ?? "").trim();
+  if (notes.length > 500) throw new Error("post_release_notes_invalid");
+  const id = crypto.randomUUID();
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO post_release_verifications (id, owner_id, release_ref, check_item, expected_result, verification_status, notes, created_by, updated_by) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?)"
+    ).bind(id, ownerId, releaseRef, checkItem, expectedResult, notes, actorId, actorId),
+    env.DB.prepare(
+      "INSERT INTO post_release_verification_events (id, owner_id, verification_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'post_release_verification.created', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, id, actorId, JSON.stringify({ release_ref: releaseRef, check_item: checkItem }))
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("post_release_verification_create_failed");
+  const verification = await env.DB.prepare("SELECT * FROM post_release_verifications WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
+  if (!verification) throw new Error("post_release_verification_create_failed");
+  return verification;
+}
+__name(createPostReleaseVerification, "createPostReleaseVerification");
+async function listPostReleaseVerifications(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 50;
+  const where = ["owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.status && POST_RELEASE_VERIFICATION_STATUSES.has(filters.status)) {
+    where.push("verification_status = ?");
+    bindings.push(filters.status);
+  }
+  if (filters.releaseRef) {
+    where.push("release_ref = ?");
+    bindings.push(filters.releaseRef);
+  }
+  const [verifications, totals] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, release_ref, check_item, expected_result, verification_status, notes, created_by, updated_by, created_at, updated_at FROM post_release_verifications WHERE " + where.join(" AND ") + " ORDER BY release_ref DESC, verification_status, created_at LIMIT ?"
+    ).bind(...bindings, limit).all(),
+    env.DB.prepare("SELECT verification_status, COUNT(*) AS count FROM post_release_verifications WHERE owner_id = ? GROUP BY verification_status").bind(ownerId).all()
+  ]);
+  const byStatus = emptyStatusCounts15();
+  let total = 0;
+  for (const row of totals.results) {
+    const count2 = Number(row.count ?? 0);
+    total += count2;
+    if (POST_RELEASE_VERIFICATION_STATUSES.has(row.verification_status)) byStatus[row.verification_status] += count2;
+  }
+  return { verifications: verifications.results, counts: { total, by_status: byStatus } };
+}
+__name(listPostReleaseVerifications, "listPostReleaseVerifications");
+async function updatePostReleaseVerificationStatus(env, ownerId, actorId, verificationId, input) {
+  if (!POST_RELEASE_VERIFICATION_STATUSES.has(input.status)) throw new Error("post_release_verification_status_invalid");
+  const notes = (input.notes ?? "").trim();
+  if (notes.length > 500) throw new Error("post_release_notes_invalid");
+  const current = await env.DB.prepare("SELECT id, verification_status FROM post_release_verifications WHERE id = ? AND owner_id = ?").bind(verificationId, ownerId).first();
+  if (!current) return null;
+  if (current.verification_status === input.status) {
+    return await env.DB.prepare("SELECT * FROM post_release_verifications WHERE id = ? AND owner_id = ?").bind(verificationId, ownerId).first();
+  }
+  const update = env.DB.prepare(
+    "UPDATE post_release_verifications SET verification_status = ?, notes = CASE WHEN ? = '' THEN notes ELSE ? END, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND verification_status = ?"
+  ).bind(input.status, notes, notes, actorId, verificationId, ownerId, current.verification_status);
+  const event = env.DB.prepare(
+    "INSERT INTO post_release_verification_events (id, owner_id, verification_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'post_release_verification.status_changed', ? WHERE changes() = 1"
+  ).bind(crypto.randomUUID(), ownerId, verificationId, actorId, JSON.stringify({ from: current.verification_status, to: input.status }));
+  const results = await env.DB.batch([update, event]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("post_release_verification_update_conflict");
+  return await env.DB.prepare("SELECT * FROM post_release_verifications WHERE id = ? AND owner_id = ?").bind(verificationId, ownerId).first();
+}
+__name(updatePostReleaseVerificationStatus, "updatePostReleaseVerificationStatus");
+async function listPostReleaseVerificationEvents(env, ownerId, verificationId, limit = 50) {
+  const bounded = Number.isSafeInteger(limit) ? Math.min(Math.max(Number(limit), 1), 200) : 50;
+  const result = await env.DB.prepare(
+    "SELECT id, verification_id, actor_id, event_type, details_json, created_at FROM post_release_verification_events WHERE owner_id = ? AND verification_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+  ).bind(ownerId, verificationId, bounded).all();
+  return result.results;
+}
+__name(listPostReleaseVerificationEvents, "listPostReleaseVerificationEvents");
+
+// src/operations/data-retention-service.ts
+var DATA_RETENTION_STATUSES = /* @__PURE__ */ new Set(["active", "paused", "retired"]);
+var DATA_RETENTION_ACTIONS = /* @__PURE__ */ new Set(["retain", "archive", "review_then_delete"]);
+var emptyStatusCounts16 = /* @__PURE__ */ __name(() => ({ active: 0, paused: 0, retired: 0 }), "emptyStatusCounts");
+async function createRetentionPolicy(env, ownerId, actorId, input) {
+  const policyKey = (input.policyKey ?? "").trim();
+  if (policyKey.length < 1 || policyKey.length > 60) throw new Error("retention_policy_key_invalid");
+  const dataDomain = (input.dataDomain ?? "").trim();
+  if (dataDomain.length < 1 || dataDomain.length > 80) throw new Error("retention_policy_domain_invalid");
+  const retentionDays = Number(input.retentionDays);
+  if (!Number.isSafeInteger(retentionDays) || retentionDays < 1) throw new Error("retention_policy_days_invalid");
+  const retentionAction = input.retentionAction ?? "retain";
+  if (!DATA_RETENTION_ACTIONS.has(retentionAction)) throw new Error("retention_policy_action_invalid");
+  const notes = (input.notes ?? "").trim();
+  if (notes.length > 500) throw new Error("retention_policy_notes_invalid");
+  const duplicate = await env.DB.prepare("SELECT id FROM data_retention_policies WHERE owner_id = ? AND policy_key = ?").bind(ownerId, policyKey).first();
+  if (duplicate) throw new Error("retention_policy_duplicate");
+  const id = crypto.randomUUID();
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO data_retention_policies (id, owner_id, policy_key, data_domain, retention_days, retention_action, status, notes, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)"
+    ).bind(id, ownerId, policyKey, dataDomain, retentionDays, retentionAction, notes, actorId, actorId),
+    env.DB.prepare(
+      "INSERT INTO data_retention_policy_events (id, owner_id, policy_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'retention_policy.created', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, id, actorId, JSON.stringify({ policy_key: policyKey, data_domain: dataDomain, retention_days: retentionDays }))
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("retention_policy_create_failed");
+  const policy = await env.DB.prepare("SELECT * FROM data_retention_policies WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
+  if (!policy) throw new Error("retention_policy_create_failed");
+  return policy;
+}
+__name(createRetentionPolicy, "createRetentionPolicy");
+async function listRetentionPolicies(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 50;
+  const where = ["owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.status && DATA_RETENTION_STATUSES.has(filters.status)) {
+    where.push("status = ?");
+    bindings.push(filters.status);
+  }
+  if (filters.dataDomain) {
+    where.push("data_domain = ?");
+    bindings.push(filters.dataDomain);
+  }
+  const [policies, totals] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, policy_key, data_domain, retention_days, retention_action, status, notes, created_by, updated_by, created_at, updated_at FROM data_retention_policies WHERE " + where.join(" AND ") + " ORDER BY status, policy_key LIMIT ?"
+    ).bind(...bindings, limit).all(),
+    env.DB.prepare("SELECT status, COUNT(*) AS count FROM data_retention_policies WHERE owner_id = ? GROUP BY status").bind(ownerId).all()
+  ]);
+  const byStatus = emptyStatusCounts16();
+  let total = 0;
+  for (const row of totals.results) {
+    const count2 = Number(row.count ?? 0);
+    total += count2;
+    if (DATA_RETENTION_STATUSES.has(row.status)) byStatus[row.status] += count2;
+  }
+  return { policies: policies.results, counts: { total, by_status: byStatus } };
+}
+__name(listRetentionPolicies, "listRetentionPolicies");
+async function updateRetentionPolicyStatus(env, ownerId, actorId, policyId, input) {
+  if (!DATA_RETENTION_STATUSES.has(input.status)) throw new Error("retention_policy_status_invalid");
+  const current = await env.DB.prepare("SELECT id, status FROM data_retention_policies WHERE id = ? AND owner_id = ?").bind(policyId, ownerId).first();
+  if (!current) return null;
+  if (current.status === input.status) {
+    return await env.DB.prepare("SELECT * FROM data_retention_policies WHERE id = ? AND owner_id = ?").bind(policyId, ownerId).first();
+  }
+  const update = env.DB.prepare(
+    "UPDATE data_retention_policies SET status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?"
+  ).bind(input.status, actorId, policyId, ownerId, current.status);
+  const event = env.DB.prepare(
+    "INSERT INTO data_retention_policy_events (id, owner_id, policy_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'retention_policy.status_changed', ? WHERE changes() = 1"
+  ).bind(crypto.randomUUID(), ownerId, policyId, actorId, JSON.stringify({ from: current.status, to: input.status }));
+  const results = await env.DB.batch([update, event]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("retention_policy_update_conflict");
+  return await env.DB.prepare("SELECT * FROM data_retention_policies WHERE id = ? AND owner_id = ?").bind(policyId, ownerId).first();
+}
+__name(updateRetentionPolicyStatus, "updateRetentionPolicyStatus");
+async function listRetentionPolicyEvents(env, ownerId, policyId, limit = 50) {
+  const bounded = Number.isSafeInteger(limit) ? Math.min(Math.max(Number(limit), 1), 200) : 50;
+  const result = await env.DB.prepare(
+    "SELECT id, policy_id, actor_id, event_type, details_json, created_at FROM data_retention_policy_events WHERE owner_id = ? AND policy_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+  ).bind(ownerId, policyId, bounded).all();
+  return result.results;
+}
+__name(listRetentionPolicyEvents, "listRetentionPolicyEvents");
+
+// src/operations/release-readiness-service.ts
+var RELEASE_READINESS_STATUSES = /* @__PURE__ */ new Set(["pending", "met", "unmet", "not_applicable"]);
+var RELEASE_READINESS_CATEGORIES = /* @__PURE__ */ new Set(["security", "quality", "operations", "documentation", "other"]);
+async function createReleaseReadinessCriterion(env, ownerId, actorId, input) {
+  const releaseRef = (input.releaseRef ?? "").trim();
+  if (releaseRef.length < 1 || releaseRef.length > 120) throw new Error("release_readiness_ref_invalid");
+  const criterionKey = (input.criterionKey ?? "").trim();
+  if (criterionKey.length < 1 || criterionKey.length > 60) throw new Error("release_readiness_key_invalid");
+  const criterionLabel = (input.criterionLabel ?? "").trim();
+  if (criterionLabel.length > 200) throw new Error("release_readiness_label_invalid");
+  const category = input.category ?? "quality";
+  if (!RELEASE_READINESS_CATEGORIES.has(category)) throw new Error("release_readiness_category_invalid");
+  const notes = (input.notes ?? "").trim();
+  if (notes.length > 500) throw new Error("release_readiness_notes_invalid");
+  const required = input.required === false ? 0 : 1;
+  const duplicate = await env.DB.prepare(
+    "SELECT id FROM release_readiness_criteria WHERE owner_id = ? AND release_ref = ? AND criterion_key = ?"
+  ).bind(ownerId, releaseRef, criterionKey).first();
+  if (duplicate) throw new Error("release_readiness_duplicate");
+  const id = crypto.randomUUID();
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO release_readiness_criteria (id, owner_id, release_ref, criterion_key, criterion_label, category, required, criterion_status, notes, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)"
+    ).bind(id, ownerId, releaseRef, criterionKey, criterionLabel, category, required, notes, actorId, actorId),
+    env.DB.prepare(
+      "INSERT INTO release_readiness_events (id, owner_id, criterion_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'release_readiness.created', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, id, actorId, JSON.stringify({ release_ref: releaseRef, criterion_key: criterionKey, category }))
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("release_readiness_create_failed");
+  const criterion = await env.DB.prepare("SELECT * FROM release_readiness_criteria WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
+  if (!criterion) throw new Error("release_readiness_create_failed");
+  return criterion;
+}
+__name(createReleaseReadinessCriterion, "createReleaseReadinessCriterion");
+function deriveReleaseReadiness(rows) {
+  const grouped = /* @__PURE__ */ new Map();
+  for (const row of rows) {
+    const ref = String(row.release_ref ?? "");
+    if (!grouped.has(ref)) grouped.set(ref, []);
+    grouped.get(ref).push(row);
+  }
+  const entries = [];
+  for (const [releaseRef, criteria] of grouped) {
+    const required = criteria.filter((row) => Number(row.required) === 1);
+    const requiredMet = required.filter((row) => row.criterion_status === "met").length;
+    const anyUnmet = required.some((row) => row.criterion_status === "unmet");
+    let verdict;
+    if (anyUnmet) verdict = "blocked";
+    else if (requiredMet > 0 && required.every((row) => row.criterion_status === "met" || row.criterion_status === "not_applicable")) verdict = "ready";
+    else verdict = "in_progress";
+    entries.push({ release_ref: releaseRef, verdict, required_met: requiredMet, required_total: required.length });
+  }
+  entries.sort((a, b) => a.release_ref.localeCompare(b.release_ref));
+  return entries;
+}
+__name(deriveReleaseReadiness, "deriveReleaseReadiness");
+async function listReleaseReadiness(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 100;
+  const where = ["owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.releaseRef) {
+    where.push("release_ref = ?");
+    bindings.push(filters.releaseRef);
+  }
+  const result = await env.DB.prepare(
+    "SELECT id, release_ref, criterion_key, criterion_label, category, required, criterion_status, notes, created_by, updated_by, created_at, updated_at FROM release_readiness_criteria WHERE " + where.join(" AND ") + " ORDER BY release_ref DESC, category, criterion_key LIMIT ?"
+  ).bind(...bindings, limit).all();
+  return { criteria: result.results, readiness: deriveReleaseReadiness(result.results) };
+}
+__name(listReleaseReadiness, "listReleaseReadiness");
+async function updateReleaseReadinessCriterionStatus(env, ownerId, actorId, criterionId, input) {
+  if (!RELEASE_READINESS_STATUSES.has(input.status)) throw new Error("release_readiness_status_invalid");
+  const current = await env.DB.prepare("SELECT id, criterion_status FROM release_readiness_criteria WHERE id = ? AND owner_id = ?").bind(criterionId, ownerId).first();
+  if (!current) return null;
+  if (current.criterion_status === input.status) {
+    return await env.DB.prepare("SELECT * FROM release_readiness_criteria WHERE id = ? AND owner_id = ?").bind(criterionId, ownerId).first();
+  }
+  const update = env.DB.prepare(
+    "UPDATE release_readiness_criteria SET criterion_status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND criterion_status = ?"
+  ).bind(input.status, actorId, criterionId, ownerId, current.criterion_status);
+  const event = env.DB.prepare(
+    "INSERT INTO release_readiness_events (id, owner_id, criterion_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'release_readiness.status_changed', ? WHERE changes() = 1"
+  ).bind(crypto.randomUUID(), ownerId, criterionId, actorId, JSON.stringify({ from: current.criterion_status, to: input.status }));
+  const results = await env.DB.batch([update, event]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("release_readiness_update_conflict");
+  return await env.DB.prepare("SELECT * FROM release_readiness_criteria WHERE id = ? AND owner_id = ?").bind(criterionId, ownerId).first();
+}
+__name(updateReleaseReadinessCriterionStatus, "updateReleaseReadinessCriterionStatus");
+async function listReleaseReadinessEvents(env, ownerId, criterionId, limit = 50) {
+  const bounded = Number.isSafeInteger(limit) ? Math.min(Math.max(Number(limit), 1), 200) : 50;
+  const result = await env.DB.prepare(
+    "SELECT id, criterion_id, actor_id, event_type, details_json, created_at FROM release_readiness_events WHERE owner_id = ? AND criterion_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+  ).bind(ownerId, criterionId, bounded).all();
+  return result.results;
+}
+__name(listReleaseReadinessEvents, "listReleaseReadinessEvents");
+
+// src/operations/deployment-history-service.ts
+var DEPLOYMENT_OUTCOMES = /* @__PURE__ */ new Set(["success", "failed", "rolled_back"]);
+async function recordReleaseDeployment(env, ownerId, actorId, input) {
+  const releaseRef = (input.releaseRef ?? "").trim();
+  if (releaseRef.length < 1 || releaseRef.length > 120) throw new Error("deployment_history_ref_invalid");
+  const environment = (input.environment ?? "").trim();
+  if (environment.length < 1 || environment.length > 40) throw new Error("deployment_history_environment_invalid");
+  if (!DEPLOYMENT_OUTCOMES.has(input.outcome)) throw new Error("deployment_history_outcome_invalid");
+  const notes = (input.notes ?? "").trim();
+  if (notes.length > 500) throw new Error("deployment_history_notes_invalid");
+  const id = crypto.randomUUID();
+  const result = await env.DB.prepare(
+    "INSERT INTO release_deployment_history (id, owner_id, release_ref, environment, outcome, notes, recorded_by) VALUES (?, ?, ?, ?, ?, ?, ?)"
+  ).bind(id, ownerId, releaseRef, environment, input.outcome, notes, actorId).run();
+  if ((result.meta?.changes ?? 0) !== 1) throw new Error("deployment_history_record_failed");
+  const entry = await env.DB.prepare(
+    "SELECT id, release_ref, environment, outcome, notes, recorded_by, recorded_at FROM release_deployment_history WHERE id = ? AND owner_id = ?"
+  ).bind(id, ownerId).first();
+  if (!entry) throw new Error("deployment_history_record_failed");
+  return entry;
+}
+__name(recordReleaseDeployment, "recordReleaseDeployment");
+async function listReleaseDeploymentHistory(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 100;
+  const where = ["owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.releaseRef) {
+    where.push("release_ref = ?");
+    bindings.push(filters.releaseRef);
+  }
+  if (filters.environment) {
+    where.push("environment = ?");
+    bindings.push(filters.environment);
+  }
+  const result = await env.DB.prepare(
+    "SELECT id, release_ref, environment, outcome, notes, recorded_by, recorded_at FROM release_deployment_history WHERE " + where.join(" AND ") + " ORDER BY recorded_at DESC, id DESC LIMIT ?"
+  ).bind(...bindings, limit).all();
+  const seen = /* @__PURE__ */ new Set();
+  const latest = [];
+  for (const row of result.results) {
+    const ref = String(row.release_ref ?? "");
+    if (seen.has(ref)) continue;
+    seen.add(ref);
+    latest.push({
+      release_ref: ref,
+      environment: String(row.environment ?? ""),
+      outcome: row.outcome,
+      recorded_at: String(row.recorded_at ?? "")
+    });
+  }
+  return { entries: result.results, latest_by_release: latest };
+}
+__name(listReleaseDeploymentHistory, "listReleaseDeploymentHistory");
+
+// src/operations/post-deployment-assessment-service.ts
+var POST_DEPLOYMENT_ASSESSMENT_STATUSES = /* @__PURE__ */ new Set(["pending_review", "healthy", "degraded", "incident"]);
+var emptyStatusCounts17 = /* @__PURE__ */ __name(() => ({ pending_review: 0, healthy: 0, degraded: 0, incident: 0 }), "emptyStatusCounts");
+async function createPostDeploymentAssessment(env, ownerId, actorId, input) {
+  const releaseRef = (input.releaseRef ?? "").trim();
+  if (releaseRef.length < 1 || releaseRef.length > 120) throw new Error("post_deployment_ref_invalid");
+  const environment = (input.environment ?? "").trim();
+  if (environment.length < 1 || environment.length > 40) throw new Error("post_deployment_environment_invalid");
+  const findings = (input.findings ?? "").trim();
+  if (findings.length > 1e3) throw new Error("post_deployment_findings_invalid");
+  const followUpRequired = input.followUpRequired === true ? 1 : 0;
+  const id = crypto.randomUUID();
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO post_deployment_assessments (id, owner_id, release_ref, environment, assessment_status, findings, follow_up_required, created_by, updated_by) VALUES (?, ?, ?, ?, 'pending_review', ?, ?, ?, ?)"
+    ).bind(id, ownerId, releaseRef, environment, findings, followUpRequired, actorId, actorId),
+    env.DB.prepare(
+      "INSERT INTO post_deployment_assessment_events (id, owner_id, assessment_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'post_deployment_assessment.created', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, id, actorId, JSON.stringify({ release_ref: releaseRef, environment }))
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("post_deployment_assessment_create_failed");
+  const assessment = await env.DB.prepare("SELECT * FROM post_deployment_assessments WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
+  if (!assessment) throw new Error("post_deployment_assessment_create_failed");
+  return assessment;
+}
+__name(createPostDeploymentAssessment, "createPostDeploymentAssessment");
+async function listPostDeploymentAssessments(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 50;
+  const where = ["owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.status && POST_DEPLOYMENT_ASSESSMENT_STATUSES.has(filters.status)) {
+    where.push("assessment_status = ?");
+    bindings.push(filters.status);
+  }
+  if (filters.releaseRef) {
+    where.push("release_ref = ?");
+    bindings.push(filters.releaseRef);
+  }
+  const [assessments, totals] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, release_ref, environment, assessment_status, findings, follow_up_required, created_by, updated_by, created_at, updated_at FROM post_deployment_assessments WHERE " + where.join(" AND ") + " ORDER BY assessment_status, created_at DESC LIMIT ?"
+    ).bind(...bindings, limit).all(),
+    env.DB.prepare(
+      "SELECT assessment_status, COUNT(*) AS count, SUM(follow_up_required) AS follow_ups FROM post_deployment_assessments WHERE owner_id = ? GROUP BY assessment_status"
+    ).bind(ownerId).all()
+  ]);
+  const byStatus = emptyStatusCounts17();
+  let total = 0;
+  let followUpRequired = 0;
+  for (const row of totals.results) {
+    const count2 = Number(row.count ?? 0);
+    const followUps = Number(row.follow_ups ?? 0);
+    total += count2;
+    followUpRequired += followUps;
+    if (POST_DEPLOYMENT_ASSESSMENT_STATUSES.has(row.assessment_status)) byStatus[row.assessment_status] += count2;
+  }
+  return { assessments: assessments.results, counts: { total, by_status: byStatus, follow_up_required: followUpRequired } };
+}
+__name(listPostDeploymentAssessments, "listPostDeploymentAssessments");
+async function updatePostDeploymentAssessmentStatus(env, ownerId, actorId, assessmentId, input) {
+  if (!POST_DEPLOYMENT_ASSESSMENT_STATUSES.has(input.status)) throw new Error("post_deployment_assessment_status_invalid");
+  const current = await env.DB.prepare("SELECT id, assessment_status FROM post_deployment_assessments WHERE id = ? AND owner_id = ?").bind(assessmentId, ownerId).first();
+  if (!current) return null;
+  if (current.assessment_status === input.status) {
+    return await env.DB.prepare("SELECT * FROM post_deployment_assessments WHERE id = ? AND owner_id = ?").bind(assessmentId, ownerId).first();
+  }
+  const update = env.DB.prepare(
+    "UPDATE post_deployment_assessments SET assessment_status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND assessment_status = ?"
+  ).bind(input.status, actorId, assessmentId, ownerId, current.assessment_status);
+  const event = env.DB.prepare(
+    "INSERT INTO post_deployment_assessment_events (id, owner_id, assessment_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'post_deployment_assessment.status_changed', ? WHERE changes() = 1"
+  ).bind(crypto.randomUUID(), ownerId, assessmentId, actorId, JSON.stringify({ from: current.assessment_status, to: input.status }));
+  const results = await env.DB.batch([update, event]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("post_deployment_assessment_update_conflict");
+  return await env.DB.prepare("SELECT * FROM post_deployment_assessments WHERE id = ? AND owner_id = ?").bind(assessmentId, ownerId).first();
+}
+__name(updatePostDeploymentAssessmentStatus, "updatePostDeploymentAssessmentStatus");
+async function listPostDeploymentAssessmentEvents(env, ownerId, assessmentId, limit = 50) {
+  const bounded = Number.isSafeInteger(limit) ? Math.min(Math.max(Number(limit), 1), 200) : 50;
+  const result = await env.DB.prepare(
+    "SELECT id, assessment_id, actor_id, event_type, details_json, created_at FROM post_deployment_assessment_events WHERE owner_id = ? AND assessment_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+  ).bind(ownerId, assessmentId, bounded).all();
+  return result.results;
+}
+__name(listPostDeploymentAssessmentEvents, "listPostDeploymentAssessmentEvents");
+
+// src/operations/recovery-plan-service.ts
+var RECOVERY_PLAN_STATUSES = /* @__PURE__ */ new Set(["draft", "active", "superseded", "retired"]);
+var emptyStatusCounts18 = /* @__PURE__ */ __name(() => ({ draft: 0, active: 0, superseded: 0, retired: 0 }), "emptyStatusCounts");
+async function createRecoveryPlan(env, ownerId, actorId, input) {
+  const planKey = (input.planKey ?? "").trim();
+  if (planKey.length < 1 || planKey.length > 60) throw new Error("recovery_plan_key_invalid");
+  const title = (input.title ?? "").trim();
+  if (title.length < 1 || title.length > 160) throw new Error("recovery_plan_title_invalid");
+  const scope = (input.scope ?? "").trim();
+  if (scope.length > 1e3) throw new Error("recovery_plan_scope_invalid");
+  const targetRecoveryTime = (input.targetRecoveryTime ?? "").trim();
+  if (targetRecoveryTime.length > 80) throw new Error("recovery_plan_rto_invalid");
+  const targetDataLoss = (input.targetDataLoss ?? "").trim();
+  if (targetDataLoss.length > 80) throw new Error("recovery_plan_rpo_invalid");
+  const duplicate = await env.DB.prepare("SELECT id FROM recovery_plans WHERE owner_id = ? AND plan_key = ?").bind(ownerId, planKey).first();
+  if (duplicate) throw new Error("recovery_plan_duplicate");
+  const id = crypto.randomUUID();
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO recovery_plans (id, owner_id, plan_key, title, scope, target_recovery_time, target_data_loss, status, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)"
+    ).bind(id, ownerId, planKey, title, scope, targetRecoveryTime, targetDataLoss, actorId, actorId),
+    env.DB.prepare(
+      "INSERT INTO recovery_plan_events (id, owner_id, plan_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'recovery_plan.created', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, id, actorId, JSON.stringify({ plan_key: planKey, title }))
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("recovery_plan_create_failed");
+  const plan = await env.DB.prepare("SELECT * FROM recovery_plans WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
+  if (!plan) throw new Error("recovery_plan_create_failed");
+  return plan;
+}
+__name(createRecoveryPlan, "createRecoveryPlan");
+async function listRecoveryPlans(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 50;
+  const where = ["owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.status && RECOVERY_PLAN_STATUSES.has(filters.status)) {
+    where.push("status = ?");
+    bindings.push(filters.status);
+  }
+  const [plans, totals] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, plan_key, title, scope, target_recovery_time, target_data_loss, status, created_by, updated_by, created_at, updated_at FROM recovery_plans WHERE " + where.join(" AND ") + " ORDER BY status, plan_key LIMIT ?"
+    ).bind(...bindings, limit).all(),
+    env.DB.prepare("SELECT status, COUNT(*) AS count FROM recovery_plans WHERE owner_id = ? GROUP BY status").bind(ownerId).all()
+  ]);
+  const byStatus = emptyStatusCounts18();
+  let total = 0;
+  for (const row of totals.results) {
+    const count2 = Number(row.count ?? 0);
+    total += count2;
+    if (RECOVERY_PLAN_STATUSES.has(row.status)) byStatus[row.status] += count2;
+  }
+  return { plans: plans.results, counts: { total, by_status: byStatus } };
+}
+__name(listRecoveryPlans, "listRecoveryPlans");
+async function updateRecoveryPlanStatus(env, ownerId, actorId, planId, input) {
+  if (!RECOVERY_PLAN_STATUSES.has(input.status)) throw new Error("recovery_plan_status_invalid");
+  const current = await env.DB.prepare("SELECT id, status FROM recovery_plans WHERE id = ? AND owner_id = ?").bind(planId, ownerId).first();
+  if (!current) return null;
+  if (current.status === input.status) {
+    return await env.DB.prepare("SELECT * FROM recovery_plans WHERE id = ? AND owner_id = ?").bind(planId, ownerId).first();
+  }
+  const update = env.DB.prepare(
+    "UPDATE recovery_plans SET status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?"
+  ).bind(input.status, actorId, planId, ownerId, current.status);
+  const event = env.DB.prepare(
+    "INSERT INTO recovery_plan_events (id, owner_id, plan_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'recovery_plan.status_changed', ? WHERE changes() = 1"
+  ).bind(crypto.randomUUID(), ownerId, planId, actorId, JSON.stringify({ from: current.status, to: input.status }));
+  const results = await env.DB.batch([update, event]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("recovery_plan_update_conflict");
+  return await env.DB.prepare("SELECT * FROM recovery_plans WHERE id = ? AND owner_id = ?").bind(planId, ownerId).first();
+}
+__name(updateRecoveryPlanStatus, "updateRecoveryPlanStatus");
+async function listRecoveryPlanEvents(env, ownerId, planId, limit = 50) {
+  const bounded = Number.isSafeInteger(limit) ? Math.min(Math.max(Number(limit), 1), 200) : 50;
+  const result = await env.DB.prepare(
+    "SELECT id, plan_id, actor_id, event_type, details_json, created_at FROM recovery_plan_events WHERE owner_id = ? AND plan_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+  ).bind(ownerId, planId, bounded).all();
+  return result.results;
+}
+__name(listRecoveryPlanEvents, "listRecoveryPlanEvents");
+
+// src/operations/business-continuity-service.ts
+var BUSINESS_CONTINUITY_STATUSES = /* @__PURE__ */ new Set(["draft", "approved", "retired"]);
+var emptyStatusCounts19 = /* @__PURE__ */ __name(() => ({ draft: 0, approved: 0, retired: 0 }), "emptyStatusCounts");
+async function createBusinessContinuityPlan(env, ownerId, actorId, input) {
+  const planKey = (input.planKey ?? "").trim();
+  if (planKey.length < 1 || planKey.length > 60) throw new Error("business_continuity_key_invalid");
+  const title = (input.title ?? "").trim();
+  if (title.length < 1 || title.length > 160) throw new Error("business_continuity_title_invalid");
+  const coveragePeriod = (input.coveragePeriod ?? "").trim();
+  if (coveragePeriod.length > 80) throw new Error("business_continuity_coverage_invalid");
+  const objectives = (input.objectives ?? "").trim();
+  if (objectives.length > 1e3) throw new Error("business_continuity_objectives_invalid");
+  const strategyNotes = (input.strategyNotes ?? "").trim();
+  if (strategyNotes.length > 2e3) throw new Error("business_continuity_strategy_invalid");
+  const duplicate = await env.DB.prepare("SELECT id FROM business_continuity_plans WHERE owner_id = ? AND plan_key = ?").bind(ownerId, planKey).first();
+  if (duplicate) throw new Error("business_continuity_duplicate");
+  const id = crypto.randomUUID();
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO business_continuity_plans (id, owner_id, plan_key, title, coverage_period, objectives, strategy_notes, status, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)"
+    ).bind(id, ownerId, planKey, title, coveragePeriod, objectives, strategyNotes, actorId, actorId),
+    env.DB.prepare(
+      "INSERT INTO business_continuity_plan_events (id, owner_id, plan_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'business_continuity.created', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, id, actorId, JSON.stringify({ plan_key: planKey, title }))
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("business_continuity_create_failed");
+  const plan = await env.DB.prepare("SELECT * FROM business_continuity_plans WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
+  if (!plan) throw new Error("business_continuity_create_failed");
+  return plan;
+}
+__name(createBusinessContinuityPlan, "createBusinessContinuityPlan");
+async function listBusinessContinuityPlans(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 50;
+  const where = ["owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.status && BUSINESS_CONTINUITY_STATUSES.has(filters.status)) {
+    where.push("status = ?");
+    bindings.push(filters.status);
+  }
+  const [plans, totals] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, plan_key, title, coverage_period, objectives, strategy_notes, status, created_by, updated_by, created_at, updated_at FROM business_continuity_plans WHERE " + where.join(" AND ") + " ORDER BY status, plan_key LIMIT ?"
+    ).bind(...bindings, limit).all(),
+    env.DB.prepare("SELECT status, COUNT(*) AS count FROM business_continuity_plans WHERE owner_id = ? GROUP BY status").bind(ownerId).all()
+  ]);
+  const byStatus = emptyStatusCounts19();
+  let total = 0;
+  for (const row of totals.results) {
+    const count2 = Number(row.count ?? 0);
+    total += count2;
+    if (BUSINESS_CONTINUITY_STATUSES.has(row.status)) byStatus[row.status] += count2;
+  }
+  return { plans: plans.results, counts: { total, by_status: byStatus } };
+}
+__name(listBusinessContinuityPlans, "listBusinessContinuityPlans");
+async function updateBusinessContinuityStatus(env, ownerId, actorId, planId, input) {
+  if (!BUSINESS_CONTINUITY_STATUSES.has(input.status)) throw new Error("business_continuity_status_invalid");
+  const current = await env.DB.prepare("SELECT id, status FROM business_continuity_plans WHERE id = ? AND owner_id = ?").bind(planId, ownerId).first();
+  if (!current) return null;
+  if (current.status === input.status) {
+    return await env.DB.prepare("SELECT * FROM business_continuity_plans WHERE id = ? AND owner_id = ?").bind(planId, ownerId).first();
+  }
+  const update = env.DB.prepare(
+    "UPDATE business_continuity_plans SET status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?"
+  ).bind(input.status, actorId, planId, ownerId, current.status);
+  const event = env.DB.prepare(
+    "INSERT INTO business_continuity_plan_events (id, owner_id, plan_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'business_continuity.status_changed', ? WHERE changes() = 1"
+  ).bind(crypto.randomUUID(), ownerId, planId, actorId, JSON.stringify({ from: current.status, to: input.status }));
+  const results = await env.DB.batch([update, event]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("business_continuity_update_conflict");
+  return await env.DB.prepare("SELECT * FROM business_continuity_plans WHERE id = ? AND owner_id = ?").bind(planId, ownerId).first();
+}
+__name(updateBusinessContinuityStatus, "updateBusinessContinuityStatus");
+async function listBusinessContinuityEvents(env, ownerId, planId, limit = 50) {
+  const bounded = Number.isSafeInteger(limit) ? Math.min(Math.max(Number(limit), 1), 200) : 50;
+  const result = await env.DB.prepare(
+    "SELECT id, plan_id, actor_id, event_type, details_json, created_at FROM business_continuity_plan_events WHERE owner_id = ? AND plan_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+  ).bind(ownerId, planId, bounded).all();
+  return result.results;
+}
+__name(listBusinessContinuityEvents, "listBusinessContinuityEvents");
+
+// src/operations/critical-resource-priority-service.ts
+var CRITICAL_RESOURCE_PRIORITY_STATUSES = /* @__PURE__ */ new Set(["draft", "active", "retired"]);
+var emptyStatusCounts20 = /* @__PURE__ */ __name(() => ({ draft: 0, active: 0, retired: 0 }), "emptyStatusCounts");
+async function createCriticalResourcePriority(env, ownerId, actorId, input) {
+  const resourceLabel = (input.resourceLabel ?? "").trim();
+  if (resourceLabel.length < 1 || resourceLabel.length > 120) throw new Error("critical_resource_label_invalid");
+  const priorityTier = Number(input.priorityTier);
+  if (!Number.isSafeInteger(priorityTier) || priorityTier < 1 || priorityTier > 5) throw new Error("critical_resource_tier_invalid");
+  const criticalityRationale = (input.criticalityRationale ?? "").trim();
+  if (criticalityRationale.length > 500) throw new Error("critical_resource_rationale_invalid");
+  const resourceId = (input.resourceId ?? "").trim() || null;
+  if (resourceId !== null) {
+    const resource = await env.DB.prepare("SELECT id FROM resource_inventory WHERE id = ? AND owner_id = ?").bind(resourceId, ownerId).first();
+    if (!resource) throw new Error("critical_resource_resource_not_found");
+  }
+  const duplicate = await env.DB.prepare("SELECT id FROM critical_resource_priorities WHERE owner_id = ? AND resource_label = ?").bind(ownerId, resourceLabel).first();
+  if (duplicate) throw new Error("critical_resource_duplicate");
+  const id = crypto.randomUUID();
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO critical_resource_priorities (id, owner_id, resource_label, resource_id, priority_tier, criticality_rationale, status, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, 'draft', ?, ?)"
+    ).bind(id, ownerId, resourceLabel, resourceId, priorityTier, criticalityRationale, actorId, actorId),
+    env.DB.prepare(
+      "INSERT INTO critical_resource_priority_events (id, owner_id, priority_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'critical_resource_priority.created', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, id, actorId, JSON.stringify({ resource_label: resourceLabel, priority_tier: priorityTier }))
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("critical_resource_create_failed");
+  const priority = await env.DB.prepare("SELECT * FROM critical_resource_priorities WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
+  if (!priority) throw new Error("critical_resource_create_failed");
+  return priority;
+}
+__name(createCriticalResourcePriority, "createCriticalResourcePriority");
+async function listCriticalResourcePriorities(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 50;
+  const where = ["p.owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.status && CRITICAL_RESOURCE_PRIORITY_STATUSES.has(filters.status)) {
+    where.push("p.status = ?");
+    bindings.push(filters.status);
+  }
+  const [priorities, totals] = await Promise.all([
+    env.DB.prepare(
+      "SELECT p.id, p.resource_label, p.resource_id, p.priority_tier, p.criticality_rationale, p.status, p.created_by, p.updated_by, p.created_at, p.updated_at, r.display_name AS resource_name FROM critical_resource_priorities p LEFT JOIN resource_inventory r ON r.id = p.resource_id AND r.owner_id = p.owner_id WHERE " + where.join(" AND ") + " ORDER BY p.priority_tier, p.resource_label LIMIT ?"
+    ).bind(...bindings, limit).all(),
+    env.DB.prepare("SELECT status, COUNT(*) AS count FROM critical_resource_priorities WHERE owner_id = ? GROUP BY status").bind(ownerId).all()
+  ]);
+  const byStatus = emptyStatusCounts20();
+  let total = 0;
+  for (const row of totals.results) {
+    const count2 = Number(row.count ?? 0);
+    total += count2;
+    if (CRITICAL_RESOURCE_PRIORITY_STATUSES.has(row.status)) byStatus[row.status] += count2;
+  }
+  return { priorities: priorities.results, counts: { total, by_status: byStatus } };
+}
+__name(listCriticalResourcePriorities, "listCriticalResourcePriorities");
+async function updateCriticalResourcePriorityStatus(env, ownerId, actorId, priorityId, input) {
+  if (!CRITICAL_RESOURCE_PRIORITY_STATUSES.has(input.status)) throw new Error("critical_resource_status_invalid");
+  const current = await env.DB.prepare("SELECT id, status FROM critical_resource_priorities WHERE id = ? AND owner_id = ?").bind(priorityId, ownerId).first();
+  if (!current) return null;
+  if (current.status === input.status) {
+    return await env.DB.prepare("SELECT * FROM critical_resource_priorities WHERE id = ? AND owner_id = ?").bind(priorityId, ownerId).first();
+  }
+  const update = env.DB.prepare(
+    "UPDATE critical_resource_priorities SET status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?"
+  ).bind(input.status, actorId, priorityId, ownerId, current.status);
+  const event = env.DB.prepare(
+    "INSERT INTO critical_resource_priority_events (id, owner_id, priority_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'critical_resource_priority.status_changed', ? WHERE changes() = 1"
+  ).bind(crypto.randomUUID(), ownerId, priorityId, actorId, JSON.stringify({ from: current.status, to: input.status }));
+  const results = await env.DB.batch([update, event]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("critical_resource_update_conflict");
+  return await env.DB.prepare("SELECT * FROM critical_resource_priorities WHERE id = ? AND owner_id = ?").bind(priorityId, ownerId).first();
+}
+__name(updateCriticalResourcePriorityStatus, "updateCriticalResourcePriorityStatus");
+async function listCriticalResourcePriorityEvents(env, ownerId, priorityId, limit = 50) {
+  const bounded = Number.isSafeInteger(limit) ? Math.min(Math.max(Number(limit), 1), 200) : 50;
+  const result = await env.DB.prepare(
+    "SELECT id, priority_id, actor_id, event_type, details_json, created_at FROM critical_resource_priority_events WHERE owner_id = ? AND priority_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+  ).bind(ownerId, priorityId, bounded).all();
+  return result.results;
+}
+__name(listCriticalResourcePriorityEvents, "listCriticalResourcePriorityEvents");
+
+// src/operations/incident-recovery-service.ts
+var INCIDENT_RECOVERY_PHASES = /* @__PURE__ */ new Set(["assessment", "stabilization", "recovery", "validation", "closed"]);
+var emptyPhaseCounts = /* @__PURE__ */ __name(() => ({ assessment: 0, stabilization: 0, recovery: 0, validation: 0, closed: 0 }), "emptyPhaseCounts");
+async function createIncidentRecoveryRecord(env, ownerId, actorId, input) {
+  const incidentRef = (input.incidentRef ?? "").trim();
+  if (incidentRef.length < 1 || incidentRef.length > 120) throw new Error("incident_recovery_ref_invalid");
+  const coordinationTitle = (input.coordinationTitle ?? "").trim();
+  if (coordinationTitle.length < 1 || coordinationTitle.length > 160) throw new Error("incident_recovery_title_invalid");
+  const assignedTo = (input.assignedTo ?? "").trim();
+  if (assignedTo.length > 120) throw new Error("incident_recovery_assignee_invalid");
+  const notes = (input.notes ?? "").trim();
+  if (notes.length > 1e3) throw new Error("incident_recovery_notes_invalid");
+  const id = crypto.randomUUID();
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO incident_recovery_coordination (id, owner_id, incident_ref, coordination_title, recovery_phase, assigned_to, notes, created_by, updated_by) VALUES (?, ?, ?, ?, 'assessment', ?, ?, ?, ?)"
+    ).bind(id, ownerId, incidentRef, coordinationTitle, assignedTo, notes, actorId, actorId),
+    env.DB.prepare(
+      "INSERT INTO incident_recovery_coordination_events (id, owner_id, coordination_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'incident_recovery.created', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, id, actorId, JSON.stringify({ incident_ref: incidentRef, coordination_title: coordinationTitle }))
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("incident_recovery_create_failed");
+  const record = await env.DB.prepare("SELECT * FROM incident_recovery_coordination WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
+  if (!record) throw new Error("incident_recovery_create_failed");
+  return record;
+}
+__name(createIncidentRecoveryRecord, "createIncidentRecoveryRecord");
+async function listIncidentRecoveryRecords(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 50;
+  const where = ["owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.phase && INCIDENT_RECOVERY_PHASES.has(filters.phase)) {
+    where.push("recovery_phase = ?");
+    bindings.push(filters.phase);
+  }
+  if (filters.incidentRef) {
+    where.push("incident_ref = ?");
+    bindings.push(filters.incidentRef);
+  }
+  const [records, totals] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, incident_ref, coordination_title, recovery_phase, assigned_to, notes, created_by, updated_by, created_at, updated_at FROM incident_recovery_coordination WHERE " + where.join(" AND ") + " ORDER BY recovery_phase, created_at DESC LIMIT ?"
+    ).bind(...bindings, limit).all(),
+    env.DB.prepare("SELECT recovery_phase, COUNT(*) AS count FROM incident_recovery_coordination WHERE owner_id = ? GROUP BY recovery_phase").bind(ownerId).all()
+  ]);
+  const byPhase = emptyPhaseCounts();
+  let total = 0;
+  for (const row of totals.results) {
+    const count2 = Number(row.count ?? 0);
+    total += count2;
+    if (INCIDENT_RECOVERY_PHASES.has(row.recovery_phase)) byPhase[row.recovery_phase] += count2;
+  }
+  return { records: records.results, counts: { total, by_phase: byPhase } };
+}
+__name(listIncidentRecoveryRecords, "listIncidentRecoveryRecords");
+async function updateIncidentRecoveryPhase(env, ownerId, actorId, coordinationId, input) {
+  if (!INCIDENT_RECOVERY_PHASES.has(input.phase)) throw new Error("incident_recovery_phase_invalid");
+  const current = await env.DB.prepare("SELECT id, recovery_phase FROM incident_recovery_coordination WHERE id = ? AND owner_id = ?").bind(coordinationId, ownerId).first();
+  if (!current) return null;
+  if (current.recovery_phase === input.phase) {
+    return await env.DB.prepare("SELECT * FROM incident_recovery_coordination WHERE id = ? AND owner_id = ?").bind(coordinationId, ownerId).first();
+  }
+  const update = env.DB.prepare(
+    "UPDATE incident_recovery_coordination SET recovery_phase = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND recovery_phase = ?"
+  ).bind(input.phase, actorId, coordinationId, ownerId, current.recovery_phase);
+  const event = env.DB.prepare(
+    "INSERT INTO incident_recovery_coordination_events (id, owner_id, coordination_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'incident_recovery.phase_changed', ? WHERE changes() = 1"
+  ).bind(crypto.randomUUID(), ownerId, coordinationId, actorId, JSON.stringify({ from: current.recovery_phase, to: input.phase }));
+  const results = await env.DB.batch([update, event]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("incident_recovery_update_conflict");
+  return await env.DB.prepare("SELECT * FROM incident_recovery_coordination WHERE id = ? AND owner_id = ?").bind(coordinationId, ownerId).first();
+}
+__name(updateIncidentRecoveryPhase, "updateIncidentRecoveryPhase");
+async function listIncidentRecoveryEvents(env, ownerId, coordinationId, limit = 50) {
+  const bounded = Number.isSafeInteger(limit) ? Math.min(Math.max(Number(limit), 1), 200) : 50;
+  const result = await env.DB.prepare(
+    "SELECT id, coordination_id, actor_id, event_type, details_json, created_at FROM incident_recovery_coordination_events WHERE owner_id = ? AND coordination_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+  ).bind(ownerId, coordinationId, bounded).all();
+  return result.results;
+}
+__name(listIncidentRecoveryEvents, "listIncidentRecoveryEvents");
+
+// src/operations/execution-budget-service.ts
+var EXECUTION_BUDGET_STATUSES = /* @__PURE__ */ new Set(["active", "paused", "retired"]);
+var EXECUTION_BUDGET_PERIODS = /* @__PURE__ */ new Set(["per_run", "per_day", "per_week", "per_month"]);
+var emptyStatusCounts21 = /* @__PURE__ */ __name(() => ({ active: 0, paused: 0, retired: 0 }), "emptyStatusCounts");
+async function createExecutionBudget(env, ownerId, actorId, input) {
+  const budgetKey = (input.budgetKey ?? "").trim();
+  if (budgetKey.length < 1 || budgetKey.length > 60) throw new Error("execution_budget_key_invalid");
+  const scopeLabel = (input.scopeLabel ?? "").trim();
+  if (scopeLabel.length > 120) throw new Error("execution_budget_scope_invalid");
+  const budgetLimit = Number(input.budgetLimit);
+  if (!Number.isFinite(budgetLimit) || budgetLimit <= 0) throw new Error("execution_budget_limit_invalid");
+  const period = input.period ?? "per_run";
+  if (!EXECUTION_BUDGET_PERIODS.has(period)) throw new Error("execution_budget_period_invalid");
+  const unit = (input.unit ?? "units").trim() || "units";
+  if (unit.length < 1 || unit.length > 40) throw new Error("execution_budget_unit_invalid");
+  const duplicate = await env.DB.prepare("SELECT id FROM execution_budgets WHERE owner_id = ? AND budget_key = ?").bind(ownerId, budgetKey).first();
+  if (duplicate) throw new Error("execution_budget_duplicate");
+  const id = crypto.randomUUID();
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO execution_budgets (id, owner_id, budget_key, scope_label, budget_limit, period, unit, status, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)"
+    ).bind(id, ownerId, budgetKey, scopeLabel, budgetLimit, period, unit, actorId, actorId),
+    env.DB.prepare(
+      "INSERT INTO execution_budget_events (id, owner_id, budget_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'execution_budget.created', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, id, actorId, JSON.stringify({ budget_key: budgetKey, budget_limit: budgetLimit, period }))
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("execution_budget_create_failed");
+  const budget = await env.DB.prepare("SELECT * FROM execution_budgets WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
+  if (!budget) throw new Error("execution_budget_create_failed");
+  return budget;
+}
+__name(createExecutionBudget, "createExecutionBudget");
+async function listExecutionBudgets(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 50;
+  const where = ["owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.status && EXECUTION_BUDGET_STATUSES.has(filters.status)) {
+    where.push("status = ?");
+    bindings.push(filters.status);
+  }
+  const [budgets, totals] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, budget_key, scope_label, budget_limit, period, unit, status, created_by, updated_by, created_at, updated_at FROM execution_budgets WHERE " + where.join(" AND ") + " ORDER BY status, budget_key LIMIT ?"
+    ).bind(...bindings, limit).all(),
+    env.DB.prepare("SELECT status, COUNT(*) AS count FROM execution_budgets WHERE owner_id = ? GROUP BY status").bind(ownerId).all()
+  ]);
+  const byStatus = emptyStatusCounts21();
+  let total = 0;
+  for (const row of totals.results) {
+    const count2 = Number(row.count ?? 0);
+    total += count2;
+    if (EXECUTION_BUDGET_STATUSES.has(row.status)) byStatus[row.status] += count2;
+  }
+  return { budgets: budgets.results, counts: { total, by_status: byStatus } };
+}
+__name(listExecutionBudgets, "listExecutionBudgets");
+async function updateExecutionBudgetStatus(env, ownerId, actorId, budgetId, input) {
+  if (!EXECUTION_BUDGET_STATUSES.has(input.status)) throw new Error("execution_budget_status_invalid");
+  const current = await env.DB.prepare("SELECT id, status FROM execution_budgets WHERE id = ? AND owner_id = ?").bind(budgetId, ownerId).first();
+  if (!current) return null;
+  if (current.status === input.status) {
+    return await env.DB.prepare("SELECT * FROM execution_budgets WHERE id = ? AND owner_id = ?").bind(budgetId, ownerId).first();
+  }
+  const update = env.DB.prepare(
+    "UPDATE execution_budgets SET status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?"
+  ).bind(input.status, actorId, budgetId, ownerId, current.status);
+  const event = env.DB.prepare(
+    "INSERT INTO execution_budget_events (id, owner_id, budget_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'execution_budget.status_changed', ? WHERE changes() = 1"
+  ).bind(crypto.randomUUID(), ownerId, budgetId, actorId, JSON.stringify({ from: current.status, to: input.status }));
+  const results = await env.DB.batch([update, event]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("execution_budget_update_conflict");
+  return await env.DB.prepare("SELECT * FROM execution_budgets WHERE id = ? AND owner_id = ?").bind(budgetId, ownerId).first();
+}
+__name(updateExecutionBudgetStatus, "updateExecutionBudgetStatus");
+async function listExecutionBudgetEvents(env, ownerId, budgetId, limit = 50) {
+  const bounded = Number.isSafeInteger(limit) ? Math.min(Math.max(Number(limit), 1), 200) : 50;
+  const result = await env.DB.prepare(
+    "SELECT id, budget_id, actor_id, event_type, details_json, created_at FROM execution_budget_events WHERE owner_id = ? AND budget_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+  ).bind(ownerId, budgetId, bounded).all();
+  return result.results;
+}
+__name(listExecutionBudgetEvents, "listExecutionBudgetEvents");
+
+// src/operations/dashboard-widget-service.ts
+var DASHBOARD_WIDGET_STATUSES = /* @__PURE__ */ new Set(["active", "hidden"]);
+var emptyStatusCounts22 = /* @__PURE__ */ __name(() => ({ active: 0, hidden: 0 }), "emptyStatusCounts");
+async function createDashboardWidget(env, ownerId, actorId, input) {
+  const widgetKey = (input.widgetKey ?? "").trim();
+  if (widgetKey.length < 1 || widgetKey.length > 60) throw new Error("dashboard_widget_key_invalid");
+  const widgetTitle = (input.widgetTitle ?? "").trim();
+  if (widgetTitle.length < 1 || widgetTitle.length > 120) throw new Error("dashboard_widget_title_invalid");
+  const sourceModule = (input.sourceModule ?? "").trim();
+  if (sourceModule.length < 1 || sourceModule.length > 80) throw new Error("dashboard_widget_source_invalid");
+  const position = input.position === void 0 ? 0 : Number(input.position);
+  if (!Number.isSafeInteger(position) || position < 0) throw new Error("dashboard_widget_position_invalid");
+  let configJson = "{}";
+  const rawConfig = (input.configJson ?? "").trim();
+  if (rawConfig.length > 0) {
+    if (rawConfig.length > 2e3) throw new Error("dashboard_widget_config_invalid");
+    try {
+      JSON.parse(rawConfig);
+    } catch {
+      throw new Error("dashboard_widget_config_invalid");
+    }
+    configJson = rawConfig;
+  }
+  const duplicate = await env.DB.prepare("SELECT id FROM dashboard_widgets WHERE owner_id = ? AND widget_key = ?").bind(ownerId, widgetKey).first();
+  if (duplicate) throw new Error("dashboard_widget_duplicate");
+  const id = crypto.randomUUID();
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO dashboard_widgets (id, owner_id, widget_key, widget_title, source_module, position, status, config_json, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)"
+    ).bind(id, ownerId, widgetKey, widgetTitle, sourceModule, position, configJson, actorId, actorId),
+    env.DB.prepare(
+      "INSERT INTO dashboard_widget_events (id, owner_id, widget_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'dashboard_widget.created', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, id, actorId, JSON.stringify({ widget_key: widgetKey, source_module: sourceModule, position }))
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("dashboard_widget_create_failed");
+  const widget = await env.DB.prepare("SELECT * FROM dashboard_widgets WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
+  if (!widget) throw new Error("dashboard_widget_create_failed");
+  return widget;
+}
+__name(createDashboardWidget, "createDashboardWidget");
+async function listDashboardWidgets(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 50;
+  const where = ["owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.status && DASHBOARD_WIDGET_STATUSES.has(filters.status)) {
+    where.push("status = ?");
+    bindings.push(filters.status);
+  }
+  const [widgets, totals] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, widget_key, widget_title, source_module, position, status, config_json, created_by, updated_by, created_at, updated_at FROM dashboard_widgets WHERE " + where.join(" AND ") + " ORDER BY position, widget_key LIMIT ?"
+    ).bind(...bindings, limit).all(),
+    env.DB.prepare("SELECT status, COUNT(*) AS count FROM dashboard_widgets WHERE owner_id = ? GROUP BY status").bind(ownerId).all()
+  ]);
+  const byStatus = emptyStatusCounts22();
+  let total = 0;
+  for (const row of totals.results) {
+    const count2 = Number(row.count ?? 0);
+    total += count2;
+    if (DASHBOARD_WIDGET_STATUSES.has(row.status)) byStatus[row.status] += count2;
+  }
+  return { widgets: widgets.results, counts: { total, by_status: byStatus } };
+}
+__name(listDashboardWidgets, "listDashboardWidgets");
+async function updateDashboardWidgetStatus(env, ownerId, actorId, widgetId, input) {
+  if (!DASHBOARD_WIDGET_STATUSES.has(input.status)) throw new Error("dashboard_widget_status_invalid");
+  const current = await env.DB.prepare("SELECT id, status FROM dashboard_widgets WHERE id = ? AND owner_id = ?").bind(widgetId, ownerId).first();
+  if (!current) return null;
+  if (current.status === input.status) {
+    return await env.DB.prepare("SELECT * FROM dashboard_widgets WHERE id = ? AND owner_id = ?").bind(widgetId, ownerId).first();
+  }
+  const update = env.DB.prepare(
+    "UPDATE dashboard_widgets SET status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?"
+  ).bind(input.status, actorId, widgetId, ownerId, current.status);
+  const event = env.DB.prepare(
+    "INSERT INTO dashboard_widget_events (id, owner_id, widget_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'dashboard_widget.status_changed', ? WHERE changes() = 1"
+  ).bind(crypto.randomUUID(), ownerId, widgetId, actorId, JSON.stringify({ from: current.status, to: input.status }));
+  const results = await env.DB.batch([update, event]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("dashboard_widget_update_conflict");
+  return await env.DB.prepare("SELECT * FROM dashboard_widgets WHERE id = ? AND owner_id = ?").bind(widgetId, ownerId).first();
+}
+__name(updateDashboardWidgetStatus, "updateDashboardWidgetStatus");
+async function listDashboardWidgetEvents(env, ownerId, widgetId, limit = 50) {
+  const bounded = Number.isSafeInteger(limit) ? Math.min(Math.max(Number(limit), 1), 200) : 50;
+  const result = await env.DB.prepare(
+    "SELECT id, widget_id, actor_id, event_type, details_json, created_at FROM dashboard_widget_events WHERE owner_id = ? AND widget_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+  ).bind(ownerId, widgetId, bounded).all();
+  return result.results;
+}
+__name(listDashboardWidgetEvents, "listDashboardWidgetEvents");
+
+// src/operations/contextual-help-service.ts
+var CONTEXTUAL_HELP_STATUSES = /* @__PURE__ */ new Set(["draft", "published", "archived"]);
+var emptyStatusCounts23 = /* @__PURE__ */ __name(() => ({ draft: 0, published: 0, archived: 0 }), "emptyStatusCounts");
+async function createContextualHelpEntry(env, ownerId, actorId, input) {
+  const entryKey = (input.entryKey ?? "").trim();
+  if (entryKey.length < 1 || entryKey.length > 60) throw new Error("contextual_help_key_invalid");
+  const viewScope = (input.viewScope ?? "").trim();
+  if (viewScope.length < 1 || viewScope.length > 40) throw new Error("contextual_help_scope_invalid");
+  const title = (input.title ?? "").trim();
+  if (title.length < 1 || title.length > 160) throw new Error("contextual_help_title_invalid");
+  const body = (input.body ?? "").trim();
+  if (body.length > 4e3) throw new Error("contextual_help_body_invalid");
+  const duplicate = await env.DB.prepare("SELECT id FROM contextual_help_entries WHERE owner_id = ? AND entry_key = ?").bind(ownerId, entryKey).first();
+  if (duplicate) throw new Error("contextual_help_duplicate");
+  const id = crypto.randomUUID();
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO contextual_help_entries (id, owner_id, entry_key, view_scope, title, body, status, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, 'draft', ?, ?)"
+    ).bind(id, ownerId, entryKey, viewScope, title, body, actorId, actorId),
+    env.DB.prepare(
+      "INSERT INTO contextual_help_events (id, owner_id, entry_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'contextual_help.created', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, id, actorId, JSON.stringify({ entry_key: entryKey, view_scope: viewScope }))
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("contextual_help_create_failed");
+  const entry = await env.DB.prepare("SELECT * FROM contextual_help_entries WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
+  if (!entry) throw new Error("contextual_help_create_failed");
+  return entry;
+}
+__name(createContextualHelpEntry, "createContextualHelpEntry");
+async function listContextualHelpEntries(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 50;
+  const where = ["owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.status && CONTEXTUAL_HELP_STATUSES.has(filters.status)) {
+    where.push("status = ?");
+    bindings.push(filters.status);
+  }
+  if (filters.viewScope) {
+    where.push("view_scope = ?");
+    bindings.push(filters.viewScope);
+  }
+  const [entries, totals] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, entry_key, view_scope, title, body, status, created_by, updated_by, created_at, updated_at FROM contextual_help_entries WHERE " + where.join(" AND ") + " ORDER BY view_scope, entry_key LIMIT ?"
+    ).bind(...bindings, limit).all(),
+    env.DB.prepare("SELECT status, COUNT(*) AS count FROM contextual_help_entries WHERE owner_id = ? GROUP BY status").bind(ownerId).all()
+  ]);
+  const byStatus = emptyStatusCounts23();
+  let total = 0;
+  for (const row of totals.results) {
+    const count2 = Number(row.count ?? 0);
+    total += count2;
+    if (CONTEXTUAL_HELP_STATUSES.has(row.status)) byStatus[row.status] += count2;
+  }
+  return { entries: entries.results, counts: { total, by_status: byStatus } };
+}
+__name(listContextualHelpEntries, "listContextualHelpEntries");
+async function updateContextualHelpStatus(env, ownerId, actorId, entryId, input) {
+  if (!CONTEXTUAL_HELP_STATUSES.has(input.status)) throw new Error("contextual_help_status_invalid");
+  const current = await env.DB.prepare("SELECT id, status FROM contextual_help_entries WHERE id = ? AND owner_id = ?").bind(entryId, ownerId).first();
+  if (!current) return null;
+  if (current.status === input.status) {
+    return await env.DB.prepare("SELECT * FROM contextual_help_entries WHERE id = ? AND owner_id = ?").bind(entryId, ownerId).first();
+  }
+  const update = env.DB.prepare(
+    "UPDATE contextual_help_entries SET status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?"
+  ).bind(input.status, actorId, entryId, ownerId, current.status);
+  const event = env.DB.prepare(
+    "INSERT INTO contextual_help_events (id, owner_id, entry_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'contextual_help.status_changed', ? WHERE changes() = 1"
+  ).bind(crypto.randomUUID(), ownerId, entryId, actorId, JSON.stringify({ from: current.status, to: input.status }));
+  const results = await env.DB.batch([update, event]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("contextual_help_update_conflict");
+  return await env.DB.prepare("SELECT * FROM contextual_help_entries WHERE id = ? AND owner_id = ?").bind(entryId, ownerId).first();
+}
+__name(updateContextualHelpStatus, "updateContextualHelpStatus");
+async function listContextualHelpEvents(env, ownerId, entryId, limit = 50) {
+  const bounded = Number.isSafeInteger(limit) ? Math.min(Math.max(Number(limit), 1), 200) : 50;
+  const result = await env.DB.prepare(
+    "SELECT id, entry_id, actor_id, event_type, details_json, created_at FROM contextual_help_events WHERE owner_id = ? AND entry_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+  ).bind(ownerId, entryId, bounded).all();
+  return result.results;
+}
+__name(listContextualHelpEvents, "listContextualHelpEvents");
+
+// src/operations/webhook-endpoint-service.ts
+var WEBHOOK_ENDPOINT_STATUSES = /* @__PURE__ */ new Set(["active", "paused", "disabled"]);
+var emptyStatusCounts24 = /* @__PURE__ */ __name(() => ({ active: 0, paused: 0, disabled: 0 }), "emptyStatusCounts");
+async function createWebhookEndpoint(env, ownerId, actorId, input) {
+  const webhookKey = (input.webhookKey ?? "").trim();
+  if (webhookKey.length < 1 || webhookKey.length > 60) throw new Error("webhook_key_invalid");
+  const webhookName = (input.webhookName ?? "").trim();
+  if (webhookName.length < 1 || webhookName.length > 120) throw new Error("webhook_name_invalid");
+  const targetUrl = (input.targetUrl ?? "").trim();
+  if (targetUrl.length < 1 || targetUrl.length > 500) throw new Error("webhook_url_invalid");
+  if (!targetUrl.startsWith("https://")) throw new Error("webhook_url_not_https");
+  const eventTypes = (input.eventTypes ?? "").trim();
+  if (eventTypes.length > 1e3) throw new Error("webhook_events_invalid");
+  const duplicate = await env.DB.prepare("SELECT id FROM webhook_endpoints WHERE owner_id = ? AND webhook_key = ?").bind(ownerId, webhookKey).first();
+  if (duplicate) throw new Error("webhook_duplicate");
+  const id = crypto.randomUUID();
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO webhook_endpoints (id, owner_id, webhook_key, webhook_name, target_url, event_types, status, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?)"
+    ).bind(id, ownerId, webhookKey, webhookName, targetUrl, eventTypes, actorId, actorId),
+    env.DB.prepare(
+      "INSERT INTO webhook_endpoint_events (id, owner_id, endpoint_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'webhook.created', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, id, actorId, JSON.stringify({ webhook_key: webhookKey, webhook_name: webhookName }))
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("webhook_create_failed");
+  const endpoint = await env.DB.prepare("SELECT * FROM webhook_endpoints WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
+  if (!endpoint) throw new Error("webhook_create_failed");
+  return endpoint;
+}
+__name(createWebhookEndpoint, "createWebhookEndpoint");
+async function listWebhookEndpoints(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 50;
+  const where = ["owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.status && WEBHOOK_ENDPOINT_STATUSES.has(filters.status)) {
+    where.push("status = ?");
+    bindings.push(filters.status);
+  }
+  const [endpoints, totals] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, webhook_key, webhook_name, target_url, event_types, status, created_by, updated_by, created_at, updated_at FROM webhook_endpoints WHERE " + where.join(" AND ") + " ORDER BY status, webhook_key LIMIT ?"
+    ).bind(...bindings, limit).all(),
+    env.DB.prepare("SELECT status, COUNT(*) AS count FROM webhook_endpoints WHERE owner_id = ? GROUP BY status").bind(ownerId).all()
+  ]);
+  const byStatus = emptyStatusCounts24();
+  let total = 0;
+  for (const row of totals.results) {
+    const count2 = Number(row.count ?? 0);
+    total += count2;
+    if (WEBHOOK_ENDPOINT_STATUSES.has(row.status)) byStatus[row.status] += count2;
+  }
+  return { endpoints: endpoints.results, counts: { total, by_status: byStatus } };
+}
+__name(listWebhookEndpoints, "listWebhookEndpoints");
+async function updateWebhookEndpointStatus(env, ownerId, actorId, endpointId, input) {
+  if (!WEBHOOK_ENDPOINT_STATUSES.has(input.status)) throw new Error("webhook_status_invalid");
+  const current = await env.DB.prepare("SELECT id, status FROM webhook_endpoints WHERE id = ? AND owner_id = ?").bind(endpointId, ownerId).first();
+  if (!current) return null;
+  if (current.status === input.status) {
+    return await env.DB.prepare("SELECT * FROM webhook_endpoints WHERE id = ? AND owner_id = ?").bind(endpointId, ownerId).first();
+  }
+  const update = env.DB.prepare(
+    "UPDATE webhook_endpoints SET status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?"
+  ).bind(input.status, actorId, endpointId, ownerId, current.status);
+  const event = env.DB.prepare(
+    "INSERT INTO webhook_endpoint_events (id, owner_id, endpoint_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'webhook.status_changed', ? WHERE changes() = 1"
+  ).bind(crypto.randomUUID(), ownerId, endpointId, actorId, JSON.stringify({ from: current.status, to: input.status }));
+  const results = await env.DB.batch([update, event]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new Error("webhook_update_conflict");
+  return await env.DB.prepare("SELECT * FROM webhook_endpoints WHERE id = ? AND owner_id = ?").bind(endpointId, ownerId).first();
+}
+__name(updateWebhookEndpointStatus, "updateWebhookEndpointStatus");
+async function listWebhookEndpointEvents(env, ownerId, endpointId, limit = 50) {
+  const bounded = Number.isSafeInteger(limit) ? Math.min(Math.max(Number(limit), 1), 200) : 50;
+  const result = await env.DB.prepare(
+    "SELECT id, endpoint_id, actor_id, event_type, details_json, created_at FROM webhook_endpoint_events WHERE owner_id = ? AND endpoint_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+  ).bind(ownerId, endpointId, bounded).all();
+  return result.results;
+}
+__name(listWebhookEndpointEvents, "listWebhookEndpointEvents");
+
+// src/operations/platform-version-service.ts
+var PLATFORM_VERSION_STATUSES = /* @__PURE__ */ new Set(["current", "previous", "deprecated"]);
+var emptyStatusCounts25 = /* @__PURE__ */ __name(() => ({ current: 0, previous: 0, deprecated: 0 }), "emptyStatusCounts");
+async function createPlatformVersionRecord(env, ownerId, actorId, input) {
+  const componentKey = (input.componentKey ?? "").trim();
+  if (componentKey.length < 1 || componentKey.length > 60) throw new Error("platform_version_component_invalid");
+  const versionRef = (input.versionRef ?? "").trim();
+  if (versionRef.length < 1 || versionRef.length > 80) throw new Error("platform_version_ref_invalid");
+  const status = input.status ?? "current";
+  if (!PLATFORM_VERSION_STATUSES.has(status)) throw new Error("platform_version_status_invalid");
+  const notes = (input.notes ?? "").trim();
+  if (notes.length > 500) throw new Error("platform_version_notes_invalid");
+  const id = crypto.randomUUID();
+  const statements = [
+    env.DB.prepare(
+      "UPDATE platform_version_records SET status = 'previous', updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE owner_id = ? AND component_key = ? AND status = 'current' AND id != ?"
+    ).bind(actorId, ownerId, componentKey, id),
+    env.DB.prepare(
+      "INSERT INTO platform_version_records (id, owner_id, component_key, version_ref, status, notes, recorded_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+    ).bind(id, ownerId, componentKey, versionRef, status, notes, actorId, actorId),
+    env.DB.prepare(
+      "INSERT INTO platform_version_events (id, owner_id, version_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'platform_version.created', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, id, actorId, JSON.stringify({ component_key: componentKey, version_ref: versionRef, status }))
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[1]?.meta?.changes ?? 0) !== 1) throw new Error("platform_version_create_failed");
+  const record = await env.DB.prepare("SELECT * FROM platform_version_records WHERE id = ? AND owner_id = ?").bind(id, ownerId).first();
+  if (!record) throw new Error("platform_version_create_failed");
+  return record;
+}
+__name(createPlatformVersionRecord, "createPlatformVersionRecord");
+async function listPlatformVersions(env, ownerId, filters = {}) {
+  const limit = Number.isSafeInteger(filters.limit) ? Math.min(Math.max(Number(filters.limit), 1), 200) : 50;
+  const where = ["owner_id = ?"];
+  const bindings = [ownerId];
+  if (filters.status && PLATFORM_VERSION_STATUSES.has(filters.status)) {
+    where.push("status = ?");
+    bindings.push(filters.status);
+  }
+  if (filters.componentKey) {
+    where.push("component_key = ?");
+    bindings.push(filters.componentKey);
+  }
+  const [records, totals] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, component_key, version_ref, status, notes, recorded_by, updated_by, recorded_at, updated_at FROM platform_version_records WHERE " + where.join(" AND ") + " ORDER BY component_key, recorded_at DESC LIMIT ?"
+    ).bind(...bindings, limit).all(),
+    env.DB.prepare("SELECT status, COUNT(*) AS count FROM platform_version_records WHERE owner_id = ? GROUP BY status").bind(ownerId).all()
+  ]);
+  const byStatus = emptyStatusCounts25();
+  let total = 0;
+  for (const row of totals.results) {
+    const count2 = Number(row.count ?? 0);
+    total += count2;
+    if (PLATFORM_VERSION_STATUSES.has(row.status)) byStatus[row.status] += count2;
+  }
+  return { records: records.results, counts: { total, by_status: byStatus } };
+}
+__name(listPlatformVersions, "listPlatformVersions");
+async function updatePlatformVersionStatus(env, ownerId, actorId, recordId, input) {
+  if (!PLATFORM_VERSION_STATUSES.has(input.status)) throw new Error("platform_version_status_invalid");
+  const current = await env.DB.prepare("SELECT id, status, component_key FROM platform_version_records WHERE id = ? AND owner_id = ?").bind(recordId, ownerId).first();
+  if (!current) return null;
+  if (current.status === input.status) {
+    return await env.DB.prepare("SELECT * FROM platform_version_records WHERE id = ? AND owner_id = ?").bind(recordId, ownerId).first();
+  }
+  const statements = [
+    env.DB.prepare(
+      "UPDATE platform_version_records SET status = 'previous', updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE owner_id = ? AND component_key = ? AND status = 'current' AND id != ?"
+    ).bind(actorId, ownerId, current.component_key, recordId),
+    env.DB.prepare(
+      "UPDATE platform_version_records SET status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ? AND status = ?"
+    ).bind(input.status, actorId, recordId, ownerId, current.status),
+    env.DB.prepare(
+      "INSERT INTO platform_version_events (id, owner_id, version_id, actor_id, event_type, details_json) SELECT ?, ?, ?, ?, 'platform_version.status_changed', ? WHERE changes() = 1"
+    ).bind(crypto.randomUUID(), ownerId, recordId, actorId, JSON.stringify({ from: current.status, to: input.status }))
+  ];
+  const results = await env.DB.batch(statements);
+  if ((results[1]?.meta?.changes ?? 0) !== 1) throw new Error("platform_version_update_conflict");
+  return await env.DB.prepare("SELECT * FROM platform_version_records WHERE id = ? AND owner_id = ?").bind(recordId, ownerId).first();
+}
+__name(updatePlatformVersionStatus, "updatePlatformVersionStatus");
+async function listPlatformVersionEvents(env, ownerId, recordId, limit = 50) {
+  const bounded = Number.isSafeInteger(limit) ? Math.min(Math.max(Number(limit), 1), 200) : 50;
+  const result = await env.DB.prepare(
+    "SELECT id, version_id, actor_id, event_type, details_json, created_at FROM platform_version_events WHERE owner_id = ? AND version_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+  ).bind(ownerId, recordId, bounded).all();
+  return result.results;
+}
+__name(listPlatformVersionEvents, "listPlatformVersionEvents");
+
 // src/operations/notification-service.ts
 async function createApprovalNotifications(env, input) {
   const preferences = await env.DB.prepare(
@@ -7783,7 +11207,7 @@ function isRecord(value) {
   return prototype === Object.prototype || prototype === null;
 }
 __name(isRecord, "isRecord");
-function canonicalize(value, depth = 0) {
+function canonicalize2(value, depth = 0) {
   if (depth > BACKUP_V2_MAX_DEPTH) throw new Error("backup_nesting_too_deep");
   if (value === null || typeof value === "boolean" || typeof value === "string") {
     if (typeof value === "string" && value.length > BACKUP_V2_MAX_STRING_LENGTH) {
@@ -7796,7 +11220,7 @@ function canonicalize(value, depth = 0) {
     return JSON.stringify(value);
   }
   if (Array.isArray(value)) {
-    return "[" + value.map((item) => canonicalize(item, depth + 1)).join(",") + "]";
+    return "[" + value.map((item) => canonicalize2(item, depth + 1)).join(",") + "]";
   }
   if (!isRecord(value)) throw new Error("backup_value_invalid");
   const keys = Object.keys(value).sort();
@@ -7804,21 +11228,21 @@ function canonicalize(value, depth = 0) {
     if (FORBIDDEN_KEY.test(key) || key.toLowerCase() === "owner_id") {
       throw new Error("backup_forbidden_field");
     }
-    return JSON.stringify(key) + ":" + canonicalize(value[key], depth + 1);
+    return JSON.stringify(key) + ":" + canonicalize2(value[key], depth + 1);
   }).join(",") + "}";
 }
-__name(canonicalize, "canonicalize");
+__name(canonicalize2, "canonicalize");
 async function sha256Hex4(value) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 __name(sha256Hex4, "sha256Hex");
 async function fingerprintBackupV2Envelope(value) {
-  return await sha256Hex4(canonicalize(value));
+  return await sha256Hex4(canonicalize2(value));
 }
 __name(fingerprintBackupV2Envelope, "fingerprintBackupV2Envelope");
 async function createBackupV2ManifestEntry(rows) {
-  const canonical = canonicalize(rows);
+  const canonical = canonicalize2(rows);
   return {
     record_count: rows.length,
     byte_count: new TextEncoder().encode(canonical).byteLength,
@@ -7890,7 +11314,7 @@ async function validateBackupV2Envelope(value) {
         const recordError = validateDatasetRecord(name, row);
         if (recordError) throw new Error(recordError);
       }
-      const canonical = canonicalize(rows);
+      const canonical = canonicalize2(rows);
       const byteCount = new TextEncoder().encode(canonical).byteLength;
       canonicalByteCount += byteCount;
       if (manifest.byte_count !== byteCount) errors.push("backup_byte_count_mismatch:" + name);
@@ -7910,7 +11334,7 @@ async function validateBackupV2Envelope(value) {
     errors.push("backup_excluded_metadata_invalid");
   }
   try {
-    canonicalByteCount = new TextEncoder().encode(canonicalize(value)).byteLength;
+    canonicalByteCount = new TextEncoder().encode(canonicalize2(value)).byteLength;
     if (canonicalByteCount > BACKUP_V2_MAX_BYTES) errors.push("backup_size_limit_exceeded");
   } catch (error) {
     const code = error instanceof Error ? error.message : "backup_envelope_invalid";
@@ -9228,7 +12652,8 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
     const body = await readSmallJson(request4);
     if (!body) return json({ error: "A valid task request is required." }, 400);
     const priority = cleanText(body.priority, 20);
-    const workspaceId = body.workspace_id === null || body.workspace_id === "" ? null : cleanText(body.workspace_id, 128);
+    const workspaceIdValue = cleanText(body.workspace_id, 128);
+    const workspaceId = workspaceIdValue === "" ? null : workspaceIdValue;
     const dueValue = body.due_at === null || body.due_at === "" ? null : cleanText(body.due_at, 40);
     let dueAt = null;
     if (dueValue) {
@@ -9306,7 +12731,8 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
   if (taskTemplateCreateMatch && request4.method === "POST") {
     const body = await readSmallJson(request4);
     if (!body) return json({ error: "A valid workspace selection is required." }, 400);
-    const workspaceId = body.workspace_id === null || body.workspace_id === "" || body.workspace_id === void 0 ? null : cleanText(body.workspace_id, 128);
+    const templateWorkspaceValue = cleanText(body.workspace_id, 128);
+    const workspaceId = templateWorkspaceValue === "" ? null : templateWorkspaceValue;
     try {
       const task = await createTaskFromTemplate(env, ownerId, actorSubject, taskTemplateCreateMatch[1], workspaceId);
       return json({ task }, 201);
@@ -9465,7 +12891,10 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
     if ("description" in body) input.description = cleanText(body.description, 4001);
     if ("priority" in body) input.priority = cleanText(body.priority, 20);
     if ("status" in body) input.status = cleanText(body.status, 30);
-    if ("workspace_id" in body) input.workspaceId = body.workspace_id === null || body.workspace_id === "" ? null : cleanText(body.workspace_id, 128);
+    if ("workspace_id" in body) {
+      const updateWorkspaceValue = cleanText(body.workspace_id, 128);
+      input.workspaceId = updateWorkspaceValue === "" ? null : updateWorkspaceValue;
+    }
     if ("due_at" in body) {
       const dueValue = body.due_at === null || body.due_at === "" ? null : cleanText(body.due_at, 40);
       if (dueValue) {
@@ -10872,6 +14301,63 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
       return json({ error: messages[code] ?? "The Knowledge relationship could not be created." }, status);
     }
   }
+  if (path === "/api/knowledge/gaps" && request4.method === "GET") {
+    const statusParam = url.searchParams.get("status");
+    const priorityParam = url.searchParams.get("priority");
+    try {
+      return json(await listKnowledgeGaps(env, ownerId, { status: statusParam, priority: priorityParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The knowledge gap register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/knowledge/gaps" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid knowledge gap is required." }, 400);
+    try {
+      const gap = await createKnowledgeGap(env, ownerId, actorSubject, {
+        topic: cleanText(body.topic, 161),
+        description: cleanText(body.description, 2001),
+        priority: cleanText(body.priority, 10) || "medium",
+        sourceHint: cleanText(body.source_hint, 241)
+      });
+      return json({ gap }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        knowledge_gap_topic_invalid: "A gap topic of 1\u2013160 characters is required.",
+        knowledge_gap_description_invalid: "The gap description must be 2,000 characters or fewer.",
+        knowledge_gap_source_invalid: "The source hint must be 240 characters or fewer.",
+        knowledge_gap_priority_invalid: "Choose a supported priority."
+      };
+      return json({ error: messages[code] ?? "The knowledge gap could not be recorded." }, 400);
+    }
+  }
+  const knowledgeGapEventsMatch = path.match(/^\/api\/knowledge\/gaps\/([\w-]+)\/events$/);
+  if (knowledgeGapEventsMatch && request4.method === "GET") {
+    const events = await listKnowledgeGapEvents(env, ownerId, knowledgeGapEventsMatch[1], Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const knowledgeGapMatch = path.match(/^\/api\/knowledge\/gaps\/([\w-]+)$/);
+  if (knowledgeGapMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const gap = await updateKnowledgeGapStatus(env, ownerId, actorSubject, knowledgeGapMatch[1], {
+        status: cleanText(body.status, 14),
+        resolutionNotes: cleanText(body.resolution_notes, 2001)
+      });
+      if (!gap) return json({ error: "Knowledge gap not found." }, 404);
+      return json({ gap });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        knowledge_gap_status_invalid: "Choose a supported gap status.",
+        knowledge_gap_resolution_invalid: "The resolution notes must be 2,000 characters or fewer.",
+        knowledge_gap_update_conflict: "The knowledge gap changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The knowledge gap could not be updated." }, code === "knowledge_gap_update_conflict" ? 409 : 400);
+    }
+  }
   const knowledgeRelationshipMatch = path.match(/^\/api\/knowledge\/relationships\/([\w-]+)$/);
   if (knowledgeRelationshipMatch && request4.method === "DELETE") {
     const removed = await deleteKnowledgeRelationship(env, ownerId, actorSubject, knowledgeRelationshipMatch[1]);
@@ -11406,6 +14892,2024 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
       return json({ verified: true, accounts: verified.accounts.map((account) => ({ id: account.id, name: account.name })) });
     } catch (error) {
       return json({ error: providerError(error) }, 400);
+    }
+  }
+  if (path === "/api/tech-debt" && request4.method === "GET") {
+    const statusParam = url.searchParams.get("status");
+    const severityParam = url.searchParams.get("severity");
+    try {
+      return json(await listTechDebtOverview(env, ownerId, {
+        status: statusParam,
+        severity: severityParam,
+        limit: Number(url.searchParams.get("limit") ?? 50)
+      }));
+    } catch {
+      return json({ error: "The technical debt register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/tech-debt" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid technical debt item is required." }, 400);
+    try {
+      const item = await createTechDebtItem(env, ownerId, actorSubject, {
+        title: cleanText(body.title, 161),
+        area: cleanText(body.area, 81),
+        severity: cleanText(body.severity, 10) || "medium",
+        description: cleanText(body.description, 4001),
+        sourceRef: cleanText(body.source_ref, 241)
+      });
+      return json({ item }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        tech_debt_title_invalid: "A debt title of 1\u2013160 characters is required.",
+        tech_debt_area_invalid: "The debt area must be 80 characters or fewer.",
+        tech_debt_description_invalid: "The debt description must be 4,000 characters or fewer.",
+        tech_debt_source_invalid: "The source reference must be 240 characters or fewer.",
+        tech_debt_severity_invalid: "Choose a supported severity."
+      };
+      return json({ error: messages[code] ?? "The technical debt item could not be recorded." }, 400);
+    }
+  }
+  const techDebtEventsMatch = path.match(/^\/api\/tech-debt\/([\w-]+)\/events$/);
+  if (techDebtEventsMatch && request4.method === "GET") {
+    const events = await listTechDebtEvents(env, ownerId, techDebtEventsMatch[1], Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const techDebtMatch = path.match(/^\/api\/tech-debt\/([\w-]+)$/);
+  if (techDebtMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const item = await updateTechDebtItemStatus(env, ownerId, actorSubject, techDebtMatch[1], {
+        status: cleanText(body.status, 12),
+        note: cleanText(body.note, 501)
+      });
+      if (!item) return json({ error: "Technical debt item not found." }, 404);
+      return json({ item });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        tech_debt_status_invalid: "Choose a supported status.",
+        tech_debt_note_invalid: "The status note must be 500 characters or fewer.",
+        tech_debt_update_conflict: "The debt item changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The technical debt item could not be updated." }, code === "tech_debt_update_conflict" ? 409 : 400);
+    }
+  }
+  if (path === "/api/infrastructure/dependencies" && request4.method === "GET") {
+    try {
+      return json(await getInfrastructureDependencyGraph(env, ownerId));
+    } catch {
+      return json({ error: "The infrastructure dependency graph could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/infrastructure/dependencies" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid dependency edge is required." }, 400);
+    try {
+      const dependency = await addInfrastructureDependency(env, ownerId, actorSubject, {
+        sourceResourceId: cleanText(body.source_resource_id, 128),
+        targetResourceId: cleanText(body.target_resource_id, 128),
+        dependencyType: cleanText(body.dependency_type, 20) || "depends_on",
+        note: cleanText(body.note, 501)
+      });
+      return json({ dependency }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        infra_dependency_source_invalid: "Choose a source resource.",
+        infra_dependency_target_invalid: "Choose a target resource.",
+        infra_dependency_self_reference: "A resource cannot depend on itself.",
+        infra_dependency_note_invalid: "The dependency note must be 500 characters or fewer.",
+        infra_dependency_type_invalid: "Choose a supported dependency type.",
+        infra_dependency_resource_not_found: "One or both resources were not found in this workspace.",
+        infra_dependency_cycle: "These dependencies would create a cycle in the infrastructure graph.",
+        infra_dependency_duplicate: "This dependency edge already exists.",
+        infra_dependency_graph_too_large: "The dependency graph exceeds its safe analysis limit. Remove edges before adding more."
+      };
+      return json({ error: messages[code] ?? "The dependency edge could not be recorded." }, code === "infra_dependency_duplicate" ? 409 : 400);
+    }
+  }
+  const infraDependencyEventsMatch = path.match(/^\/api\/infrastructure\/dependencies\/([\w-]+)\/events$/);
+  if (infraDependencyEventsMatch && request4.method === "GET") {
+    const events = await listInfrastructureDependencyEvents(env, ownerId, infraDependencyEventsMatch[1], Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const infraDependencyMatch = path.match(/^\/api\/infrastructure\/dependencies\/([\w-]+)$/);
+  if (infraDependencyMatch && request4.method === "DELETE") {
+    const deleted = await removeInfrastructureDependency(env, ownerId, actorSubject, infraDependencyMatch[1]);
+    return deleted ? json({ deleted: true }) : json({ error: "Dependency not found." }, 404);
+  }
+  if (path === "/api/infrastructure/baselines" && request4.method === "POST") {
+    const body = await readSmallJson(request4, 16384);
+    if (!body) return json({ error: "A valid configuration observation is required." }, 400);
+    try {
+      const baseline = await recordInfrastructureBaseline(env, ownerId, actorSubject, {
+        resourceId: cleanText(body.resource_id, 128),
+        config: body.config
+      });
+      return json({ baseline }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        config_baseline_resource_invalid: "Choose a resource.",
+        config_baseline_resource_not_found: "The resource was not found in this workspace.",
+        config_baseline_payload_invalid: "The configuration must be a JSON object.",
+        config_baseline_too_large: "The configuration observation must be 8,192 bytes or fewer."
+      };
+      return json({ error: messages[code] ?? "The configuration observation could not be recorded." }, code === "config_baseline_resource_not_found" ? 404 : 400);
+    }
+  }
+  const configDriftMatch = path.match(/^\/api\/infrastructure\/baselines\/([\w-]+)\/drift$/);
+  if (configDriftMatch && request4.method === "GET") {
+    const report = await getInfrastructureDriftReport(env, ownerId, configDriftMatch[1]);
+    return json(report);
+  }
+  if (path === "/api/infrastructure/deployments" && request4.method === "GET") {
+    const statusParam = url.searchParams.get("status");
+    try {
+      return json(await listInfrastructureDeployments(env, ownerId, {
+        resourceId: url.searchParams.get("resource_id"),
+        status: statusParam,
+        limit: Number(url.searchParams.get("limit") ?? 50)
+      }));
+    } catch {
+      return json({ error: "The deployment register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/infrastructure/deployments" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid deployment record is required." }, 400);
+    try {
+      const deployment = await createInfrastructureDeployment(env, ownerId, actorSubject, {
+        resourceId: cleanText(body.resource_id, 128),
+        versionRef: cleanText(body.version_ref, 161),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ deployment }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        infra_deployment_resource_invalid: "Choose a resource.",
+        infra_deployment_version_invalid: "A version reference of 1\u2013160 characters is required.",
+        infra_deployment_notes_invalid: "The deployment notes must be 500 characters or fewer.",
+        infra_deployment_resource_not_found: "The resource was not found in this workspace."
+      };
+      return json({ error: messages[code] ?? "The deployment record could not be created." }, code === "infra_deployment_resource_not_found" ? 404 : 400);
+    }
+  }
+  const infraDeploymentEventsMatch = path.match(/^\/api\/infrastructure\/deployments\/([\w-]+)\/events$/);
+  if (infraDeploymentEventsMatch && request4.method === "GET") {
+    const events = await listInfrastructureDeploymentEvents(env, ownerId, infraDeploymentEventsMatch[1], Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const infraDeploymentMatch = path.match(/^\/api\/infrastructure\/deployments\/([\w-]+)$/);
+  if (infraDeploymentMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const deployment = await updateInfrastructureDeploymentStatus(env, ownerId, actorSubject, infraDeploymentMatch[1], {
+        status: cleanText(body.status, 16),
+        notes: cleanText(body.notes, 501)
+      });
+      if (!deployment) return json({ error: "Deployment record not found." }, 404);
+      return json({ deployment });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        infra_deployment_status_invalid: "Choose a supported deployment status.",
+        infra_deployment_notes_invalid: "The deployment notes must be 500 characters or fewer.",
+        infra_deployment_update_conflict: "The deployment record changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The deployment record could not be updated." }, code === "infra_deployment_update_conflict" ? 409 : 400);
+    }
+  }
+  if (path === "/api/infrastructure/health" && request4.method === "GET") {
+    try {
+      return json(await getInfrastructureHealthOverview(env, ownerId));
+    } catch {
+      return json({ error: "The infrastructure health overview could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/infrastructure/health" && request4.method === "POST") {
+    const body = await readSmallJson(request4, 8192);
+    if (!body) return json({ error: "A valid health observation is required." }, 400);
+    try {
+      const observation = await recordInfrastructureHealthObservation(env, ownerId, actorSubject, {
+        resourceId: cleanText(body.resource_id, 128),
+        state: cleanText(body.state, 12),
+        details: body.details && typeof body.details === "object" && !Array.isArray(body.details) ? body.details : {}
+      });
+      return json({ observation }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        infra_health_resource_invalid: "Choose a resource.",
+        infra_health_state_invalid: "Choose a supported health state.",
+        infra_health_details_too_large: "The observation details must be 2,048 bytes or fewer.",
+        infra_health_resource_not_found: "The resource was not found in this workspace."
+      };
+      return json({ error: messages[code] ?? "The health observation could not be recorded." }, code === "infra_health_resource_not_found" ? 404 : 400);
+    }
+  }
+  const infraHealthHistoryMatch = path.match(/^\/api\/infrastructure\/health\/([\w-]+)$/);
+  if (infraHealthHistoryMatch && request4.method === "GET") {
+    const history = await listInfrastructureHealthHistory(env, ownerId, infraHealthHistoryMatch[1], Number(url.searchParams.get("limit") ?? 50));
+    return json({ history });
+  }
+  if (path === "/api/infrastructure/environments" && request4.method === "GET") {
+    const statusParam = url.searchParams.get("status");
+    try {
+      return json(await listInfrastructureEnvironments(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 100) }));
+    } catch {
+      return json({ error: "The environment registry could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/infrastructure/environments" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid environment is required." }, 400);
+    try {
+      const environment = await createInfrastructureEnvironment(env, ownerId, actorSubject, {
+        name: cleanText(body.name, 81),
+        environmentType: cleanText(body.environment_type, 20) || "development",
+        description: cleanText(body.description, 501)
+      });
+      return json({ environment }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        environment_name_invalid: "An environment name of 1\u201380 characters is required.",
+        environment_description_invalid: "The environment description must be 500 characters or fewer.",
+        environment_type_invalid: "Choose a supported environment type.",
+        environment_duplicate: "An environment with this name already exists."
+      };
+      return json({ error: messages[code] ?? "The environment could not be recorded." }, code === "environment_duplicate" ? 409 : 400);
+    }
+  }
+  const environmentMatch = path.match(/^\/api\/infrastructure\/environments\/([\w-]+)$/);
+  if (environmentMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid environment update is required." }, 400);
+    try {
+      const environment = await updateInfrastructureEnvironment(env, ownerId, actorSubject, environmentMatch[1], {
+        status: body.status === void 0 ? void 0 : cleanText(body.status, 12),
+        description: body.description === void 0 ? void 0 : cleanText(body.description, 501)
+      });
+      if (!environment) return json({ error: "Environment not found." }, 404);
+      return json({ environment });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        environment_status_invalid: "Choose a supported environment status.",
+        environment_description_invalid: "The environment description must be 500 characters or fewer.",
+        environment_update_conflict: "The environment changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The environment could not be updated." }, code === "environment_update_conflict" ? 409 : 400);
+    }
+  }
+  if (path === "/api/infrastructure/capacity" && request4.method === "GET") {
+    try {
+      return json(await getInfrastructureCapacityOverview(env, ownerId));
+    } catch {
+      return json({ error: "The capacity overview could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/infrastructure/capacity" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid capacity observation is required." }, 400);
+    try {
+      const observation = await recordInfrastructureCapacityObservation(env, ownerId, actorSubject, {
+        resourceId: cleanText(body.resource_id, 128),
+        metricKey: cleanText(body.metric_key, 81),
+        usedValue: Number(body.used_value),
+        totalValue: body.total_value === "" || body.total_value === void 0 ? null : Number(body.total_value),
+        unit: cleanText(body.unit, 41),
+        state: cleanText(body.state, 10) || "unknown"
+      });
+      return json({ observation }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        capacity_resource_invalid: "Choose a resource.",
+        capacity_metric_invalid: "A metric key of 1\u201380 characters is required.",
+        capacity_used_invalid: "The used value must be a non-negative number.",
+        capacity_total_invalid: "The total value must be a positive number when provided.",
+        capacity_unit_invalid: "The unit must be 40 characters or fewer.",
+        capacity_state_invalid: "Choose a supported capacity state.",
+        capacity_resource_not_found: "The resource was not found in this workspace."
+      };
+      return json({ error: messages[code] ?? "The capacity observation could not be recorded." }, code === "capacity_resource_not_found" ? 404 : 400);
+    }
+  }
+  const capacityHistoryMatch = path.match(/^\/api\/infrastructure\/capacity\/([\w-]+)$/);
+  if (capacityHistoryMatch && request4.method === "GET") {
+    const history = await listInfrastructureCapacityHistory(env, ownerId, capacityHistoryMatch[1], url.searchParams.get("metric_key"), Number(url.searchParams.get("limit") ?? 50));
+    return json({ history });
+  }
+  if (path === "/api/infrastructure/costs" && request4.method === "GET") {
+    try {
+      return json(await listInfrastructureCosts(env, ownerId, {
+        resourceId: url.searchParams.get("resource_id"),
+        costPeriod: url.searchParams.get("period"),
+        currency: url.searchParams.get("currency"),
+        limit: Number(url.searchParams.get("limit") ?? 100)
+      }));
+    } catch {
+      return json({ error: "The cost register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/infrastructure/costs" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid cost record is required." }, 400);
+    try {
+      const record = await recordInfrastructureCost(env, ownerId, actorSubject, {
+        resourceId: body.resource_id === null || body.resource_id === "" ? null : cleanText(body.resource_id, 129),
+        costPeriod: cleanText(body.cost_period, 21),
+        amount: Number(body.amount),
+        currency: body.currency === void 0 || body.currency === "" ? "USD" : cleanText(body.currency, 4),
+        category: cleanText(body.category, 61),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ record }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        cost_period_invalid: "A cost period of 1\u201320 characters is required.",
+        cost_amount_invalid: "The amount must be a non-negative number.",
+        cost_currency_invalid: "The currency must be a three-letter ISO code.",
+        cost_category_invalid: "The category must be 60 characters or fewer.",
+        cost_notes_invalid: "The notes must be 500 characters or fewer.",
+        cost_resource_invalid: "The resource reference is invalid.",
+        cost_resource_not_found: "The resource was not found in this workspace."
+      };
+      return json({ error: messages[code] ?? "The cost record could not be recorded." }, code === "cost_resource_not_found" ? 404 : 400);
+    }
+  }
+  if (path === "/api/recovery-cases" && request4.method === "GET") {
+    const statusParam = url.searchParams.get("status");
+    const classParam = url.searchParams.get("failure_class");
+    try {
+      return json(await listRecoveryCases(env, ownerId, { status: statusParam, failureClass: classParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The recovery case register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/recovery-cases" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid recovery case is required." }, 400);
+    try {
+      const recoveryCase = await createRecoveryCase(env, ownerId, actorSubject, {
+        title: cleanText(body.title, 161),
+        automationRunId: body.automation_run_id === null || body.automation_run_id === "" ? null : cleanText(body.automation_run_id, 129),
+        failureClass: cleanText(body.failure_class, 12) || "other",
+        recoveryPlan: cleanText(body.recovery_plan, 2001)
+      });
+      return json({ case: recoveryCase }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        recovery_case_title_invalid: "A case title of 1\u2013160 characters is required.",
+        recovery_case_plan_invalid: "The recovery plan must be 2,000 characters or fewer.",
+        recovery_case_class_invalid: "Choose a supported failure class.",
+        recovery_case_run_invalid: "The run reference is invalid.",
+        recovery_case_run_not_found: "The referenced run was not found in this workspace."
+      };
+      return json({ error: messages[code] ?? "The recovery case could not be recorded." }, code === "recovery_case_run_not_found" ? 404 : 400);
+    }
+  }
+  const recoveryCaseEventsMatch = path.match(/^\/api\/recovery-cases\/([\w-]+)\/events$/);
+  if (recoveryCaseEventsMatch && request4.method === "GET") {
+    const events = await listRecoveryCaseEvents(env, ownerId, recoveryCaseEventsMatch[1], Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const recoveryCaseMatch = path.match(/^\/api\/recovery-cases\/([\w-]+)$/);
+  if (recoveryCaseMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const recoveryCase = await updateRecoveryCaseStatus(env, ownerId, actorSubject, recoveryCaseMatch[1], {
+        status: cleanText(body.status, 14),
+        recoveryPlan: body.recovery_plan === void 0 ? void 0 : cleanText(body.recovery_plan, 2001)
+      });
+      if (!recoveryCase) return json({ error: "Recovery case not found." }, 404);
+      return json({ case: recoveryCase });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        recovery_case_status_invalid: "Choose a supported case status.",
+        recovery_case_plan_invalid: "The recovery plan must be 2,000 characters or fewer.",
+        recovery_case_update_conflict: "The recovery case changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The recovery case could not be updated." }, code === "recovery_case_update_conflict" ? 409 : 400);
+    }
+  }
+  if (path === "/api/provider-usage" && request4.method === "GET") {
+    try {
+      return json(await listProviderUsage(env, ownerId, {
+        providerKey: url.searchParams.get("provider_key"),
+        metricKey: url.searchParams.get("metric_key"),
+        usagePeriod: url.searchParams.get("period"),
+        limit: Number(url.searchParams.get("limit") ?? 100)
+      }));
+    } catch {
+      return json({ error: "The usage register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/provider-usage" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid usage observation is required." }, 400);
+    try {
+      const observation = await recordProviderUsageObservation(env, ownerId, actorSubject, {
+        providerKey: cleanText(body.provider_key, 65),
+        connectionId: body.connection_id === null || body.connection_id === "" ? null : cleanText(body.connection_id, 129),
+        metricKey: cleanText(body.metric_key, 81),
+        value: Number(body.value),
+        unit: cleanText(body.unit, 41),
+        usagePeriod: cleanText(body.usage_period, 21),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ observation }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        usage_provider_invalid: "A provider key of 2\u201364 characters is required.",
+        usage_metric_invalid: "A metric key of 1\u201380 characters is required.",
+        usage_value_invalid: "The value must be a non-negative number.",
+        usage_unit_invalid: "The unit must be 40 characters or fewer.",
+        usage_period_invalid: "A usage period of 1\u201320 characters is required.",
+        usage_notes_invalid: "The notes must be 500 characters or fewer.",
+        usage_connection_invalid: "The connection reference is invalid.",
+        usage_connection_not_found: "The connection was not found in this workspace."
+      };
+      return json({ error: messages[code] ?? "The usage observation could not be recorded." }, code === "usage_connection_not_found" ? 404 : 400);
+    }
+  }
+  if (path === "/api/ai-provider-costs" && request4.method === "GET") {
+    try {
+      return json(await listProviderCosts(env, ownerId, {
+        providerKey: url.searchParams.get("provider_key"),
+        costPeriod: url.searchParams.get("period"),
+        currency: url.searchParams.get("currency"),
+        limit: Number(url.searchParams.get("limit") ?? 100)
+      }));
+    } catch {
+      return json({ error: "The provider cost register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/ai-provider-costs" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid cost record is required." }, 400);
+    try {
+      const record = await recordProviderCost(env, ownerId, actorSubject, {
+        providerKey: cleanText(body.provider_key, 65),
+        connectionId: body.connection_id === null || body.connection_id === "" ? null : cleanText(body.connection_id, 129),
+        costPeriod: cleanText(body.cost_period, 21),
+        amount: Number(body.amount),
+        currency: body.currency === void 0 || body.currency === "" ? "USD" : cleanText(body.currency, 4),
+        category: cleanText(body.category, 61),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ record }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        provider_cost_provider_invalid: "A provider key of 2\u201364 characters is required.",
+        provider_cost_period_invalid: "A cost period of 1\u201320 characters is required.",
+        provider_cost_amount_invalid: "The amount must be a non-negative number.",
+        provider_cost_currency_invalid: "The currency must be a three-letter ISO code.",
+        provider_cost_category_invalid: "The category must be 60 characters or fewer.",
+        provider_cost_notes_invalid: "The notes must be 500 characters or fewer.",
+        provider_cost_connection_invalid: "The connection reference is invalid.",
+        provider_cost_connection_not_found: "The connection was not found in this workspace."
+      };
+      return json({ error: messages[code] ?? "The cost record could not be recorded." }, code === "provider_cost_connection_not_found" ? 404 : 400);
+    }
+  }
+  if (path === "/api/provider-rate-limits" && request4.method === "GET") {
+    try {
+      return json(await listProviderRateLimits(env, ownerId, {
+        providerKey: url.searchParams.get("provider_key"),
+        rateLimitPeriod: url.searchParams.get("period"),
+        limit: Number(url.searchParams.get("limit") ?? 100)
+      }));
+    } catch {
+      return json({ error: "The rate limit register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/provider-rate-limits" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid rate limit observation is required." }, 400);
+    try {
+      const observation = await recordProviderRateLimitObservation(env, ownerId, actorSubject, {
+        providerKey: cleanText(body.provider_key, 65),
+        connectionId: body.connection_id === null || body.connection_id === "" ? null : cleanText(body.connection_id, 129),
+        limitKey: cleanText(body.limit_key, 81),
+        limitValue: Number(body.limit_value),
+        observedPeak: body.observed_peak === void 0 || body.observed_peak === "" ? void 0 : Number(body.observed_peak),
+        unit: cleanText(body.unit, 41),
+        rateLimitPeriod: cleanText(body.rate_limit_period, 21),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ observation }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        rate_limit_provider_invalid: "A provider key of 2\u201364 characters is required.",
+        rate_limit_key_invalid: "A limit key of 1\u201380 characters is required.",
+        rate_limit_value_invalid: "The limit value must be a positive number.",
+        rate_limit_peak_invalid: "The observed peak must be a non-negative number.",
+        rate_limit_unit_invalid: "The unit must be 40 characters or fewer.",
+        rate_limit_period_invalid: "A rate limit period of 1\u201320 characters is required.",
+        rate_limit_notes_invalid: "The notes must be 500 characters or fewer.",
+        rate_limit_connection_invalid: "The connection reference is invalid.",
+        rate_limit_connection_not_found: "The connection was not found in this workspace."
+      };
+      return json({ error: messages[code] ?? "The rate limit observation could not be recorded." }, code === "rate_limit_connection_not_found" ? 404 : 400);
+    }
+  }
+  if (path === "/api/provider-credential-events" && request4.method === "GET") {
+    try {
+      return json(await listProviderCredentialEvents(env, ownerId, {
+        providerKey: url.searchParams.get("provider_key"),
+        eventType: url.searchParams.get("event_type"),
+        limit: Number(url.searchParams.get("limit") ?? 100)
+      }));
+    } catch {
+      return json({ error: "The credential governance register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/provider-credential-events" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid credential event is required." }, 400);
+    try {
+      const event = await recordProviderCredentialEvent(env, ownerId, actorSubject, {
+        providerKey: cleanText(body.provider_key, 65),
+        connectionId: body.connection_id === null || body.connection_id === "" ? null : cleanText(body.connection_id, 129),
+        eventType: cleanText(body.event_type, 10),
+        expiryDate: cleanText(body.expiry_date, 41),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ event }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        credential_event_provider_invalid: "A provider key of 2\u201364 characters is required.",
+        credential_event_type_invalid: "Choose a supported credential event type.",
+        credential_event_expiry_invalid: "The expiry date must be 40 characters or fewer.",
+        credential_event_notes_invalid: "The notes must be 500 characters or fewer.",
+        credential_event_connection_invalid: "The connection reference is invalid.",
+        credential_event_connection_not_found: "The connection was not found in this workspace."
+      };
+      return json({ error: messages[code] ?? "The credential event could not be recorded." }, code === "credential_event_connection_not_found" ? 404 : 400);
+    }
+  }
+  if (path === "/api/provider-failover-policies" && request4.method === "GET") {
+    const statusParam = url.searchParams.get("status");
+    try {
+      return json(await listFailoverPolicies(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The failover policy register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/provider-failover-policies" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid failover policy is required." }, 400);
+    const rawFallbacks = Array.isArray(body.fallback_providers) ? body.fallback_providers.filter((value) => typeof value === "string") : typeof body.fallback_providers === "string" ? body.fallback_providers.split(",").map((value) => value.trim()).filter(Boolean) : [];
+    try {
+      const policy = await createFailoverPolicy(env, ownerId, actorSubject, {
+        name: cleanText(body.name, 81),
+        primaryProviderKey: cleanText(body.primary_provider_key, 65),
+        fallbackProviders: rawFallbacks,
+        triggerClass: cleanText(body.trigger_class, 12) || "any",
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ policy }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        failover_policy_name_invalid: "A policy name of 1\u201380 characters is required.",
+        failover_policy_primary_invalid: "A primary provider key of 2\u201364 characters is required.",
+        failover_policy_notes_invalid: "The notes must be 500 characters or fewer.",
+        failover_policy_trigger_invalid: "Choose a supported trigger class.",
+        failover_policy_fallbacks_invalid: "Provide 1\u201310 valid fallback provider keys.",
+        failover_policy_primary_in_fallbacks: "The primary provider cannot also be a fallback.",
+        failover_policy_duplicate_fallback: "Fallback provider keys must be unique.",
+        failover_policy_duplicate: "A policy with this name already exists."
+      };
+      return json({ error: messages[code] ?? "The failover policy could not be recorded." }, code === "failover_policy_duplicate" ? 409 : 400);
+    }
+  }
+  const failoverPolicyEventsMatch = path.match(/^\/api\/provider-failover-policies\/([\w-]+)\/events$/);
+  if (failoverPolicyEventsMatch && request4.method === "GET") {
+    const events = await listFailoverPolicyEvents(env, ownerId, failoverPolicyEventsMatch[1], Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const failoverPolicyMatch = path.match(/^\/api\/provider-failover-policies\/([\w-]+)$/);
+  if (failoverPolicyMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const policy = await updateFailoverPolicyStatus(env, ownerId, actorSubject, failoverPolicyMatch[1], {
+        status: cleanText(body.status, 10)
+      });
+      if (!policy) return json({ error: "Failover policy not found." }, 404);
+      return json({ policy });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        failover_policy_status_invalid: "Choose a supported policy status.",
+        failover_policy_update_conflict: "The failover policy changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The failover policy could not be updated." }, code === "failover_policy_update_conflict" ? 409 : 400);
+    }
+  }
+  if (path === "/api/model-evaluations" && request4.method === "GET") {
+    try {
+      return json(await listModelEvaluations(env, ownerId, {
+        providerKey: url.searchParams.get("provider_key"),
+        modelKey: url.searchParams.get("model_key"),
+        dimension: url.searchParams.get("dimension"),
+        limit: Number(url.searchParams.get("limit") ?? 100)
+      }));
+    } catch {
+      return json({ error: "The model evaluation register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/model-evaluations" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid model evaluation is required." }, 400);
+    try {
+      const record = await recordModelEvaluation(env, ownerId, actorSubject, {
+        providerKey: cleanText(body.provider_key, 65),
+        modelKey: cleanText(body.model_key, 121),
+        dimension: cleanText(body.dimension, 12) || "other",
+        score: body.score === void 0 || body.score === null || body.score === "" ? null : Number(body.score),
+        verdict: cleanText(body.verdict, 8) || "unknown",
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ record }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        model_evaluation_provider_invalid: "A provider key of 2\u201364 characters is required.",
+        model_evaluation_model_invalid: "A model key of 1\u2013120 characters is required.",
+        model_evaluation_dimension_invalid: "Choose a supported evaluation dimension.",
+        model_evaluation_score_invalid: "The score must be between 0 and 100 when provided.",
+        model_evaluation_verdict_invalid: "Choose a supported verdict.",
+        model_evaluation_notes_invalid: "The notes must be 500 characters or fewer."
+      };
+      return json({ error: messages[code] ?? "The model evaluation could not be recorded." }, 400);
+    }
+  }
+  if (path === "/api/integration-recovery-cases" && request4.method === "GET") {
+    const statusParam = url.searchParams.get("status");
+    const classParam = url.searchParams.get("failure_class");
+    try {
+      return json(await listIntegrationRecoveryCases(env, ownerId, { status: statusParam, failureClass: classParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The integration recovery register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/integration-recovery-cases" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid recovery case is required." }, 400);
+    try {
+      const recoveryCase = await createIntegrationRecoveryCase(env, ownerId, actorSubject, {
+        title: cleanText(body.title, 161),
+        mcpServerId: body.mcp_server_id === null || body.mcp_server_id === "" ? null : cleanText(body.mcp_server_id, 129),
+        failureClass: cleanText(body.failure_class, 12) || "other",
+        recoveryPlan: cleanText(body.recovery_plan, 2001)
+      });
+      return json({ case: recoveryCase }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        integration_recovery_title_invalid: "A case title of 1\u2013160 characters is required.",
+        integration_recovery_plan_invalid: "The recovery plan must be 2,000 characters or fewer.",
+        integration_recovery_class_invalid: "Choose a supported failure class.",
+        integration_recovery_server_invalid: "The server reference is invalid.",
+        integration_recovery_server_not_found: "The server was not found in this workspace."
+      };
+      return json({ error: messages[code] ?? "The recovery case could not be recorded." }, code === "integration_recovery_server_not_found" ? 404 : 400);
+    }
+  }
+  const integrationRecoveryEventsMatch = path.match(/^\/api\/integration-recovery-cases\/([\w-]+)\/events$/);
+  if (integrationRecoveryEventsMatch && request4.method === "GET") {
+    const events = await listIntegrationRecoveryEvents(env, ownerId, integrationRecoveryEventsMatch[1], Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const integrationRecoveryMatch = path.match(/^\/api\/integration-recovery-cases\/([\w-]+)$/);
+  if (integrationRecoveryMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const recoveryCase = await updateIntegrationRecoveryStatus(env, ownerId, actorSubject, integrationRecoveryMatch[1], {
+        status: cleanText(body.status, 14),
+        recoveryPlan: body.recovery_plan === void 0 ? void 0 : cleanText(body.recovery_plan, 2001)
+      });
+      if (!recoveryCase) return json({ error: "Recovery case not found." }, 404);
+      return json({ case: recoveryCase });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        integration_recovery_status_invalid: "Choose a supported case status.",
+        integration_recovery_plan_invalid: "The recovery plan must be 2,000 characters or fewer.",
+        integration_recovery_update_conflict: "The recovery case changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The recovery case could not be updated." }, code === "integration_recovery_update_conflict" ? 409 : 400);
+    }
+  }
+  if (path === "/api/integration-versions" && request4.method === "GET") {
+    const statusParam = url.searchParams.get("status");
+    try {
+      return json(await listIntegrationVersionRecords(env, ownerId, {
+        mcpServerId: url.searchParams.get("mcp_server_id"),
+        status: statusParam,
+        limit: Number(url.searchParams.get("limit") ?? 50)
+      }));
+    } catch {
+      return json({ error: "The integration version register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/integration-versions" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid version record is required." }, 400);
+    try {
+      const record = await createIntegrationVersionRecord(env, ownerId, actorSubject, {
+        mcpServerId: body.mcp_server_id === null || body.mcp_server_id === "" ? null : cleanText(body.mcp_server_id, 129),
+        versionRef: cleanText(body.version_ref, 81),
+        changeSummary: cleanText(body.change_summary, 501)
+      });
+      return json({ record }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        integration_version_ref_invalid: "A version reference of 1\u201380 characters is required.",
+        integration_version_summary_invalid: "The change summary must be 500 characters or fewer.",
+        integration_version_server_invalid: "The server reference is invalid.",
+        integration_version_server_not_found: "The server was not found in this workspace."
+      };
+      return json({ error: messages[code] ?? "The version record could not be recorded." }, code === "integration_version_server_not_found" ? 404 : 400);
+    }
+  }
+  const integrationVersionEventsMatch = path.match(/^\/api\/integration-versions\/([\w-]+)\/events$/);
+  if (integrationVersionEventsMatch && request4.method === "GET") {
+    const events = await listIntegrationVersionEvents(env, ownerId, integrationVersionEventsMatch[1], Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const integrationVersionMatch = path.match(/^\/api\/integration-versions\/([\w-]+)$/);
+  if (integrationVersionMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const record = await updateIntegrationVersionStatus(env, ownerId, actorSubject, integrationVersionMatch[1], {
+        status: cleanText(body.status, 12),
+        changeSummary: body.change_summary === void 0 ? void 0 : cleanText(body.change_summary, 501)
+      });
+      if (!record) return json({ error: "Version record not found." }, 404);
+      return json({ record });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        integration_version_status_invalid: "Choose a supported version status.",
+        integration_version_summary_invalid: "The change summary must be 500 characters or fewer.",
+        integration_version_update_conflict: "The version record changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The version record could not be updated." }, code === "integration_version_update_conflict" ? 409 : 400);
+    }
+  }
+  if (path === "/api/analytics/risk-indicators" && request4.method === "GET") {
+    try {
+      return json(await getRiskIndicators(env, ownerId));
+    } catch {
+      return json({ error: "The risk indicator overview could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/performance-benchmarks" && request4.method === "GET") {
+    try {
+      return json(await listBenchmarks(env, ownerId, {
+        benchmarkKey: url.searchParams.get("benchmark_key"),
+        benchmarkPeriod: url.searchParams.get("period"),
+        limit: Number(url.searchParams.get("limit") ?? 100)
+      }));
+    } catch {
+      return json({ error: "The benchmark register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/performance-benchmarks" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid benchmark record is required." }, 400);
+    try {
+      const record = await recordBenchmark(env, ownerId, actorSubject, {
+        benchmarkKey: cleanText(body.benchmark_key, 81),
+        subjectLabel: cleanText(body.subject_label, 121),
+        baselineValue: Number(body.baseline_value),
+        observedValue: Number(body.observed_value),
+        higherIsBetter: body.higher_is_better === "1" || body.higher_is_better === 1 || body.higher_is_better === true,
+        unit: cleanText(body.unit, 41),
+        benchmarkPeriod: cleanText(body.benchmark_period, 21),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ record }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        benchmark_key_invalid: "A benchmark key of 1\u201380 characters is required.",
+        benchmark_subject_invalid: "The subject label must be 120 characters or fewer.",
+        benchmark_baseline_invalid: "The baseline value must be a number.",
+        benchmark_observed_invalid: "The observed value must be a number.",
+        benchmark_unit_invalid: "The unit must be 40 characters or fewer.",
+        benchmark_period_invalid: "A benchmark period of 1\u201320 characters is required.",
+        benchmark_notes_invalid: "The notes must be 500 characters or fewer."
+      };
+      return json({ error: messages[code] ?? "The benchmark record could not be recorded." }, 400);
+    }
+  }
+  if (path === "/api/analytics/resource-utilization" && request4.method === "GET") {
+    try {
+      return json(await getResourceUtilization(env, ownerId));
+    } catch {
+      return json({ error: "The resource utilization overview could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/custom-reports" && request4.method === "GET") {
+    const statusParam = url.searchParams.get("status");
+    try {
+      return json(await listCustomReportDefinitions(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The custom report register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/custom-reports" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid custom report definition is required." }, 400);
+    try {
+      const definition = await createCustomReportDefinition(env, ownerId, actorSubject, {
+        name: cleanText(body.name, 81),
+        reportKey: cleanText(body.report_key, 61),
+        description: cleanText(body.description, 501),
+        scheduleHint: cleanText(body.schedule_hint, 81)
+      });
+      return json({ definition }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        custom_report_name_invalid: "A report name of 1\u201380 characters is required.",
+        custom_report_key_invalid: "A report key of 1\u201360 characters is required.",
+        custom_report_description_invalid: "The description must be 500 characters or fewer.",
+        custom_report_schedule_invalid: "The schedule hint must be 80 characters or fewer.",
+        custom_report_duplicate: "A report with this name already exists."
+      };
+      return json({ error: messages[code] ?? "The custom report could not be recorded." }, code === "custom_report_duplicate" ? 409 : 400);
+    }
+  }
+  const customReportEventsMatch = path.match(/^\/api\/custom-reports\/([\w-]+)\/events$/);
+  if (customReportEventsMatch && request4.method === "GET") {
+    const events = await listCustomReportEvents(env, ownerId, customReportEventsMatch[1], Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const customReportMatch = path.match(/^\/api\/custom-reports\/([\w-]+)$/);
+  if (customReportMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const definition = await updateCustomReportStatus(env, ownerId, actorSubject, customReportMatch[1], {
+        status: cleanText(body.status, 8)
+      });
+      if (!definition) return json({ error: "Custom report not found." }, 404);
+      return json({ definition });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        custom_report_status_invalid: "Choose a supported report status.",
+        custom_report_update_conflict: "The custom report changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The custom report could not be updated." }, code === "custom_report_update_conflict" ? 409 : 400);
+    }
+  }
+  if (path === "/api/application-performance" && request4.method === "GET") {
+    try {
+      return json(await listApplicationPerformance(env, ownerId, {
+        serviceName: url.searchParams.get("service_name"),
+        observationPeriod: url.searchParams.get("period"),
+        limit: Number(url.searchParams.get("limit") ?? 100)
+      }));
+    } catch {
+      return json({ error: "The application performance register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/application-performance" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid performance observation is required." }, 400);
+    try {
+      const observation = await recordApplicationPerformanceObservation(env, ownerId, actorSubject, {
+        serviceName: cleanText(body.service_name, 81),
+        endpoint: cleanText(body.endpoint, 201),
+        metric: cleanText(body.metric, 12) || "latency",
+        value: Number(body.value),
+        unit: cleanText(body.unit, 41),
+        observationPeriod: cleanText(body.observation_period, 21),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ observation }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        app_performance_service_invalid: "A service name of 1\u201380 characters is required.",
+        app_performance_endpoint_invalid: "The endpoint must be 200 characters or fewer.",
+        app_performance_metric_invalid: "Choose a supported metric.",
+        app_performance_value_invalid: "The value must be a non-negative number.",
+        app_performance_unit_invalid: "The unit must be 40 characters or fewer.",
+        app_performance_period_invalid: "An observation period of 1\u201320 characters is required.",
+        app_performance_notes_invalid: "The notes must be 500 characters or fewer."
+      };
+      return json({ error: messages[code] ?? "The performance observation could not be recorded." }, 400);
+    }
+  }
+  if (path === "/api/infrastructure/watches" && request4.method === "GET") {
+    const statusParam = url.searchParams.get("status");
+    try {
+      return json(await listInfrastructureWatches(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The infrastructure watch register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/infrastructure/watches" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid watch entry is required." }, 400);
+    try {
+      const entry = await createInfrastructureWatch(env, ownerId, actorSubject, {
+        watchLabel: cleanText(body.watch_label, 81),
+        resourceId: cleanText(body.resource_id, 256) || null,
+        watchReason: cleanText(body.watch_reason, 501),
+        expectedSeverity: cleanText(body.expected_severity, 10) || "normal"
+      });
+      return json({ entry }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        infrastructure_watch_label_invalid: "A watch label of 1\u201380 characters is required.",
+        infrastructure_watch_reason_invalid: "The watch reason must be 500 characters or fewer.",
+        infrastructure_watch_severity_invalid: "Choose a supported expected severity.",
+        infrastructure_watch_resource_not_found: "The referenced resource was not found in your inventory.",
+        infrastructure_watch_duplicate: "A watch with this label already exists."
+      };
+      return json({ error: messages[code] ?? "The watch entry could not be recorded." }, code === "infrastructure_watch_duplicate" ? 409 : 400);
+    }
+  }
+  const infrastructureWatchEventsMatch = path.match(/^\/api\/infrastructure\/watches\/([\w-]+)\/events$/);
+  if (infrastructureWatchEventsMatch && request4.method === "GET") {
+    const events = await listInfrastructureWatchEvents(env, ownerId, infrastructureWatchEventsMatch[1], Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const infrastructureWatchMatch = path.match(/^\/api\/infrastructure\/watches\/([\w-]+)$/);
+  if (infrastructureWatchMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const entry = await updateInfrastructureWatchStatus(env, ownerId, actorSubject, infrastructureWatchMatch[1], {
+        status: cleanText(body.status, 8)
+      });
+      if (!entry) return json({ error: "Watch entry not found." }, 404);
+      return json({ entry });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        infrastructure_watch_status_invalid: "Choose a supported watch status.",
+        infrastructure_watch_update_conflict: "The watch entry changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The watch entry could not be updated." }, code === "infrastructure_watch_update_conflict" ? 409 : 400);
+    }
+  }
+  if (path === "/api/error-tracking" && request4.method === "GET") {
+    const statusParam = url.searchParams.get("status");
+    try {
+      return json(await listErrorRecords(env, ownerId, {
+        status: statusParam,
+        source: url.searchParams.get("source"),
+        limit: Number(url.searchParams.get("limit") ?? 50)
+      }));
+    } catch {
+      return json({ error: "The error tracking register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/error-tracking" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid error record is required." }, 400);
+    try {
+      const record = await createErrorRecord(env, ownerId, actorSubject, {
+        source: cleanText(body.source, 81),
+        errorType: cleanText(body.error_type, 61),
+        message: cleanText(body.message, 501),
+        severity: cleanText(body.severity, 10) || "medium",
+        occurrenceCount: body.occurrence_count === void 0 ? void 0 : Number(body.occurrence_count)
+      });
+      return json({ record }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        error_tracking_source_invalid: "A source of 1\u201380 characters is required.",
+        error_tracking_type_invalid: "An error type of 1\u201360 characters is required.",
+        error_tracking_message_invalid: "The message must be 500 characters or fewer.",
+        error_tracking_severity_invalid: "Choose a supported severity.",
+        error_tracking_occurrences_invalid: "The occurrence count must be a positive integer."
+      };
+      return json({ error: messages[code] ?? "The error record could not be recorded." }, 400);
+    }
+  }
+  const errorTrackingRecurrenceMatch = path.match(/^\/api\/error-tracking\/([\w-]+)\/recurrence$/);
+  if (errorTrackingRecurrenceMatch && request4.method === "POST") {
+    try {
+      const record = await bumpErrorRecurrence(env, ownerId, actorSubject, errorTrackingRecurrenceMatch[1]);
+      if (!record) return json({ error: "Error record not found." }, 404);
+      return json({ record });
+    } catch {
+      return json({ error: "The recurrence could not be recorded." }, 409);
+    }
+  }
+  const errorTrackingEventsMatch = path.match(/^\/api\/error-tracking\/([\w-]+)\/events$/);
+  if (errorTrackingEventsMatch && request4.method === "GET") {
+    const events = await listErrorRecordEvents(env, ownerId, errorTrackingEventsMatch[1], Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const errorTrackingMatch = path.match(/^\/api\/error-tracking\/([\w-]+)$/);
+  if (errorTrackingMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const record = await updateErrorRecordStatus(env, ownerId, actorSubject, errorTrackingMatch[1], {
+        status: cleanText(body.status, 12)
+      });
+      if (!record) return json({ error: "Error record not found." }, 404);
+      return json({ record });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        error_tracking_status_invalid: "Choose a supported error status.",
+        error_tracking_update_conflict: "The error record changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The error record could not be updated." }, code === "error_tracking_update_conflict" ? 409 : 400);
+    }
+  }
+  if (path === "/api/root-cause-investigations" && request4.method === "GET") {
+    const statusParam = url.searchParams.get("status");
+    try {
+      return json(await listRootCauseCases(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The investigation register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/root-cause-investigations" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid investigation case is required." }, 400);
+    try {
+      const investigation = await createRootCauseCase(env, ownerId, actorSubject, {
+        title: cleanText(body.title, 121),
+        summary: cleanText(body.summary, 1001),
+        errorId: cleanText(body.error_id, 256) || null,
+        correctiveAction: cleanText(body.corrective_action, 1001)
+      });
+      return json({ investigation }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        root_cause_title_invalid: "A title of 1\u2013120 characters is required.",
+        root_cause_summary_invalid: "The summary must be 1000 characters or fewer.",
+        root_cause_corrective_invalid: "The corrective action must be 1000 characters or fewer.",
+        root_cause_error_not_found: "The referenced error record was not found in your register."
+      };
+      return json({ error: messages[code] ?? "The investigation case could not be recorded." }, 400);
+    }
+  }
+  const rootCauseEventsMatch = path.match(/^\/api\/root-cause-investigations\/([\w-]+)\/events$/);
+  if (rootCauseEventsMatch && request4.method === "GET") {
+    const events = await listRootCauseEvents(env, ownerId, rootCauseEventsMatch[1], Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const rootCauseMatch = path.match(/^\/api\/root-cause-investigations\/([\w-]+)$/);
+  if (rootCauseMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const investigation = await updateRootCauseStatus(env, ownerId, actorSubject, rootCauseMatch[1], {
+        status: cleanText(body.status, 14),
+        correctiveAction: body.corrective_action === void 0 ? "" : cleanText(body.corrective_action, 1001)
+      });
+      if (!investigation) return json({ error: "Investigation case not found." }, 404);
+      return json({ investigation });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        root_cause_status_invalid: "Choose a supported investigation status.",
+        root_cause_corrective_invalid: "The corrective action must be 1000 characters or fewer.",
+        root_cause_update_conflict: "The investigation changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The investigation could not be updated." }, code === "root_cause_update_conflict" ? 409 : 400);
+    }
+  }
+  if (path === "/api/reliability-objectives" && request4.method === "GET") {
+    const statusParam = url.searchParams.get("status");
+    try {
+      return json(await listReliabilityObjectives(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The reliability objective register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/reliability-objectives" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid reliability objective is required." }, 400);
+    try {
+      const objective = await createReliabilityObjective(env, ownerId, actorSubject, {
+        objectiveKey: cleanText(body.objective_key, 61),
+        title: cleanText(body.title, 121),
+        targetMetric: cleanText(body.target_metric, 24),
+        targetValue: Number(body.target_value),
+        comparison: cleanText(body.comparison, 10) || "at_least",
+        unit: cleanText(body.unit, 41)
+      });
+      return json({ objective }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        reliability_objective_key_invalid: "An objective key of 1\u201360 characters is required.",
+        reliability_objective_title_invalid: "A title of 1\u2013120 characters is required.",
+        reliability_objective_metric_invalid: "Choose a supported target metric.",
+        reliability_objective_value_invalid: "The target value must be a number.",
+        reliability_objective_comparison_invalid: "Choose a supported comparison direction.",
+        reliability_objective_unit_invalid: "The unit must be 40 characters or fewer.",
+        reliability_objective_duplicate: "An objective with this key already exists."
+      };
+      return json({ error: messages[code] ?? "The reliability objective could not be recorded." }, code === "reliability_objective_duplicate" ? 409 : 400);
+    }
+  }
+  const reliabilityObjectiveEventsMatch = path.match(/^\/api\/reliability-objectives\/([\w-]+)\/events$/);
+  if (reliabilityObjectiveEventsMatch && request4.method === "GET") {
+    const events = await listReliabilityObjectiveEvents(env, ownerId, reliabilityObjectiveEventsMatch[1], Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const reliabilityObjectiveMatch = path.match(/^\/api\/reliability-objectives\/([\w-]+)$/);
+  if (reliabilityObjectiveMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const objective = await updateReliabilityObjectiveStatus(env, ownerId, actorSubject, reliabilityObjectiveMatch[1], {
+        status: cleanText(body.status, 8)
+      });
+      if (!objective) return json({ error: "Reliability objective not found." }, 404);
+      return json({ objective });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        reliability_objective_status_invalid: "Choose a supported objective status.",
+        reliability_objective_update_conflict: "The objective changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The reliability objective could not be updated." }, code === "reliability_objective_update_conflict" ? 409 : 400);
+    }
+  }
+  if (path === "/api/regression-alerts" && request4.method === "GET") {
+    const statusParam = url.searchParams.get("status");
+    try {
+      return json(await listRegressionAlerts(env, ownerId, {
+        status: statusParam,
+        benchmarkKey: url.searchParams.get("benchmark_key"),
+        limit: Number(url.searchParams.get("limit") ?? 50)
+      }));
+    } catch {
+      return json({ error: "The regression alert register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/regression-alerts" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid regression alert is required." }, 400);
+    try {
+      const alert = await createRegressionAlert(env, ownerId, actorSubject, {
+        benchmarkKey: cleanText(body.benchmark_key, 81),
+        alertTitle: cleanText(body.alert_title, 121),
+        observedDelta: body.observed_delta === void 0 || body.observed_delta === null || body.observed_delta === "" ? null : Number(body.observed_delta),
+        baselineRef: cleanText(body.baseline_ref, 121),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ alert }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        regression_alert_key_invalid: "A benchmark key of 1\u201380 characters is required.",
+        regression_alert_title_invalid: "An alert title of 1\u2013120 characters is required.",
+        regression_alert_baseline_invalid: "The baseline reference must be 120 characters or fewer.",
+        regression_alert_notes_invalid: "The notes must be 500 characters or fewer.",
+        regression_alert_delta_invalid: "The observed delta must be a number."
+      };
+      return json({ error: messages[code] ?? "The regression alert could not be recorded." }, 400);
+    }
+  }
+  const regressionAlertEventsMatch = path.match(/^\/api\/regression-alerts\/([\w-]+)\/events$/);
+  if (regressionAlertEventsMatch && request4.method === "GET") {
+    const events = await listRegressionAlertEvents(env, ownerId, regressionAlertEventsMatch[1], Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const regressionAlertMatch = path.match(/^\/api\/regression-alerts\/([\w-]+)$/);
+  if (regressionAlertMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const alert = await updateRegressionAlertStatus(env, ownerId, actorSubject, regressionAlertMatch[1], {
+        status: cleanText(body.status, 16)
+      });
+      if (!alert) return json({ error: "Regression alert not found." }, 404);
+      return json({ alert });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        regression_alert_status_invalid: "Choose a supported alert status.",
+        regression_alert_update_conflict: "The regression alert changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The regression alert could not be updated." }, code === "regression_alert_update_conflict" ? 409 : 400);
+    }
+  }
+  if (path === "/api/post-release-verifications" && request4.method === "GET") {
+    const statusParam = url.searchParams.get("status");
+    try {
+      return json(await listPostReleaseVerifications(env, ownerId, {
+        status: statusParam,
+        releaseRef: url.searchParams.get("release_ref"),
+        limit: Number(url.searchParams.get("limit") ?? 50)
+      }));
+    } catch {
+      return json({ error: "The post-release verification register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/post-release-verifications" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid verification item is required." }, 400);
+    try {
+      const verification = await createPostReleaseVerification(env, ownerId, actorSubject, {
+        releaseRef: cleanText(body.release_ref, 121),
+        checkItem: cleanText(body.check_item, 201),
+        expectedResult: cleanText(body.expected_result, 501),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ verification }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        post_release_ref_invalid: "A release reference of 1\u2013120 characters is required.",
+        post_release_check_invalid: "A check item of 1\u2013200 characters is required.",
+        post_release_expected_invalid: "The expected result must be 500 characters or fewer.",
+        post_release_notes_invalid: "The notes must be 500 characters or fewer."
+      };
+      return json({ error: messages[code] ?? "The verification item could not be recorded." }, 400);
+    }
+  }
+  const postReleaseVerificationEventsMatch = path.match(/^\/api\/post-release-verifications\/([\w-]+)\/events$/);
+  if (postReleaseVerificationEventsMatch && request4.method === "GET") {
+    const events = await listPostReleaseVerificationEvents(env, ownerId, postReleaseVerificationEventsMatch[1], Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const postReleaseVerificationMatch = path.match(/^\/api\/post-release-verifications\/([\w-]+)$/);
+  if (postReleaseVerificationMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const verification = await updatePostReleaseVerificationStatus(env, ownerId, actorSubject, postReleaseVerificationMatch[1], {
+        status: cleanText(body.status, 8),
+        notes: body.notes === void 0 ? "" : cleanText(body.notes, 501)
+      });
+      if (!verification) return json({ error: "Verification item not found." }, 404);
+      return json({ verification });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        post_release_verification_status_invalid: "Choose a supported verification status.",
+        post_release_notes_invalid: "The notes must be 500 characters or fewer.",
+        post_release_verification_update_conflict: "The verification changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The verification could not be updated." }, code === "post_release_verification_update_conflict" ? 409 : 400);
+    }
+  }
+  if (path === "/api/retention-policies" && request4.method === "GET") {
+    const statusParam = url.searchParams.get("status");
+    try {
+      return json(await listRetentionPolicies(env, ownerId, {
+        status: statusParam,
+        dataDomain: url.searchParams.get("data_domain"),
+        limit: Number(url.searchParams.get("limit") ?? 50)
+      }));
+    } catch {
+      return json({ error: "The retention policy register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/retention-policies" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid retention policy is required." }, 400);
+    try {
+      const policy = await createRetentionPolicy(env, ownerId, actorSubject, {
+        policyKey: cleanText(body.policy_key, 61),
+        dataDomain: cleanText(body.data_domain, 81),
+        retentionDays: Number(body.retention_days),
+        retentionAction: cleanText(body.retention_action, 20) || "retain",
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ policy }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        retention_policy_key_invalid: "A policy key of 1\u201360 characters is required.",
+        retention_policy_domain_invalid: "A data domain of 1\u201380 characters is required.",
+        retention_policy_days_invalid: "The retention window must be a positive integer number of days.",
+        retention_policy_action_invalid: "Choose a supported retention action.",
+        retention_policy_notes_invalid: "The notes must be 500 characters or fewer.",
+        retention_policy_duplicate: "A policy with this key already exists."
+      };
+      return json({ error: messages[code] ?? "The retention policy could not be recorded." }, code === "retention_policy_duplicate" ? 409 : 400);
+    }
+  }
+  const retentionPolicyEventsMatch = path.match(/^\/api\/retention-policies\/([\w-]+)\/events$/);
+  if (retentionPolicyEventsMatch && request4.method === "GET") {
+    const events = await listRetentionPolicyEvents(env, ownerId, retentionPolicyEventsMatch[1], Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const retentionPolicyMatch = path.match(/^\/api\/retention-policies\/([\w-]+)$/);
+  if (retentionPolicyMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const policy = await updateRetentionPolicyStatus(env, ownerId, actorSubject, retentionPolicyMatch[1], {
+        status: cleanText(body.status, 8)
+      });
+      if (!policy) return json({ error: "Retention policy not found." }, 404);
+      return json({ policy });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        retention_policy_status_invalid: "Choose a supported policy status.",
+        retention_policy_update_conflict: "The retention policy changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The retention policy could not be updated." }, code === "retention_policy_update_conflict" ? 409 : 400);
+    }
+  }
+  if (path === "/api/release-readiness" && request4.method === "GET") {
+    try {
+      return json(await listReleaseReadiness(env, ownerId, {
+        releaseRef: url.searchParams.get("release_ref"),
+        limit: Number(url.searchParams.get("limit") ?? 100)
+      }));
+    } catch {
+      return json({ error: "The release readiness register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/release-readiness" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid readiness criterion is required." }, 400);
+    try {
+      const criterion = await createReleaseReadinessCriterion(env, ownerId, actorSubject, {
+        releaseRef: cleanText(body.release_ref, 121),
+        criterionKey: cleanText(body.criterion_key, 61),
+        criterionLabel: cleanText(body.criterion_label, 201),
+        category: cleanText(body.category, 14) || "quality",
+        required: !(body.required === "0" || body.required === 0 || body.required === false || body.required === "false"),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ criterion }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        release_readiness_ref_invalid: "A release reference of 1\u2013120 characters is required.",
+        release_readiness_key_invalid: "A criterion key of 1\u201360 characters is required.",
+        release_readiness_label_invalid: "The criterion label must be 200 characters or fewer.",
+        release_readiness_category_invalid: "Choose a supported category.",
+        release_readiness_notes_invalid: "The notes must be 500 characters or fewer.",
+        release_readiness_duplicate: "This criterion already exists for the release."
+      };
+      return json({ error: messages[code] ?? "The readiness criterion could not be recorded." }, code === "release_readiness_duplicate" ? 409 : 400);
+    }
+  }
+  const releaseReadinessEventsMatch = path.match(/^\/api\/release-readiness\/([\w-]+)\/events$/);
+  if (releaseReadinessEventsMatch && request4.method === "GET") {
+    const events = await listReleaseReadinessEvents(env, ownerId, releaseReadinessEventsMatch[1], Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const releaseReadinessMatch = path.match(/^\/api\/release-readiness\/([\w-]+)$/);
+  if (releaseReadinessMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const criterion = await updateReleaseReadinessCriterionStatus(env, ownerId, actorSubject, releaseReadinessMatch[1], {
+        status: cleanText(body.status, 16)
+      });
+      if (!criterion) return json({ error: "Readiness criterion not found." }, 404);
+      return json({ criterion });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        release_readiness_status_invalid: "Choose a supported criterion status.",
+        release_readiness_update_conflict: "The criterion changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The criterion could not be updated." }, code === "release_readiness_update_conflict" ? 409 : 400);
+    }
+  }
+  if (path === "/api/release-deployments" && request4.method === "GET") {
+    try {
+      return json(await listReleaseDeploymentHistory(env, ownerId, {
+        releaseRef: url.searchParams.get("release_ref"),
+        environment: url.searchParams.get("environment"),
+        limit: Number(url.searchParams.get("limit") ?? 100)
+      }));
+    } catch {
+      return json({ error: "The deployment history could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/release-deployments" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid deployment history entry is required." }, 400);
+    try {
+      const entry = await recordReleaseDeployment(env, ownerId, actorSubject, {
+        releaseRef: cleanText(body.release_ref, 121),
+        environment: cleanText(body.environment, 41),
+        outcome: cleanText(body.outcome, 12),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ entry }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        deployment_history_ref_invalid: "A release reference of 1\u2013120 characters is required.",
+        deployment_history_environment_invalid: "An environment of 1\u201340 characters is required.",
+        deployment_history_outcome_invalid: "Choose a supported outcome (success/failed/rolled_back).",
+        deployment_history_notes_invalid: "The notes must be 500 characters or fewer."
+      };
+      return json({ error: messages[code] ?? "The deployment history entry could not be recorded." }, 400);
+    }
+  }
+  if (path === "/api/post-deployment-assessments" && request4.method === "GET") {
+    const statusParam = url.searchParams.get("status");
+    try {
+      return json(await listPostDeploymentAssessments(env, ownerId, {
+        status: statusParam,
+        releaseRef: url.searchParams.get("release_ref"),
+        limit: Number(url.searchParams.get("limit") ?? 50)
+      }));
+    } catch {
+      return json({ error: "The post-deployment assessment register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/post-deployment-assessments" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid assessment is required." }, 400);
+    try {
+      const assessment = await createPostDeploymentAssessment(env, ownerId, actorSubject, {
+        releaseRef: cleanText(body.release_ref, 121),
+        environment: cleanText(body.environment, 41),
+        findings: cleanText(body.findings, 1001),
+        followUpRequired: body.follow_up_required === "1" || body.follow_up_required === 1 || body.follow_up_required === true
+      });
+      return json({ assessment }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        post_deployment_ref_invalid: "A release reference of 1\u2013120 characters is required.",
+        post_deployment_environment_invalid: "An environment of 1\u201340 characters is required.",
+        post_deployment_findings_invalid: "The findings must be 1000 characters or fewer."
+      };
+      return json({ error: messages[code] ?? "The assessment could not be recorded." }, 400);
+    }
+  }
+  const postDeploymentAssessmentEventsMatch = path.match(/^\/api\/post-deployment-assessments\/([\w-]+)\/events$/);
+  if (postDeploymentAssessmentEventsMatch && request4.method === "GET") {
+    const events = await listPostDeploymentAssessmentEvents(env, ownerId, postDeploymentAssessmentEventsMatch[1], Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const postDeploymentAssessmentMatch = path.match(/^\/api\/post-deployment-assessments\/([\w-]+)$/);
+  if (postDeploymentAssessmentMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const assessment = await updatePostDeploymentAssessmentStatus(env, ownerId, actorSubject, postDeploymentAssessmentMatch[1], {
+        status: cleanText(body.status, 16)
+      });
+      if (!assessment) return json({ error: "Assessment not found." }, 404);
+      return json({ assessment });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        post_deployment_assessment_status_invalid: "Choose a supported assessment status.",
+        post_deployment_assessment_update_conflict: "The assessment changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The assessment could not be updated." }, code === "post_deployment_assessment_update_conflict" ? 409 : 400);
+    }
+  }
+  if (path === "/api/recovery-plans" && request4.method === "GET") {
+    const statusParam = url.searchParams.get("status");
+    try {
+      return json(await listRecoveryPlans(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The recovery plan register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/recovery-plans" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid recovery plan is required." }, 400);
+    try {
+      const plan = await createRecoveryPlan(env, ownerId, actorSubject, {
+        planKey: cleanText(body.plan_key, 61),
+        title: cleanText(body.title, 161),
+        scope: cleanText(body.scope, 1001),
+        targetRecoveryTime: cleanText(body.target_recovery_time, 81),
+        targetDataLoss: cleanText(body.target_data_loss, 81)
+      });
+      return json({ plan }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        recovery_plan_key_invalid: "A plan key of 1\u201360 characters is required.",
+        recovery_plan_title_invalid: "A title of 1\u2013160 characters is required.",
+        recovery_plan_scope_invalid: "The scope must be 1000 characters or fewer.",
+        recovery_plan_rto_invalid: "The recovery time target must be 80 characters or fewer.",
+        recovery_plan_rpo_invalid: "The data loss target must be 80 characters or fewer.",
+        recovery_plan_duplicate: "A plan with this key already exists."
+      };
+      return json({ error: messages[code] ?? "The recovery plan could not be recorded." }, code === "recovery_plan_duplicate" ? 409 : 400);
+    }
+  }
+  const recoveryPlanEventsMatch = path.match(/^\/api\/recovery-plans\/([\w-]+)\/events$/);
+  if (recoveryPlanEventsMatch && request4.method === "GET") {
+    const events = await listRecoveryPlanEvents(env, ownerId, recoveryPlanEventsMatch[1], Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const recoveryPlanMatch = path.match(/^\/api\/recovery-plans\/([\w-]+)$/);
+  if (recoveryPlanMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const plan = await updateRecoveryPlanStatus(env, ownerId, actorSubject, recoveryPlanMatch[1], {
+        status: cleanText(body.status, 12)
+      });
+      if (!plan) return json({ error: "Recovery plan not found." }, 404);
+      return json({ plan });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        recovery_plan_status_invalid: "Choose a supported plan status.",
+        recovery_plan_update_conflict: "The recovery plan changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The recovery plan could not be updated." }, code === "recovery_plan_update_conflict" ? 409 : 400);
+    }
+  }
+  if (path === "/api/business-continuity-plans" && request4.method === "GET") {
+    const statusParam = url.searchParams.get("status");
+    try {
+      return json(await listBusinessContinuityPlans(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The business continuity plan register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/business-continuity-plans" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid business continuity plan is required." }, 400);
+    try {
+      const plan = await createBusinessContinuityPlan(env, ownerId, actorSubject, {
+        planKey: cleanText(body.plan_key, 61),
+        title: cleanText(body.title, 161),
+        coveragePeriod: cleanText(body.coverage_period, 81),
+        objectives: cleanText(body.objectives, 1001),
+        strategyNotes: cleanText(body.strategy_notes, 2001)
+      });
+      return json({ plan }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        business_continuity_key_invalid: "A plan key of 1\u201360 characters is required.",
+        business_continuity_title_invalid: "A title of 1\u2013160 characters is required.",
+        business_continuity_coverage_invalid: "The coverage period must be 80 characters or fewer.",
+        business_continuity_objectives_invalid: "The objectives must be 1000 characters or fewer.",
+        business_continuity_strategy_invalid: "The strategy notes must be 2000 characters or fewer.",
+        business_continuity_duplicate: "A plan with this key already exists."
+      };
+      return json({ error: messages[code] ?? "The business continuity plan could not be recorded." }, code === "business_continuity_duplicate" ? 409 : 400);
+    }
+  }
+  const businessContinuityEventsMatch = path.match(/^\/api\/business-continuity-plans\/([\w-]+)\/events$/);
+  if (businessContinuityEventsMatch && request4.method === "GET") {
+    const events = await listBusinessContinuityEvents(env, ownerId, businessContinuityEventsMatch[1], Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const businessContinuityMatch = path.match(/^\/api\/business-continuity-plans\/([\w-]+)$/);
+  if (businessContinuityMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const plan = await updateBusinessContinuityStatus(env, ownerId, actorSubject, businessContinuityMatch[1], {
+        status: cleanText(body.status, 10)
+      });
+      if (!plan) return json({ error: "Business continuity plan not found." }, 404);
+      return json({ plan });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        business_continuity_status_invalid: "Choose a supported plan status.",
+        business_continuity_update_conflict: "The business continuity plan changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The business continuity plan could not be updated." }, code === "business_continuity_update_conflict" ? 409 : 400);
+    }
+  }
+  if (path === "/api/critical-resource-priorities" && request4.method === "GET") {
+    const statusParam = url.searchParams.get("status");
+    try {
+      return json(await listCriticalResourcePriorities(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The critical resource priority register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/critical-resource-priorities" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid priority entry is required." }, 400);
+    try {
+      const priority = await createCriticalResourcePriority(env, ownerId, actorSubject, {
+        resourceLabel: cleanText(body.resource_label, 121),
+        resourceId: cleanText(body.resource_id, 256) || null,
+        priorityTier: Number(body.priority_tier),
+        criticalityRationale: cleanText(body.criticality_rationale, 501)
+      });
+      return json({ priority }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        critical_resource_label_invalid: "A resource label of 1\u2013120 characters is required.",
+        critical_resource_tier_invalid: "The priority tier must be an integer from 1 (most critical) to 5.",
+        critical_resource_rationale_invalid: "The criticality rationale must be 500 characters or fewer.",
+        critical_resource_resource_not_found: "The referenced resource was not found in your inventory.",
+        critical_resource_duplicate: "An entry with this label already exists."
+      };
+      return json({ error: messages[code] ?? "The priority entry could not be recorded." }, code === "critical_resource_duplicate" ? 409 : 400);
+    }
+  }
+  const criticalResourcePriorityEventsMatch = path.match(/^\/api\/critical-resource-priorities\/([\w-]+)\/events$/);
+  if (criticalResourcePriorityEventsMatch && request4.method === "GET") {
+    const events = await listCriticalResourcePriorityEvents(env, ownerId, criticalResourcePriorityEventsMatch[1], Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const criticalResourcePriorityMatch = path.match(/^\/api\/critical-resource-priorities\/([\w-]+)$/);
+  if (criticalResourcePriorityMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const priority = await updateCriticalResourcePriorityStatus(env, ownerId, actorSubject, criticalResourcePriorityMatch[1], {
+        status: cleanText(body.status, 8)
+      });
+      if (!priority) return json({ error: "Priority entry not found." }, 404);
+      return json({ priority });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        critical_resource_status_invalid: "Choose a supported priority status.",
+        critical_resource_update_conflict: "The priority entry changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The priority entry could not be updated." }, code === "critical_resource_update_conflict" ? 409 : 400);
+    }
+  }
+  if (path === "/api/incident-recovery-coordination" && request4.method === "GET") {
+    const phaseParam = url.searchParams.get("phase");
+    try {
+      return json(await listIncidentRecoveryRecords(env, ownerId, {
+        phase: phaseParam,
+        incidentRef: url.searchParams.get("incident_ref"),
+        limit: Number(url.searchParams.get("limit") ?? 50)
+      }));
+    } catch {
+      return json({ error: "The incident recovery coordination register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/incident-recovery-coordination" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid coordination record is required." }, 400);
+    try {
+      const record = await createIncidentRecoveryRecord(env, ownerId, actorSubject, {
+        incidentRef: cleanText(body.incident_ref, 121),
+        coordinationTitle: cleanText(body.coordination_title, 161),
+        assignedTo: cleanText(body.assigned_to, 121),
+        notes: cleanText(body.notes, 1001)
+      });
+      return json({ record }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        incident_recovery_ref_invalid: "An incident reference of 1\u2013120 characters is required.",
+        incident_recovery_title_invalid: "A coordination title of 1\u2013160 characters is required.",
+        incident_recovery_assignee_invalid: "The assignee must be 120 characters or fewer.",
+        incident_recovery_notes_invalid: "The notes must be 1000 characters or fewer."
+      };
+      return json({ error: messages[code] ?? "The coordination record could not be recorded." }, 400);
+    }
+  }
+  const incidentRecoveryEventsMatch = path.match(/^\/api\/incident-recovery-coordination\/([\w-]+)\/events$/);
+  if (incidentRecoveryEventsMatch && request4.method === "GET") {
+    const events = await listIncidentRecoveryEvents(env, ownerId, incidentRecoveryEventsMatch[1], Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const incidentRecoveryMatch = path.match(/^\/api\/incident-recovery-coordination\/([\w-]+)$/);
+  if (incidentRecoveryMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid phase update is required." }, 400);
+    try {
+      const record = await updateIncidentRecoveryPhase(env, ownerId, actorSubject, incidentRecoveryMatch[1], {
+        phase: cleanText(body.phase, 16)
+      });
+      if (!record) return json({ error: "Coordination record not found." }, 404);
+      return json({ record });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        incident_recovery_phase_invalid: "Choose a supported recovery phase.",
+        incident_recovery_update_conflict: "The coordination record changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The coordination record could not be updated." }, code === "incident_recovery_update_conflict" ? 409 : 400);
+    }
+  }
+  if (path === "/api/execution-budgets" && request4.method === "GET") {
+    const statusParam = url.searchParams.get("status");
+    try {
+      return json(await listExecutionBudgets(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The execution budget register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/execution-budgets" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid execution budget is required." }, 400);
+    try {
+      const budget = await createExecutionBudget(env, ownerId, actorSubject, {
+        budgetKey: cleanText(body.budget_key, 61),
+        scopeLabel: cleanText(body.scope_label, 121),
+        budgetLimit: Number(body.budget_limit),
+        period: cleanText(body.period, 10) || "per_run",
+        unit: cleanText(body.unit, 41) || "units"
+      });
+      return json({ budget }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        execution_budget_key_invalid: "A budget key of 1\u201360 characters is required.",
+        execution_budget_scope_invalid: "The scope label must be 120 characters or fewer.",
+        execution_budget_limit_invalid: "The budget limit must be a positive number.",
+        execution_budget_period_invalid: "Choose a supported period.",
+        execution_budget_unit_invalid: "The unit must be 1\u201340 characters.",
+        execution_budget_duplicate: "A budget with this key already exists."
+      };
+      return json({ error: messages[code] ?? "The execution budget could not be recorded." }, code === "execution_budget_duplicate" ? 409 : 400);
+    }
+  }
+  const executionBudgetEventsMatch = path.match(/^\/api\/execution-budgets\/([\w-]+)\/events$/);
+  if (executionBudgetEventsMatch && request4.method === "GET") {
+    const events = await listExecutionBudgetEvents(env, ownerId, executionBudgetEventsMatch[1], Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const executionBudgetMatch = path.match(/^\/api\/execution-budgets\/([\w-]+)$/);
+  if (executionBudgetMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const budget = await updateExecutionBudgetStatus(env, ownerId, actorSubject, executionBudgetMatch[1], {
+        status: cleanText(body.status, 8)
+      });
+      if (!budget) return json({ error: "Execution budget not found." }, 404);
+      return json({ budget });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        execution_budget_status_invalid: "Choose a supported budget status.",
+        execution_budget_update_conflict: "The execution budget changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The execution budget could not be updated." }, code === "execution_budget_update_conflict" ? 409 : 400);
+    }
+  }
+  if (path === "/api/dashboard-widgets" && request4.method === "GET") {
+    const statusParam = url.searchParams.get("status");
+    try {
+      return json(await listDashboardWidgets(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The dashboard widget register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/dashboard-widgets" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid dashboard widget is required." }, 400);
+    try {
+      const widget = await createDashboardWidget(env, ownerId, actorSubject, {
+        widgetKey: cleanText(body.widget_key, 61),
+        widgetTitle: cleanText(body.widget_title, 121),
+        sourceModule: cleanText(body.source_module, 81),
+        position: body.position === void 0 ? void 0 : Number(body.position),
+        configJson: cleanText(body.config_json, 2001)
+      });
+      return json({ widget }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        dashboard_widget_key_invalid: "A widget key of 1\u201360 characters is required.",
+        dashboard_widget_title_invalid: "A widget title of 1\u2013120 characters is required.",
+        dashboard_widget_source_invalid: "A source module of 1\u201380 characters is required.",
+        dashboard_widget_position_invalid: "The position must be a non-negative integer.",
+        dashboard_widget_config_invalid: "The widget configuration must be valid JSON of 2000 characters or fewer.",
+        dashboard_widget_duplicate: "A widget with this key already exists."
+      };
+      return json({ error: messages[code] ?? "The dashboard widget could not be recorded." }, code === "dashboard_widget_duplicate" ? 409 : 400);
+    }
+  }
+  const dashboardWidgetEventsMatch = path.match(/^\/api\/dashboard-widgets\/([\w-]+)\/events$/);
+  if (dashboardWidgetEventsMatch && request4.method === "GET") {
+    const events = await listDashboardWidgetEvents(env, ownerId, dashboardWidgetEventsMatch[1], Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const dashboardWidgetMatch = path.match(/^\/api\/dashboard-widgets\/([\w-]+)$/);
+  if (dashboardWidgetMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const widget = await updateDashboardWidgetStatus(env, ownerId, actorSubject, dashboardWidgetMatch[1], {
+        status: cleanText(body.status, 8)
+      });
+      if (!widget) return json({ error: "Dashboard widget not found." }, 404);
+      return json({ widget });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        dashboard_widget_status_invalid: "Choose a supported widget status.",
+        dashboard_widget_update_conflict: "The dashboard widget changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The dashboard widget could not be updated." }, code === "dashboard_widget_update_conflict" ? 409 : 400);
+    }
+  }
+  if (path === "/api/contextual-help" && request4.method === "GET") {
+    const statusParam = url.searchParams.get("status");
+    try {
+      return json(await listContextualHelpEntries(env, ownerId, {
+        status: statusParam,
+        viewScope: url.searchParams.get("view_scope"),
+        limit: Number(url.searchParams.get("limit") ?? 50)
+      }));
+    } catch {
+      return json({ error: "The contextual help register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/contextual-help" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid help entry is required." }, 400);
+    try {
+      const entry = await createContextualHelpEntry(env, ownerId, actorSubject, {
+        entryKey: cleanText(body.entry_key, 61),
+        viewScope: cleanText(body.view_scope, 41),
+        title: cleanText(body.title, 161),
+        body: cleanText(body.body, 4001)
+      });
+      return json({ entry }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        contextual_help_key_invalid: "An entry key of 1\u201360 characters is required.",
+        contextual_help_scope_invalid: "A view scope of 1\u201340 characters is required.",
+        contextual_help_title_invalid: "A title of 1\u2013160 characters is required.",
+        contextual_help_body_invalid: "The body must be 4000 characters or fewer.",
+        contextual_help_duplicate: "An entry with this key already exists."
+      };
+      return json({ error: messages[code] ?? "The help entry could not be recorded." }, code === "contextual_help_duplicate" ? 409 : 400);
+    }
+  }
+  const contextualHelpEventsMatch = path.match(/^\/api\/contextual-help\/([\w-]+)\/events$/);
+  if (contextualHelpEventsMatch && request4.method === "GET") {
+    const events = await listContextualHelpEvents(env, ownerId, contextualHelpEventsMatch[1], Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const contextualHelpMatch = path.match(/^\/api\/contextual-help\/([\w-]+)$/);
+  if (contextualHelpMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const entry = await updateContextualHelpStatus(env, ownerId, actorSubject, contextualHelpMatch[1], {
+        status: cleanText(body.status, 10)
+      });
+      if (!entry) return json({ error: "Help entry not found." }, 404);
+      return json({ entry });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        contextual_help_status_invalid: "Choose a supported entry status.",
+        contextual_help_update_conflict: "The help entry changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The help entry could not be updated." }, code === "contextual_help_update_conflict" ? 409 : 400);
+    }
+  }
+  if (path === "/api/webhook-endpoints" && request4.method === "GET") {
+    const statusParam = url.searchParams.get("status");
+    try {
+      return json(await listWebhookEndpoints(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The webhook endpoint register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/webhook-endpoints" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid webhook endpoint is required." }, 400);
+    try {
+      const endpoint = await createWebhookEndpoint(env, ownerId, actorSubject, {
+        webhookKey: cleanText(body.webhook_key, 61),
+        webhookName: cleanText(body.webhook_name, 121),
+        targetUrl: cleanText(body.target_url, 501),
+        eventTypes: cleanText(body.event_types, 1001)
+      });
+      return json({ endpoint }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        webhook_key_invalid: "A webhook key of 1\u201360 characters is required.",
+        webhook_name_invalid: "A webhook name of 1\u2013120 characters is required.",
+        webhook_url_invalid: "A target URL of 1\u2013500 characters is required.",
+        webhook_url_not_https: "Webhook target URLs must use https.",
+        webhook_events_invalid: "The event types must be 1000 characters or fewer.",
+        webhook_duplicate: "An endpoint with this key already exists."
+      };
+      return json({ error: messages[code] ?? "The webhook endpoint could not be recorded." }, code === "webhook_duplicate" ? 409 : 400);
+    }
+  }
+  const webhookEndpointEventsMatch = path.match(/^\/api\/webhook-endpoints\/([\w-]+)\/events$/);
+  if (webhookEndpointEventsMatch && request4.method === "GET") {
+    const events = await listWebhookEndpointEvents(env, ownerId, webhookEndpointEventsMatch[1], Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const webhookEndpointMatch = path.match(/^\/api\/webhook-endpoints\/([\w-]+)$/);
+  if (webhookEndpointMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const endpoint = await updateWebhookEndpointStatus(env, ownerId, actorSubject, webhookEndpointMatch[1], {
+        status: cleanText(body.status, 10)
+      });
+      if (!endpoint) return json({ error: "Webhook endpoint not found." }, 404);
+      return json({ endpoint });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        webhook_status_invalid: "Choose a supported endpoint status.",
+        webhook_update_conflict: "The webhook endpoint changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The webhook endpoint could not be updated." }, code === "webhook_update_conflict" ? 409 : 400);
+    }
+  }
+  if (path === "/api/platform-versions" && request4.method === "GET") {
+    const statusParam = url.searchParams.get("status");
+    try {
+      return json(await listPlatformVersions(env, ownerId, {
+        status: statusParam,
+        componentKey: url.searchParams.get("component_key"),
+        limit: Number(url.searchParams.get("limit") ?? 50)
+      }));
+    } catch {
+      return json({ error: "The platform version register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/platform-versions" && request4.method === "POST") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid platform version record is required." }, 400);
+    try {
+      const record = await createPlatformVersionRecord(env, ownerId, actorSubject, {
+        componentKey: cleanText(body.component_key, 61),
+        versionRef: cleanText(body.version_ref, 81),
+        status: cleanText(body.status, 10) || "current",
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ record }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        platform_version_component_invalid: "A component key of 1\u201360 characters is required.",
+        platform_version_ref_invalid: "A version reference of 1\u201380 characters is required.",
+        platform_version_status_invalid: "Choose a supported version status.",
+        platform_version_notes_invalid: "The notes must be 500 characters or fewer."
+      };
+      return json({ error: messages[code] ?? "The platform version record could not be recorded." }, 400);
+    }
+  }
+  const platformVersionEventsMatch = path.match(/^\/api\/platform-versions\/([\w-]+)\/events$/);
+  if (platformVersionEventsMatch && request4.method === "GET") {
+    const events = await listPlatformVersionEvents(env, ownerId, platformVersionEventsMatch[1], Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const platformVersionMatch = path.match(/^\/api\/platform-versions\/([\w-]+)$/);
+  if (platformVersionMatch && request4.method === "PATCH") {
+    const body = await readSmallJson(request4);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const record = await updatePlatformVersionStatus(env, ownerId, actorSubject, platformVersionMatch[1], {
+        status: cleanText(body.status, 10)
+      });
+      if (!record) return json({ error: "Platform version record not found." }, 404);
+      return json({ record });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages = {
+        platform_version_status_invalid: "Choose a supported version status.",
+        platform_version_update_conflict: "The platform version changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The platform version could not be updated." }, code === "platform_version_update_conflict" ? 409 : 400);
     }
   }
   if (request4.method === "POST" && path === "/api/provider-connections") {
@@ -12367,6 +17871,15 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
 __name(handleApi, "handleApi");
 
 // src/security/workspace-route-policy.ts
+var ROLE_HIERARCHY = {
+  viewer: 1,
+  operator: 2,
+  administrator: 3,
+  owner: 4
+};
+var roleValue = /* @__PURE__ */ __name((role) => {
+  return ROLE_HIERARCHY[role] || 0;
+}, "roleValue");
 var isReadMethod = /* @__PURE__ */ __name((method) => ["GET", "HEAD", "OPTIONS"].includes(method.toUpperCase()), "isReadMethod");
 var isOwnerOnlyOperation = /* @__PURE__ */ __name((method, path) => {
   const verb = method.toUpperCase();
@@ -12392,6 +17905,7 @@ var isOwnerOnlyOperation = /* @__PURE__ */ __name((method, path) => {
   if (/^\/api\/agent-versions\/[^/]+\/restore$/.test(path) && !isReadMethod(verb)) return true;
   if (/^\/api\/agent-permissions\/[^/]+$/.test(path) && !isReadMethod(verb)) return true;
   if (/^\/api\/agent-recovery-cases\/[^/]+$/.test(path) && !isReadMethod(verb)) return true;
+  if (/^\/api\/notifications\/[^/]+\/archive$/.test(path) && verb !== "GET") return true;
   return false;
 }, "isOwnerOnlyOperation");
 var isViewerAllowedOperation = /* @__PURE__ */ __name((method, path) => method.toUpperCase() === "POST" && (path === "/api/import/preview" || path === "/api/organization-invitations/accept" || path === "/api/notifications/read-all" || /^\/api\/notifications\/[\w-]+\/read$/.test(path)), "isViewerAllowedOperation");
@@ -12417,6 +17931,75 @@ var isAdministratorOperation = /* @__PURE__ */ __name((method, path) => {
 }, "isAdministratorOperation");
 var OPERATOR_MUTATIONS = [
   ["POST", /^\/api\/tasks$/],
+  ["POST", /^\/api\/tech-debt$/],
+  ["PATCH", /^\/api\/tech-debt\/[\w-]+$/],
+  ["POST", /^\/api\/infrastructure\/dependencies$/],
+  ["DELETE", /^\/api\/infrastructure\/dependencies\/[\w-]+$/],
+  ["POST", /^\/api\/infrastructure\/baselines$/],
+  ["POST", /^\/api\/infrastructure\/deployments$/],
+  ["PATCH", /^\/api\/infrastructure\/deployments\/[\w-]+$/],
+  ["POST", /^\/api\/infrastructure\/health$/],
+  ["POST", /^\/api\/infrastructure\/environments$/],
+  ["PATCH", /^\/api\/infrastructure\/environments\/[\w-]+$/],
+  ["POST", /^\/api\/infrastructure\/capacity$/],
+  ["POST", /^\/api\/infrastructure\/costs$/],
+  ["POST", /^\/api\/knowledge\/gaps$/],
+  ["PATCH", /^\/api\/knowledge\/gaps\/[\w-]+$/],
+  ["POST", /^\/api\/recovery-cases$/],
+  ["PATCH", /^\/api\/recovery-cases\/[\w-]+$/],
+  ["POST", /^\/api\/provider-usage$/],
+  ["POST", /^\/api\/ai-provider-costs$/],
+  ["POST", /^\/api\/provider-rate-limits$/],
+  ["POST", /^\/api\/provider-credential-events$/],
+  ["POST", /^\/api\/provider-failover-policies$/],
+  ["PATCH", /^\/api\/provider-failover-policies\/[\w-]+$/],
+  ["POST", /^\/api\/model-evaluations$/],
+  ["POST", /^\/api\/integration-recovery-cases$/],
+  ["PATCH", /^\/api\/integration-recovery-cases\/[\w-]+$/],
+  ["POST", /^\/api\/integration-versions$/],
+  ["PATCH", /^\/api\/integration-versions\/[\w-]+$/],
+  ["POST", /^\/api\/performance-benchmarks$/],
+  ["POST", /^\/api\/custom-reports$/],
+  ["PATCH", /^\/api\/custom-reports\/[\w-]+$/],
+  ["POST", /^\/api\/application-performance$/],
+  ["POST", /^\/api\/infrastructure\/watches$/],
+  ["PATCH", /^\/api\/infrastructure\/watches\/[\w-]+$/],
+  ["POST", /^\/api\/error-tracking$/],
+  ["PATCH", /^\/api\/error-tracking\/[\w-]+$/],
+  ["POST", /^\/api\/error-tracking\/[\w-]+\/recurrence$/],
+  ["POST", /^\/api\/root-cause-investigations$/],
+  ["PATCH", /^\/api\/root-cause-investigations\/[\w-]+$/],
+  ["POST", /^\/api\/reliability-objectives$/],
+  ["PATCH", /^\/api\/reliability-objectives\/[\w-]+$/],
+  ["POST", /^\/api\/regression-alerts$/],
+  ["PATCH", /^\/api\/regression-alerts\/[\w-]+$/],
+  ["POST", /^\/api\/post-release-verifications$/],
+  ["PATCH", /^\/api\/post-release-verifications\/[\w-]+$/],
+  ["POST", /^\/api\/retention-policies$/],
+  ["PATCH", /^\/api\/retention-policies\/[\w-]+$/],
+  ["POST", /^\/api\/release-readiness$/],
+  ["PATCH", /^\/api\/release-readiness\/[\w-]+$/],
+  ["POST", /^\/api\/release-deployments$/],
+  ["POST", /^\/api\/post-deployment-assessments$/],
+  ["PATCH", /^\/api\/post-deployment-assessments\/[\w-]+$/],
+  ["POST", /^\/api\/recovery-plans$/],
+  ["PATCH", /^\/api\/recovery-plans\/[\w-]+$/],
+  ["POST", /^\/api\/business-continuity-plans$/],
+  ["PATCH", /^\/api\/business-continuity-plans\/[\w-]+$/],
+  ["POST", /^\/api\/critical-resource-priorities$/],
+  ["PATCH", /^\/api\/critical-resource-priorities\/[\w-]+$/],
+  ["POST", /^\/api\/incident-recovery-coordination$/],
+  ["PATCH", /^\/api\/incident-recovery-coordination\/[\w-]+$/],
+  ["POST", /^\/api\/execution-budgets$/],
+  ["PATCH", /^\/api\/execution-budgets\/[\w-]+$/],
+  ["POST", /^\/api\/dashboard-widgets$/],
+  ["PATCH", /^\/api\/dashboard-widgets\/[\w-]+$/],
+  ["POST", /^\/api\/contextual-help$/],
+  ["PATCH", /^\/api\/contextual-help\/[\w-]+$/],
+  ["POST", /^\/api\/webhook-endpoints$/],
+  ["PATCH", /^\/api\/webhook-endpoints\/[\w-]+$/],
+  ["POST", /^\/api\/platform-versions$/],
+  ["PATCH", /^\/api\/platform-versions\/[\w-]+$/],
   ["POST", /^\/api\/task-templates$/],
   ["DELETE", /^\/api\/task-templates\/[\w-]+$/],
   ["POST", /^\/api\/task-templates\/[\w-]+\/tasks$/],
@@ -12473,25 +18056,43 @@ var isOperatorAllowedOperation = /* @__PURE__ */ __name((method, path) => {
 }, "isOperatorAllowedOperation");
 function authorizeWorkspaceRoute(method, path, role) {
   if (method.toUpperCase() === "OPTIONS") return { allowed: true, reason: "allowed" };
-  if (role === "owner") return { allowed: true, reason: "allowed" };
+  const roleLvl = roleValue(role);
   if (isOwnerOnlyOperation(method, path)) {
-    return { allowed: false, reason: "owner_required" };
+    return { allowed: roleLvl >= ROLE_HIERARCHY["owner"], reason: "owner_required" };
   }
   if (isAdministratorOperation(method, path)) {
-    return role === "administrator" ? { allowed: true, reason: "allowed" } : { allowed: false, reason: "administrator_required" };
+    return roleLvl >= ROLE_HIERARCHY["administrator"] ? { allowed: true, reason: "allowed" } : { allowed: false, reason: "administrator_required" };
   }
-  if (isReadMethod(method) || isViewerAllowedOperation(method, path)) return { allowed: true, reason: "allowed" };
-  if (role === "viewer") return { allowed: false, reason: "read_only_role" };
-  if (isOperatorAllowedOperation(method, path)) return { allowed: true, reason: "allowed" };
+  if (isReadMethod(method)) {
+    return { allowed: true, reason: "allowed" };
+  }
+  if (isViewerAllowedOperation(method, path)) {
+    if (roleLvl >= ROLE_HIERARCHY["viewer"]) {
+      return { allowed: true, reason: "allowed" };
+    }
+    return { allowed: false, reason: "read_only_role" };
+  }
+  if (isOperatorAllowedOperation(method, path)) {
+    if (roleLvl >= ROLE_HIERARCHY["operator"]) {
+      return { allowed: true, reason: "allowed" };
+    }
+    return { allowed: false, reason: "read_only_role" };
+  }
+  if (roleLvl >= ROLE_HIERARCHY["owner"]) {
+    return { allowed: true, reason: "allowed" };
+  }
+  if (role === "viewer") {
+    return { allowed: false, reason: "read_only_role" };
+  }
   return { allowed: false, reason: "owner_required" };
 }
 __name(authorizeWorkspaceRoute, "authorizeWorkspaceRoute");
 
 // src/index.ts
-import indexHtml from "./c7aa0fc95795de9acff0267a19844a0d10625ca3-index.html";
+import indexHtml from "./a7db47ad2753070300035d4e7288335add6ffa8d-index.html";
 import invitationHtml from "./7f62181a95133290350618ac47755da131ae01b7-invitation.html";
 import invitationJs from "./b37b0b70559efaf6a4ba7b869258d40bf379736c-invitation.js.txt";
-import appJs from "./a0d50f8c6bb9510a2f5ceed4b2aa04a775db0192-app.js.txt";
+import appJs from "./6552d78e96b423d02cb89619486cd8997a28fc75-app.js.txt";
 import stylesCss from "./1a29827ce8970192c75093a92b21f39893a055dc-styles.css.txt";
 import serviceWorker from "./329f05688b0504943f63baa16a24a5ad6fd93a2c-sw.js.txt";
 var securityHeaders = {
