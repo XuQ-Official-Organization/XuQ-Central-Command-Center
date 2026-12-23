@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 
 const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
 const css = await readFile(new URL("../public/styles.css", import.meta.url), "utf8");
+const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
 
 test("keyboard users can skip repeated navigation to the main landmark", () => {
   assert.match(html, /<a class="skip-link" href="#main-content">Skip to main content<\/a>/);
@@ -48,4 +49,14 @@ test("every native dialog has a valid accessible heading and named close control
 test("interactive controls retain a visible keyboard focus indicator", () => {
   assert.match(css, /button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible\s*\{[^}]*outline:\s*2px/s);
   assert.match(css, /\.mobile-module-link:focus-visible,\.mobile-nav-item:focus-visible\s*\{[^}]*outline:\s*2px/s);
+});
+
+
+test("dynamically rendered chart SVGs expose accessible names", () => {
+  const charts = [...app.matchAll(/<svg\b([^>]*)>/gi)];
+  assert.equal(charts.length, 5, "all five dynamic chart SVG templates must be covered");
+  for (const [, attributes] of charts) {
+    assert.match(attributes, /\brole=["']img["']/);
+    assert.match(attributes, /\baria-label=|aria-labelledby=/);
+  }
 });
