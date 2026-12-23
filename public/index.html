@@ -1559,6 +1559,20 @@
           <div id="critical-resource-priority-summary" class="integration-summary"></div>
           <div id="critical-resource-priority-list" class="integration-list"></div>
         </section>
+        <section class="integration-block" aria-labelledby="incident-recovery-title">
+          <div class="integration-block-heading"><div><h3 id="incident-recovery-title">Incident recovery coordination</h3><p>Track recovery coordination for incidents through a phase lifecycle (assessment → stabilization → recovery → validation → closed). Complements the error tracking and root cause registers. Automated coordination, paging or failover remains owner-gated; nothing here pages, coordinates externally or fails over anything.</p></div></div>
+          <form id="incident-recovery-form" class="agent-governance-form">
+            <h4>Open coordination</h4>
+            <label>Incident reference<input name="incident_ref" maxlength="120" required placeholder="e.g. INC-2026-001"></label>
+            <label>Coordination title<input name="coordination_title" maxlength="160" required placeholder="e.g. Coordinate D1 restore"></label>
+            <label>Assigned to<input name="assigned_to" maxlength="120" placeholder="Optional owner label"></label>
+            <label>Notes<input name="notes" maxlength="1000" placeholder="Optional context"></label>
+            <button class="secondary-button" type="submit">Open coordination</button>
+          </form>
+          <p id="incident-recovery-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="incident-recovery-summary" class="integration-summary"></div>
+          <div id="incident-recovery-list" class="integration-list"></div>
+        </section>
       </section>
 </main>
   </div>

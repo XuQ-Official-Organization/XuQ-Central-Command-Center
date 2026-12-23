@@ -112,6 +112,8 @@ import { createBusinessContinuityPlan, listBusinessContinuityPlans, listBusiness
 import type { BusinessContinuityStatus } from "./operations/business-continuity-service";
 import { createCriticalResourcePriority, listCriticalResourcePriorities, listCriticalResourcePriorityEvents, updateCriticalResourcePriorityStatus } from "./operations/critical-resource-priority-service";
 import type { CriticalResourcePriorityStatus } from "./operations/critical-resource-priority-service";
+import { createIncidentRecoveryRecord, listIncidentRecoveryRecords, listIncidentRecoveryEvents, updateIncidentRecoveryPhase } from "./operations/incident-recovery-service";
+import type { IncidentRecoveryPhase } from "./operations/incident-recovery-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -4674,6 +4676,72 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         critical_resource_update_conflict: "The priority entry changed in another request. Refresh and try again."
       };
       return json({ error: messages[code] ?? "The priority entry could not be updated." }, code === "critical_resource_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Incident Recovery Coordination (capability #201): owner-scoped register of
+  // recovery coordination records for incidents, tracking the coordination
+  // effort through a recovery-specific phase lifecycle (assessment →
+  // stabilization → recovery → validation → closed). Automated coordination,
+  // paging or failover remains owner-gated; nothing here pages, coordinates
+  // externally or fails over anything. Mutations are operator-and-above per
+  // the shared workspace route policy.
+  if (path === "/api/incident-recovery-coordination" && request.method === "GET") {
+    const phaseParam = url.searchParams.get("phase") as IncidentRecoveryPhase | null;
+    try {
+      return json(await listIncidentRecoveryRecords(env, ownerId, {
+        phase: phaseParam,
+        incidentRef: url.searchParams.get("incident_ref"),
+        limit: Number(url.searchParams.get("limit") ?? 50)
+      }));
+    } catch {
+      return json({ error: "The incident recovery coordination register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/incident-recovery-coordination" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid coordination record is required." }, 400);
+    try {
+      const record = await createIncidentRecoveryRecord(env, ownerId, actorSubject, {
+        incidentRef: cleanText(body.incident_ref, 121),
+        coordinationTitle: cleanText(body.coordination_title, 161),
+        assignedTo: cleanText(body.assigned_to, 121),
+        notes: cleanText(body.notes, 1001)
+      });
+      return json({ record }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        incident_recovery_ref_invalid: "An incident reference of 1–120 characters is required.",
+        incident_recovery_title_invalid: "A coordination title of 1–160 characters is required.",
+        incident_recovery_assignee_invalid: "The assignee must be 120 characters or fewer.",
+        incident_recovery_notes_invalid: "The notes must be 1000 characters or fewer."
+      };
+      return json({ error: messages[code] ?? "The coordination record could not be recorded." }, 400);
+    }
+  }
+  const incidentRecoveryEventsMatch = path.match(/^\/api\/incident-recovery-coordination\/([\w-]+)\/events$/);
+  if (incidentRecoveryEventsMatch && request.method === "GET") {
+    const events = await listIncidentRecoveryEvents(env, ownerId, incidentRecoveryEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const incidentRecoveryMatch = path.match(/^\/api\/incident-recovery-coordination\/([\w-]+)$/);
+  if (incidentRecoveryMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid phase update is required." }, 400);
+    try {
+      const record = await updateIncidentRecoveryPhase(env, ownerId, actorSubject, incidentRecoveryMatch[1]!, {
+        phase: cleanText(body.phase, 16) as IncidentRecoveryPhase
+      });
+      if (!record) return json({ error: "Coordination record not found." }, 404);
+      return json({ record });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        incident_recovery_phase_invalid: "Choose a supported recovery phase.",
+        incident_recovery_update_conflict: "The coordination record changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The coordination record could not be updated." }, code === "incident_recovery_update_conflict" ? 409 : 400);
     }
   }
 

@@ -2532,6 +2532,7 @@ const loadAdmin = async () => {
   loadRecoveryPlans();
   loadBusinessContinuityPlans();
   loadCriticalResourcePriorities();
+  loadIncidentRecoveryCoordination();
   const notice = $("#admin-notice");
   try {
     const result = await api("/api/admin");
@@ -6188,6 +6189,74 @@ $("#critical-resource-priority-list").addEventListener("click", async (event) =>
   } catch (error) {
     notice.hidden = false;
     notice.textContent = error.message || "The priority entry could not be updated.";
+    button.disabled = false;
+  }
+});
+const INCIDENT_RECOVERY_ACTIONS = {
+  assessment: [["stabilization", "Stabilize"], ["recovery", "Recover"], ["closed", "Close"]],
+  stabilization: [["assessment", "Back to assessment"], ["recovery", "Recover"], ["closed", "Close"]],
+  recovery: [["validation", "Validate"], ["stabilization", "Back to stabilization"], ["closed", "Close"]],
+  validation: [["recovery", "Back to recovery"], ["closed", "Close"]],
+  closed: [["assessment", "Reopen"]]
+};
+const loadIncidentRecoveryCoordination = async () => {
+  const notice = $("#incident-recovery-notice"); const list = $("#incident-recovery-list"); const summary = $("#incident-recovery-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/incident-recovery-coordination?limit=50");
+    const counts = data.counts || { total: 0, by_phase: {} };
+    const items = Array.isArray(data.records) ? data.records : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No recovery coordination records yet. Open the first coordination above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' record' + (counts.total === 1 ? "" : "s") + '</strong><small>assessment ' + (counts.by_phase.assessment || 0) + ' · stabilization ' + (counts.by_phase.stabilization || 0) + ' · recovery ' + (counts.by_phase.recovery || 0) + ' · validation ' + (counts.by_phase.validation || 0) + ' · closed ' + (counts.by_phase.closed || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const phase = String(item.recovery_phase || "assessment");
+      const actions = (INCIDENT_RECOVERY_ACTIONS[phase] || []).map(([next, label]) => '<button class="mini-button" type="button" data-incident-recovery-phase="' + escapeHtml(next) + '" data-incident-recovery-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-incident-recovery-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.coordination_title || "")) + ' · ' + escapeHtml(String(item.incident_ref || "")) + '</strong><small>' + escapeHtml(phase) + (item.assigned_to ? ' · assigned: ' + escapeHtml(String(item.assigned_to)) : '') + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No recovery coordination records yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The incident recovery coordination register could not be loaded.";
+  }
+};
+$("#incident-recovery-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#incident-recovery-notice");
+  button.disabled = true;
+  try {
+    await api("/api/incident-recovery-coordination", { method: "POST", body: JSON.stringify({ incident_ref: data.incident_ref, coordination_title: data.coordination_title, assigned_to: data.assigned_to, notes: data.notes }) });
+    form.reset();
+    notice.hidden = true;
+    await loadIncidentRecoveryCoordination();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The coordination record could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#incident-recovery-list").addEventListener("click", async (event) => {
+  const phaseButton = event.target.closest("[data-incident-recovery-phase]");
+  const historyButton = event.target.closest("[data-incident-recovery-history]");
+  const button = phaseButton || historyButton;
+  const notice = $("#incident-recovery-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (phaseButton) {
+      await api("/api/incident-recovery-coordination/" + encodeURIComponent(button.dataset.incidentRecoveryId), { method: "PATCH", body: JSON.stringify({ phase: button.dataset.incidentRecoveryPhase }) });
+      await loadIncidentRecoveryCoordination();
+    } else {
+      const data = await api("/api/incident-recovery-coordination/" + encodeURIComponent(button.dataset.incidentRecoveryHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Coordination history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this coordination.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The coordination record could not be updated.";
     button.disabled = false;
   }
 });

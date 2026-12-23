@@ -135,6 +135,8 @@ const OPERATOR_MUTATIONS: ReadonlyArray<readonly [string, RegExp]> = [
   ["PATCH", /^\/api\/business-continuity-plans\/[\w-]+$/],
   ["POST", /^\/api\/critical-resource-priorities$/],
   ["PATCH", /^\/api\/critical-resource-priorities\/[\w-]+$/],
+  ["POST", /^\/api\/incident-recovery-coordination$/],
+  ["PATCH", /^\/api\/incident-recovery-coordination\/[\w-]+$/],
   ["POST", /^\/api\/task-templates$/],
   ["DELETE", /^\/api\/task-templates\/[\w-]+$/],
   ["POST", /^\/api\/task-templates\/[\w-]+\/tasks$/],

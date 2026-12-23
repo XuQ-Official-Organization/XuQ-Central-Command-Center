@@ -970,3 +970,13 @@ Matrix row #127 was already **Partial** (provider credential lifecycle APIs with
 - **Tests**: `tests/critical-resource-prioritization.test.mjs` (6 tests); suite **878/878** node+bun, typecheck clean, citation audit 224/224. Two `firstRows` consumption-order corrections applied before the run (duplicate check consumes a row before the re-read).
 - **Runtime**: create 201 → duplicate label 409 → tier 9 rejected 400 → PATCH active 200; events `created` + `status_changed` in order; register confirms tier ordering.
 - **Matrix**: row #200 filled; counts synced to **218 Partial / 6 Unverified**.
+
+### #201 Incident Recovery Coordination — COMPLETE vertical slice (2026-12-23)
+
+- **Migration 0078**: owner-scoped `incident_recovery_coordination` (recovery_phase CHECK assessment/stabilization/recovery/validation/closed, assignee and notes bounds, identity-immutable trigger) + append-only `incident_recovery_coordination_events`; full 78-migration chain validated.
+- **Service**: validated creation, owner-scoped register with phase counts and incident-ref filter, CAS phase transitions with idempotent same-phase no-ops, bounded event history. Complements the error tracking (#158) and root cause (#161) registers. Automated coordination, paging or failover remains owner-gated — nothing pages, coordinates externally or fails over anything.
+- **Routes**: `GET/POST /api/incident-recovery-coordination`, `PATCH /:id`, `GET /:id/events`; mutations operator-and-above per route policy.
+- **UI**: Incident recovery coordination block in the Administration section (coordination form + register with phase actions + history view), escaped rendering, bundle parity, browser syntax checked. **Business Continuity domain complete** (#197, #199–201).
+- **Tests**: `tests/incident-recovery.test.mjs` (6 tests); suite **884/884** node+bun, typecheck clean, citation audit 224/224.
+- **Runtime**: create 201 → PATCH stabilization 200 → invalid phase 400; events `created` + `phase_changed` in order; phase counts confirmed.
+- **Matrix**: row #201 filled; counts synced to **219 Partial / 5 Unverified** (#72, #205, #213, #219, #223).

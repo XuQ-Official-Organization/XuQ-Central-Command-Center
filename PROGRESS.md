@@ -279,7 +279,15 @@ All work on branch **`integration/eo004-verification-rebase`** (17+ commits ahea
 
 ## Next steps (continued)
 
-1. **Phase 3 implementation continues** — next: #201 Incident Recovery Coordination, then #205, #213, #219, #223 (6 rows remain per the authoritative matrix). Established pattern per slice: migration NN + service + routes + route policy + UI block (test-enforced wiring) + tests + probe script + matrix/counts sync + ledger + commit + bundle re-export.
+40. Queue correction: #72 Execution Budget Management (Central Agent and Orchestration) was missed in the Phase 3 queue tracking — the matrix is authoritative; it is re-added here and will be implemented alongside the remaining rows.
+
+## Next steps (continued)
+
+41. #201 Incident Recovery Coordination COMPLETE (migration 0078, 884/884, phase lifecycle runtime-verified, matrix 219/5). Business Continuity domain complete (#197, #199–201).
+
+## Next steps (continued)
+
+1. **Phase 3 implementation continues** — next: #72 Execution Budget Management (re-added after the queue-tracking miss), then #205, #213, #219, #223 (5 rows remain per the authoritative matrix). Established pattern per slice: migration NN + service + routes + route policy + UI block (test-enforced wiring) + tests + probe script + matrix/counts sync + ledger + commit + bundle re-export.
 2. Owner/infra-gated (cannot proceed without them): branch publication (push credentials), PR reviews/merges (#180–182 + new), migration 0043+ production D1 acceptance, live provider credentials, production deployment approvals.
 3. Keep matrix/checklist/ledger synced every batch; integrity test enforces counts.
 4. Re-export bundle/patches after each milestone so the coordinator can reconcile.
