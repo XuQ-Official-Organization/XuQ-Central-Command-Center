@@ -120,6 +120,8 @@ import { createDashboardWidget, listDashboardWidgets, listDashboardWidgetEvents,
 import type { DashboardWidgetStatus } from "./operations/dashboard-widget-service";
 import { createContextualHelpEntry, listContextualHelpEntries, listContextualHelpEvents, updateContextualHelpStatus } from "./operations/contextual-help-service";
 import type { ContextualHelpStatus } from "./operations/contextual-help-service";
+import { createWebhookEndpoint, listWebhookEndpoints, listWebhookEndpointEvents, updateWebhookEndpointStatus } from "./operations/webhook-endpoint-service";
+import type { WebhookEndpointStatus } from "./operations/webhook-endpoint-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -4943,6 +4945,69 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         contextual_help_update_conflict: "The help entry changed in another request. Refresh and try again."
       };
       return json({ error: messages[code] ?? "The help entry could not be updated." }, code === "contextual_help_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Webhook Management (capability #219): owner-scoped register of webhook
+  // endpoint configurations (https targets only, event types, lifecycle).
+  // Register only — actual delivery, signing or re-attempt execution remains
+  // owner-gated; nothing here sends HTTP requests, probes targets or
+  // delivers anything, and target URLs are never fetched. Mutations are
+  // operator-and-above per the shared workspace route policy.
+  if (path === "/api/webhook-endpoints" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as WebhookEndpointStatus | null;
+    try {
+      return json(await listWebhookEndpoints(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The webhook endpoint register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/webhook-endpoints" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid webhook endpoint is required." }, 400);
+    try {
+      const endpoint = await createWebhookEndpoint(env, ownerId, actorSubject, {
+        webhookKey: cleanText(body.webhook_key, 61),
+        webhookName: cleanText(body.webhook_name, 121),
+        targetUrl: cleanText(body.target_url, 501),
+        eventTypes: cleanText(body.event_types, 1001)
+      });
+      return json({ endpoint }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        webhook_key_invalid: "A webhook key of 1–60 characters is required.",
+        webhook_name_invalid: "A webhook name of 1–120 characters is required.",
+        webhook_url_invalid: "A target URL of 1–500 characters is required.",
+        webhook_url_not_https: "Webhook target URLs must use https.",
+        webhook_events_invalid: "The event types must be 1000 characters or fewer.",
+        webhook_duplicate: "An endpoint with this key already exists."
+      };
+      return json({ error: messages[code] ?? "The webhook endpoint could not be recorded." }, code === "webhook_duplicate" ? 409 : 400);
+    }
+  }
+  const webhookEndpointEventsMatch = path.match(/^\/api\/webhook-endpoints\/([\w-]+)\/events$/);
+  if (webhookEndpointEventsMatch && request.method === "GET") {
+    const events = await listWebhookEndpointEvents(env, ownerId, webhookEndpointEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const webhookEndpointMatch = path.match(/^\/api\/webhook-endpoints\/([\w-]+)$/);
+  if (webhookEndpointMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const endpoint = await updateWebhookEndpointStatus(env, ownerId, actorSubject, webhookEndpointMatch[1]!, {
+        status: cleanText(body.status, 10) as WebhookEndpointStatus
+      });
+      if (!endpoint) return json({ error: "Webhook endpoint not found." }, 404);
+      return json({ endpoint });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        webhook_status_invalid: "Choose a supported endpoint status.",
+        webhook_update_conflict: "The webhook endpoint changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The webhook endpoint could not be updated." }, code === "webhook_update_conflict" ? 409 : 400);
     }
   }
 

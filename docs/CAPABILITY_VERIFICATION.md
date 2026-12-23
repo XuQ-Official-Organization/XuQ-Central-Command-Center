@@ -1012,3 +1012,13 @@ Matrix row #127 was already **Partial** (provider credential lifecycle APIs with
 - **Tests**: `tests/contextual-help.test.mjs` (6 tests); suite **902/902** node+bun, typecheck clean, citation audit 224/224.
 - **Runtime**: create 201 → duplicate key 409 → PATCH published 200 → invalid status 400; events `created` + `status_changed` in order; scope+status filter returns the entry with body preserved.
 - **Matrix**: row #213 filled; counts synced to **222 Partial / 2 Unverified** (#219, #223). Per-view inline help rendering recorded as future work.
+
+### #219 Webhook Management — COMPLETE vertical slice (2026-12-23)
+
+- **Migration 0082**: owner-scoped `webhook_endpoints` (https-only target URL CHECK at schema layer, event types bounds, status CHECK active/paused/disabled, unique per-owner key, identity-immutable trigger) + append-only `webhook_endpoint_events`; full 82-migration chain validated.
+- **Service**: validated creation (key/name/URL/event-type bounds, https-only enforcement at service layer, duplicate rejection), owner-scoped register with status counts, CAS lifecycle transitions with idempotent same-status no-ops, bounded event history. **Register only** — delivery/signing/re-attempt execution remains owner-gated; nothing sends HTTP requests, probes targets or delivers anything, and target URLs are never fetched (asserted in tests: only the two collection path literals are registered).
+- **Routes**: `GET/POST /api/webhook-endpoints`, `PATCH /:id`, `GET /:id/events`; mutations operator-and-above per route policy.
+- **UI**: Webhook endpoints block in the Integrations section (endpoint form + register with lifecycle actions + history view), escaped rendering, bundle parity, browser syntax checked.
+- **Tests**: `tests/webhook-management.test.mjs` (6 tests); suite **908/908** node+bun, typecheck clean, citation audit 224/224.
+- **Runtime**: create 201 → http:// URL rejected 400 → duplicate key 409 → PATCH paused 200; events `created` + `status_changed` in order.
+- **Matrix**: row #219 filled; counts synced to **223 Partial / 1 Unverified** (#223).

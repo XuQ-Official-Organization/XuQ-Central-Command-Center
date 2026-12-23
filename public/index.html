@@ -1195,6 +1195,20 @@
           <div id="post-deployment-assessment-summary" class="integration-summary"></div>
           <div id="post-deployment-assessment-list" class="integration-list"></div>
         </section>
+        <section class="integration-block" aria-labelledby="webhook-endpoints-title">
+          <div class="integration-block-heading"><div><h3 id="webhook-endpoints-title">Webhook endpoints</h3><p>Register webhook endpoint configurations (https targets only, event types, active/paused/disabled lifecycle). Register only — actual delivery, signing or re-attempt execution remains owner-gated; nothing here sends HTTP requests, probes targets or delivers anything, and target URLs are never fetched.</p></div></div>
+          <form id="webhook-endpoint-form" class="agent-governance-form">
+            <h4>Register endpoint</h4>
+            <label>Webhook key<input name="webhook_key" maxlength="60" required placeholder="e.g. ops_alerts"></label>
+            <label>Webhook name<input name="webhook_name" maxlength="120" required placeholder="e.g. Operations alerts relay"></label>
+            <label>Target URL (https)<input name="target_url" maxlength="500" required placeholder="https://example.com/hooks/ops"></label>
+            <label>Event types<input name="event_types" maxlength="1000" placeholder="Comma-separated, e.g. task.created, incident.opened"></label>
+            <button class="secondary-button" type="submit">Register endpoint</button>
+          </form>
+          <p id="webhook-endpoint-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="webhook-endpoint-summary" class="integration-summary"></div>
+          <div id="webhook-endpoint-list" class="integration-list"></div>
+        </section>
         <section class="integration-block" aria-labelledby="infra-health-title">
           <div class="integration-block-heading"><div><h3 id="infra-health-title">Infrastructure health</h3><p>Record point-in-time health observations for discovered resources. The newest observation is the current state; history is retained append-only. Live provider-side probing remains owner-gated.</p></div></div>
           <form id="infra-health-form" class="agent-governance-form">

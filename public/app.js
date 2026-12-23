@@ -701,6 +701,7 @@ const loadIntegrations = async (append = false) => {
   loadReleaseReadiness();
   loadDeploymentHistory();
   loadPostDeploymentAssessments();
+  loadWebhookEndpoints();
   loadInfraHealth();
   loadInfraEnvironments();
   loadInfraCapacity();
@@ -6458,6 +6459,72 @@ $("#contextual-help-list").addEventListener("click", async (event) => {
   } catch (error) {
     notice.hidden = false;
     notice.textContent = error.message || "The help entry could not be updated.";
+    button.disabled = false;
+  }
+});
+const WEBHOOK_ENDPOINT_ACTIONS = {
+  active: [["paused", "Pause"], ["disabled", "Disable"]],
+  paused: [["active", "Activate"], ["disabled", "Disable"]],
+  disabled: [["active", "Activate"]]
+};
+const loadWebhookEndpoints = async () => {
+  const notice = $("#webhook-endpoint-notice"); const list = $("#webhook-endpoint-list"); const summary = $("#webhook-endpoint-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/webhook-endpoints?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.endpoints) ? data.endpoints : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No webhook endpoints registered yet. Register the first endpoint above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' endpoint' + (counts.total === 1 ? "" : "s") + '</strong><small>active ' + (counts.by_status.active || 0) + ' · paused ' + (counts.by_status.paused || 0) + ' · disabled ' + (counts.by_status.disabled || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "active");
+      const actions = (WEBHOOK_ENDPOINT_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-webhook-endpoint-status="' + escapeHtml(next) + '" data-webhook-endpoint-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-webhook-endpoint-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.webhook_name || "")) + '</strong><small>' + escapeHtml(status) + ' · ' + escapeHtml(String(item.webhook_key || "")) + ' → ' + escapeHtml(String(item.target_url || "")) + (item.event_types ? ' · events: ' + escapeHtml(String(item.event_types)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No webhook endpoints registered yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The webhook endpoint register could not be loaded.";
+  }
+};
+$("#webhook-endpoint-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#webhook-endpoint-notice");
+  button.disabled = true;
+  try {
+    await api("/api/webhook-endpoints", { method: "POST", body: JSON.stringify({ webhook_key: data.webhook_key, webhook_name: data.webhook_name, target_url: data.target_url, event_types: data.event_types }) });
+    form.reset();
+    notice.hidden = true;
+    await loadWebhookEndpoints();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The webhook endpoint could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#webhook-endpoint-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-webhook-endpoint-status]");
+  const historyButton = event.target.closest("[data-webhook-endpoint-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#webhook-endpoint-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/webhook-endpoints/" + encodeURIComponent(button.dataset.webhookEndpointId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.webhookEndpointStatus }) });
+      await loadWebhookEndpoints();
+    } else {
+      const data = await api("/api/webhook-endpoints/" + encodeURIComponent(button.dataset.webhookEndpointHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Endpoint history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this endpoint.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The webhook endpoint could not be updated.";
     button.disabled = false;
   }
 });
