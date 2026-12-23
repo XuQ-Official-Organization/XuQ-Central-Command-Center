@@ -34,7 +34,7 @@ Candidate files:
 - `src/assets/app.js.txt`
 - `tests/frontend-aurora-theme.test.mjs`
 
-PR #188 remains a draft and unmerged. Exact-head CI and security/build workflows passed on `e898445499710858b9cbf72403f623d981b627c6`.
+PR #188 remains a draft and unmerged. CI passed on the tested code head `e898445499710858b9cbf72403f623d981b627c6` with 916/916 tests and typecheck; security scanning and no-deployment Worker build passed. The latest PR head `1ed110426093e3932909409c02b9197d83a2f124` changes only this documentation file; the application and test blobs are identical to the tested head.
 
 ## 3. Acceptance matrix
 
