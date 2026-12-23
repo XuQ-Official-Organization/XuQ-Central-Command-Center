@@ -24,6 +24,7 @@ test("touch-first navigation retains a minimum 48px target height", () => {
 
 
 
+
 test("every native dialog has a valid accessible heading and named close controls", () => {
   const dialogs = [...html.matchAll(/<dialog\b([^>]*)>([\s\S]*?)<\/dialog>/gi)];
   assert.equal(dialogs.length, 9, "all nine workspace dialogs must be covered");
@@ -32,7 +33,7 @@ test("every native dialog has a valid accessible heading and named close control
     const labelId = attributes.match(/\baria-labelledby="([^"]+)"/)?.[1];
     assert.ok(id, "each dialog must have a stable id");
     assert.ok(labelId, id + " must reference its accessible heading");
-    assert.match(html, new RegExp("<h[1-6][^>]*id=[\\"']" + labelId + "[\\"']"), id + " heading target must exist");
+    assert.match(html, new RegExp("<h[1-6][^>]*id=\"" + labelId + "\""), id + " heading target must exist");
     const closeButtons = [...content.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/gi)]
       .filter(([, buttonAttributes]) => /\bclose-dialog\b/.test(buttonAttributes) || /mobile-more-close/.test(buttonAttributes));
     assert.ok(closeButtons.length >= 1, id + " must provide a close control");
