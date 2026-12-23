@@ -309,6 +309,8 @@ All work on branch **`integration/eo004-verification-rebase`** (17+ commits ahea
 
 48. Full-view browser sweep complete: ui-full-smoke.mjs verifies all 20 navigation views open, render visibly and raise zero uncaught JS errors (43/43), plus mobile bottom-nav navigation at 390px. Bundle verify OK, local D1 fully migrated. Evidence stack: 914/914 tests, 77/77 consolidated probes, 57/57 Phase 3 block smoke, 43/43 full-view sweep.
 
+49. Security-boundary + transfer-artifact verification complete: probe-batch21 (11/11 — CSRF missing/foreign Origin 403, unauthenticated 401, operator-vs-owner role enforcement with owner_required codes, hierarchy positive controls) and clean-checkout verification from the exported bundle (914/914 + typecheck + citation audit from the bundle checkout — artifacts proven complete and self-contained).
+
 ## Phase 3 COMPLETE — all 224 capabilities implemented, tested, locally runtime-verified
 
 Migrations 0044–0083 (40 Phase 3 slices). Remaining to Full Production Release is exclusively owner-gated: branch publication credentials, PR merges (#180–182 + new), production D1 migrations 0034–0083 acceptance, production deployment, live provider credentials, authenticated production browser acceptance. Rows remain Partial (not Verified) because Verified requires production acceptance evidence only the Owner can authorize. Established pattern per slice: migration NN + service + routes + route policy + UI block (test-enforced wiring) + tests + probe script + matrix/counts sync + ledger + commit + bundle re-export.

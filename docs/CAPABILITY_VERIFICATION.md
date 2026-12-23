@@ -1064,3 +1064,22 @@ All 224 capabilities: implemented (83 migrations), unit+integration tested (914/
 ### Evidence stack (complete)
 
 224/224 capabilities implemented · 914/914 tests (node+bun) · typecheck clean · citation audit 224/224 · 83-migration chain · per-slice runtime probes · consolidated sweep 77/77 · Phase 3 block browser smoke 57/57 · full-view browser sweep 43/43. Only owner-gated production actions remain.
+
+## Security-boundary + transfer-artifact verification (2026-12-23)
+
+### probe-batch21 — runtime security-boundary probes (11/11 pass)
+
+- **CSRF boundary**: mutation without an Origin header → 403; mutation with a foreign Origin → 403 (same-origin JSON required for every state-changing route).
+- **Session gate**: unauthenticated mutation → 401.
+- **Role enforcement**: operator session passes an operator-level mutation (201 positive control) but is rejected with `code=owner_required` on owner-only operations (`POST /api/import`, approval decisions) — policy evaluated before handlers. Owner session passes operator-level mutations (hierarchy positive control) and reads the shared register (200).
+- Two probe-side corrections during hardening (app unchanged): `${5:-$base}` treats empty as unset so a NONE sentinel now expresses "no Origin header"; bash `local` assignments expand before assignment so the label default references positional args (`$3 $4`) instead of locals under `set -u`.
+
+### Clean-checkout verification from the exported bundle
+
+- Simulated the recipient flow: clone at base `8ee5c8bf` → `git fetch` the bundle → checkout `verify` @ `192670fd` (81 commits, 83 migrations).
+- Full suite from the clean checkout: **914/914** node+bun, typecheck clean, citation audit **224/224, 0 mismatches** — the transfer artifacts are complete and self-contained.
+- `git bundle verify` OK; local D1 fully migrated ("No migrations to apply!" at 0083).
+
+### Evidence stack (final)
+
+224/224 capabilities implemented · 914/914 tests (node+bun, also from clean bundle checkout) · typecheck clean · citation audit 224/224 · 83-migration chain · per-slice runtime probes · consolidated sweep 77/77 · security-boundary probes 11/11 · Phase 3 block browser smoke 57/57 · full-view browser sweep 43/43. Only owner-gated production actions remain.
