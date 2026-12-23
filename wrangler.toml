@@ -19,3 +19,4 @@ APP_NAME = "XûQ Central Command Center"
 
 [observability]
 enabled = true
+redact_query_string = true
