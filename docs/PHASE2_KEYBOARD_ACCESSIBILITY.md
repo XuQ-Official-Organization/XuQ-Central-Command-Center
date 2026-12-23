@@ -13,6 +13,7 @@
 - 330 static input/select/textarea controls were inspected; no missing accessible-name mechanism was detected by the source heuristic.
 - 204 static buttons were inspected; no unnamed static button was detected by the source heuristic.
 - Reduced-motion CSS and focus-visible styling are present.
+- All 9 native dialogs have a valid `aria-labelledby` heading target; close controls have accessible names (icon close buttons use `aria-label`, secondary close buttons use visible “Cancel” text).
 - Android/touch-first navigation has a 48px minimum height, and the mobile module dialog accounts for safe-area insets.
 - These are source inspections only, not authenticated browser or assistive-technology acceptance.
 
@@ -25,7 +26,7 @@ Candidate change:
 - Add a stable `main-content` target with `tabindex="-1"`.
 - Style the focused link with the Aurora glass surface and visible focus outline.
 - Disable the link transition under `prefers-reduced-motion: reduce`.
-- Add regression tests for the skip link, target, reduced-motion behavior, and existing 48px touch navigation.
+- Add regression tests for the skip link, target, reduced-motion behavior, existing 48px touch navigation, all 9 dialog accessible names/close controls, and keyboard focus indicators.
 
 ## Changed files
 
@@ -39,7 +40,7 @@ Candidate change:
 - [ ] Verify skip-link focus and activation in a real keyboard/browser session.
 - [ ] Verify Android touch navigation and safe-area behavior on physical devices and narrow emulation.
 - [ ] Test all 23 views while authenticated, including loading, empty, error, and unauthorized states.
-- [ ] Verify modal focus entry, focus trapping, Escape handling, and focus restoration.
+- [ ] Verify modal focus entry, focus trapping, Escape handling, and focus restoration in a real browser (native-dialog semantics are only source-inspected so far).
 - [ ] Test screen-reader announcements, table semantics, chart alternatives, and dynamic live regions.
 - [ ] Verify contrast and text scaling in both themes.
 - [ ] Record browser evidence and per-module results before marking Phase 2 complete.
