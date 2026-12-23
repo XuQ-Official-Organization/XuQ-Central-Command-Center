@@ -1052,3 +1052,15 @@ All 24 originally-unverified capabilities (#149–152, #155/#156/#158/#161–164
 ### Combined evidence state
 
 All 224 capabilities: implemented (83 migrations), unit+integration tested (914/914 node+bun), typecheck-clean, citation-audited (224/224), individually runtime-probed, consolidated-swept (77/77) and browser-verified (57/57). Remaining to Full Production Release is exclusively owner-gated (branch publication, PR merges, production D1 acceptance 0034–0083, deployment, live provider credentials, authenticated production acceptance).
+
+## Full-view browser sweep (2026-12-23)
+
+### ui-full-smoke — every navigation view verified in a real browser
+
+- **`scripts/local-runtime/ui-full-smoke.mjs`** (Playwright + chromium, authenticated owner session): all **20 navigation views** (tasks, workforce, central-agent, ai-offices, messenger, automation, ai-providers, mcp, knowledge, orchestrator, analytics, emergency, monitoring, github, organization, integrations, approvals, notifications, security, admin) open, their section becomes visible, and **no view raises an uncaught JS error** — errors attributed per view. Mobile sanity: the sidebar hides ≤640px, the fixed bottom mobile-nav appears at 390px, and mobile navigation to the integrations view works. **Result: 43 pass, 0 fail.**
+- Screenshots: `/data/tmp/opencode/ui-evidence/full-*.png` (20 views + mobile).
+- Transfer artifacts re-verified: `git bundle verify` OK (base 8ee5c8bf), 80 patches, local D1 fully migrated ("No migrations to apply!" at 0083).
+
+### Evidence stack (complete)
+
+224/224 capabilities implemented · 914/914 tests (node+bun) · typecheck clean · citation audit 224/224 · 83-migration chain · per-slice runtime probes · consolidated sweep 77/77 · Phase 3 block browser smoke 57/57 · full-view browser sweep 43/43. Only owner-gated production actions remain.
