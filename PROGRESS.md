@@ -303,7 +303,11 @@ All work on branch **`integration/eo004-verification-rebase`** (17+ commits ahea
 
 ## Next steps (continued)
 
-1. **Phase 3 implementation continues** — next: #223 Platform Version Management (final row; migration 0083). Established pattern per slice: migration NN + service + routes + route policy + UI block (test-enforced wiring) + tests + probe script + matrix/counts sync + ledger + commit + bundle re-export.
+46. #223 Platform Version Management COMPLETE (migration 0083, 914/914, demotion behavior runtime-verified, matrix **224 Partial / 0 Unverified**).
+
+## Phase 3 COMPLETE — all 224 capabilities implemented, tested, locally runtime-verified
+
+Migrations 0044–0083 (40 Phase 3 slices). Remaining to Full Production Release is exclusively owner-gated: branch publication credentials, PR merges (#180–182 + new), production D1 migrations 0034–0083 acceptance, production deployment, live provider credentials, authenticated production browser acceptance. Rows remain Partial (not Verified) because Verified requires production acceptance evidence only the Owner can authorize. Established pattern per slice: migration NN + service + routes + route policy + UI block (test-enforced wiring) + tests + probe script + matrix/counts sync + ledger + commit + bundle re-export.
 2. Owner/infra-gated (cannot proceed without them): branch publication (push credentials), PR reviews/merges (#180–182 + new), migration 0043+ production D1 acceptance, live provider credentials, production deployment approvals.
 3. Keep matrix/checklist/ledger synced every batch; integrity test enforces counts.
 4. Re-export bundle/patches after each milestone so the coordinator can reconcile.

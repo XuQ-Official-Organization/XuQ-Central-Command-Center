@@ -1022,3 +1022,17 @@ Matrix row #127 was already **Partial** (provider credential lifecycle APIs with
 - **Tests**: `tests/webhook-management.test.mjs` (6 tests); suite **908/908** node+bun, typecheck clean, citation audit 224/224.
 - **Runtime**: create 201 → http:// URL rejected 400 → duplicate key 409 → PATCH paused 200; events `created` + `status_changed` in order.
 - **Matrix**: row #219 filled; counts synced to **223 Partial / 1 Unverified** (#223).
+
+### #223 Platform Version Management — COMPLETE vertical slice (2026-12-23)
+
+- **Migration 0083**: owner-scoped `platform_version_records` (component key, version ref bounds, status CHECK current/previous/deprecated, identity-immutable trigger) + append-only `platform_version_events`; full **83-migration chain** validated.
+- **Service**: validated recording; recording a new current version **demotes the component's prior current in the same transactional batch** (register bookkeeping, demote never touches the record being created/promoted); CAS lifecycle transitions with idempotent same-status no-ops; owner-scoped register with status counts and component filter; bounded event history. Automated upgrades/rollouts/deployments remain owner-gated — nothing upgrades, deploys or executes (asserted in tests).
+- **Routes**: `GET/POST /api/platform-versions`, `PATCH /:id`, `GET /:id/events`; mutations operator-and-above per route policy.
+- **UI**: Platform versions block in the Integrations section (version form + register with lifecycle actions + history view), escaped rendering, bundle parity, browser syntax checked.
+- **Tests**: `tests/platform-version.test.mjs` (6 tests); suite **914/914** node+bun, typecheck clean, citation audit 224/224.
+- **Runtime**: v1 current → v2 current → **v1 auto-demoted to previous** (register: current 1, previous 1); invalid status 400; PATCH deprecated 200; events recorded.
+- **Matrix**: row #223 filled; counts synced to **224 Partial / 0 Unverified / 0 Verified** — **all 224 capabilities now implemented as vertical slices, tested and locally runtime-verified.**
+
+## Phase 3 completion note (2026-12-23)
+
+All 24 originally-unverified capabilities (#149–152, #155/#156/#158/#161–164, #183, #188–189, #195, #197, #199–201, #205, #213, #219, #223) plus the queue-tracking recovery (#72) are delivered as full vertical slices across migrations 0062–0083. Remaining gap to "Full Production Release" is exclusively owner-gated: branch publication credentials, PR merges, production D1 migrations 0034–0083 acceptance, production deployment, live provider credentials, authenticated production browser acceptance. Rows remain **Partial** (not Verified) because Verified requires production acceptance evidence that only the Owner can authorize; no placeholder or mock substitution was used anywhere.

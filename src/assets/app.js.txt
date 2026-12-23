@@ -702,6 +702,7 @@ const loadIntegrations = async (append = false) => {
   loadDeploymentHistory();
   loadPostDeploymentAssessments();
   loadWebhookEndpoints();
+  loadPlatformVersions();
   loadInfraHealth();
   loadInfraEnvironments();
   loadInfraCapacity();
@@ -6525,6 +6526,72 @@ $("#webhook-endpoint-list").addEventListener("click", async (event) => {
   } catch (error) {
     notice.hidden = false;
     notice.textContent = error.message || "The webhook endpoint could not be updated.";
+    button.disabled = false;
+  }
+});
+const PLATFORM_VERSION_ACTIONS = {
+  current: [["previous", "Mark previous"], ["deprecated", "Deprecate"]],
+  previous: [["current", "Promote to current"], ["deprecated", "Deprecate"]],
+  deprecated: [["previous", "Reinstate"]]
+};
+const loadPlatformVersions = async () => {
+  const notice = $("#platform-version-notice"); const list = $("#platform-version-list"); const summary = $("#platform-version-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/platform-versions?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.records) ? data.records : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No platform versions recorded yet. Record the first version above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' record' + (counts.total === 1 ? "" : "s") + '</strong><small>current ' + (counts.by_status.current || 0) + ' · previous ' + (counts.by_status.previous || 0) + ' · deprecated ' + (counts.by_status.deprecated || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "current");
+      const actions = (PLATFORM_VERSION_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-platform-version-status="' + escapeHtml(next) + '" data-platform-version-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-platform-version-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.component_key || "")) + ' · ' + escapeHtml(String(item.version_ref || "")) + '</strong><small>' + escapeHtml(status) + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + ' · recorded ' + escapeHtml(String(item.recorded_at || "")) + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No platform versions recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The platform version register could not be loaded.";
+  }
+};
+$("#platform-version-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#platform-version-notice");
+  button.disabled = true;
+  try {
+    await api("/api/platform-versions", { method: "POST", body: JSON.stringify({ component_key: data.component_key, version_ref: data.version_ref, status: data.status, notes: data.notes }) });
+    form.reset();
+    notice.hidden = true;
+    await loadPlatformVersions();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The platform version record could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#platform-version-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-platform-version-status]");
+  const historyButton = event.target.closest("[data-platform-version-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#platform-version-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/platform-versions/" + encodeURIComponent(button.dataset.platformVersionId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.platformVersionStatus }) });
+      await loadPlatformVersions();
+    } else {
+      const data = await api("/api/platform-versions/" + encodeURIComponent(button.dataset.platformVersionHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Version history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this version.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The platform version could not be updated.";
     button.disabled = false;
   }
 });

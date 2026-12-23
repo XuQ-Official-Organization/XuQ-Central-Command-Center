@@ -122,6 +122,8 @@ import { createContextualHelpEntry, listContextualHelpEntries, listContextualHel
 import type { ContextualHelpStatus } from "./operations/contextual-help-service";
 import { createWebhookEndpoint, listWebhookEndpoints, listWebhookEndpointEvents, updateWebhookEndpointStatus } from "./operations/webhook-endpoint-service";
 import type { WebhookEndpointStatus } from "./operations/webhook-endpoint-service";
+import { createPlatformVersionRecord, listPlatformVersions, listPlatformVersionEvents, updatePlatformVersionStatus } from "./operations/platform-version-service";
+import type { PlatformVersionStatus } from "./operations/platform-version-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -5008,6 +5010,72 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         webhook_update_conflict: "The webhook endpoint changed in another request. Refresh and try again."
       };
       return json({ error: messages[code] ?? "The webhook endpoint could not be updated." }, code === "webhook_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Platform Version Management (capability #223): owner-scoped register of
+  // platform component versions with status lifecycle (current/previous/
+  // deprecated). Recording a new current version demotes the prior current
+  // in the same batch — register bookkeeping only. Automated upgrades,
+  // rollouts or deployments remain owner-gated; nothing here upgrades,
+  // deploys or executes anything. Mutations are operator-and-above per the
+  // shared workspace route policy.
+  if (path === "/api/platform-versions" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as PlatformVersionStatus | null;
+    try {
+      return json(await listPlatformVersions(env, ownerId, {
+        status: statusParam,
+        componentKey: url.searchParams.get("component_key"),
+        limit: Number(url.searchParams.get("limit") ?? 50)
+      }));
+    } catch {
+      return json({ error: "The platform version register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/platform-versions" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid platform version record is required." }, 400);
+    try {
+      const record = await createPlatformVersionRecord(env, ownerId, actorSubject, {
+        componentKey: cleanText(body.component_key, 61),
+        versionRef: cleanText(body.version_ref, 81),
+        status: (cleanText(body.status, 10) || "current") as PlatformVersionStatus,
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ record }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        platform_version_component_invalid: "A component key of 1–60 characters is required.",
+        platform_version_ref_invalid: "A version reference of 1–80 characters is required.",
+        platform_version_status_invalid: "Choose a supported version status.",
+        platform_version_notes_invalid: "The notes must be 500 characters or fewer."
+      };
+      return json({ error: messages[code] ?? "The platform version record could not be recorded." }, 400);
+    }
+  }
+  const platformVersionEventsMatch = path.match(/^\/api\/platform-versions\/([\w-]+)\/events$/);
+  if (platformVersionEventsMatch && request.method === "GET") {
+    const events = await listPlatformVersionEvents(env, ownerId, platformVersionEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const platformVersionMatch = path.match(/^\/api\/platform-versions\/([\w-]+)$/);
+  if (platformVersionMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const record = await updatePlatformVersionStatus(env, ownerId, actorSubject, platformVersionMatch[1]!, {
+        status: cleanText(body.status, 10) as PlatformVersionStatus
+      });
+      if (!record) return json({ error: "Platform version record not found." }, 404);
+      return json({ record });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        platform_version_status_invalid: "Choose a supported version status.",
+        platform_version_update_conflict: "The platform version changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The platform version could not be updated." }, code === "platform_version_update_conflict" ? 409 : 400);
     }
   }
 
