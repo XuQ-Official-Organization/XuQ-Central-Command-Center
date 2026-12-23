@@ -42,8 +42,8 @@ const webManifest = JSON.stringify({
   display: "standalone",
   display_override: ["standalone", "minimal-ui"],
   orientation: "any",
-  background_color: "#0b0e12",
-  theme_color: "#080b12",
+  background_color: "#05070f",
+  theme_color: "#05070f",
   icons: [{ src: "/icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any maskable" }]
 });
 
