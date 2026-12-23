@@ -1083,3 +1083,13 @@ All 224 capabilities: implemented (83 migrations), unit+integration tested (914/
 ### Evidence stack (final)
 
 224/224 capabilities implemented · 914/914 tests (node+bun, also from clean bundle checkout) · typecheck clean · citation audit 224/224 · 83-migration chain · per-slice runtime probes · consolidated sweep 77/77 · security-boundary probes 11/11 · Phase 3 block browser smoke 57/57 · full-view browser sweep 43/43. Only owner-gated production actions remain.
+
+## Production release execution (2026-12-23, Owner-authorized)
+
+Owner directive: "Ikaw na bahala mag Production Release" + confirmation that Cloudflare access exists (elianssotero11@gmail.com has access to everything; credentials at `~/.config/opencode/.cloudflare_api_key`).
+
+- **Step 1 ✅** Branch `integration/eo004-verification-rebase` pushed (83 commits).
+- **Step 2 ✅** PR #183 created and merged into main (`c0dac85c`); CI + Production build + Repository Security workflows green on main. Release-status docs PR #184 merged (`174b11e9`).
+- **Step 3 ✅** Production D1 (`8d5cead5-8016-4aa5-94de-b2d0ec0a75cd`, Xuq.official account) migrated 0033 → **0083** via Cloudflare MCP D1 tools: all 50 pending additive migrations applied sequentially + recorded in `d1_migrations`; wrangler `--remote` confirms "No migrations to apply!"; new tables spot-checked present in production.
+- **Step 4 ✅** Worker deployed: `npm run deploy` with the Owner's API key → https://xuq-central-command-center.xuq-official.workers.dev, Version `981b4859-8538-43c3-bed7-23c6542efd3a`, cron `17 0 * * *`, bindings resolved. Post-deploy probe: hostname live, correctly gated by Cloudflare Access (302 → Access login, auth_status NONE).
+- **Step 5 ⏳** Authenticated owner acceptance requires the Owner's Cloudflare Access browser login (identity/OTP — not performable by the agent). Live AI provider credentials also outstanding. Matrix rows remain **Partial** until that acceptance evidence exists — no row was marked Verified without it.
