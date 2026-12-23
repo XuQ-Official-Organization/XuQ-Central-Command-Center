@@ -7,7 +7,7 @@
 
 **Previous verified code head:** `cfbc029e34d7890ab83cbc4af27e31d0a5a820b2`
 
-**Current candidate:** includes additional chart-label and coarse-pointer safe-area regression tests; exact-head CI is pending.
+**Current verified candidate head:** `50ec77daa4957187c634080b03234757ec2a1556`
 
 ## Verified source-level baseline
 
@@ -44,8 +44,10 @@ Candidate change:
 
 ## Remaining acceptance work
 
-- [x] Previous code head CI typecheck and test run passed: 919/919 tests, 0 failures.
-- [ ] Run exact-head CI for the additional chart and coarse-pointer regression tests.
+- [x] Exact-head CI typecheck and test run passed: 921/921 tests, 0 failures.
+- [x] Browser JavaScript syntax and formatting/whitespace checks passed.
+- [x] Repository security, full-history secret scan, and dependency audit passed.
+- [x] Cloudflare Worker dry-run build and build artifact upload passed; no deployment occurred.
 - [x] Browser JavaScript syntax and formatting/whitespace checks passed.
 - [x] Repository security, secret scanning, and dependency audit passed.
 - [x] Cloudflare Worker dry-run build and build artifact upload passed; no deployment occurred.
