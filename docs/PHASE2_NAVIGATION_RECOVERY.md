@@ -21,7 +21,8 @@ The normal initialized router separately includes Notifications; this finding do
 
 ## Remaining validation
 
-- [ ] Run exact-head `npm test` and `npm run typecheck` in CI.
+- [x] Exact-head CI passed on `daecdbce42db5eba96fdf0001ca5789d4be51058`: 917/917 tests, 0 failures; typecheck passed.
+- [x] Repository security, full-history secret scan, dependency audit, and no-deployment Worker build passed.
 - [ ] Exercise normal and fallback navigation in an authenticated browser session.
 - [ ] Verify every module view and its loading/error/empty states.
 - [ ] Confirm no route behavior changed outside the frontend recovery path.
