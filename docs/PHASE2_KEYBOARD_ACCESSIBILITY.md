@@ -5,7 +5,9 @@
 **Branch:** `frontend/phase2-keyboard-accessibility`  
 **Scope:** Frontend only.
 
-**Latest verified candidate head:** `cfbc029e34d7890ab83cbc4af27e31d0a5a820b2`
+**Previous verified code head:** `cfbc029e34d7890ab83cbc4af27e31d0a5a820b2`
+
+**Current candidate:** includes additional chart-label and coarse-pointer safe-area regression tests; exact-head CI is pending.
 
 ## Verified source-level baseline
 
@@ -16,6 +18,8 @@
 - 204 static buttons were inspected; no unnamed static button was detected by the source heuristic.
 - Reduced-motion CSS and focus-visible styling are present.
 - All 9 native dialogs have a valid `aria-labelledby` heading target; close controls have accessible names (icon close buttons use `aria-label`, secondary close buttons use visible “Cancel” text).
+- All 5 dynamically rendered analytics chart SVG templates use `role="img"` and reference both a `<title>` and `<desc>` through `aria-labelledby`.
+- Coarse-pointer CSS provides a 48px mobile navigation target, safe-area-aware main-content padding, and a bounded, scroll-contained mobile modules dialog.
 - Android/touch-first navigation has a 48px minimum height, and the mobile module dialog accounts for safe-area insets.
 - These are source inspections only, not authenticated browser or assistive-technology acceptance.
 
@@ -28,7 +32,7 @@ Candidate change:
 - Add a stable `main-content` target with `tabindex="-1"`.
 - Style the focused link with the Aurora glass surface and visible focus outline.
 - Disable the link transition under `prefers-reduced-motion: reduce`.
-- Add regression tests for the skip link, target, reduced-motion behavior, existing 48px touch navigation, all 9 dialog accessible names/close controls, and keyboard focus indicators.
+- Add regression tests for the skip link, target, reduced-motion behavior, existing 48px touch navigation, all 9 dialog accessible names/close controls, keyboard focus indicators, all 5 chart title/description references, and coarse-pointer safe-area rules.
 
 ## Changed files
 
@@ -40,7 +44,8 @@ Candidate change:
 
 ## Remaining acceptance work
 
-- [x] Exact-head CI typecheck and test run passed: 919/919 tests, 0 failures.
+- [x] Previous code head CI typecheck and test run passed: 919/919 tests, 0 failures.
+- [ ] Run exact-head CI for the additional chart and coarse-pointer regression tests.
 - [x] Browser JavaScript syntax and formatting/whitespace checks passed.
 - [x] Repository security, secret scanning, and dependency audit passed.
 - [x] Cloudflare Worker dry-run build and build artifact upload passed; no deployment occurred.
