@@ -2531,6 +2531,7 @@ const loadAdmin = async () => {
   loadRetentionPolicies();
   loadRecoveryPlans();
   loadBusinessContinuityPlans();
+  loadCriticalResourcePriorities();
   const notice = $("#admin-notice");
   try {
     const result = await api("/api/admin");
@@ -6121,6 +6122,72 @@ $("#business-continuity-list").addEventListener("click", async (event) => {
   } catch (error) {
     notice.hidden = false;
     notice.textContent = error.message || "The business continuity plan could not be updated.";
+    button.disabled = false;
+  }
+});
+const CRITICAL_RESOURCE_ACTIONS = {
+  draft: [["active", "Activate"], ["retired", "Retire"]],
+  active: [["retired", "Retire"]],
+  retired: [["draft", "Reopen as draft"]]
+};
+const loadCriticalResourcePriorities = async () => {
+  const notice = $("#critical-resource-priority-notice"); const list = $("#critical-resource-priority-list"); const summary = $("#critical-resource-priority-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/critical-resource-priorities?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.priorities) ? data.priorities : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No critical resource priorities registered yet. Add the first priority above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' priorit' + (counts.total === 1 ? "y" : "ies") + '</strong><small>draft ' + (counts.by_status.draft || 0) + ' · active ' + (counts.by_status.active || 0) + ' · retired ' + (counts.by_status.retired || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "draft");
+      const actions = (CRITICAL_RESOURCE_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-critical-resource-status="' + escapeHtml(next) + '" data-critical-resource-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-critical-resource-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>Tier ' + escapeHtml(String(item.priority_tier || "")) + ' · ' + escapeHtml(String(item.resource_label || "")) + '</strong><small>' + escapeHtml(status) + (item.resource_name ? ' · resource: ' + escapeHtml(String(item.resource_name)) : (item.resource_id ? ' · resource: ' + escapeHtml(String(item.resource_id)) : ' · unlinked')) + (item.criticality_rationale ? ' · ' + escapeHtml(String(item.criticality_rationale)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No critical resource priorities registered yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The critical resource priority register could not be loaded.";
+  }
+};
+$("#critical-resource-priority-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#critical-resource-priority-notice");
+  button.disabled = true;
+  try {
+    await api("/api/critical-resource-priorities", { method: "POST", body: JSON.stringify({ resource_label: data.resource_label, resource_id: data.resource_id, priority_tier: data.priority_tier, criticality_rationale: data.criticality_rationale }) });
+    form.reset();
+    notice.hidden = true;
+    await loadCriticalResourcePriorities();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The priority entry could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#critical-resource-priority-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-critical-resource-status]");
+  const historyButton = event.target.closest("[data-critical-resource-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#critical-resource-priority-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/critical-resource-priorities/" + encodeURIComponent(button.dataset.criticalResourceId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.criticalResourceStatus }) });
+      await loadCriticalResourcePriorities();
+    } else {
+      const data = await api("/api/critical-resource-priorities/" + encodeURIComponent(button.dataset.criticalResourceHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Priority history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this priority.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The priority entry could not be updated.";
     button.disabled = false;
   }
 });

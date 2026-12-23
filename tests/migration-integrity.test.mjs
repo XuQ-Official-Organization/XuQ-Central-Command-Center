@@ -9,7 +9,7 @@ test("all ordered D1 migrations execute against a fresh SQLite database", async 
     .filter((name) => /^\d{4}_[a-z0-9_]+\.sql$/.test(name))
     .sort();
 
-  assert.equal(names.length, 76, "migration sequence should include all 76 checked-in migrations");
+  assert.equal(names.length, 77, "migration sequence should include all 77 checked-in migrations");
   assert.deepEqual(names, names.map((name, index) => {
     const expected = String(index + 1).padStart(4, "0");
     assert.equal(name.slice(0, 4), expected, "migration numbering must be contiguous");

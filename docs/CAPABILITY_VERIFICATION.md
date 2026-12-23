@@ -960,3 +960,13 @@ Matrix row #127 was already **Partial** (provider credential lifecycle APIs with
 - **Tests**: `tests/business-continuity.test.mjs` (6 tests); suite **872/872** node+bun, typecheck clean, citation audit 224/224.
 - **Runtime**: create 201 → duplicate key 409 → PATCH approved 200 → invalid status 400; events `created` + `status_changed` in order.
 - **Matrix**: row #199 filled; counts synced to **217 Partial / 7 Unverified**.
+
+### #200 Critical Resource Prioritization — COMPLETE vertical slice (2026-12-23)
+
+- **Migration 0077**: owner-scoped `critical_resource_priorities` (priority_tier CHECK 1–5, unique per-owner label, optional owner-match resource_inventory FK with SET NULL, status CHECK draft/active/retired, identity-immutable trigger) + append-only `critical_resource_priority_events`; full 77-migration chain validated.
+- **Service**: validated creation (label/tier/rationale bounds, optional owner-checked resource linkage, duplicate rejection), owner-scoped register ordered by tier with status counts and owner-scoped resource-name join, CAS lifecycle transitions with idempotent same-status no-ops, bounded event history. Automated re-prioritization remains owner-gated — nothing reorders, scales or protects anything automatically.
+- **Routes**: `GET/POST /api/critical-resource-priorities`, `PATCH /:id`, `GET /:id/events`; mutations operator-and-above per route policy.
+- **UI**: Critical resource priorities block in the Administration section (priority form + register with lifecycle actions + history view), escaped rendering, bundle parity, browser syntax checked.
+- **Tests**: `tests/critical-resource-prioritization.test.mjs` (6 tests); suite **878/878** node+bun, typecheck clean, citation audit 224/224. Two `firstRows` consumption-order corrections applied before the run (duplicate check consumes a row before the re-read).
+- **Runtime**: create 201 → duplicate label 409 → tier 9 rejected 400 → PATCH active 200; events `created` + `status_changed` in order; register confirms tier ordering.
+- **Matrix**: row #200 filled; counts synced to **218 Partial / 6 Unverified**.

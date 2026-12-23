@@ -1545,6 +1545,20 @@
           <div id="business-continuity-summary" class="integration-summary"></div>
           <div id="business-continuity-list" class="integration-list"></div>
         </section>
+        <section class="integration-block" aria-labelledby="critical-resource-priorities-title">
+          <div class="integration-block-heading"><div><h3 id="critical-resource-priorities-title">Critical resource priorities</h3><p>Rank critical resources and functions by priority tier (1 = most critical) with a criticality rationale, optionally linked to inventory resources. Automated re-prioritization remains owner-gated; nothing reorders, scales or protects anything automatically.</p></div></div>
+          <form id="critical-resource-priority-form" class="agent-governance-form">
+            <h4>Add priority</h4>
+            <label>Resource label<input name="resource_label" maxlength="120" required placeholder="e.g. D1 scratch database"></label>
+            <label>Resource (optional)<input name="resource_id" maxlength="255" placeholder="Resource inventory id"></label>
+            <label>Priority tier<select name="priority_tier"><option value="1" selected>1 — most critical</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5 — least critical</option></select></label>
+            <label>Criticality rationale<input name="criticality_rationale" maxlength="500" placeholder="Why this is critical"></label>
+            <button class="secondary-button" type="submit">Add priority</button>
+          </form>
+          <p id="critical-resource-priority-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="critical-resource-priority-summary" class="integration-summary"></div>
+          <div id="critical-resource-priority-list" class="integration-list"></div>
+        </section>
       </section>
 </main>
   </div>

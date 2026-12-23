@@ -110,6 +110,8 @@ import { createRecoveryPlan, listRecoveryPlans, listRecoveryPlanEvents, updateRe
 import type { RecoveryPlanStatus } from "./operations/recovery-plan-service";
 import { createBusinessContinuityPlan, listBusinessContinuityPlans, listBusinessContinuityEvents, updateBusinessContinuityStatus } from "./operations/business-continuity-service";
 import type { BusinessContinuityStatus } from "./operations/business-continuity-service";
+import { createCriticalResourcePriority, listCriticalResourcePriorities, listCriticalResourcePriorityEvents, updateCriticalResourcePriorityStatus } from "./operations/critical-resource-priority-service";
+import type { CriticalResourcePriorityStatus } from "./operations/critical-resource-priority-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -4610,6 +4612,68 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         business_continuity_update_conflict: "The business continuity plan changed in another request. Refresh and try again."
       };
       return json({ error: messages[code] ?? "The business continuity plan could not be updated." }, code === "business_continuity_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Critical Resource Prioritization (capability #200): owner-scoped register
+  // ranking critical resources and functions by priority tier (1 = most
+  // critical) with a criticality rationale. Automated re-prioritization
+  // remains owner-gated; nothing reorders, scales or protects anything
+  // automatically. Mutations are operator-and-above per the shared workspace
+  // route policy.
+  if (path === "/api/critical-resource-priorities" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as CriticalResourcePriorityStatus | null;
+    try {
+      return json(await listCriticalResourcePriorities(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The critical resource priority register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/critical-resource-priorities" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid priority entry is required." }, 400);
+    try {
+      const priority = await createCriticalResourcePriority(env, ownerId, actorSubject, {
+        resourceLabel: cleanText(body.resource_label, 121),
+        resourceId: cleanText(body.resource_id, 256) || null,
+        priorityTier: Number(body.priority_tier),
+        criticalityRationale: cleanText(body.criticality_rationale, 501)
+      });
+      return json({ priority }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        critical_resource_label_invalid: "A resource label of 1–120 characters is required.",
+        critical_resource_tier_invalid: "The priority tier must be an integer from 1 (most critical) to 5.",
+        critical_resource_rationale_invalid: "The criticality rationale must be 500 characters or fewer.",
+        critical_resource_resource_not_found: "The referenced resource was not found in your inventory.",
+        critical_resource_duplicate: "An entry with this label already exists."
+      };
+      return json({ error: messages[code] ?? "The priority entry could not be recorded." }, code === "critical_resource_duplicate" ? 409 : 400);
+    }
+  }
+  const criticalResourcePriorityEventsMatch = path.match(/^\/api\/critical-resource-priorities\/([\w-]+)\/events$/);
+  if (criticalResourcePriorityEventsMatch && request.method === "GET") {
+    const events = await listCriticalResourcePriorityEvents(env, ownerId, criticalResourcePriorityEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const criticalResourcePriorityMatch = path.match(/^\/api\/critical-resource-priorities\/([\w-]+)$/);
+  if (criticalResourcePriorityMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const priority = await updateCriticalResourcePriorityStatus(env, ownerId, actorSubject, criticalResourcePriorityMatch[1]!, {
+        status: cleanText(body.status, 8) as CriticalResourcePriorityStatus
+      });
+      if (!priority) return json({ error: "Priority entry not found." }, 404);
+      return json({ priority });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        critical_resource_status_invalid: "Choose a supported priority status.",
+        critical_resource_update_conflict: "The priority entry changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The priority entry could not be updated." }, code === "critical_resource_update_conflict" ? 409 : 400);
     }
   }
 
