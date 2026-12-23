@@ -49,3 +49,26 @@ test("interactive controls retain a visible keyboard focus indicator", () => {
   assert.match(css, /button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible\s*\{[^}]*outline:\s*2px/s);
   assert.match(css, /\.mobile-module-link:focus-visible,\.mobile-nav-item:focus-visible\s*\{[^}]*outline:\s*2px/s);
 });
+
+test("analytics chart SVG templates expose accessible titles and descriptions", async () => {
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  const charts = [...app.matchAll(/<svg\b([^>]*)>/gi)];
+  assert.equal(charts.length, 5, "all five dynamic analytics chart templates must be covered");
+  for (const [, attributes] of charts) {
+    assert.match(attributes, /\brole=["']img["']/);
+    const labelledBy = attributes.match(/\baria-labelledby=["']([^"']+)["']/)?.[1];
+    assert.ok(labelledBy, "each chart must reference accessible title and description elements");
+    const [titleId, descriptionId] = labelledBy.split(/\s+/);
+    assert.ok(titleId && descriptionId, "each chart must reference both a title and a description");
+    assert.match(app, new RegExp("<title id=\"" + titleId + "\">"));
+    assert.match(app, new RegExp("<desc id=\"" + descriptionId + "\">"));
+  }
+});
+
+test("coarse-pointer layouts preserve mobile navigation and dialog safe areas", () => {
+  assert.match(css, /@media\s*\(max-width:\s*900px\)\s*,\s*\(pointer:\s*coarse\)/);
+  assert.match(css, /\.mobile-nav-item\s*\{[^}]*min-height:\s*48px/s);
+  assert.match(css, /\.main-content\s*\{[^}]*calc\(100px\s*\+\s*env\(safe-area-inset-bottom\)\)/s);
+  assert.match(css, /\.mobile-more-dialog\s*\{[^}]*max-height:\s*min\(84dvh,\s*760px\)/s);
+  assert.match(css, /\.mobile-more-dialog\s*\{[^}]*overscroll-behavior:\s*contain/s);
+});
