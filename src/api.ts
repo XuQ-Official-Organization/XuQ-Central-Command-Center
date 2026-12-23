@@ -118,6 +118,8 @@ import { createExecutionBudget, listExecutionBudgets, listExecutionBudgetEvents,
 import type { ExecutionBudgetStatus, ExecutionBudgetPeriod } from "./operations/execution-budget-service";
 import { createDashboardWidget, listDashboardWidgets, listDashboardWidgetEvents, updateDashboardWidgetStatus } from "./operations/dashboard-widget-service";
 import type { DashboardWidgetStatus } from "./operations/dashboard-widget-service";
+import { createContextualHelpEntry, listContextualHelpEntries, listContextualHelpEvents, updateContextualHelpStatus } from "./operations/contextual-help-service";
+import type { ContextualHelpStatus } from "./operations/contextual-help-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -4875,6 +4877,72 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         dashboard_widget_update_conflict: "The dashboard widget changed in another request. Refresh and try again."
       };
       return json({ error: messages[code] ?? "The dashboard widget could not be updated." }, code === "dashboard_widget_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Contextual Help and Documentation (capability #213): owner-scoped register
+  // of operator-authored help and documentation entries scoped to a view,
+  // with draft/published/archived lifecycle. Nothing here generates, infers
+  // or auto-populates help content; automated content generation remains
+  // owner-gated. Mutations are operator-and-above per the shared workspace
+  // route policy.
+  if (path === "/api/contextual-help" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as ContextualHelpStatus | null;
+    try {
+      return json(await listContextualHelpEntries(env, ownerId, {
+        status: statusParam,
+        viewScope: url.searchParams.get("view_scope"),
+        limit: Number(url.searchParams.get("limit") ?? 50)
+      }));
+    } catch {
+      return json({ error: "The contextual help register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/contextual-help" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid help entry is required." }, 400);
+    try {
+      const entry = await createContextualHelpEntry(env, ownerId, actorSubject, {
+        entryKey: cleanText(body.entry_key, 61),
+        viewScope: cleanText(body.view_scope, 41),
+        title: cleanText(body.title, 161),
+        body: cleanText(body.body, 4001)
+      });
+      return json({ entry }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        contextual_help_key_invalid: "An entry key of 1–60 characters is required.",
+        contextual_help_scope_invalid: "A view scope of 1–40 characters is required.",
+        contextual_help_title_invalid: "A title of 1–160 characters is required.",
+        contextual_help_body_invalid: "The body must be 4000 characters or fewer.",
+        contextual_help_duplicate: "An entry with this key already exists."
+      };
+      return json({ error: messages[code] ?? "The help entry could not be recorded." }, code === "contextual_help_duplicate" ? 409 : 400);
+    }
+  }
+  const contextualHelpEventsMatch = path.match(/^\/api\/contextual-help\/([\w-]+)\/events$/);
+  if (contextualHelpEventsMatch && request.method === "GET") {
+    const events = await listContextualHelpEvents(env, ownerId, contextualHelpEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const contextualHelpMatch = path.match(/^\/api\/contextual-help\/([\w-]+)$/);
+  if (contextualHelpMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const entry = await updateContextualHelpStatus(env, ownerId, actorSubject, contextualHelpMatch[1]!, {
+        status: cleanText(body.status, 10) as ContextualHelpStatus
+      });
+      if (!entry) return json({ error: "Help entry not found." }, 404);
+      return json({ entry });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        contextual_help_status_invalid: "Choose a supported entry status.",
+        contextual_help_update_conflict: "The help entry changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The help entry could not be updated." }, code === "contextual_help_update_conflict" ? 409 : 400);
     }
   }
 

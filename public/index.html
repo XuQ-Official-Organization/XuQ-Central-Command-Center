@@ -1603,6 +1603,20 @@
           <div id="dashboard-widget-summary" class="integration-summary"></div>
           <div id="dashboard-widget-list" class="integration-list"></div>
         </section>
+        <section class="integration-block" aria-labelledby="contextual-help-title">
+          <div class="integration-block-heading"><div><h3 id="contextual-help-title">Contextual help</h3><p>Write help and documentation entries scoped to a view, with draft/published/archived lifecycle. Entries are written by operators; nothing here generates, infers or auto-populates help content. Automated content generation remains owner-gated.</p></div></div>
+          <form id="contextual-help-form" class="agent-governance-form">
+            <h4>Write entry</h4>
+            <label>Entry key<input name="entry_key" maxlength="60" required placeholder="e.g. tasks Getting started"></label>
+            <label>View scope<input name="view_scope" maxlength="40" required placeholder="e.g. tasks, monitoring"></label>
+            <label>Title<input name="title" maxlength="160" required placeholder="Entry title"></label>
+            <label>Body<textarea name="body" rows="3" maxlength="4000" placeholder="Help content (4000 characters or fewer)"></textarea></label>
+            <button class="secondary-button" type="submit">Write entry</button>
+          </form>
+          <p id="contextual-help-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="contextual-help-summary" class="integration-summary"></div>
+          <div id="contextual-help-list" class="integration-list"></div>
+        </section>
       </section>
 </main>
   </div>

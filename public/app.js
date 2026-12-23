@@ -2535,6 +2535,7 @@ const loadAdmin = async () => {
   loadCriticalResourcePriorities();
   loadIncidentRecoveryCoordination();
   loadDashboardWidgets();
+  loadContextualHelp();
   const notice = $("#admin-notice");
   try {
     const result = await api("/api/admin");
@@ -6390,6 +6391,73 @@ $("#dashboard-widget-list").addEventListener("click", async (event) => {
   } catch (error) {
     notice.hidden = false;
     notice.textContent = error.message || "The dashboard widget could not be updated.";
+    button.disabled = false;
+  }
+});
+const CONTEXTUAL_HELP_ACTIONS = {
+  draft: [["published", "Publish"], ["archived", "Archive"]],
+  published: [["archived", "Archive"], ["draft", "Unpublish"]],
+  archived: [["draft", "Reopen as draft"]]
+};
+const loadContextualHelp = async () => {
+  const notice = $("#contextual-help-notice"); const list = $("#contextual-help-list"); const summary = $("#contextual-help-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/contextual-help?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.entries) ? data.entries : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No help entries written yet. Write the first entry above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' entr' + (counts.total === 1 ? "y" : "ies") + '</strong><small>draft ' + (counts.by_status.draft || 0) + ' · published ' + (counts.by_status.published || 0) + ' · archived ' + (counts.by_status.archived || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "draft");
+      const actions = (CONTEXTUAL_HELP_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-contextual-help-status="' + escapeHtml(next) + '" data-contextual-help-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-contextual-help-history="' + id + '">History</button>';
+      const bodyPreview = String(item.body || "");
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.title || "")) + '</strong><small>' + escapeHtml(status) + ' · scope: ' + escapeHtml(String(item.view_scope || "")) + ' · ' + escapeHtml(String(item.entry_key || "")) + (bodyPreview ? ' · ' + escapeHtml(bodyPreview.slice(0, 160)) + (bodyPreview.length > 160 ? "…" : "") : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No help entries written yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The contextual help register could not be loaded.";
+  }
+};
+$("#contextual-help-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#contextual-help-notice");
+  button.disabled = true;
+  try {
+    await api("/api/contextual-help", { method: "POST", body: JSON.stringify({ entry_key: data.entry_key, view_scope: data.view_scope, title: data.title, body: data.body }) });
+    form.reset();
+    notice.hidden = true;
+    await loadContextualHelp();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The help entry could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#contextual-help-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-contextual-help-status]");
+  const historyButton = event.target.closest("[data-contextual-help-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#contextual-help-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/contextual-help/" + encodeURIComponent(button.dataset.contextualHelpId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.contextualHelpStatus }) });
+      await loadContextualHelp();
+    } else {
+      const data = await api("/api/contextual-help/" + encodeURIComponent(button.dataset.contextualHelpHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Entry history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this entry.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The help entry could not be updated.";
     button.disabled = false;
   }
 });

@@ -202,6 +202,8 @@ const routeCases = [
   ["PATCH", "/api/execution-budgets/bud-1", "operator"],
   ["POST", "/api/dashboard-widgets", "operator"],
   ["PATCH", "/api/dashboard-widgets/wid-1", "operator"],
+  ["POST", "/api/contextual-help", "operator"],
+  ["PATCH", "/api/contextual-help/help-1", "operator"],
 ];
 
 test("viewers can read but cannot mutate workspace data", async () => {

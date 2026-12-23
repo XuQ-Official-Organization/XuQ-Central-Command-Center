@@ -1001,3 +1001,14 @@ Matrix row #127 was already **Partial** (provider credential lifecycle APIs with
 - **Tests**: `tests/customizable-dashboard.test.mjs` (6 tests); suite **896/896** node+bun, typecheck clean, citation audit 224/224. One test-side bind-index correction (literal status placeholder shifts config_json to index 6) caught and fixed before commit.
 - **Runtime**: create 201 → duplicate key 409 → invalid config JSON 400 → PATCH hidden 200; events `created` + `status_changed` in order; config `{"limit": 10}` preserved.
 - **Matrix**: row #205 filled; counts synced to **221 Partial / 3 Unverified** (#213, #219, #223).
+
+### #213 Contextual Help and Documentation — COMPLETE vertical slice (2026-12-23)
+
+- **Migration 0081**: owner-scoped `contextual_help_entries` (entry_key unique per owner, view_scope bounds, body ≤ 4000, status CHECK draft/published/archived, identity-immutable trigger) + append-only `contextual_help_events`; full 81-migration chain validated.
+- **Service**: validated creation with duplicate rejection, owner-scoped register with status counts and view-scope filter, CAS lifecycle transitions with idempotent same-status no-ops, bounded event history. Operator-authored content only — nothing generates, infers or auto-populates help content (asserted in tests); automated content generation remains owner-gated.
+- **Routes**: `GET/POST /api/contextual-help`, `PATCH /:id`, `GET /:id/events`; mutations operator-and-above per route policy.
+- **UI**: Contextual help block in the Administration section (entry form + register with lifecycle actions + history view + body preview), escaped rendering, bundle parity, browser syntax checked.
+- **Implementation defect caught and fixed**: the events function's return type was missing one `>` (`Promise<Array<Record<string, unknown>>` vs `>>>`) — a TS1005 parse error the typecheck surfaced before any test ran; fixed by byte-level comparison against the working sibling service.
+- **Tests**: `tests/contextual-help.test.mjs` (6 tests); suite **902/902** node+bun, typecheck clean, citation audit 224/224.
+- **Runtime**: create 201 → duplicate key 409 → PATCH published 200 → invalid status 400; events `created` + `status_changed` in order; scope+status filter returns the entry with body preserved.
+- **Matrix**: row #213 filled; counts synced to **222 Partial / 2 Unverified** (#219, #223). Per-view inline help rendering recorded as future work.
