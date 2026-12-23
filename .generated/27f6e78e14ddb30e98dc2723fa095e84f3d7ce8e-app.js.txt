@@ -1531,7 +1531,7 @@ const analyticsGroups = [
   ["Provider connections", "connectionsByProvider", "provider_key"],
   ["Discovered resources", "resourcesByProvider", "provider_key"]
 ];
-const analyticsChartPalette = ["#c9f06a", "#79b8ff", "#e6a66a", "#c29bff", "#78d5c2", "#f08e9a"];
+const analyticsChartPalette = ["#5eead4", "#60a5fa", "#a78bfa", "#f0abfc", "#fbbf24", "#fb7185"];
 const renderAnalyticsCharts = (analytics, snapshots, targets = {}) => {
   const statusRows = (analytics?.tasksByStatus || []).map((row) => ({
     label: String(row.status || "unknown").replaceAll("_", " "),
@@ -3437,10 +3437,16 @@ mobileMoreToggle.addEventListener("click", () => {
 $("#mobile-more-close").addEventListener("click", closeMobileMore);
 mobileMoreDialog.querySelectorAll("[data-view]").forEach((button) => button.addEventListener("click", closeMobileMore));
 mobileMoreDialog.addEventListener("close", () => mobileMoreToggle.setAttribute("aria-expanded", "false"));
+const syncThemeColor = () => {
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", document.body.classList.contains("light") ? "#eef1fb" : "#05070f");
+};
 $("#theme-toggle").addEventListener("click", () => {
   document.body.classList.toggle("light");
   localStorage.setItem("xuq-central-command-center-theme", document.body.classList.contains("light")?"light":"dark");
+  syncThemeColor();
 });
+syncThemeColor();
 if (readMigratedPreference("theme") === "light") document.body.classList.add("light");
 const now = new Date();
 $("#year").textContent = now.getFullYear();
@@ -7621,4 +7627,29 @@ $("#knowledge-graph").addEventListener("click", async (event) => {
     button.disabled = false;
   }
 });
+
+/* Aurora Glass: pointer-reactive light over the aurora field. */
+(() => {
+  const root = document.documentElement;
+  const backdrop = document.querySelector(".aurora-backdrop");
+  if (!backdrop) return;
+  const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const finePointer = window.matchMedia && window.matchMedia("(pointer: fine)").matches;
+  if (reduceMotion || !finePointer) return;
+  let frame = 0;
+  let nextX = 70;
+  let nextY = 20;
+  const paint = () => {
+    frame = 0;
+    root.style.setProperty("--pointer-x", nextX + "%");
+    root.style.setProperty("--pointer-y", nextY + "%");
+    root.style.setProperty("--pointer-o", "1");
+  };
+  window.addEventListener("pointermove", (event) => {
+    nextX = Math.round((event.clientX / window.innerWidth) * 100);
+    nextY = Math.round((event.clientY / window.innerHeight) * 100);
+    if (!frame) frame = window.requestAnimationFrame(paint);
+  }, { passive: true });
+  document.addEventListener("pointerleave", () => root.style.setProperty("--pointer-o", "0"));
+})();
 

@@ -18089,11 +18089,11 @@ function authorizeWorkspaceRoute(method, path, role) {
 __name(authorizeWorkspaceRoute, "authorizeWorkspaceRoute");
 
 // src/index.ts
-import indexHtml from "./a7db47ad2753070300035d4e7288335add6ffa8d-index.html";
+import indexHtml from "./4dd51a48c16fbfa0e38409dc3e03ab826c4949be-index.html";
 import invitationHtml from "./7f62181a95133290350618ac47755da131ae01b7-invitation.html";
 import invitationJs from "./b37b0b70559efaf6a4ba7b869258d40bf379736c-invitation.js.txt";
-import appJs from "./6552d78e96b423d02cb89619486cd8997a28fc75-app.js.txt";
-import stylesCss from "./1a29827ce8970192c75093a92b21f39893a055dc-styles.css.txt";
+import appJs from "./27f6e78e14ddb30e98dc2723fa095e84f3d7ce8e-app.js.txt";
+import stylesCss from "./d2080da83e67d01b1f789d9b72593d54f78f9b47-styles.css.txt";
 import serviceWorker from "./329f05688b0504943f63baa16a24a5ad6fd93a2c-sw.js.txt";
 var securityHeaders = {
   "X-Content-Type-Options": "nosniff",
@@ -18112,8 +18112,8 @@ var webManifest = JSON.stringify({
   display: "standalone",
   display_override: ["standalone", "minimal-ui"],
   orientation: "any",
-  background_color: "#0b0e12",
-  theme_color: "#080b12",
+  background_color: "#05070f",
+  theme_color: "#05070f",
   icons: [{ src: "/icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any maskable" }]
 });
 var appIcon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0b0e12"/><path d="M118 112h88l188 288h-88zM394 112h-88L118 400h88z" fill="#c9f06a"/></svg>';
