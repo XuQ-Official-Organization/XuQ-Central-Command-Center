@@ -21,3 +21,28 @@ test("skip navigation is visible on keyboard focus and respects reduced motion",
 test("touch-first navigation retains a minimum 48px target height", () => {
   assert.match(css, /\.mobile-nav-item\s*\{[^}]*min-height:\s*48px/s);
 });
+
+test("every native dialog has a valid accessible heading and named close controls", () => {
+  const dialogs = [...html.matchAll(/<dialog\\b([^>]*)>([\\s\\S]*?)<\\/dialog>/gi)];
+  assert.equal(dialogs.length, 9, "all nine workspace dialogs must be covered");
+  for (const [, attributes, content] of dialogs) {
+    const id = attributes.match(/\\bid="([^"]+)"/)?.[1];
+    const labelId = attributes.match(/\\baria-labelledby="([^"]+)"/)?.[1];
+    assert.ok(id, "each dialog must have a stable id");
+    assert.ok(labelId, `${id} must reference its accessible heading`);
+    assert.match(html, new RegExp(`<h[1-6][^>]*id=["']${labelId}["']`), `${id} heading target must exist`);
+    const closeButtons = [...content.matchAll(/<button\\b([^>]*)>([\\s\\S]*?)<\\/button>/gi)]
+      .filter(([, buttonAttributes]) => /\\bclose-dialog\\b/.test(buttonAttributes));
+    assert.ok(closeButtons.length >= 1, `${id} must provide a close control`);
+    for (const [, buttonAttributes, buttonContent] of closeButtons) {
+      const accessibleName = buttonAttributes.match(/\\baria-label=["']([^"']+)["']/)?.[1]
+        || buttonContent.replace(/<[^>]*>/g, "").trim();
+      assert.ok(accessibleName, `${id} close control must have an accessible name`);
+    }
+  }
+});
+
+test("interactive controls retain a visible keyboard focus indicator", () => {
+  assert.match(css, /button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible\\s*\\{[^}]*outline:\\s*2px/s);
+  assert.match(css, /\\.mobile-module-link:focus-visible,\\.mobile-nav-item:focus-visible\\s*\\{[^}]*outline:\\s*2px/s);
+});
