@@ -300,6 +300,21 @@
           <div class="integration-block-heading"><div><h3 id="central-agent-context-title">Workspace context</h3><p>Read-only summaries from canonical modules; no duplicate project or task records are created.</p></div></div>
           <div id="central-agent-context" class="central-agent-context"><div class="loading">Loading authorized workspace context…</div></div>
         </section>
+        <section class="integration-block" aria-labelledby="execution-budgets-title">
+          <div class="integration-block-heading"><div><h3 id="execution-budgets-title">Execution budgets</h3><p>Register execution budgets for agent/orchestration work (named scope, positive limit, period, unit) with lifecycle (active/paused/retired). Budget register only — automatic enforcement remains owner-gated; nothing here measures usage against budgets, blocks or throttles anything.</p></div></div>
+          <form id="execution-budget-form" class="agent-governance-form">
+            <h4>Register budget</h4>
+            <label>Budget key<input name="budget_key" maxlength="60" required placeholder="e.g. central_agent_daily"></label>
+            <label>Scope label<input name="scope_label" maxlength="120" placeholder="e.g. Central agent orchestration"></label>
+            <label>Budget limit<input name="budget_limit" type="number" min="0.01" step="any" required></label>
+            <label>Period<select name="period"><option value="per_run" selected>Per run</option><option value="per_day">Per day</option><option value="per_week">Per week</option><option value="per_month">Per month</option></select></label>
+            <label>Unit<input name="unit" maxlength="40" placeholder="e.g. units, tokens, credits"></label>
+            <button class="secondary-button" type="submit">Register budget</button>
+          </form>
+          <p id="execution-budget-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="execution-budget-summary" class="integration-summary"></div>
+          <div id="execution-budget-list" class="integration-list"></div>
+        </section>
         <section class="integration-block" aria-labelledby="central-agent-intakes-title">
           <div class="integration-block-heading"><div><h3 id="central-agent-intakes-title">Recent intakes</h3><p>Requests accepted into the Task Engine with their linked task status.</p></div></div>
           <div id="central-agent-intakes" class="integration-list"><div class="loading">Loading intake history…</div></div>
@@ -381,6 +396,19 @@
           <button id="refresh-automation" class="secondary-button" type="button">↻ Refresh</button>
         </div>
         <div id="automation-notice" class="notice" role="status" aria-live="polite"></div>
+        <section class="integration-block" aria-labelledby="recovery-cases-title">
+          <div class="integration-block-heading"><div><h3 id="recovery-cases-title">Recovery cases</h3><p>Track recovery cases for failed automation or task executions. Automation execution remains disabled by policy; cases are recorded explicitly and never dispatch anything.</p></div></div>
+          <form id="recovery-case-form" class="agent-governance-form">
+            <h4>Record recovery case</h4>
+            <label>Title<input name="title" maxlength="160" required placeholder="e.g. Nightly workflow timeout"></label>
+            <label>Failure class<select name="failure_class"><option value="timeout">Timeout</option><option value="error">Error</option><option value="blocked">Blocked</option><option value="cancelled">Cancelled</option><option value="other" selected>Other</option></select></label>
+            <label>Recovery plan<textarea name="recovery_plan" maxlength="2000" rows="2" placeholder="Optional recovery steps"></textarea></label>
+            <button class="secondary-button" type="submit">Record case</button>
+          </form>
+          <p id="recovery-case-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="recovery-case-summary" class="integration-summary"></div>
+          <div id="recovery-case-list" class="integration-list"></div>
+        </section>
         <div class="workforce-boundary"><strong>Execution disabled · Triggers disabled</strong><span>Workflows can be versioned and planned only. All write, provider, MCP, and paid-AI steps are blocked in plans. Schedules and event triggers are stored disabled. No worker, agent, or external service is invoked.</span></div>
         <div id="automation-summary" class="integration-summary">
           <div class="integration-summary-card"><span>WORKFLOWS</span><strong>—</strong></div>
@@ -432,6 +460,95 @@
           <button id="refresh-ai-providers" class="secondary-button" type="button">↻ Refresh</button>
         </div>
         <div id="ai-providers-notice" class="notice" role="status" aria-live="polite"></div>
+        <section class="integration-block" aria-labelledby="provider-usage-title">
+          <div class="integration-block-heading"><div><h3 id="provider-usage-title">Usage</h3><p>Record point-in-time provider usage observations. Live provider-side metering remains owner-gated; usage is recorded explicitly and never inferred from other data.</p></div></div>
+          <form id="provider-usage-form" class="agent-governance-form">
+            <h4>Record observation</h4>
+            <label>Provider key<input name="provider_key" maxlength="64" required placeholder="e.g. anthropic, openai"></label>
+            <label>Metric key<input name="metric_key" maxlength="80" required placeholder="e.g. tokens, requests"></label>
+            <label>Value<input name="value" type="number" min="0" step="any" required></label>
+            <label>Unit<input name="unit" maxlength="40" placeholder="e.g. tokens, req"></label>
+            <label>Usage period<input name="usage_period" maxlength="20" required placeholder="e.g. 2026-12"></label>
+            <button class="secondary-button" type="submit">Record observation</button>
+          </form>
+          <p id="provider-usage-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="provider-usage-summary" class="integration-summary"></div>
+          <div id="provider-usage-list" class="integration-list"></div>
+        </section>
+        <section class="integration-block" aria-labelledby="provider-costs-title">
+          <div class="integration-block-heading"><div><h3 id="provider-costs-title">Provider costs</h3><p>Record AI provider cost observations per provider. Amounts are never summed across currencies; history is retained append-only. Live provider-side billing collection remains owner-gated.</p></div></div>
+          <form id="provider-cost-form" class="agent-governance-form">
+            <h4>Record cost</h4>
+            <label>Provider key<input name="provider_key" maxlength="64" required placeholder="e.g. anthropic, openai"></label>
+            <label>Cost period<input name="cost_period" maxlength="20" required placeholder="e.g. 2026-12"></label>
+            <label>Amount<input name="amount" type="number" min="0" step="any" required></label>
+            <label>Currency<input name="currency" maxlength="3" placeholder="USD" required></label>
+            <label>Category<input name="category" maxlength="60" placeholder="e.g. tokens, api"></label>
+            <button class="secondary-button" type="submit">Record cost</button>
+          </form>
+          <p id="provider-cost-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="provider-cost-summary" class="integration-summary"></div>
+          <div id="provider-cost-list" class="integration-list"></div>
+        </section>
+        <section class="integration-block" aria-labelledby="provider-rate-limits-title">
+          <div class="integration-block-heading"><div><h3 id="provider-rate-limits-title">Rate limits</h3><p>Record point-in-time provider rate-limit observations (posted limit vs observed peak). Live provider-side telemetry remains owner-gated; nothing here enforces or consumes limits.</p></div></div>
+          <form id="provider-rate-limit-form" class="agent-governance-form">
+            <h4>Record observation</h4>
+            <label>Provider key<input name="provider_key" maxlength="64" required placeholder="e.g. anthropic, openai"></label>
+            <label>Limit key<input name="limit_key" maxlength="80" required placeholder="e.g. requests_per_minute"></label>
+            <label>Limit value<input name="limit_value" type="number" min="0.000001" step="any" required></label>
+            <label>Observed peak<input name="observed_peak" type="number" min="0" step="any" placeholder="0"></label>
+            <label>Unit<input name="unit" maxlength="40" placeholder="e.g. req/min"></label>
+            <label>Rate limit period<input name="rate_limit_period" maxlength="20" required placeholder="e.g. 2026-12"></label>
+            <button class="secondary-button" type="submit">Record observation</button>
+          </form>
+          <p id="provider-rate-limit-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="provider-rate-limit-summary" class="integration-summary"></div>
+          <div id="provider-rate-limit-list" class="integration-list"></div>
+        </section>
+        <section class="integration-block" aria-labelledby="credential-governance-title">
+          <div class="integration-block-heading"><div><h3 id="credential-governance-title">Credential governance</h3><p>Track provider credential lifecycle events (issued, rotated, revoked, expiring, expired). The encrypted credential vault remains authoritative; secret values are never recorded here.</p></div></div>
+          <form id="provider-credential-event-form" class="agent-governance-form">
+            <h4>Record credential event</h4>
+            <label>Provider key<input name="provider_key" maxlength="64" required placeholder="e.g. anthropic, openai"></label>
+            <label>Event type<select name="event_type"><option value="issued">Issued</option><option value="rotated">Rotated</option><option value="revoked">Revoked</option><option value="expiring">Expiring</option><option value="expired">Expired</option></select></label>
+            <label>Expiry date<input name="expiry_date" maxlength="40" placeholder="e.g. 2027-06-30"></label>
+            <label>Notes<input name="notes" maxlength="500" placeholder="Optional context (never secrets)"></label>
+            <button class="secondary-button" type="submit">Record event</button>
+          </form>
+          <p id="provider-credential-event-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="provider-credential-event-summary" class="integration-summary"></div>
+          <div id="provider-credential-event-list" class="integration-list"></div>
+        </section>
+        <section class="integration-block" aria-labelledby="failover-policies-title">
+          <div class="integration-block-heading"><div><h3 id="failover-policies-title">Failover policies</h3><p>Define ordered fallback providers and trigger classes for review and routing readiness. No traffic is routed or executed by this register; live failover execution remains owner-gated.</p></div></div>
+          <form id="failover-policy-form" class="agent-governance-form">
+            <h4>Record policy</h4>
+            <label>Name<input name="name" maxlength="80" required placeholder="e.g. Anthropic primary failover"></label>
+            <label>Primary provider<input name="primary_provider_key" maxlength="64" required placeholder="e.g. anthropic"></label>
+            <label>Fallback providers (comma-separated)<input name="fallback_providers" maxlength="600" required placeholder="e.g. openai, mistral"></label>
+            <label>Trigger class<select name="trigger_class"><option value="any" selected>Any</option><option value="error">Error</option><option value="timeout">Timeout</option><option value="quota">Quota</option><option value="unavailable">Unavailable</option></select></label>
+            <button class="secondary-button" type="submit">Record policy</button>
+          </form>
+          <p id="failover-policy-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="failover-policy-summary" class="integration-summary"></div>
+          <div id="failover-policy-list" class="integration-list"></div>
+        </section>
+        <section class="integration-block" aria-labelledby="model-evaluations-title">
+          <div class="integration-block-heading"><div><h3 id="model-evaluations-title">Model evaluations</h3><p>Record point-in-time model evaluation results across capability, quality, latency, cost, safety and other dimensions. Records are immutable; live model invocation for evaluation remains owner-gated. Nothing here invokes a model.</p></div></div>
+          <form id="model-evaluation-form" class="agent-governance-form">
+            <h4>Record evaluation</h4>
+            <label>Provider key<input name="provider_key" maxlength="64" required placeholder="e.g. anthropic"></label>
+            <label>Model key<input name="model_key" maxlength="120" required placeholder="e.g. claude-sonnet"></label>
+            <label>Dimension<select name="dimension"><option value="capability" selected>Capability</option><option value="quality">Quality</option><option value="latency">Latency</option><option value="cost">Cost</option><option value="safety">Safety</option><option value="other">Other</option></select></label>
+            <label>Score (0–100, optional)<input name="score" type="number" min="0" max="100" step="any" placeholder="empty = unscored"></label>
+            <label>Verdict<select name="verdict"><option value="unknown" selected>Unknown</option><option value="pass">Pass</option><option value="fail">Fail</option></select></label>
+            <button class="secondary-button" type="submit">Record evaluation</button>
+          </form>
+          <p id="model-evaluation-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="model-evaluation-summary" class="integration-summary"></div>
+          <div id="model-evaluation-list" class="integration-list"></div>
+        </section>
         <div class="workforce-boundary"><strong>Paid AI disabled · Model execution disabled · Budget $0</strong><span>Credentials are encrypted at rest. Connections remain unverified until an approved health-check workflow exists. Model profiles and routing rules are configuration only; no inference, fallback, or paid provider request is performed.</span></div>
         <div id="ai-providers-summary" class="integration-summary">
           <div class="integration-summary-card"><span>PROVIDERS</span><strong>—</strong></div>
@@ -499,6 +616,31 @@
           <button id="refresh-mcp" class="secondary-button" type="button">↻ Refresh</button>
         </div>
         <div id="mcp-notice" class="notice" role="status" aria-live="polite"></div>
+        <section class="integration-block" aria-labelledby="integration-recovery-title">
+          <div class="integration-block-heading"><div><h3 id="integration-recovery-title">Failure recovery</h3><p>Track recovery cases for MCP and external integration failures. External MCP execution remains disabled by policy; cases are recorded explicitly and never dispatch anything.</p></div></div>
+          <form id="integration-recovery-form" class="agent-governance-form">
+            <h4>Record recovery case</h4>
+            <label>Title<input name="title" maxlength="160" required placeholder="e.g. MCP server auth failure"></label>
+            <label>Failure class<select name="failure_class"><option value="timeout">Timeout</option><option value="error">Error</option><option value="auth">Auth</option><option value="quota">Quota</option><option value="unavailable">Unavailable</option><option value="other" selected>Other</option></select></label>
+            <label>Recovery plan<textarea name="recovery_plan" maxlength="2000" rows="2" placeholder="Optional recovery steps"></textarea></label>
+            <button class="secondary-button" type="submit">Record case</button>
+          </form>
+          <p id="integration-recovery-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="integration-recovery-summary" class="integration-summary"></div>
+          <div id="integration-recovery-list" class="integration-list"></div>
+        </section>
+        <section class="integration-block" aria-labelledby="integration-versions-title">
+          <div class="integration-block-heading"><div><h3 id="integration-versions-title">Version tracking</h3><p>Track integration and MCP server version records with lifecycle (current, superseded, retired) and append-only history. Nothing here installs, upgrades or executes anything.</p></div></div>
+          <form id="integration-version-form" class="agent-governance-form">
+            <h4>Record version</h4>
+            <label>Version reference<input name="version_ref" maxlength="80" required placeholder="e.g. 2.1.0"></label>
+            <label>Change summary<input name="change_summary" maxlength="500" placeholder="Optional context"></label>
+            <button class="secondary-button" type="submit">Record version</button>
+          </form>
+          <p id="integration-version-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="integration-version-summary" class="integration-summary"></div>
+          <div id="integration-version-list" class="integration-list"></div>
+        </section>
         <div class="workforce-boundary"><strong>External MCP execution disabled · Tool execution disabled</strong><span>Server registration and tool metadata are configuration-only. No remote discovery, health check, tool call, or external request is performed. Endpoints must be public HTTPS; local/private destinations are rejected. All tools remain disabled.</span></div>
         <div id="mcp-summary" class="integration-summary">
           <div class="integration-summary-card"><span>SERVERS</span><strong>—</strong></div>
@@ -544,6 +686,20 @@
           <div id="knowledge-freshness-list" class="integration-list"><div class="loading">Checking published document age…</div></div>
         </section>
 
+        <section class="integration-block" aria-labelledby="knowledge-gaps-title">
+          <div class="integration-block-heading"><div><h3 id="knowledge-gaps-title">Knowledge gaps</h3><p>Track knowledge gaps surfaced by organizational review (onboarding, incidents, task clusters) with priority, lifecycle and append-only history. Gaps are recorded explicitly; nothing here fabricates inferred gaps.</p></div></div>
+          <form id="knowledge-gap-form" class="agent-governance-form">
+            <h4>Record gap</h4>
+            <label>Topic<input name="topic" maxlength="160" required placeholder="e.g. Deployment rollback procedure"></label>
+            <label>Priority<select name="priority"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option><option value="critical">Critical</option></select></label>
+            <label>Source hint<input name="source_hint" maxlength="240" placeholder="e.g. incident review, onboarding"></label>
+            <label>Description<textarea name="description" maxlength="2000" rows="2"></textarea></label>
+            <button class="secondary-button" type="submit">Record gap</button>
+          </form>
+          <p id="knowledge-gap-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="knowledge-gap-summary" class="integration-summary"></div>
+          <div id="knowledge-gap-list" class="integration-list"></div>
+        </section>
         <section class="integration-block" aria-labelledby="knowledge-graph-title">
           <div class="integration-block-heading"><div><h3 id="knowledge-graph-title">Knowledge relationship graph</h3><p>Connect documents with explicit, auditable relationships. Links are owner-scoped and do not infer facts or fetch external sources.</p></div></div>
           <form id="knowledge-relationship-form" class="automation-form">
@@ -608,6 +764,49 @@
           <div class="analytics-actions"><button id="capture-analytics-snapshot" class="primary-button" type="button">Capture snapshot</button><button id="refresh-analytics" class="secondary-button" type="button">↻ Refresh</button></div>
         </div>
         <div id="analytics-notice" class="notice" role="status" aria-live="polite"></div>
+        <section class="integration-block" aria-labelledby="risk-indicators-title">
+          <div class="integration-block-heading"><div><h3 id="risk-indicators-title">Risk indicators</h3><p>Deterministic current-state indicators derived from recorded operational signals across the owner-scoped registers. These are not forecasts; no model inference is performed.</p></div></div>
+          <p id="risk-indicators-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="risk-indicators-summary" class="integration-summary"></div>
+          <div id="risk-indicators-list" class="integration-list"></div>
+        </section>
+        <section class="integration-block" aria-labelledby="performance-benchmarks-title">
+          <div class="integration-block-heading"><div><h3 id="performance-benchmarks-title">Performance benchmarks</h3><p>Record baseline-vs-observed benchmark results. Improved/regressed/unchanged verdicts are derived deterministically on read from the recorded values and direction; records are immutable.</p></div></div>
+          <form id="performance-benchmark-form" class="agent-governance-form">
+            <h4>Record benchmark</h4>
+            <label>Benchmark key<input name="benchmark_key" maxlength="80" required placeholder="e.g. task_api_latency"></label>
+            <label>Subject label<input name="subject_label" maxlength="120" placeholder="e.g. GET /api/tasks p95"></label>
+            <label>Baseline value<input name="baseline_value" type="number" step="any" required></label>
+            <label>Observed value<input name="observed_value" type="number" step="any" required></label>
+            <label>Higher is better<select name="higher_is_better"><option value="0" selected>No (lower is better)</option><option value="1">Yes</option></select></label>
+            <label>Unit<input name="unit" maxlength="40" placeholder="e.g. ms, req/s"></label>
+            <label>Benchmark period<input name="benchmark_period" maxlength="20" required placeholder="e.g. 2026-12"></label>
+            <button class="secondary-button" type="submit">Record benchmark</button>
+          </form>
+          <p id="performance-benchmark-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="performance-benchmark-summary" class="integration-summary"></div>
+          <div id="performance-benchmark-list" class="integration-list"></div>
+        </section>
+        <section class="integration-block" aria-labelledby="resource-utilization-title">
+          <div class="integration-block-heading"><div><h3 id="resource-utilization-title">Resource utilization</h3><p>Deterministic utilization analytics aggregated from the owner-scoped inventory, capacity and provider-usage registers. Nothing is inferred beyond recorded values.</p></div></div>
+          <p id="resource-utilization-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="resource-utilization-summary" class="integration-summary"></div>
+          <div id="resource-utilization-list" class="integration-list"></div>
+        </section>
+        <section class="integration-block" aria-labelledby="custom-reports-title">
+          <div class="integration-block-heading"><div><h3 id="custom-reports-title">Custom reports</h3><p>Define custom reports with lifecycle (active/paused) and append-only history. Report content composition per definition remains future work; nothing here generates, schedules or executes reports automatically.</p></div></div>
+          <form id="custom-report-form" class="agent-governance-form">
+            <h4>Define report</h4>
+            <label>Name<input name="name" maxlength="80" required placeholder="e.g. Weekly operations summary"></label>
+            <label>Report key<input name="report_key" maxlength="60" required placeholder="e.g. weekly_ops_summary"></label>
+            <label>Description<input name="description" maxlength="500" placeholder="Optional context"></label>
+            <label>Schedule hint<input name="schedule_hint" maxlength="80" placeholder="e.g. weekly, Monday"></label>
+            <button class="secondary-button" type="submit">Define report</button>
+          </form>
+          <p id="custom-report-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="custom-report-summary" class="integration-summary"></div>
+          <div id="custom-report-list" class="integration-list"></div>
+        </section>
         <div id="analytics-summary" class="integration-summary">
           <div class="integration-summary-card"><span>TASKS</span><strong>—</strong></div>
           <div class="integration-summary-card"><span>OPEN TASKS</span><strong>—</strong></div>
@@ -687,6 +886,107 @@
           <div class="monitoring-actions"><button id="evaluate-monitoring" class="primary-button" type="button">Evaluate &amp; record incidents</button><button id="refresh-monitoring" class="secondary-button" type="button">↻ Refresh</button></div>
         </div>
         <div id="monitoring-notice" class="notice" role="status" aria-live="polite"></div>
+        <section class="integration-block" aria-labelledby="application-performance-title">
+          <div class="integration-block-heading"><div><h3 id="application-performance-title">Application performance</h3><p>Record point-in-time application performance observations per service (latency, error rate, throughput). Live APM agent collection remains owner-gated; nothing here probes or measures automatically.</p></div></div>
+          <form id="application-performance-form" class="agent-governance-form">
+            <h4>Record observation</h4>
+            <label>Service name<input name="service_name" maxlength="80" required placeholder="e.g. command-center-api"></label>
+            <label>Endpoint<input name="endpoint" maxlength="200" placeholder="e.g. /api/tasks"></label>
+            <label>Metric<select name="metric"><option value="latency" selected>Latency</option><option value="error_rate">Error rate</option><option value="throughput">Throughput</option><option value="other">Other</option></select></label>
+            <label>Value<input name="value" type="number" min="0" step="any" required></label>
+            <label>Unit<input name="unit" maxlength="40" placeholder="e.g. ms, %, req/s"></label>
+            <label>Observation period<input name="observation_period" maxlength="20" required placeholder="e.g. 2026-12"></label>
+            <button class="secondary-button" type="submit">Record observation</button>
+          </form>
+          <p id="application-performance-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="application-performance-summary" class="integration-summary"></div>
+          <div id="application-performance-list" class="integration-list"></div>
+        </section>
+        <section class="integration-block" aria-labelledby="infrastructure-watches-title">
+          <div class="integration-block-heading"><div><h3 id="infrastructure-watches-title">Infrastructure watch</h3><p>Register which infrastructure resources are under active monitoring, with expected severity posture and lifecycle (active/paused). Complements the health and capacity observation registers; nothing here probes or measures anything.</p></div></div>
+          <form id="infrastructure-watch-form" class="agent-governance-form">
+            <h4>Add watch</h4>
+            <label>Watch label<input name="watch_label" maxlength="80" required placeholder="e.g. Worker CPU saturation"></label>
+            <label>Resource (optional)<input name="resource_id" maxlength="255" placeholder="Resource inventory id"></label>
+            <label>Expected severity<select name="expected_severity"><option value="normal" selected>Normal</option><option value="elevated">Elevated</option><option value="critical">Critical</option></select></label>
+            <label>Watch reason<input name="watch_reason" maxlength="500" placeholder="Why this resource is watched"></label>
+            <button class="secondary-button" type="submit">Add watch</button>
+          </form>
+          <p id="infrastructure-watch-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="infrastructure-watch-summary" class="integration-summary"></div>
+          <div id="infrastructure-watch-list" class="integration-list"></div>
+        </section>
+        <section class="integration-block" aria-labelledby="error-tracking-title">
+          <div class="integration-block-heading"><div><h3 id="error-tracking-title">Error tracking</h3><p>Register explicitly recorded error occurrences with severity and lifecycle (open/acknowledged/resolved) and recurrence counting. Live automatic capture remains owner-gated; nothing here instruments or captures anything automatically.</p></div></div>
+          <form id="error-tracking-form" class="agent-governance-form">
+            <h4>Record error</h4>
+            <label>Source<input name="source" maxlength="80" required placeholder="e.g. command-center-api"></label>
+            <label>Error type<input name="error_type" maxlength="60" required placeholder="e.g. TimeoutError"></label>
+            <label>Severity<select name="severity"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option><option value="critical">Critical</option></select></label>
+            <label>Message<input name="message" maxlength="500" placeholder="Optional context"></label>
+            <button class="secondary-button" type="submit">Record error</button>
+          </form>
+          <p id="error-tracking-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="error-tracking-summary" class="integration-summary"></div>
+          <div id="error-tracking-list" class="integration-list"></div>
+        </section>
+        <section class="integration-block" aria-labelledby="root-cause-title">
+          <div class="integration-block-heading"><div><h3 id="root-cause-title">Root cause investigations</h3><p>Open investigation cases for errors or incidents, optionally linked to error records, with lifecycle (investigating/identified/mitigated/closed) and corrective action notes. Automated diagnosis remains owner-gated; cases are opened and progressed explicitly.</p></div></div>
+          <form id="root-cause-form" class="agent-governance-form">
+            <h4>Open investigation</h4>
+            <label>Title<input name="title" maxlength="120" required placeholder="e.g. Recurring API timeouts on /api/tasks"></label>
+            <label>Linked error record (optional)<input name="error_id" maxlength="255" placeholder="Error tracking record id"></label>
+            <label>Summary<input name="summary" maxlength="1000" placeholder="What is observed"></label>
+            <button class="secondary-button" type="submit">Open investigation</button>
+          </form>
+          <p id="root-cause-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="root-cause-summary" class="integration-summary"></div>
+          <div id="root-cause-list" class="integration-list"></div>
+        </section>
+        <section class="integration-block" aria-labelledby="reliability-objectives-title">
+          <div class="integration-block-heading"><div><h3 id="reliability-objectives-title">Reliability objectives</h3><p>Register SLO-style reliability objectives with a named metric, target value and comparison direction (at least / at most / exact). Automated measurement and enforcement remain owner-gated; objectives are recorded explicitly and tracked through lifecycle.</p></div></div>
+          <form id="reliability-objective-form" class="agent-governance-form">
+            <h4>Register objective</h4>
+            <label>Objective key<input name="objective_key" maxlength="60" required placeholder="e.g. api_availability_slo"></label>
+            <label>Title<input name="title" maxlength="120" required placeholder="e.g. 99.9% API availability"></label>
+            <label>Target metric<select name="target_metric"><option value="availability_percent" selected>Availability %</option><option value="latency_ms">Latency (ms)</option><option value="error_rate_percent">Error rate %</option><option value="throughput_rps">Throughput (req/s)</option><option value="other">Other</option></select></label>
+            <label>Target value<input name="target_value" type="number" step="any" required></label>
+            <label>Comparison<select name="comparison"><option value="at_least" selected>At least</option><option value="at_most">At most</option><option value="exact">Exact</option></select></label>
+            <label>Unit<input name="unit" maxlength="40" placeholder="e.g. %, ms"></label>
+            <button class="secondary-button" type="submit">Register objective</button>
+          </form>
+          <p id="reliability-objective-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="reliability-objective-summary" class="integration-summary"></div>
+          <div id="reliability-objective-list" class="integration-list"></div>
+        </section>
+        <section class="integration-block" aria-labelledby="regression-alerts-title">
+          <div class="integration-block-heading"><div><h3 id="regression-alerts-title">Regression alerts</h3><p>Raise regression alerts when recorded performance or behavior regressions are identified, with lifecycle (detected/confirmed/false_positive/resolved) and optional baseline references. Automated detection pipelines remain owner-gated; nothing here computes or infers regressions automatically.</p></div></div>
+          <form id="regression-alert-form" class="agent-governance-form">
+            <h4>Raise alert</h4>
+            <label>Benchmark key<input name="benchmark_key" maxlength="80" required placeholder="e.g. task_api_latency"></label>
+            <label>Alert title<input name="alert_title" maxlength="120" required placeholder="e.g. p95 latency regressed 40%"></label>
+            <label>Observed delta<input name="observed_delta" type="number" step="any" placeholder="Optional"></label>
+            <label>Baseline reference<input name="baseline_ref" maxlength="120" placeholder="e.g. 2026-11 baseline"></label>
+            <label>Notes<input name="notes" maxlength="500" placeholder="Optional context"></label>
+            <button class="secondary-button" type="submit">Raise alert</button>
+          </form>
+          <p id="regression-alert-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="regression-alert-summary" class="integration-summary"></div>
+          <div id="regression-alert-list" class="integration-list"></div>
+        </section>
+        <section class="integration-block" aria-labelledby="post-release-verification-title">
+          <div class="integration-block-heading"><div><h3 id="post-release-verification-title">Post-release verification</h3><p>Record verification checklist items after a release or deployment, with lifecycle (pending/passed/failed/skipped). Automated post-release probes remain owner-gated; items are recorded and resolved explicitly.</p></div></div>
+          <form id="post-release-verification-form" class="agent-governance-form">
+            <h4>Add check</h4>
+            <label>Release reference<input name="release_ref" maxlength="120" required placeholder="e.g. release 2026-12-22"></label>
+            <label>Check item<input name="check_item" maxlength="200" required placeholder="e.g. Health endpoint returns 200"></label>
+            <label>Expected result<input name="expected_result" maxlength="500" placeholder="Optional"></label>
+            <button class="secondary-button" type="submit">Add check</button>
+          </form>
+          <p id="post-release-verification-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="post-release-verification-summary" class="integration-summary"></div>
+          <div id="post-release-verification-list" class="integration-list"></div>
+        </section>
         <div id="monitoring-status" class="monitoring-status state-catalog"><strong>—</strong><span>Waiting for diagnostics</span></div>
         <div id="monitoring-checks" class="integration-summary">
           <div class="integration-summary-card"><span>PROVIDER ISSUES</span><strong>—</strong></div>
@@ -716,6 +1016,21 @@
         <section class="integration-block" aria-labelledby="github-repositories-title">
           <div class="integration-block-heading"><div><h3 id="github-repositories-title">Repository inventory</h3><p>Discovered repositories. Open Integrations for pull request, branch, commit and workflow-run review.</p></div><span id="github-repository-count" class="integration-count">0 repositories</span></div>
           <div id="github-repositories" class="integration-list"><div class="loading">Loading repositories…</div></div>
+        </section>
+        <section class="integration-block" aria-labelledby="tech-debt-title">
+          <div class="integration-block-heading"><div><h3 id="tech-debt-title">Technical Debt</h3><p>Record and track engineering debt items with severity, status and an append-only history.</p></div></div>
+          <form id="tech-debt-form" class="agent-governance-form">
+            <h4>Record debt item</h4>
+            <label>Title<input name="title" maxlength="160" required placeholder="Describe the debt item"></label>
+            <label>Area<input name="area" maxlength="80" placeholder="e.g. API, frontend, database"></label>
+            <label>Severity<select name="severity"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option><option value="critical">Critical</option></select></label>
+            <label>Description<textarea name="description" maxlength="4000" rows="2"></textarea></label>
+            <label>Source reference<input name="source_ref" maxlength="240" placeholder="e.g. repo/alert/run reference"></label>
+            <button class="secondary-button" type="submit">Record debt</button>
+          </form>
+          <p id="tech-debt-notice" class="integration-empty" role="status" aria-live="polite">Loading technical debt register…</p>
+          <div id="tech-debt-summary" class="integration-summary"></div>
+          <div id="tech-debt-list" class="integration-list"></div>
         </section>
       </section>
 
@@ -793,6 +1108,178 @@
           <div class="resource-inventory-search"><label for="resource-inventory-search">Search resources</label><input id="resource-inventory-search" type="search" maxlength="120" autocomplete="off" placeholder="Name, description, type or provider"><label for="resource-provider-filter">Provider</label><select id="resource-provider-filter"><option value="">All providers</option><option value="cloudflare">Cloudflare</option><option value="github">GitHub</option><option value="supabase">Supabase</option><option value="vercel">Vercel</option></select><label for="resource-status-filter">Status</label><select id="resource-status-filter"><option value="">All statuses</option><option value="healthy">Healthy</option><option value="degraded">Degraded</option><option value="down">Down</option><option value="unknown">Unknown</option><option value="attention">Attention</option></select><label for="resource-lifecycle-filter">Lifecycle</label><select id="resource-lifecycle-filter"><option value="">All lifecycles</option><option value="active">Active</option><option value="paused">Paused</option><option value="archived">Archived</option></select><label for="resource-environment-filter">Environment</label><select id="resource-environment-filter"><option value="">All environments</option><option value="production">Production</option><option value="staging">Staging</option><option value="development">Development</option><option value="administration">Administration</option><option value="documentation">Documentation</option><option value="other">Other</option></select></div>
           <div id="resource-inventory" class="integration-table-wrap"><div class="loading">Loading resource inventory…</div></div>
           <button id="load-more-resources" class="secondary-button" type="button" hidden>Load more resources</button>
+        </section>
+        <section class="integration-block" aria-labelledby="infra-dependencies-title">
+          <div class="integration-block-heading"><div><h3 id="infra-dependencies-title">Infrastructure dependency map</h3><p>Record and review dependency edges between discovered resources. Edges are owner-scoped with append-only history; live provider-side derivation remains gated.</p></div></div>
+          <form id="infra-dependency-form" class="agent-governance-form">
+            <h4>Record dependency edge</h4>
+            <label>Source resource<select name="source_resource_id" data-infra-source required></select></label>
+            <label>Target resource<select name="target_resource_id" data-infra-target required></select></label>
+            <label>Dependency type<select name="dependency_type"><option value="depends_on">Depends on</option><option value="binds">Binds</option><option value="serves">Serves</option><option value="routes_to">Routes to</option></select></label>
+            <label>Note<input name="note" maxlength="500" placeholder="Optional context"></label>
+            <button class="secondary-button" type="submit">Record edge</button>
+          </form>
+          <p id="infra-dependency-notice" class="integration-empty" role="status" aria-live="polite">Loading dependency map…</p>
+          <div id="infra-dependency-list" class="integration-list"></div>
+        </section>
+        <section class="integration-block" aria-labelledby="config-drift-title">
+          <div class="integration-block-heading"><div><h3 id="config-drift-title">Configuration baselines &amp; drift</h3><p>Record configuration observations for discovered resources and compare the two newest observations. Evidence states are explicit: unavailable evidence, insufficient observations, drift detected, or no drift detected.</p></div></div>
+          <form id="config-baseline-form" class="agent-governance-form">
+            <h4>Record observation</h4>
+            <label>Resource<select name="resource_id" data-config-baseline-resource required></select></label>
+            <label>Configuration JSON<textarea name="config" rows="3" required placeholder="{}"></textarea></label>
+            <button class="secondary-button" type="submit">Record observation</button>
+          </form>
+          <div class="agent-governance-form">
+            <h4>Check drift</h4>
+            <label>Resource<select data-config-drift-resource required></select></label>
+            <button id="config-drift-check" class="secondary-button" type="button">Compare newest observations</button>
+          </div>
+          <p id="config-drift-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="config-drift-report" class="integration-list"></div>
+        </section>
+        <section class="integration-block" aria-labelledby="infra-deployments-title">
+          <div class="integration-block-heading"><div><h3 id="infra-deployments-title">Infrastructure deployments</h3><p>Record deployment outcomes for discovered resources with lifecycle status and append-only transition history. Live deployment execution remains owner-gated.</p></div></div>
+          <form id="infra-deployment-form" class="agent-governance-form">
+            <h4>Record deployment</h4>
+            <label>Resource<select name="resource_id" data-infra-deployment-resource required></select></label>
+            <label>Version reference<input name="version_ref" maxlength="160" required placeholder="e.g. Worker version ID or release tag"></label>
+            <label>Notes<input name="notes" maxlength="500" placeholder="Optional context"></label>
+            <button class="secondary-button" type="submit">Record deployment</button>
+          </form>
+          <p id="infra-deployment-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="infra-deployment-summary" class="integration-summary"></div>
+          <div id="infra-deployment-list" class="integration-list"></div>
+        </section>
+        <section class="integration-block" aria-labelledby="release-readiness-title">
+          <div class="integration-block-heading"><div><h3 id="release-readiness-title">Release readiness</h3><p>Record readiness criteria per release reference (security/quality/operations/documentation categories, required or optional). The per-release verdict (ready/blocked/in_progress) is derived deterministically on read from the recorded criteria. Deployment execution remains owner-gated; nothing here deploys or releases anything.</p></div></div>
+          <form id="release-readiness-form" class="agent-governance-form">
+            <h4>Add criterion</h4>
+            <label>Release reference<input name="release_ref" maxlength="120" required placeholder="e.g. release 2026-12"></label>
+            <label>Criterion key<input name="criterion_key" maxlength="60" required placeholder="e.g. rollback_plan"></label>
+            <label>Criterion label<input name="criterion_label" maxlength="200" placeholder="e.g. Rollback plan documented"></label>
+            <label>Category<select name="category"><option value="quality" selected>Quality</option><option value="security">Security</option><option value="operations">Operations</option><option value="documentation">Documentation</option><option value="other">Other</option></select></label>
+            <label>Required<select name="required"><option value="1" selected>Required</option><option value="0">Optional</option></select></label>
+            <label>Notes<input name="notes" maxlength="500" placeholder="Optional context"></label>
+            <button class="secondary-button" type="submit">Add criterion</button>
+          </form>
+          <p id="release-readiness-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="release-readiness-summary" class="integration-summary"></div>
+          <div id="release-readiness-list" class="integration-list"></div>
+        </section>
+        <section class="integration-block" aria-labelledby="deployment-history-title">
+          <div class="integration-block-heading"><div><h3 id="deployment-history-title">Deployment history</h3><p>Record release deployment history entries (release reference, environment, outcome). Entries are immutable point-in-time history — no update or delete paths exist at any layer. Live deployment execution remains owner-gated; nothing here deploys anything.</p></div></div>
+          <form id="deployment-history-form" class="agent-governance-form">
+            <h4>Record entry</h4>
+            <label>Release reference<input name="release_ref" maxlength="120" required placeholder="e.g. release 2026-12"></label>
+            <label>Environment<input name="environment" maxlength="40" required placeholder="e.g. staging, production"></label>
+            <label>Outcome<select name="outcome"><option value="success" selected>Success</option><option value="failed">Failed</option><option value="rolled_back">Rolled back</option></select></label>
+            <label>Notes<input name="notes" maxlength="500" placeholder="Optional context"></label>
+            <button class="secondary-button" type="submit">Record entry</button>
+          </form>
+          <p id="deployment-history-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="deployment-history-summary" class="integration-summary"></div>
+          <div id="deployment-history-list" class="integration-list"></div>
+        </section>
+        <section class="integration-block" aria-labelledby="post-deployment-assessment-title">
+          <div class="integration-block-heading"><div><h3 id="post-deployment-assessment-title">Post-deployment assessments</h3><p>Record the judgment about a release deployment (pending review → healthy / degraded / incident) with findings and a follow-up flag. Complements the deployment history and post-release verification registers. Automated assessment remains owner-gated; nothing here evaluates anything automatically.</p></div></div>
+          <form id="post-deployment-assessment-form" class="agent-governance-form">
+            <h4>Record assessment</h4>
+            <label>Release reference<input name="release_ref" maxlength="120" required placeholder="e.g. release 2026-12"></label>
+            <label>Environment<input name="environment" maxlength="40" required placeholder="e.g. production"></label>
+            <label>Findings<input name="findings" maxlength="1000" placeholder="Optional observations"></label>
+            <label>Follow-up required<select name="follow_up_required"><option value="0" selected>No</option><option value="1">Yes</option></select></label>
+            <button class="secondary-button" type="submit">Record assessment</button>
+          </form>
+          <p id="post-deployment-assessment-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="post-deployment-assessment-summary" class="integration-summary"></div>
+          <div id="post-deployment-assessment-list" class="integration-list"></div>
+        </section>
+        <section class="integration-block" aria-labelledby="webhook-endpoints-title">
+          <div class="integration-block-heading"><div><h3 id="webhook-endpoints-title">Webhook endpoints</h3><p>Register webhook endpoint configurations (https targets only, event types, active/paused/disabled lifecycle). Register only — actual delivery, signing or re-attempt execution remains owner-gated; nothing here sends HTTP requests, probes targets or delivers anything, and target URLs are never fetched.</p></div></div>
+          <form id="webhook-endpoint-form" class="agent-governance-form">
+            <h4>Register endpoint</h4>
+            <label>Webhook key<input name="webhook_key" maxlength="60" required placeholder="e.g. ops_alerts"></label>
+            <label>Webhook name<input name="webhook_name" maxlength="120" required placeholder="e.g. Operations alerts relay"></label>
+            <label>Target URL (https)<input name="target_url" maxlength="500" required placeholder="https://example.com/hooks/ops"></label>
+            <label>Event types<input name="event_types" maxlength="1000" placeholder="Comma-separated, e.g. task.created, incident.opened"></label>
+            <button class="secondary-button" type="submit">Register endpoint</button>
+          </form>
+          <p id="webhook-endpoint-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="webhook-endpoint-summary" class="integration-summary"></div>
+          <div id="webhook-endpoint-list" class="integration-list"></div>
+        </section>
+        <section class="integration-block" aria-labelledby="platform-versions-title">
+          <div class="integration-block-heading"><div><h3 id="platform-versions-title">Platform versions</h3><p>Register platform component versions (worker build, schema level, UI release) with lifecycle (current/previous/deprecated). Recording a new current version demotes the prior current in the same batch — register bookkeeping only. Automated upgrades, rollouts or deployments remain owner-gated; nothing here upgrades, deploys or executes anything.</p></div></div>
+          <form id="platform-version-form" class="agent-governance-form">
+            <h4>Record version</h4>
+            <label>Component key<input name="component_key" maxlength="60" required placeholder="e.g. worker_build, schema_level"></label>
+            <label>Version reference<input name="version_ref" maxlength="80" required placeholder="e.g. 0.0.0-20261223, 0083"></label>
+            <label>Status<select name="status"><option value="current" selected>Current</option><option value="previous">Previous</option><option value="deprecated">Deprecated</option></select></label>
+            <label>Notes<input name="notes" maxlength="500" placeholder="Optional context"></label>
+            <button class="secondary-button" type="submit">Record version</button>
+          </form>
+          <p id="platform-version-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="platform-version-summary" class="integration-summary"></div>
+          <div id="platform-version-list" class="integration-list"></div>
+        </section>
+        <section class="integration-block" aria-labelledby="infra-health-title">
+          <div class="integration-block-heading"><div><h3 id="infra-health-title">Infrastructure health</h3><p>Record point-in-time health observations for discovered resources. The newest observation is the current state; history is retained append-only. Live provider-side probing remains owner-gated.</p></div></div>
+          <form id="infra-health-form" class="agent-governance-form">
+            <h4>Record observation</h4>
+            <label>Resource<select name="resource_id" data-infra-health-resource required></select></label>
+            <label>Health state<select name="state"><option value="healthy">Healthy</option><option value="degraded">Degraded</option><option value="down">Down</option><option value="attention">Attention</option><option value="unknown">Unknown</option></select></label>
+            <label>Details JSON<textarea name="details" rows="2" placeholder="{}"></textarea></label>
+            <button class="secondary-button" type="submit">Record observation</button>
+          </form>
+          <p id="infra-health-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="infra-health-summary" class="integration-summary"></div>
+          <div id="infra-health-list" class="integration-list"></div>
+        </section>
+        <section class="integration-block" aria-labelledby="infra-environments-title">
+          <div class="integration-block-heading"><div><h3 id="infra-environments-title">Environments</h3><p>Manage the workspace environment registry. The classification matches the resource inventory; resource assignment itself remains an inventory attribute.</p></div></div>
+          <form id="infra-environment-form" class="agent-governance-form">
+            <h4>Record environment</h4>
+            <label>Name<input name="name" maxlength="80" required placeholder="e.g. Production"></label>
+            <label>Type<select name="environment_type"><option value="production">Production</option><option value="staging">Staging</option><option value="development" selected>Development</option><option value="administration">Administration</option><option value="documentation">Documentation</option><option value="other">Other</option></select></label>
+            <label>Description<input name="description" maxlength="500" placeholder="Optional context"></label>
+            <button class="secondary-button" type="submit">Record environment</button>
+          </form>
+          <p id="infra-environment-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="infra-environment-summary" class="integration-summary"></div>
+          <div id="infra-environment-list" class="integration-list"></div>
+        </section>
+        <section class="integration-block" aria-labelledby="infra-capacity-title">
+          <div class="integration-block-heading"><div><h3 id="infra-capacity-title">Capacity</h3><p>Record point-in-time capacity observations for discovered resources. Utilization is derived deterministically on read; recorded states stay explicit. Live provider-side metric collection remains owner-gated.</p></div></div>
+          <form id="infra-capacity-form" class="agent-governance-form">
+            <h4>Record observation</h4>
+            <label>Resource<select name="resource_id" data-infra-capacity-resource required></select></label>
+            <label>Metric key<input name="metric_key" maxlength="80" required placeholder="e.g. requests, storage, quota"></label>
+            <label>Used value<input name="used_value" type="number" min="0" step="any" required></label>
+            <label>Total value (optional)<input name="total_value" type="number" min="0.000001" step="any" placeholder="empty = unlimited"></label>
+            <label>Unit<input name="unit" maxlength="40" placeholder="e.g. req/s, GB"></label>
+            <label>State<select name="state"><option value="unknown" selected>Unknown</option><option value="ok">Ok</option><option value="warning">Warning</option><option value="critical">Critical</option></select></label>
+            <button class="secondary-button" type="submit">Record observation</button>
+          </form>
+          <p id="infra-capacity-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="infra-capacity-summary" class="integration-summary"></div>
+          <div id="infra-capacity-list" class="integration-list"></div>
+        </section>
+        <section class="integration-block" aria-labelledby="infra-costs-title">
+          <div class="integration-block-heading"><div><h3 id="infra-costs-title">Costs</h3><p>Record cost observations per resource or for account-level spend. Amounts are never summed across currencies; history is retained append-only. Live provider-side billing collection remains owner-gated.</p></div></div>
+          <form id="infra-cost-form" class="agent-governance-form">
+            <h4>Record cost</h4>
+            <label>Resource<select name="resource_id" data-infra-cost-resource></select></label>
+            <label>Cost period<input name="cost_period" maxlength="20" required placeholder="e.g. 2026-12"></label>
+            <label>Amount<input name="amount" type="number" min="0" step="any" required></label>
+            <label>Currency<input name="currency" maxlength="3" placeholder="USD" required></label>
+            <label>Category<input name="category" maxlength="60" placeholder="e.g. compute, storage, network"></label>
+            <label>Notes<input name="notes" maxlength="500" placeholder="Optional context"></label>
+            <button class="secondary-button" type="submit">Record cost</button>
+          </form>
+          <p id="infra-cost-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="infra-cost-summary" class="integration-summary"></div>
+          <div id="infra-cost-list" class="integration-list"></div>
         </section>
         <section id="github-pull-requests-panel" class="integration-block" aria-labelledby="github-pull-requests-title" hidden>
           <div class="integration-block-heading"><div><h3 id="github-pull-requests-title">GitHub repository review</h3><p id="github-pull-requests-context">Read-only repository intelligence for a connected organization repository.</p></div><button id="github-pull-requests-close" class="secondary-button" type="button">Close</button></div>
@@ -1055,6 +1542,108 @@
         <section class="integration-block" aria-labelledby="admin-events-title">
           <div class="integration-block-heading"><div><h3 id="admin-events-title">Administrative audit history</h3><p>Owner-scoped append-only records for profile and preference changes.</p></div></div>
           <div id="admin-events" class="integration-list"></div>
+        </section>
+        <section class="integration-block" aria-labelledby="retention-policies-title">
+          <div class="integration-block-heading"><div><h3 id="retention-policies-title">Data retention policies</h3><p>Register data retention policies naming a data domain, retention window and intended action (retain / archive / review then delete). Policy register only — automatic enforcement, archival or deletion execution remains owner-gated; nothing here deletes, archives or purges anything.</p></div></div>
+          <form id="retention-policy-form" class="agent-governance-form">
+            <h4>Register policy</h4>
+            <label>Policy key<input name="policy_key" maxlength="60" required placeholder="e.g. audit_event_retention"></label>
+            <label>Data domain<input name="data_domain" maxlength="80" required placeholder="e.g. audit_events"></label>
+            <label>Retention days<input name="retention_days" type="number" min="1" step="1" required></label>
+            <label>Intended action<select name="retention_action"><option value="retain" selected>Retain</option><option value="archive">Archive</option><option value="review_then_delete">Review then delete</option></select></label>
+            <label>Notes<input name="notes" maxlength="500" placeholder="Optional context"></label>
+            <button class="secondary-button" type="submit">Register policy</button>
+          </form>
+          <p id="retention-policy-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="retention-policy-summary" class="integration-summary"></div>
+          <div id="retention-policy-list" class="integration-list"></div>
+        </section>
+        <section class="integration-block" aria-labelledby="recovery-plans-title">
+          <div class="integration-block-heading"><div><h3 id="recovery-plans-title">Recovery plans</h3><p>Register recovery plans for critical resources and functions with scope and recovery targets, tracked through lifecycle (draft/active/superseded/retired). Automated recovery execution remains owner-gated; nothing here executes, restores or fails over anything.</p></div></div>
+          <form id="recovery-plan-form" class="agent-governance-form">
+            <h4>Register plan</h4>
+            <label>Plan key<input name="plan_key" maxlength="60" required placeholder="e.g. d1_restore_plan"></label>
+            <label>Title<input name="title" maxlength="160" required placeholder="e.g. D1 point-in-time restore"></label>
+            <label>Scope<input name="scope" maxlength="1000" placeholder="What this plan covers"></label>
+            <label>Target recovery time<input name="target_recovery_time" maxlength="80" placeholder="e.g. &lt; 4 hours"></label>
+            <label>Target data loss<input name="target_data_loss" maxlength="80" placeholder="e.g. &lt; 15 minutes"></label>
+            <button class="secondary-button" type="submit">Register plan</button>
+          </form>
+          <p id="recovery-plan-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="recovery-plan-summary" class="integration-summary"></div>
+          <div id="recovery-plan-list" class="integration-list"></div>
+        </section>
+        <section class="integration-block" aria-labelledby="business-continuity-title">
+          <div class="integration-block-heading"><div><h3 id="business-continuity-title">Business continuity plans</h3><p>Register organization-level business continuity plans with coverage period, objectives and strategy notes, tracked through lifecycle (draft/approved/retired). Complements the recovery plan register. Automated plan activation or execution remains owner-gated; nothing here activates or executes anything.</p></div></div>
+          <form id="business-continuity-form" class="agent-governance-form">
+            <h4>Register plan</h4>
+            <label>Plan key<input name="plan_key" maxlength="60" required placeholder="e.g. continuity_2027"></label>
+            <label>Title<input name="title" maxlength="160" required placeholder="e.g. 2027 business continuity plan"></label>
+            <label>Coverage period<input name="coverage_period" maxlength="80" placeholder="e.g. Jan–Dec 2027"></label>
+            <label>Objectives<input name="objectives" maxlength="1000" placeholder="Continuity objectives"></label>
+            <label>Strategy notes<input name="strategy_notes" maxlength="2000" placeholder="Strategy context"></label>
+            <button class="secondary-button" type="submit">Register plan</button>
+          </form>
+          <p id="business-continuity-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="business-continuity-summary" class="integration-summary"></div>
+          <div id="business-continuity-list" class="integration-list"></div>
+        </section>
+        <section class="integration-block" aria-labelledby="critical-resource-priorities-title">
+          <div class="integration-block-heading"><div><h3 id="critical-resource-priorities-title">Critical resource priorities</h3><p>Rank critical resources and functions by priority tier (1 = most critical) with a criticality rationale, optionally linked to inventory resources. Automated re-prioritization remains owner-gated; nothing reorders, scales or protects anything automatically.</p></div></div>
+          <form id="critical-resource-priority-form" class="agent-governance-form">
+            <h4>Add priority</h4>
+            <label>Resource label<input name="resource_label" maxlength="120" required placeholder="e.g. D1 scratch database"></label>
+            <label>Resource (optional)<input name="resource_id" maxlength="255" placeholder="Resource inventory id"></label>
+            <label>Priority tier<select name="priority_tier"><option value="1" selected>1 — most critical</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5 — least critical</option></select></label>
+            <label>Criticality rationale<input name="criticality_rationale" maxlength="500" placeholder="Why this is critical"></label>
+            <button class="secondary-button" type="submit">Add priority</button>
+          </form>
+          <p id="critical-resource-priority-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="critical-resource-priority-summary" class="integration-summary"></div>
+          <div id="critical-resource-priority-list" class="integration-list"></div>
+        </section>
+        <section class="integration-block" aria-labelledby="incident-recovery-title">
+          <div class="integration-block-heading"><div><h3 id="incident-recovery-title">Incident recovery coordination</h3><p>Track recovery coordination for incidents through a phase lifecycle (assessment → stabilization → recovery → validation → closed). Complements the error tracking and root cause registers. Automated coordination, paging or failover remains owner-gated; nothing here pages, coordinates externally or fails over anything.</p></div></div>
+          <form id="incident-recovery-form" class="agent-governance-form">
+            <h4>Open coordination</h4>
+            <label>Incident reference<input name="incident_ref" maxlength="120" required placeholder="e.g. INC-2026-001"></label>
+            <label>Coordination title<input name="coordination_title" maxlength="160" required placeholder="e.g. Coordinate D1 restore"></label>
+            <label>Assigned to<input name="assigned_to" maxlength="120" placeholder="Optional owner label"></label>
+            <label>Notes<input name="notes" maxlength="1000" placeholder="Optional context"></label>
+            <button class="secondary-button" type="submit">Open coordination</button>
+          </form>
+          <p id="incident-recovery-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="incident-recovery-summary" class="integration-summary"></div>
+          <div id="incident-recovery-list" class="integration-list"></div>
+        </section>
+        <section class="integration-block" aria-labelledby="dashboard-widgets-title">
+          <div class="integration-block-heading"><div><h3 id="dashboard-widgets-title">Dashboard widgets</h3><p>Configure the dashboard layout with widgets (key, source module, position, visibility). Layout configuration only — module data renders through the existing canonical views, so no duplicate records are created. Automated layout changes remain owner-gated.</p></div></div>
+          <form id="dashboard-widget-form" class="agent-governance-form">
+            <h4>Add widget</h4>
+            <label>Widget key<input name="widget_key" maxlength="60" required placeholder="e.g. task_overview"></label>
+            <label>Widget title<input name="widget_title" maxlength="120" required placeholder="e.g. Task overview"></label>
+            <label>Source module<input name="source_module" maxlength="80" required placeholder="e.g. task_engine"></label>
+            <label>Position<input name="position" type="number" min="0" step="1" value="0"></label>
+            <label>Configuration JSON<input name="config_json" maxlength="2000" placeholder='Optional, e.g. {"limit": 10}'></label>
+            <button class="secondary-button" type="submit">Add widget</button>
+          </form>
+          <p id="dashboard-widget-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="dashboard-widget-summary" class="integration-summary"></div>
+          <div id="dashboard-widget-list" class="integration-list"></div>
+        </section>
+        <section class="integration-block" aria-labelledby="contextual-help-title">
+          <div class="integration-block-heading"><div><h3 id="contextual-help-title">Contextual help</h3><p>Write help and documentation entries scoped to a view, with draft/published/archived lifecycle. Entries are written by operators; nothing here generates, infers or auto-populates help content. Automated content generation remains owner-gated.</p></div></div>
+          <form id="contextual-help-form" class="agent-governance-form">
+            <h4>Write entry</h4>
+            <label>Entry key<input name="entry_key" maxlength="60" required placeholder="e.g. tasks Getting started"></label>
+            <label>View scope<input name="view_scope" maxlength="40" required placeholder="e.g. tasks, monitoring"></label>
+            <label>Title<input name="title" maxlength="160" required placeholder="Entry title"></label>
+            <label>Body<textarea name="body" rows="3" maxlength="4000" placeholder="Help content (4000 characters or fewer)"></textarea></label>
+            <button class="secondary-button" type="submit">Write entry</button>
+          </form>
+          <p id="contextual-help-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="contextual-help-summary" class="integration-summary"></div>
+          <div id="contextual-help-list" class="integration-list"></div>
         </section>
       </section>
 </main>

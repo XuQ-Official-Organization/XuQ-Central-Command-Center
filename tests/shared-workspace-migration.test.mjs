@@ -4,6 +4,24 @@ import { readFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 import ts from "typescript";
 
+import { writeFile as __writeTempModule, unlink as __unlinkTempModule } from "node:fs/promises";
+import { join as __tempModuleJoin } from "node:path";
+import { tmpdir as __tempModuleDir } from "node:os";
+import { pathToFileURL as __tempModuleURL } from "node:url";
+
+let __tempModuleSeq = 0;
+
+const __importCompiledModule = async (name, counter, compiled) => {
+  const file = __tempModuleJoin(__tempModuleDir(), `xuq-test-${name}-${++__tempModuleSeq}-${process.pid}.mjs`);
+  await __writeTempModule(file, compiled, "utf8");
+  try {
+    return await import(__tempModuleURL(file).href);
+  } finally {
+    __unlinkTempModule(file).catch(() => {});
+  }
+};
+
+
 const read = (path) => readFile(new URL("../" + path, import.meta.url), "utf8");
 const tables = [
   "action_approval_events","action_approvals","admin_account_profiles","admin_audit_events","admin_memberships",
@@ -65,7 +83,7 @@ async function loadMigrationService() {
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
   }).outputText;
-  return import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64") + "#" + (++moduleSequence));
+  return __importCompiledModule("shared-workspace-migration", moduleSequence, compiled);
 }
 
 function fixture() {

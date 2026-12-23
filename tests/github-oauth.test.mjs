@@ -3,6 +3,24 @@ import assert from "node:assert/strict";
 import ts from "typescript";
 import { readFile } from "node:fs/promises";
 
+import { writeFile as __writeTempModule, unlink as __unlinkTempModule } from "node:fs/promises";
+import { join as __tempModuleJoin } from "node:path";
+import { tmpdir as __tempModuleDir } from "node:os";
+import { pathToFileURL as __tempModuleURL } from "node:url";
+
+let __tempModuleSeq = 0;
+
+const __importCompiledModule = async (name, counter, compiled) => {
+  const file = __tempModuleJoin(__tempModuleDir(), `xuq-test-${name}-${++__tempModuleSeq}-${process.pid}.mjs`);
+  await __writeTempModule(file, compiled, "utf8");
+  try {
+    return await import(__tempModuleURL(file).href);
+  } finally {
+    __unlinkTempModule(file).catch(() => {});
+  }
+};
+
+
 const APP_ORIGIN = "https://xuq-central-command-center.xuq-official.workers.dev";
 const STATE_COOKIE = "xuq_github_oauth_state";
 const SESSION_COOKIE = "xuq_session";
@@ -17,7 +35,7 @@ const load = async () => {
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
   }).outputText;
-  return import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64") + "#" + (++moduleCounter));
+  return __importCompiledModule("github-oauth", moduleCounter, compiled);
 };
 
 const encryptFixtureToken = async (token, secret) => {

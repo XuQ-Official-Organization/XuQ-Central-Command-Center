@@ -3,6 +3,24 @@ import assert from "node:assert/strict";
 import ts from "typescript";
 import { readFile } from "node:fs/promises";
 
+import { writeFile as __writeTempModule, unlink as __unlinkTempModule } from "node:fs/promises";
+import { join as __tempModuleJoin } from "node:path";
+import { tmpdir as __tempModuleDir } from "node:os";
+import { pathToFileURL as __tempModuleURL } from "node:url";
+
+let __tempModuleSeq = 0;
+
+const __importCompiledModule = async (name, counter, compiled) => {
+  const file = __tempModuleJoin(__tempModuleDir(), `xuq-test-${name}-${++__tempModuleSeq}-${process.pid}.mjs`);
+  await __writeTempModule(file, compiled, "utf8");
+  try {
+    return await import(__tempModuleURL(file).href);
+  } finally {
+    __unlinkTempModule(file).catch(() => {});
+  }
+};
+
+
 let instance = 0;
 const load = async () => {
   let source = await readFile(new URL("../src/github-oauth.ts", import.meta.url), "utf8");
@@ -14,7 +32,7 @@ const load = async () => {
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
   }).outputText;
-  return import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64") + "#" + (++instance));
+  return __importCompiledModule("cloudflare-account-membership-integration", instance, compiled);
 };
 
 test("accepted Cloudflare account members are provisioned with least-privilege Viewer access", async () => {

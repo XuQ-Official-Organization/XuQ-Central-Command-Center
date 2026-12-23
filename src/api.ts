@@ -48,6 +48,82 @@ import type { MCPServerStatus, MCPToolRisk, MCPTransport, MCPTrustLevel } from "
 import { getAdminControlPlane, updateAdminNotifications, updateAdminPreferences, updateAdminProfile } from "./operations/admin-service";
 import { completeAccessReview, createAccessReview, getAccessReview, listAccessReviews, recordAccessReviewDecision } from "./operations/access-review-service";
 import type { AccessReviewDecision, AccessReviewRole } from "./operations/access-review-service";
+import { createTechDebtItem, listTechDebtEvents, listTechDebtOverview, updateTechDebtItemStatus } from "./operations/tech-debt-service";
+import type { TechDebtSeverity, TechDebtStatus } from "./operations/tech-debt-service";
+import { addInfrastructureDependency, getInfrastructureDependencyGraph, listInfrastructureDependencyEvents, removeInfrastructureDependency } from "./operations/infrastructure-dependency-service";
+import type { InfrastructureDependencyType } from "./operations/infrastructure-dependency-service";
+import { getInfrastructureDriftReport, recordInfrastructureBaseline } from "./operations/configuration-drift-service";
+import { createInfrastructureDeployment, listInfrastructureDeployments, listInfrastructureDeploymentEvents, updateInfrastructureDeploymentStatus } from "./operations/infrastructure-deployment-service";
+import type { InfrastructureDeploymentStatus } from "./operations/infrastructure-deployment-service";
+import { getInfrastructureHealthOverview, listInfrastructureHealthHistory, recordInfrastructureHealthObservation } from "./operations/infrastructure-health-service";
+import type { InfrastructureHealthState } from "./operations/infrastructure-health-service";
+import { createInfrastructureEnvironment, listInfrastructureEnvironments, updateInfrastructureEnvironment } from "./operations/environment-service";
+import type { EnvironmentStatus, EnvironmentType } from "./operations/environment-service";
+import { getInfrastructureCapacityOverview, listInfrastructureCapacityHistory, recordInfrastructureCapacityObservation } from "./operations/capacity-service";
+import type { CapacityState } from "./operations/capacity-service";
+import { listInfrastructureCosts, recordInfrastructureCost } from "./operations/cost-service";
+import { createKnowledgeGap, listKnowledgeGaps, listKnowledgeGapEvents, updateKnowledgeGapStatus } from "./operations/knowledge-gap-service";
+import type { KnowledgeGapPriority, KnowledgeGapStatus } from "./operations/knowledge-gap-service";
+import { createRecoveryCase, listRecoveryCases, listRecoveryCaseEvents, updateRecoveryCaseStatus } from "./operations/recovery-service";
+import type { RecoveryCaseStatus, RecoveryFailureClass } from "./operations/recovery-service";
+import { listProviderUsage, recordProviderUsageObservation } from "./operations/usage-service";
+import { listProviderCosts, recordProviderCost } from "./operations/provider-cost-service";
+import { listProviderRateLimits, recordProviderRateLimitObservation } from "./operations/rate-limit-service";
+import { listProviderCredentialEvents, recordProviderCredentialEvent } from "./operations/credential-governance-service";
+import type { CredentialEventType } from "./operations/credential-governance-service";
+import { createFailoverPolicy, listFailoverPolicies, listFailoverPolicyEvents, updateFailoverPolicyStatus } from "./operations/provider-failover-service";
+import type { FailoverPolicyStatus, FailoverTriggerClass } from "./operations/provider-failover-service";
+import { listModelEvaluations, recordModelEvaluation } from "./operations/model-evaluation-service";
+import type { ModelEvaluationDimension, ModelEvaluationVerdict } from "./operations/model-evaluation-service";
+import { createIntegrationRecoveryCase, listIntegrationRecoveryCases, listIntegrationRecoveryEvents, updateIntegrationRecoveryStatus } from "./operations/integration-recovery-service";
+import type { IntegrationFailureClass, IntegrationRecoveryStatus } from "./operations/integration-recovery-service";
+import { createIntegrationVersionRecord, listIntegrationVersionRecords, listIntegrationVersionEvents, updateIntegrationVersionStatus } from "./operations/integration-version-service";
+import type { IntegrationVersionStatus } from "./operations/integration-version-service";
+import { getRiskIndicators } from "./operations/risk-indicator-service";
+import { listBenchmarks, recordBenchmark } from "./operations/benchmark-service";
+import { getResourceUtilization } from "./operations/resource-utilization-service";
+import { createCustomReportDefinition, listCustomReportDefinitions, listCustomReportEvents, updateCustomReportStatus } from "./operations/custom-report-service";
+import type { CustomReportStatus } from "./operations/custom-report-service";
+import { listApplicationPerformance, recordApplicationPerformanceObservation } from "./operations/application-performance-service";
+import type { ApplicationPerformanceMetric } from "./operations/application-performance-service";
+import { createInfrastructureWatch, listInfrastructureWatches, listInfrastructureWatchEvents, updateInfrastructureWatchStatus } from "./operations/infrastructure-watch-service";
+import type { InfrastructureWatchStatus, InfrastructureWatchSeverity } from "./operations/infrastructure-watch-service";
+import { createErrorRecord, listErrorRecords, listErrorRecordEvents, updateErrorRecordStatus, bumpErrorRecurrence } from "./operations/error-tracking-service";
+import type { ErrorTrackingStatus, ErrorTrackingSeverity } from "./operations/error-tracking-service";
+import { createRootCauseCase, listRootCauseCases, listRootCauseEvents, updateRootCauseStatus } from "./operations/root-cause-investigation-service";
+import type { RootCauseStatus } from "./operations/root-cause-investigation-service";
+import { createReliabilityObjective, listReliabilityObjectives, listReliabilityObjectiveEvents, updateReliabilityObjectiveStatus } from "./operations/reliability-objective-service";
+import type { ReliabilityObjectiveStatus, ReliabilityObjectiveMetric, ReliabilityObjectiveComparison } from "./operations/reliability-objective-service";
+import { createRegressionAlert, listRegressionAlerts, listRegressionAlertEvents, updateRegressionAlertStatus } from "./operations/regression-alert-service";
+import type { RegressionAlertStatus } from "./operations/regression-alert-service";
+import { createPostReleaseVerification, listPostReleaseVerifications, listPostReleaseVerificationEvents, updatePostReleaseVerificationStatus } from "./operations/post-release-verification-service";
+import type { PostReleaseVerificationStatus } from "./operations/post-release-verification-service";
+import { createRetentionPolicy, listRetentionPolicies, listRetentionPolicyEvents, updateRetentionPolicyStatus } from "./operations/data-retention-service";
+import type { DataRetentionStatus, DataRetentionAction } from "./operations/data-retention-service";
+import { createReleaseReadinessCriterion, listReleaseReadiness, listReleaseReadinessEvents, updateReleaseReadinessCriterionStatus } from "./operations/release-readiness-service";
+import type { ReleaseReadinessStatus, ReleaseReadinessCategory } from "./operations/release-readiness-service";
+import { recordReleaseDeployment, listReleaseDeploymentHistory } from "./operations/deployment-history-service";
+import type { DeploymentOutcome } from "./operations/deployment-history-service";
+import { createPostDeploymentAssessment, listPostDeploymentAssessments, listPostDeploymentAssessmentEvents, updatePostDeploymentAssessmentStatus } from "./operations/post-deployment-assessment-service";
+import type { PostDeploymentAssessmentStatus } from "./operations/post-deployment-assessment-service";
+import { createRecoveryPlan, listRecoveryPlans, listRecoveryPlanEvents, updateRecoveryPlanStatus } from "./operations/recovery-plan-service";
+import type { RecoveryPlanStatus } from "./operations/recovery-plan-service";
+import { createBusinessContinuityPlan, listBusinessContinuityPlans, listBusinessContinuityEvents, updateBusinessContinuityStatus } from "./operations/business-continuity-service";
+import type { BusinessContinuityStatus } from "./operations/business-continuity-service";
+import { createCriticalResourcePriority, listCriticalResourcePriorities, listCriticalResourcePriorityEvents, updateCriticalResourcePriorityStatus } from "./operations/critical-resource-priority-service";
+import type { CriticalResourcePriorityStatus } from "./operations/critical-resource-priority-service";
+import { createIncidentRecoveryRecord, listIncidentRecoveryRecords, listIncidentRecoveryEvents, updateIncidentRecoveryPhase } from "./operations/incident-recovery-service";
+import type { IncidentRecoveryPhase } from "./operations/incident-recovery-service";
+import { createExecutionBudget, listExecutionBudgets, listExecutionBudgetEvents, updateExecutionBudgetStatus } from "./operations/execution-budget-service";
+import type { ExecutionBudgetStatus, ExecutionBudgetPeriod } from "./operations/execution-budget-service";
+import { createDashboardWidget, listDashboardWidgets, listDashboardWidgetEvents, updateDashboardWidgetStatus } from "./operations/dashboard-widget-service";
+import type { DashboardWidgetStatus } from "./operations/dashboard-widget-service";
+import { createContextualHelpEntry, listContextualHelpEntries, listContextualHelpEvents, updateContextualHelpStatus } from "./operations/contextual-help-service";
+import type { ContextualHelpStatus } from "./operations/contextual-help-service";
+import { createWebhookEndpoint, listWebhookEndpoints, listWebhookEndpointEvents, updateWebhookEndpointStatus } from "./operations/webhook-endpoint-service";
+import type { WebhookEndpointStatus } from "./operations/webhook-endpoint-service";
+import { createPlatformVersionRecord, listPlatformVersions, listPlatformVersionEvents, updatePlatformVersionStatus } from "./operations/platform-version-service";
+import type { PlatformVersionStatus } from "./operations/platform-version-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -480,7 +556,11 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid task request is required." }, 400);
     const priority = cleanText(body.priority, 20) as TaskPriority;
-    const workspaceId = body.workspace_id === null || body.workspace_id === "" ? null : cleanText(body.workspace_id, 128);
+    // Normalize missing, null, empty, and whitespace-only workspace selections to
+    // SQL NULL. An empty-string workspace_id would violate the tasks workspace
+    // owner-match trigger on real D1 even though mock-database tests pass.
+    const workspaceIdValue = cleanText(body.workspace_id, 128);
+    const workspaceId = workspaceIdValue === "" ? null : workspaceIdValue;
     const dueValue = body.due_at === null || body.due_at === "" ? null : cleanText(body.due_at, 40);
     let dueAt: string | null = null;
     if (dueValue) {
@@ -555,8 +635,8 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
   if (taskTemplateCreateMatch && request.method === "POST") {
     const body = await readSmallJson(request);
     if (!body) return json({ error: "A valid workspace selection is required." }, 400);
-    const workspaceId = body.workspace_id === null || body.workspace_id === "" || body.workspace_id === undefined
-      ? null : cleanText(body.workspace_id, 128);
+    const templateWorkspaceValue = cleanText(body.workspace_id, 128);
+    const workspaceId = templateWorkspaceValue === "" ? null : templateWorkspaceValue;
     try {
       const task = await createTaskFromTemplate(env, ownerId, actorSubject, taskTemplateCreateMatch[1], workspaceId);
       return json({ task }, 201);
@@ -724,7 +804,10 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     if ("description" in body) input.description = cleanText(body.description, 4001);
     if ("priority" in body) input.priority = cleanText(body.priority, 20) as TaskPriority;
     if ("status" in body) input.status = cleanText(body.status, 30) as TaskStatus;
-    if ("workspace_id" in body) input.workspaceId = body.workspace_id === null || body.workspace_id === "" ? null : cleanText(body.workspace_id, 128);
+    if ("workspace_id" in body) {
+      const updateWorkspaceValue = cleanText(body.workspace_id, 128);
+      input.workspaceId = updateWorkspaceValue === "" ? null : updateWorkspaceValue;
+    }
     if ("due_at" in body) {
       const dueValue = body.due_at === null || body.due_at === "" ? null : cleanText(body.due_at, 40);
       if (dueValue) {
@@ -2145,6 +2228,69 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
     }
   }
 
+  // Knowledge Gap Detection (capability #93): owner-scoped gap register with
+  // lifecycle and append-only history. Registered before the generic
+  // /api/knowledge/:id document matchers so "gaps" is never read as a
+  // document id. Mutations are operator-and-above per the shared workspace
+  // route policy.
+  if (path === "/api/knowledge/gaps" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as KnowledgeGapStatus | null;
+    const priorityParam = url.searchParams.get("priority") as KnowledgeGapPriority | null;
+    try {
+      return json(await listKnowledgeGaps(env, ownerId, { status: statusParam, priority: priorityParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The knowledge gap register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/knowledge/gaps" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid knowledge gap is required." }, 400);
+    try {
+      const gap = await createKnowledgeGap(env, ownerId, actorSubject, {
+        topic: cleanText(body.topic, 161),
+        description: cleanText(body.description, 2001),
+        priority: (cleanText(body.priority, 10) || "medium") as KnowledgeGapPriority,
+        sourceHint: cleanText(body.source_hint, 241)
+      });
+      return json({ gap }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        knowledge_gap_topic_invalid: "A gap topic of 1–160 characters is required.",
+        knowledge_gap_description_invalid: "The gap description must be 2,000 characters or fewer.",
+        knowledge_gap_source_invalid: "The source hint must be 240 characters or fewer.",
+        knowledge_gap_priority_invalid: "Choose a supported priority."
+      };
+      return json({ error: messages[code] ?? "The knowledge gap could not be recorded." }, 400);
+    }
+  }
+  const knowledgeGapEventsMatch = path.match(/^\/api\/knowledge\/gaps\/([\w-]+)\/events$/);
+  if (knowledgeGapEventsMatch && request.method === "GET") {
+    const events = await listKnowledgeGapEvents(env, ownerId, knowledgeGapEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const knowledgeGapMatch = path.match(/^\/api\/knowledge\/gaps\/([\w-]+)$/);
+  if (knowledgeGapMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const gap = await updateKnowledgeGapStatus(env, ownerId, actorSubject, knowledgeGapMatch[1]!, {
+        status: cleanText(body.status, 14) as KnowledgeGapStatus,
+        resolutionNotes: cleanText(body.resolution_notes, 2001)
+      });
+      if (!gap) return json({ error: "Knowledge gap not found." }, 404);
+      return json({ gap });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        knowledge_gap_status_invalid: "Choose a supported gap status.",
+        knowledge_gap_resolution_invalid: "The resolution notes must be 2,000 characters or fewer.",
+        knowledge_gap_update_conflict: "The knowledge gap changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The knowledge gap could not be updated." }, code === "knowledge_gap_update_conflict" ? 409 : 400);
+    }
+  }
+
   const knowledgeRelationshipMatch = path.match(/^\/api\/knowledge\/relationships\/([\w-]+)$/);
   if (knowledgeRelationshipMatch && request.method === "DELETE") {
     const removed = await deleteKnowledgeRelationship(env, ownerId, actorSubject, knowledgeRelationshipMatch[1]);
@@ -2690,6 +2836,2246 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
       return json({ verified: true, accounts: verified.accounts.map((account) => ({ id: account.id, name: account.name })) });
     } catch (error) {
       return json({ error: providerError(error) }, 400);
+    }
+  }
+
+  // Technical Debt Management (capability #35): owner-scoped debt register with
+  // append-only history. Reads are open to workspace roles; mutations are
+  // operator-and-above per the shared workspace route policy.
+  if (path === "/api/tech-debt" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as TechDebtStatus | null;
+    const severityParam = url.searchParams.get("severity") as TechDebtSeverity | null;
+    try {
+      return json(await listTechDebtOverview(env, ownerId, {
+        status: statusParam, severity: severityParam, limit: Number(url.searchParams.get("limit") ?? 50)
+      }));
+    } catch {
+      return json({ error: "The technical debt register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/tech-debt" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid technical debt item is required." }, 400);
+    try {
+      const item = await createTechDebtItem(env, ownerId, actorSubject, {
+        title: cleanText(body.title, 161),
+        area: cleanText(body.area, 81),
+        severity: (cleanText(body.severity, 10) || "medium") as TechDebtSeverity,
+        description: cleanText(body.description, 4001),
+        sourceRef: cleanText(body.source_ref, 241)
+      });
+      return json({ item }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        tech_debt_title_invalid: "A debt title of 1–160 characters is required.",
+        tech_debt_area_invalid: "The debt area must be 80 characters or fewer.",
+        tech_debt_description_invalid: "The debt description must be 4,000 characters or fewer.",
+        tech_debt_source_invalid: "The source reference must be 240 characters or fewer.",
+        tech_debt_severity_invalid: "Choose a supported severity."
+      };
+      return json({ error: messages[code] ?? "The technical debt item could not be recorded." }, 400);
+    }
+  }
+  const techDebtEventsMatch = path.match(/^\/api\/tech-debt\/([\w-]+)\/events$/);
+  if (techDebtEventsMatch && request.method === "GET") {
+    const events = await listTechDebtEvents(env, ownerId, techDebtEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const techDebtMatch = path.match(/^\/api\/tech-debt\/([\w-]+)$/);
+  if (techDebtMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const item = await updateTechDebtItemStatus(env, ownerId, actorSubject, techDebtMatch[1]!, {
+        status: cleanText(body.status, 12) as TechDebtStatus,
+        note: cleanText(body.note, 501)
+      });
+      if (!item) return json({ error: "Technical debt item not found." }, 404);
+      return json({ item });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        tech_debt_status_invalid: "Choose a supported status.",
+        tech_debt_note_invalid: "The status note must be 500 characters or fewer.",
+        tech_debt_update_conflict: "The debt item changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The technical debt item could not be updated." }, code === "tech_debt_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Infrastructure Dependency Mapping (capability #44): owner-scoped dependency
+  // edges between discovered inventory resources with append-only history.
+  // Mutations are operator-and-above per the shared workspace route policy.
+  if (path === "/api/infrastructure/dependencies" && request.method === "GET") {
+    try {
+      return json(await getInfrastructureDependencyGraph(env, ownerId));
+    } catch {
+      return json({ error: "The infrastructure dependency graph could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/infrastructure/dependencies" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid dependency edge is required." }, 400);
+    try {
+      const dependency = await addInfrastructureDependency(env, ownerId, actorSubject, {
+        sourceResourceId: cleanText(body.source_resource_id, 128),
+        targetResourceId: cleanText(body.target_resource_id, 128),
+        dependencyType: (cleanText(body.dependency_type, 20) || "depends_on") as InfrastructureDependencyType,
+        note: cleanText(body.note, 501)
+      });
+      return json({ dependency }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        infra_dependency_source_invalid: "Choose a source resource.",
+        infra_dependency_target_invalid: "Choose a target resource.",
+        infra_dependency_self_reference: "A resource cannot depend on itself.",
+        infra_dependency_note_invalid: "The dependency note must be 500 characters or fewer.",
+        infra_dependency_type_invalid: "Choose a supported dependency type.",
+        infra_dependency_resource_not_found: "One or both resources were not found in this workspace.",
+        infra_dependency_cycle: "These dependencies would create a cycle in the infrastructure graph.",
+        infra_dependency_duplicate: "This dependency edge already exists.",
+        infra_dependency_graph_too_large: "The dependency graph exceeds its safe analysis limit. Remove edges before adding more."
+      };
+      return json({ error: messages[code] ?? "The dependency edge could not be recorded." }, code === "infra_dependency_duplicate" ? 409 : 400);
+    }
+  }
+  const infraDependencyEventsMatch = path.match(/^\/api\/infrastructure\/dependencies\/([\w-]+)\/events$/);
+  if (infraDependencyEventsMatch && request.method === "GET") {
+    const events = await listInfrastructureDependencyEvents(env, ownerId, infraDependencyEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const infraDependencyMatch = path.match(/^\/api\/infrastructure\/dependencies\/([\w-]+)$/);
+  if (infraDependencyMatch && request.method === "DELETE") {
+    const deleted = await removeInfrastructureDependency(env, ownerId, actorSubject, infraDependencyMatch[1]!);
+    return deleted ? json({ deleted: true }) : json({ error: "Dependency not found." }, 404);
+  }
+
+  // Configuration Drift Detection (capability #45): owner-scoped configuration
+  // observations with deterministic on-demand drift comparison. Mutations are
+  // operator-and-above per the shared workspace route policy.
+  if (path === "/api/infrastructure/baselines" && request.method === "POST") {
+    const body = await readSmallJson(request, 16_384);
+    if (!body) return json({ error: "A valid configuration observation is required." }, 400);
+    try {
+      const baseline = await recordInfrastructureBaseline(env, ownerId, actorSubject, {
+        resourceId: cleanText(body.resource_id, 128),
+        config: body.config
+      });
+      return json({ baseline }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        config_baseline_resource_invalid: "Choose a resource.",
+        config_baseline_resource_not_found: "The resource was not found in this workspace.",
+        config_baseline_payload_invalid: "The configuration must be a JSON object.",
+        config_baseline_too_large: "The configuration observation must be 8,192 bytes or fewer."
+      };
+      return json({ error: messages[code] ?? "The configuration observation could not be recorded." }, code === "config_baseline_resource_not_found" ? 404 : 400);
+    }
+  }
+  const configDriftMatch = path.match(/^\/api\/infrastructure\/baselines\/([\w-]+)\/drift$/);
+  if (configDriftMatch && request.method === "GET") {
+    const report = await getInfrastructureDriftReport(env, ownerId, configDriftMatch[1]!);
+    return json(report);
+  }
+
+  // Deployment Management (capability #46): owner-scoped deployment register
+  // for discovered infrastructure resources with append-only transition
+  // history. Mutations are operator-and-above per the shared workspace policy.
+  if (path === "/api/infrastructure/deployments" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as InfrastructureDeploymentStatus | null;
+    try {
+      return json(await listInfrastructureDeployments(env, ownerId, {
+        resourceId: url.searchParams.get("resource_id"), status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50)
+      }));
+    } catch {
+      return json({ error: "The deployment register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/infrastructure/deployments" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid deployment record is required." }, 400);
+    try {
+      const deployment = await createInfrastructureDeployment(env, ownerId, actorSubject, {
+        resourceId: cleanText(body.resource_id, 128),
+        versionRef: cleanText(body.version_ref, 161),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ deployment }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        infra_deployment_resource_invalid: "Choose a resource.",
+        infra_deployment_version_invalid: "A version reference of 1–160 characters is required.",
+        infra_deployment_notes_invalid: "The deployment notes must be 500 characters or fewer.",
+        infra_deployment_resource_not_found: "The resource was not found in this workspace."
+      };
+      return json({ error: messages[code] ?? "The deployment record could not be created." }, code === "infra_deployment_resource_not_found" ? 404 : 400);
+    }
+  }
+  const infraDeploymentEventsMatch = path.match(/^\/api\/infrastructure\/deployments\/([\w-]+)\/events$/);
+  if (infraDeploymentEventsMatch && request.method === "GET") {
+    const events = await listInfrastructureDeploymentEvents(env, ownerId, infraDeploymentEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const infraDeploymentMatch = path.match(/^\/api\/infrastructure\/deployments\/([\w-]+)$/);
+  if (infraDeploymentMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const deployment = await updateInfrastructureDeploymentStatus(env, ownerId, actorSubject, infraDeploymentMatch[1]!, {
+        status: cleanText(body.status, 16) as InfrastructureDeploymentStatus,
+        notes: cleanText(body.notes, 501)
+      });
+      if (!deployment) return json({ error: "Deployment record not found." }, 404);
+      return json({ deployment });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        infra_deployment_status_invalid: "Choose a supported deployment status.",
+        infra_deployment_notes_invalid: "The deployment notes must be 500 characters or fewer.",
+        infra_deployment_update_conflict: "The deployment record changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The deployment record could not be updated." }, code === "infra_deployment_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Infrastructure Health Monitoring (capability #48): owner-scoped point-in-time
+  // health observations for discovered resources. Mutations are
+  // operator-and-above per the shared workspace route policy.
+  if (path === "/api/infrastructure/health" && request.method === "GET") {
+    try {
+      return json(await getInfrastructureHealthOverview(env, ownerId));
+    } catch {
+      return json({ error: "The infrastructure health overview could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/infrastructure/health" && request.method === "POST") {
+    const body = await readSmallJson(request, 8_192);
+    if (!body) return json({ error: "A valid health observation is required." }, 400);
+    try {
+      const observation = await recordInfrastructureHealthObservation(env, ownerId, actorSubject, {
+        resourceId: cleanText(body.resource_id, 128),
+        state: cleanText(body.state, 12) as InfrastructureHealthState,
+        details: body.details && typeof body.details === "object" && !Array.isArray(body.details)
+          ? body.details as Record<string, unknown> : {}
+      });
+      return json({ observation }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        infra_health_resource_invalid: "Choose a resource.",
+        infra_health_state_invalid: "Choose a supported health state.",
+        infra_health_details_too_large: "The observation details must be 2,048 bytes or fewer.",
+        infra_health_resource_not_found: "The resource was not found in this workspace."
+      };
+      return json({ error: messages[code] ?? "The health observation could not be recorded." }, code === "infra_health_resource_not_found" ? 404 : 400);
+    }
+  }
+  const infraHealthHistoryMatch = path.match(/^\/api\/infrastructure\/health\/([\w-]+)$/);
+  if (infraHealthHistoryMatch && request.method === "GET") {
+    const history = await listInfrastructureHealthHistory(env, ownerId, infraHealthHistoryMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ history });
+  }
+
+  // Environment Management (capability #47): owner-scoped environment registry
+  // consistent with the resource inventory classification. Mutations are
+  // operator-and-above per the shared workspace route policy.
+  if (path === "/api/infrastructure/environments" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as EnvironmentStatus | null;
+    try {
+      return json(await listInfrastructureEnvironments(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 100) }));
+    } catch {
+      return json({ error: "The environment registry could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/infrastructure/environments" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid environment is required." }, 400);
+    try {
+      const environment = await createInfrastructureEnvironment(env, ownerId, actorSubject, {
+        name: cleanText(body.name, 81),
+        environmentType: (cleanText(body.environment_type, 20) || "development") as EnvironmentType,
+        description: cleanText(body.description, 501)
+      });
+      return json({ environment }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        environment_name_invalid: "An environment name of 1–80 characters is required.",
+        environment_description_invalid: "The environment description must be 500 characters or fewer.",
+        environment_type_invalid: "Choose a supported environment type.",
+        environment_duplicate: "An environment with this name already exists."
+      };
+      return json({ error: messages[code] ?? "The environment could not be recorded." }, code === "environment_duplicate" ? 409 : 400);
+    }
+  }
+  const environmentMatch = path.match(/^\/api\/infrastructure\/environments\/([\w-]+)$/);
+  if (environmentMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid environment update is required." }, 400);
+    try {
+      const environment = await updateInfrastructureEnvironment(env, ownerId, actorSubject, environmentMatch[1]!, {
+        status: body.status === undefined ? undefined : cleanText(body.status, 12) as EnvironmentStatus,
+        description: body.description === undefined ? undefined : cleanText(body.description, 501)
+      });
+      if (!environment) return json({ error: "Environment not found." }, 404);
+      return json({ environment });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        environment_status_invalid: "Choose a supported environment status.",
+        environment_description_invalid: "The environment description must be 500 characters or fewer.",
+        environment_update_conflict: "The environment changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The environment could not be updated." }, code === "environment_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Capacity Monitoring (capability #49): owner-scoped point-in-time capacity
+  // observations with deterministic derived utilization. Mutations are
+  // operator-and-above per the shared workspace route policy.
+  if (path === "/api/infrastructure/capacity" && request.method === "GET") {
+    try {
+      return json(await getInfrastructureCapacityOverview(env, ownerId));
+    } catch {
+      return json({ error: "The capacity overview could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/infrastructure/capacity" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid capacity observation is required." }, 400);
+    try {
+      const observation = await recordInfrastructureCapacityObservation(env, ownerId, actorSubject, {
+        resourceId: cleanText(body.resource_id, 128),
+        metricKey: cleanText(body.metric_key, 81),
+        usedValue: Number(body.used_value),
+        totalValue: body.total_value === "" || body.total_value === undefined ? null : Number(body.total_value),
+        unit: cleanText(body.unit, 41),
+        state: (cleanText(body.state, 10) || "unknown") as CapacityState
+      });
+      return json({ observation }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        capacity_resource_invalid: "Choose a resource.",
+        capacity_metric_invalid: "A metric key of 1–80 characters is required.",
+        capacity_used_invalid: "The used value must be a non-negative number.",
+        capacity_total_invalid: "The total value must be a positive number when provided.",
+        capacity_unit_invalid: "The unit must be 40 characters or fewer.",
+        capacity_state_invalid: "Choose a supported capacity state.",
+        capacity_resource_not_found: "The resource was not found in this workspace."
+      };
+      return json({ error: messages[code] ?? "The capacity observation could not be recorded." }, code === "capacity_resource_not_found" ? 404 : 400);
+    }
+  }
+  const capacityHistoryMatch = path.match(/^\/api\/infrastructure\/capacity\/([\w-]+)$/);
+  if (capacityHistoryMatch && request.method === "GET") {
+    const history = await listInfrastructureCapacityHistory(env, ownerId, capacityHistoryMatch[1]!, url.searchParams.get("metric_key"), Number(url.searchParams.get("limit") ?? 50));
+    return json({ history });
+  }
+
+  // Cost Intelligence (capability #50): owner-scoped cost records for discovered
+  // resources and account-level spend. Amounts are never summed across
+  // currencies. Mutations are operator-and-above per the shared workspace policy.
+  if (path === "/api/infrastructure/costs" && request.method === "GET") {
+    try {
+      return json(await listInfrastructureCosts(env, ownerId, {
+        resourceId: url.searchParams.get("resource_id"),
+        costPeriod: url.searchParams.get("period"),
+        currency: url.searchParams.get("currency"),
+        limit: Number(url.searchParams.get("limit") ?? 100)
+      }));
+    } catch {
+      return json({ error: "The cost register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/infrastructure/costs" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid cost record is required." }, 400);
+    try {
+      const record = await recordInfrastructureCost(env, ownerId, actorSubject, {
+        resourceId: body.resource_id === null || body.resource_id === "" ? null : cleanText(body.resource_id, 129),
+        costPeriod: cleanText(body.cost_period, 21),
+        amount: Number(body.amount),
+        currency: body.currency === undefined || body.currency === "" ? "USD" : cleanText(body.currency, 4),
+        category: cleanText(body.category, 61),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ record }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        cost_period_invalid: "A cost period of 1–20 characters is required.",
+        cost_amount_invalid: "The amount must be a non-negative number.",
+        cost_currency_invalid: "The currency must be a three-letter ISO code.",
+        cost_category_invalid: "The category must be 60 characters or fewer.",
+        cost_notes_invalid: "The notes must be 500 characters or fewer.",
+        cost_resource_invalid: "The resource reference is invalid.",
+        cost_resource_not_found: "The resource was not found in this workspace."
+      };
+      return json({ error: messages[code] ?? "The cost record could not be recorded." }, code === "cost_resource_not_found" ? 404 : 400);
+    }
+  }
+
+  // Execution Recovery (capability #105): owner-scoped recovery-case register
+  // for failed automation/task executions. Automation execution remains
+  // disabled by policy; nothing here dispatches or executes. Mutations are
+  // operator-and-above per the shared workspace route policy.
+  if (path === "/api/recovery-cases" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as RecoveryCaseStatus | null;
+    const classParam = url.searchParams.get("failure_class") as RecoveryFailureClass | null;
+    try {
+      return json(await listRecoveryCases(env, ownerId, { status: statusParam, failureClass: classParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The recovery case register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/recovery-cases" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid recovery case is required." }, 400);
+    try {
+      const recoveryCase = await createRecoveryCase(env, ownerId, actorSubject, {
+        title: cleanText(body.title, 161),
+        automationRunId: body.automation_run_id === null || body.automation_run_id === "" ? null : cleanText(body.automation_run_id, 129),
+        failureClass: (cleanText(body.failure_class, 12) || "other") as RecoveryFailureClass,
+        recoveryPlan: cleanText(body.recovery_plan, 2001)
+      });
+      return json({ case: recoveryCase }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        recovery_case_title_invalid: "A case title of 1–160 characters is required.",
+        recovery_case_plan_invalid: "The recovery plan must be 2,000 characters or fewer.",
+        recovery_case_class_invalid: "Choose a supported failure class.",
+        recovery_case_run_invalid: "The run reference is invalid.",
+        recovery_case_run_not_found: "The referenced run was not found in this workspace."
+      };
+      return json({ error: messages[code] ?? "The recovery case could not be recorded." }, code === "recovery_case_run_not_found" ? 404 : 400);
+    }
+  }
+  const recoveryCaseEventsMatch = path.match(/^\/api\/recovery-cases\/([\w-]+)\/events$/);
+  if (recoveryCaseEventsMatch && request.method === "GET") {
+    const events = await listRecoveryCaseEvents(env, ownerId, recoveryCaseEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const recoveryCaseMatch = path.match(/^\/api\/recovery-cases\/([\w-]+)$/);
+  if (recoveryCaseMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const recoveryCase = await updateRecoveryCaseStatus(env, ownerId, actorSubject, recoveryCaseMatch[1]!, {
+        status: cleanText(body.status, 14) as RecoveryCaseStatus,
+        recoveryPlan: body.recovery_plan === undefined ? undefined : cleanText(body.recovery_plan, 2001)
+      });
+      if (!recoveryCase) return json({ error: "Recovery case not found." }, 404);
+      return json({ case: recoveryCase });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        recovery_case_status_invalid: "Choose a supported case status.",
+        recovery_case_plan_invalid: "The recovery plan must be 2,000 characters or fewer.",
+        recovery_case_update_conflict: "The recovery case changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The recovery case could not be updated." }, code === "recovery_case_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Usage Monitoring (capability #124): owner-scoped point-in-time provider
+  // usage observations. Mutations are operator-and-above per the shared
+  // workspace route policy. Usage is never inferred from other data.
+  if (path === "/api/provider-usage" && request.method === "GET") {
+    try {
+      return json(await listProviderUsage(env, ownerId, {
+        providerKey: url.searchParams.get("provider_key"),
+        metricKey: url.searchParams.get("metric_key"),
+        usagePeriod: url.searchParams.get("period"),
+        limit: Number(url.searchParams.get("limit") ?? 100)
+      }));
+    } catch {
+      return json({ error: "The usage register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/provider-usage" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid usage observation is required." }, 400);
+    try {
+      const observation = await recordProviderUsageObservation(env, ownerId, actorSubject, {
+        providerKey: cleanText(body.provider_key, 65),
+        connectionId: body.connection_id === null || body.connection_id === "" ? null : cleanText(body.connection_id, 129),
+        metricKey: cleanText(body.metric_key, 81),
+        value: Number(body.value),
+        unit: cleanText(body.unit, 41),
+        usagePeriod: cleanText(body.usage_period, 21),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ observation }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        usage_provider_invalid: "A provider key of 2–64 characters is required.",
+        usage_metric_invalid: "A metric key of 1–80 characters is required.",
+        usage_value_invalid: "The value must be a non-negative number.",
+        usage_unit_invalid: "The unit must be 40 characters or fewer.",
+        usage_period_invalid: "A usage period of 1–20 characters is required.",
+        usage_notes_invalid: "The notes must be 500 characters or fewer.",
+        usage_connection_invalid: "The connection reference is invalid.",
+        usage_connection_not_found: "The connection was not found in this workspace."
+      };
+      return json({ error: messages[code] ?? "The usage observation could not be recorded." }, code === "usage_connection_not_found" ? 404 : 400);
+    }
+  }
+
+  // Cost Tracking (capability #125): owner-scoped AI provider cost records.
+  // Amounts are never summed across currencies. Mutations are
+  // operator-and-above per the shared workspace route policy.
+  if (path === "/api/ai-provider-costs" && request.method === "GET") {
+    try {
+      return json(await listProviderCosts(env, ownerId, {
+        providerKey: url.searchParams.get("provider_key"),
+        costPeriod: url.searchParams.get("period"),
+        currency: url.searchParams.get("currency"),
+        limit: Number(url.searchParams.get("limit") ?? 100)
+      }));
+    } catch {
+      return json({ error: "The provider cost register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/ai-provider-costs" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid cost record is required." }, 400);
+    try {
+      const record = await recordProviderCost(env, ownerId, actorSubject, {
+        providerKey: cleanText(body.provider_key, 65),
+        connectionId: body.connection_id === null || body.connection_id === "" ? null : cleanText(body.connection_id, 129),
+        costPeriod: cleanText(body.cost_period, 21),
+        amount: Number(body.amount),
+        currency: body.currency === undefined || body.currency === "" ? "USD" : cleanText(body.currency, 4),
+        category: cleanText(body.category, 61),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ record }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        provider_cost_provider_invalid: "A provider key of 2–64 characters is required.",
+        provider_cost_period_invalid: "A cost period of 1–20 characters is required.",
+        provider_cost_amount_invalid: "The amount must be a non-negative number.",
+        provider_cost_currency_invalid: "The currency must be a three-letter ISO code.",
+        provider_cost_category_invalid: "The category must be 60 characters or fewer.",
+        provider_cost_notes_invalid: "The notes must be 500 characters or fewer.",
+        provider_cost_connection_invalid: "The connection reference is invalid.",
+        provider_cost_connection_not_found: "The connection was not found in this workspace."
+      };
+      return json({ error: messages[code] ?? "The cost record could not be recorded." }, code === "provider_cost_connection_not_found" ? 404 : 400);
+    }
+  }
+
+  // Rate Limit Monitoring (capability #126): owner-scoped point-in-time
+  // provider rate-limit observations. Mutations are operator-and-above per the
+  // shared workspace route policy. Nothing here enforces or consumes limits.
+  if (path === "/api/provider-rate-limits" && request.method === "GET") {
+    try {
+      return json(await listProviderRateLimits(env, ownerId, {
+        providerKey: url.searchParams.get("provider_key"),
+        rateLimitPeriod: url.searchParams.get("period"),
+        limit: Number(url.searchParams.get("limit") ?? 100)
+      }));
+    } catch {
+      return json({ error: "The rate limit register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/provider-rate-limits" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid rate limit observation is required." }, 400);
+    try {
+      const observation = await recordProviderRateLimitObservation(env, ownerId, actorSubject, {
+        providerKey: cleanText(body.provider_key, 65),
+        connectionId: body.connection_id === null || body.connection_id === "" ? null : cleanText(body.connection_id, 129),
+        limitKey: cleanText(body.limit_key, 81),
+        limitValue: Number(body.limit_value),
+        observedPeak: body.observed_peak === undefined || body.observed_peak === "" ? undefined : Number(body.observed_peak),
+        unit: cleanText(body.unit, 41),
+        rateLimitPeriod: cleanText(body.rate_limit_period, 21),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ observation }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        rate_limit_provider_invalid: "A provider key of 2–64 characters is required.",
+        rate_limit_key_invalid: "A limit key of 1–80 characters is required.",
+        rate_limit_value_invalid: "The limit value must be a positive number.",
+        rate_limit_peak_invalid: "The observed peak must be a non-negative number.",
+        rate_limit_unit_invalid: "The unit must be 40 characters or fewer.",
+        rate_limit_period_invalid: "A rate limit period of 1–20 characters is required.",
+        rate_limit_notes_invalid: "The notes must be 500 characters or fewer.",
+        rate_limit_connection_invalid: "The connection reference is invalid.",
+        rate_limit_connection_not_found: "The connection was not found in this workspace."
+      };
+      return json({ error: messages[code] ?? "The rate limit observation could not be recorded." }, code === "rate_limit_connection_not_found" ? 404 : 400);
+    }
+  }
+
+  // Credential Governance (capability #127): owner-scoped append-only register
+  // of provider credential lifecycle events. The encrypted credential vault
+  // remains authoritative; secret values are never recorded here. Mutations
+  // are operator-and-above per the shared workspace route policy.
+  if (path === "/api/provider-credential-events" && request.method === "GET") {
+    try {
+      return json(await listProviderCredentialEvents(env, ownerId, {
+        providerKey: url.searchParams.get("provider_key"),
+        eventType: url.searchParams.get("event_type") as CredentialEventType | null,
+        limit: Number(url.searchParams.get("limit") ?? 100)
+      }));
+    } catch {
+      return json({ error: "The credential governance register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/provider-credential-events" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid credential event is required." }, 400);
+    try {
+      const event = await recordProviderCredentialEvent(env, ownerId, actorSubject, {
+        providerKey: cleanText(body.provider_key, 65),
+        connectionId: body.connection_id === null || body.connection_id === "" ? null : cleanText(body.connection_id, 129),
+        eventType: cleanText(body.event_type, 10) as CredentialEventType,
+        expiryDate: cleanText(body.expiry_date, 41),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ event }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        credential_event_provider_invalid: "A provider key of 2–64 characters is required.",
+        credential_event_type_invalid: "Choose a supported credential event type.",
+        credential_event_expiry_invalid: "The expiry date must be 40 characters or fewer.",
+        credential_event_notes_invalid: "The notes must be 500 characters or fewer.",
+        credential_event_connection_invalid: "The connection reference is invalid.",
+        credential_event_connection_not_found: "The connection was not found in this workspace."
+      };
+      return json({ error: messages[code] ?? "The credential event could not be recorded." }, code === "credential_event_connection_not_found" ? 404 : 400);
+    }
+  }
+
+  // Provider Failover (capability #128): owner-scoped failover policy register.
+  // No traffic is routed or executed by this register. Mutations are
+  // operator-and-above per the shared workspace route policy.
+  if (path === "/api/provider-failover-policies" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as FailoverPolicyStatus | null;
+    try {
+      return json(await listFailoverPolicies(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The failover policy register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/provider-failover-policies" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid failover policy is required." }, 400);
+    const rawFallbacks = Array.isArray(body.fallback_providers)
+      ? body.fallback_providers.filter((value): value is string => typeof value === "string")
+      : typeof body.fallback_providers === "string"
+        ? body.fallback_providers.split(",").map((value: string) => value.trim()).filter(Boolean)
+        : [];
+    try {
+      const policy = await createFailoverPolicy(env, ownerId, actorSubject, {
+        name: cleanText(body.name, 81),
+        primaryProviderKey: cleanText(body.primary_provider_key, 65),
+        fallbackProviders: rawFallbacks,
+        triggerClass: (cleanText(body.trigger_class, 12) || "any") as FailoverTriggerClass,
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ policy }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        failover_policy_name_invalid: "A policy name of 1–80 characters is required.",
+        failover_policy_primary_invalid: "A primary provider key of 2–64 characters is required.",
+        failover_policy_notes_invalid: "The notes must be 500 characters or fewer.",
+        failover_policy_trigger_invalid: "Choose a supported trigger class.",
+        failover_policy_fallbacks_invalid: "Provide 1–10 valid fallback provider keys.",
+        failover_policy_primary_in_fallbacks: "The primary provider cannot also be a fallback.",
+        failover_policy_duplicate_fallback: "Fallback provider keys must be unique.",
+        failover_policy_duplicate: "A policy with this name already exists."
+      };
+      return json({ error: messages[code] ?? "The failover policy could not be recorded." }, code === "failover_policy_duplicate" ? 409 : 400);
+    }
+  }
+  const failoverPolicyEventsMatch = path.match(/^\/api\/provider-failover-policies\/([\w-]+)\/events$/);
+  if (failoverPolicyEventsMatch && request.method === "GET") {
+    const events = await listFailoverPolicyEvents(env, ownerId, failoverPolicyEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const failoverPolicyMatch = path.match(/^\/api\/provider-failover-policies\/([\w-]+)$/);
+  if (failoverPolicyMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const policy = await updateFailoverPolicyStatus(env, ownerId, actorSubject, failoverPolicyMatch[1]!, {
+        status: cleanText(body.status, 10) as FailoverPolicyStatus
+      });
+      if (!policy) return json({ error: "Failover policy not found." }, 404);
+      return json({ policy });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        failover_policy_status_invalid: "Choose a supported policy status.",
+        failover_policy_update_conflict: "The failover policy changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The failover policy could not be updated." }, code === "failover_policy_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Model Evaluation (capability #129): owner-scoped point-in-time model
+  // evaluation records. Nothing here invokes a model. Mutations are
+  // operator-and-above per the shared workspace route policy.
+  if (path === "/api/model-evaluations" && request.method === "GET") {
+    try {
+      return json(await listModelEvaluations(env, ownerId, {
+        providerKey: url.searchParams.get("provider_key"),
+        modelKey: url.searchParams.get("model_key"),
+        dimension: url.searchParams.get("dimension") as ModelEvaluationDimension | null,
+        limit: Number(url.searchParams.get("limit") ?? 100)
+      }));
+    } catch {
+      return json({ error: "The model evaluation register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/model-evaluations" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid model evaluation is required." }, 400);
+    try {
+      const record = await recordModelEvaluation(env, ownerId, actorSubject, {
+        providerKey: cleanText(body.provider_key, 65),
+        modelKey: cleanText(body.model_key, 121),
+        dimension: (cleanText(body.dimension, 12) || "other") as ModelEvaluationDimension,
+        score: body.score === undefined || body.score === null || body.score === "" ? null : Number(body.score),
+        verdict: (cleanText(body.verdict, 8) || "unknown") as ModelEvaluationVerdict,
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ record }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        model_evaluation_provider_invalid: "A provider key of 2–64 characters is required.",
+        model_evaluation_model_invalid: "A model key of 1–120 characters is required.",
+        model_evaluation_dimension_invalid: "Choose a supported evaluation dimension.",
+        model_evaluation_score_invalid: "The score must be between 0 and 100 when provided.",
+        model_evaluation_verdict_invalid: "Choose a supported verdict.",
+        model_evaluation_notes_invalid: "The notes must be 500 characters or fewer."
+      };
+      return json({ error: messages[code] ?? "The model evaluation could not be recorded." }, 400);
+    }
+  }
+
+  // Integration Failure Recovery (capability #138): owner-scoped recovery-case
+  // register for MCP and external integration failures. External MCP execution
+  // remains disabled by policy; nothing here dispatches or executes. Mutations
+  // are operator-and-above per the shared workspace route policy.
+  if (path === "/api/integration-recovery-cases" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as IntegrationRecoveryStatus | null;
+    const classParam = url.searchParams.get("failure_class") as IntegrationFailureClass | null;
+    try {
+      return json(await listIntegrationRecoveryCases(env, ownerId, { status: statusParam, failureClass: classParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The integration recovery register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/integration-recovery-cases" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid recovery case is required." }, 400);
+    try {
+      const recoveryCase = await createIntegrationRecoveryCase(env, ownerId, actorSubject, {
+        title: cleanText(body.title, 161),
+        mcpServerId: body.mcp_server_id === null || body.mcp_server_id === "" ? null : cleanText(body.mcp_server_id, 129),
+        failureClass: (cleanText(body.failure_class, 12) || "other") as IntegrationFailureClass,
+        recoveryPlan: cleanText(body.recovery_plan, 2001)
+      });
+      return json({ case: recoveryCase }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        integration_recovery_title_invalid: "A case title of 1–160 characters is required.",
+        integration_recovery_plan_invalid: "The recovery plan must be 2,000 characters or fewer.",
+        integration_recovery_class_invalid: "Choose a supported failure class.",
+        integration_recovery_server_invalid: "The server reference is invalid.",
+        integration_recovery_server_not_found: "The server was not found in this workspace."
+      };
+      return json({ error: messages[code] ?? "The recovery case could not be recorded." }, code === "integration_recovery_server_not_found" ? 404 : 400);
+    }
+  }
+  const integrationRecoveryEventsMatch = path.match(/^\/api\/integration-recovery-cases\/([\w-]+)\/events$/);
+  if (integrationRecoveryEventsMatch && request.method === "GET") {
+    const events = await listIntegrationRecoveryEvents(env, ownerId, integrationRecoveryEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const integrationRecoveryMatch = path.match(/^\/api\/integration-recovery-cases\/([\w-]+)$/);
+  if (integrationRecoveryMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const recoveryCase = await updateIntegrationRecoveryStatus(env, ownerId, actorSubject, integrationRecoveryMatch[1]!, {
+        status: cleanText(body.status, 14) as IntegrationRecoveryStatus,
+        recoveryPlan: body.recovery_plan === undefined ? undefined : cleanText(body.recovery_plan, 2001)
+      });
+      if (!recoveryCase) return json({ error: "Recovery case not found." }, 404);
+      return json({ case: recoveryCase });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        integration_recovery_status_invalid: "Choose a supported case status.",
+        integration_recovery_plan_invalid: "The recovery plan must be 2,000 characters or fewer.",
+        integration_recovery_update_conflict: "The recovery case changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The recovery case could not be updated." }, code === "integration_recovery_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Integration Version Tracking (capability #139): owner-scoped version
+  // records with lifecycle and append-only history. Nothing here installs,
+  // upgrades or executes. Mutations are operator-and-above per the shared
+  // workspace route policy.
+  if (path === "/api/integration-versions" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as IntegrationVersionStatus | null;
+    try {
+      return json(await listIntegrationVersionRecords(env, ownerId, {
+        mcpServerId: url.searchParams.get("mcp_server_id"), status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50)
+      }));
+    } catch {
+      return json({ error: "The integration version register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/integration-versions" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid version record is required." }, 400);
+    try {
+      const record = await createIntegrationVersionRecord(env, ownerId, actorSubject, {
+        mcpServerId: body.mcp_server_id === null || body.mcp_server_id === "" ? null : cleanText(body.mcp_server_id, 129),
+        versionRef: cleanText(body.version_ref, 81),
+        changeSummary: cleanText(body.change_summary, 501)
+      });
+      return json({ record }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        integration_version_ref_invalid: "A version reference of 1–80 characters is required.",
+        integration_version_summary_invalid: "The change summary must be 500 characters or fewer.",
+        integration_version_server_invalid: "The server reference is invalid.",
+        integration_version_server_not_found: "The server was not found in this workspace."
+      };
+      return json({ error: messages[code] ?? "The version record could not be recorded." }, code === "integration_version_server_not_found" ? 404 : 400);
+    }
+  }
+  const integrationVersionEventsMatch = path.match(/^\/api\/integration-versions\/([\w-]+)\/events$/);
+  if (integrationVersionEventsMatch && request.method === "GET") {
+    const events = await listIntegrationVersionEvents(env, ownerId, integrationVersionEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const integrationVersionMatch = path.match(/^\/api\/integration-versions\/([\w-]+)$/);
+  if (integrationVersionMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const record = await updateIntegrationVersionStatus(env, ownerId, actorSubject, integrationVersionMatch[1]!, {
+        status: cleanText(body.status, 12) as IntegrationVersionStatus,
+        changeSummary: body.change_summary === undefined ? undefined : cleanText(body.change_summary, 501)
+      });
+      if (!record) return json({ error: "Version record not found." }, 404);
+      return json({ record });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        integration_version_status_invalid: "Choose a supported version status.",
+        integration_version_summary_invalid: "The change summary must be 500 characters or fewer.",
+        integration_version_update_conflict: "The version record changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The version record could not be updated." }, code === "integration_version_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Predictive Risk Indicators (capability #149): deterministic, read-only
+  // risk indicators derived from recorded operational signals. Not forecasts;
+  // no model inference is performed.
+  if (path === "/api/analytics/risk-indicators" && request.method === "GET") {
+    try {
+      return json(await getRiskIndicators(env, ownerId));
+    } catch {
+      return json({ error: "The risk indicator overview could not be loaded." }, 500);
+    }
+  }
+
+  // Performance Benchmarking (capability #150): owner-scoped benchmark
+  // records with deterministic improved/regressed verdicts derived on read.
+  // Mutations are operator-and-above per the shared workspace route policy.
+  if (path === "/api/performance-benchmarks" && request.method === "GET") {
+    try {
+      return json(await listBenchmarks(env, ownerId, {
+        benchmarkKey: url.searchParams.get("benchmark_key"),
+        benchmarkPeriod: url.searchParams.get("period"),
+        limit: Number(url.searchParams.get("limit") ?? 100)
+      }));
+    } catch {
+      return json({ error: "The benchmark register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/performance-benchmarks" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid benchmark record is required." }, 400);
+    try {
+      const record = await recordBenchmark(env, ownerId, actorSubject, {
+        benchmarkKey: cleanText(body.benchmark_key, 81),
+        subjectLabel: cleanText(body.subject_label, 121),
+        baselineValue: Number(body.baseline_value),
+        observedValue: Number(body.observed_value),
+        higherIsBetter: body.higher_is_better === "1" || body.higher_is_better === 1 || body.higher_is_better === true,
+        unit: cleanText(body.unit, 41),
+        benchmarkPeriod: cleanText(body.benchmark_period, 21),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ record }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        benchmark_key_invalid: "A benchmark key of 1–80 characters is required.",
+        benchmark_subject_invalid: "The subject label must be 120 characters or fewer.",
+        benchmark_baseline_invalid: "The baseline value must be a number.",
+        benchmark_observed_invalid: "The observed value must be a number.",
+        benchmark_unit_invalid: "The unit must be 40 characters or fewer.",
+        benchmark_period_invalid: "A benchmark period of 1–20 characters is required.",
+        benchmark_notes_invalid: "The notes must be 500 characters or fewer."
+      };
+      return json({ error: messages[code] ?? "The benchmark record could not be recorded." }, 400);
+    }
+  }
+
+  // Resource Utilization Analytics (capability #151): deterministic, read-only
+  // utilization analytics aggregated from the owner-scoped inventory, capacity
+  // and provider-usage registers. Nothing is inferred beyond recorded values.
+  if (path === "/api/analytics/resource-utilization" && request.method === "GET") {
+    try {
+      return json(await getResourceUtilization(env, ownerId));
+    } catch {
+      return json({ error: "The resource utilization overview could not be loaded." }, 500);
+    }
+  }
+
+  // Custom Reports (capability #152): owner-scoped register of custom report
+  // definitions with lifecycle and append-only history. Nothing here generates,
+  // schedules or executes reports automatically. Mutations are
+  // operator-and-above per the shared workspace route policy.
+  if (path === "/api/custom-reports" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as CustomReportStatus | null;
+    try {
+      return json(await listCustomReportDefinitions(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The custom report register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/custom-reports" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid custom report definition is required." }, 400);
+    try {
+      const definition = await createCustomReportDefinition(env, ownerId, actorSubject, {
+        name: cleanText(body.name, 81),
+        reportKey: cleanText(body.report_key, 61),
+        description: cleanText(body.description, 501),
+        scheduleHint: cleanText(body.schedule_hint, 81)
+      });
+      return json({ definition }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        custom_report_name_invalid: "A report name of 1–80 characters is required.",
+        custom_report_key_invalid: "A report key of 1–60 characters is required.",
+        custom_report_description_invalid: "The description must be 500 characters or fewer.",
+        custom_report_schedule_invalid: "The schedule hint must be 80 characters or fewer.",
+        custom_report_duplicate: "A report with this name already exists."
+      };
+      return json({ error: messages[code] ?? "The custom report could not be recorded." }, code === "custom_report_duplicate" ? 409 : 400);
+    }
+  }
+  const customReportEventsMatch = path.match(/^\/api\/custom-reports\/([\w-]+)\/events$/);
+  if (customReportEventsMatch && request.method === "GET") {
+    const events = await listCustomReportEvents(env, ownerId, customReportEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const customReportMatch = path.match(/^\/api\/custom-reports\/([\w-]+)$/);
+  if (customReportMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const definition = await updateCustomReportStatus(env, ownerId, actorSubject, customReportMatch[1]!, {
+        status: cleanText(body.status, 8) as CustomReportStatus
+      });
+      if (!definition) return json({ error: "Custom report not found." }, 404);
+      return json({ definition });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        custom_report_status_invalid: "Choose a supported report status.",
+        custom_report_update_conflict: "The custom report changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The custom report could not be updated." }, code === "custom_report_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Application Performance Monitoring (capability #155): owner-scoped
+  // point-in-time application performance observations. Nothing here probes
+  // or measures automatically. Mutations are operator-and-above per the
+  // shared workspace route policy.
+  if (path === "/api/application-performance" && request.method === "GET") {
+    try {
+      return json(await listApplicationPerformance(env, ownerId, {
+        serviceName: url.searchParams.get("service_name"),
+        observationPeriod: url.searchParams.get("period"),
+        limit: Number(url.searchParams.get("limit") ?? 100)
+      }));
+    } catch {
+      return json({ error: "The application performance register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/application-performance" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid performance observation is required." }, 400);
+    try {
+      const observation = await recordApplicationPerformanceObservation(env, ownerId, actorSubject, {
+        serviceName: cleanText(body.service_name, 81),
+        endpoint: cleanText(body.endpoint, 201),
+        metric: (cleanText(body.metric, 12) || "latency") as ApplicationPerformanceMetric,
+        value: Number(body.value),
+        unit: cleanText(body.unit, 41),
+        observationPeriod: cleanText(body.observation_period, 21),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ observation }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        app_performance_service_invalid: "A service name of 1–80 characters is required.",
+        app_performance_endpoint_invalid: "The endpoint must be 200 characters or fewer.",
+        app_performance_metric_invalid: "Choose a supported metric.",
+        app_performance_value_invalid: "The value must be a non-negative number.",
+        app_performance_unit_invalid: "The unit must be 40 characters or fewer.",
+        app_performance_period_invalid: "An observation period of 1–20 characters is required.",
+        app_performance_notes_invalid: "The notes must be 500 characters or fewer."
+      };
+      return json({ error: messages[code] ?? "The performance observation could not be recorded." }, 400);
+    }
+  }
+
+  // Infrastructure Monitoring (capability #156): owner-scoped register of
+  // monitoring watch entries (which resources are under active monitoring,
+  // expected severity posture, lifecycle) with append-only history. Nothing
+  // here probes or measures anything. Mutations are operator-and-above per
+  // the shared workspace route policy.
+  if (path === "/api/infrastructure/watches" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as InfrastructureWatchStatus | null;
+    try {
+      return json(await listInfrastructureWatches(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The infrastructure watch register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/infrastructure/watches" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid watch entry is required." }, 400);
+    try {
+      const entry = await createInfrastructureWatch(env, ownerId, actorSubject, {
+        watchLabel: cleanText(body.watch_label, 81),
+        resourceId: cleanText(body.resource_id, 256) || null,
+        watchReason: cleanText(body.watch_reason, 501),
+        expectedSeverity: (cleanText(body.expected_severity, 10) || "normal") as InfrastructureWatchSeverity
+      });
+      return json({ entry }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        infrastructure_watch_label_invalid: "A watch label of 1–80 characters is required.",
+        infrastructure_watch_reason_invalid: "The watch reason must be 500 characters or fewer.",
+        infrastructure_watch_severity_invalid: "Choose a supported expected severity.",
+        infrastructure_watch_resource_not_found: "The referenced resource was not found in your inventory.",
+        infrastructure_watch_duplicate: "A watch with this label already exists."
+      };
+      return json({ error: messages[code] ?? "The watch entry could not be recorded." }, code === "infrastructure_watch_duplicate" ? 409 : 400);
+    }
+  }
+  const infrastructureWatchEventsMatch = path.match(/^\/api\/infrastructure\/watches\/([\w-]+)\/events$/);
+  if (infrastructureWatchEventsMatch && request.method === "GET") {
+    const events = await listInfrastructureWatchEvents(env, ownerId, infrastructureWatchEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const infrastructureWatchMatch = path.match(/^\/api\/infrastructure\/watches\/([\w-]+)$/);
+  if (infrastructureWatchMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const entry = await updateInfrastructureWatchStatus(env, ownerId, actorSubject, infrastructureWatchMatch[1]!, {
+        status: cleanText(body.status, 8) as InfrastructureWatchStatus
+      });
+      if (!entry) return json({ error: "Watch entry not found." }, 404);
+      return json({ entry });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        infrastructure_watch_status_invalid: "Choose a supported watch status.",
+        infrastructure_watch_update_conflict: "The watch entry changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The watch entry could not be updated." }, code === "infrastructure_watch_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Error and Exception Tracking (capability #158): owner-scoped register of
+  // explicitly recorded error occurrences with severity/status lifecycle,
+  // recurrence counting and append-only history. Live automatic capture
+  // remains owner-gated. Mutations are operator-and-above per the shared
+  // workspace route policy.
+  if (path === "/api/error-tracking" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as ErrorTrackingStatus | null;
+    try {
+      return json(await listErrorRecords(env, ownerId, {
+        status: statusParam,
+        source: url.searchParams.get("source"),
+        limit: Number(url.searchParams.get("limit") ?? 50)
+      }));
+    } catch {
+      return json({ error: "The error tracking register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/error-tracking" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid error record is required." }, 400);
+    try {
+      const record = await createErrorRecord(env, ownerId, actorSubject, {
+        source: cleanText(body.source, 81),
+        errorType: cleanText(body.error_type, 61),
+        message: cleanText(body.message, 501),
+        severity: (cleanText(body.severity, 10) || "medium") as ErrorTrackingSeverity,
+        occurrenceCount: body.occurrence_count === undefined ? undefined : Number(body.occurrence_count)
+      });
+      return json({ record }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        error_tracking_source_invalid: "A source of 1–80 characters is required.",
+        error_tracking_type_invalid: "An error type of 1–60 characters is required.",
+        error_tracking_message_invalid: "The message must be 500 characters or fewer.",
+        error_tracking_severity_invalid: "Choose a supported severity.",
+        error_tracking_occurrences_invalid: "The occurrence count must be a positive integer."
+      };
+      return json({ error: messages[code] ?? "The error record could not be recorded." }, 400);
+    }
+  }
+  const errorTrackingRecurrenceMatch = path.match(/^\/api\/error-tracking\/([\w-]+)\/recurrence$/);
+  if (errorTrackingRecurrenceMatch && request.method === "POST") {
+    try {
+      const record = await bumpErrorRecurrence(env, ownerId, actorSubject, errorTrackingRecurrenceMatch[1]!);
+      if (!record) return json({ error: "Error record not found." }, 404);
+      return json({ record });
+    } catch {
+      return json({ error: "The recurrence could not be recorded." }, 409);
+    }
+  }
+  const errorTrackingEventsMatch = path.match(/^\/api\/error-tracking\/([\w-]+)\/events$/);
+  if (errorTrackingEventsMatch && request.method === "GET") {
+    const events = await listErrorRecordEvents(env, ownerId, errorTrackingEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const errorTrackingMatch = path.match(/^\/api\/error-tracking\/([\w-]+)$/);
+  if (errorTrackingMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const record = await updateErrorRecordStatus(env, ownerId, actorSubject, errorTrackingMatch[1]!, {
+        status: cleanText(body.status, 12) as ErrorTrackingStatus
+      });
+      if (!record) return json({ error: "Error record not found." }, 404);
+      return json({ record });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        error_tracking_status_invalid: "Choose a supported error status.",
+        error_tracking_update_conflict: "The error record changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The error record could not be updated." }, code === "error_tracking_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Root Cause Investigation (capability #161): owner-scoped register of
+  // investigation cases opened by operators, optionally linked to owner-scoped
+  // error records, with lifecycle and corrective action notes. Automated
+  // diagnosis remains owner-gated. Mutations are operator-and-above per the
+  // shared workspace route policy.
+  if (path === "/api/root-cause-investigations" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as RootCauseStatus | null;
+    try {
+      return json(await listRootCauseCases(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The investigation register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/root-cause-investigations" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid investigation case is required." }, 400);
+    try {
+      const investigation = await createRootCauseCase(env, ownerId, actorSubject, {
+        title: cleanText(body.title, 121),
+        summary: cleanText(body.summary, 1001),
+        errorId: cleanText(body.error_id, 256) || null,
+        correctiveAction: cleanText(body.corrective_action, 1001)
+      });
+      return json({ investigation }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        root_cause_title_invalid: "A title of 1–120 characters is required.",
+        root_cause_summary_invalid: "The summary must be 1000 characters or fewer.",
+        root_cause_corrective_invalid: "The corrective action must be 1000 characters or fewer.",
+        root_cause_error_not_found: "The referenced error record was not found in your register."
+      };
+      return json({ error: messages[code] ?? "The investigation case could not be recorded." }, 400);
+    }
+  }
+  const rootCauseEventsMatch = path.match(/^\/api\/root-cause-investigations\/([\w-]+)\/events$/);
+  if (rootCauseEventsMatch && request.method === "GET") {
+    const events = await listRootCauseEvents(env, ownerId, rootCauseEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const rootCauseMatch = path.match(/^\/api\/root-cause-investigations\/([\w-]+)$/);
+  if (rootCauseMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const investigation = await updateRootCauseStatus(env, ownerId, actorSubject, rootCauseMatch[1]!, {
+        status: cleanText(body.status, 14) as RootCauseStatus,
+        correctiveAction: body.corrective_action === undefined ? "" : cleanText(body.corrective_action, 1001)
+      });
+      if (!investigation) return json({ error: "Investigation case not found." }, 404);
+      return json({ investigation });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        root_cause_status_invalid: "Choose a supported investigation status.",
+        root_cause_corrective_invalid: "The corrective action must be 1000 characters or fewer.",
+        root_cause_update_conflict: "The investigation changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The investigation could not be updated." }, code === "root_cause_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Reliability Objectives (capability #162): owner-scoped register of
+  // SLO-style reliability objectives with metric, target value, comparison
+  // direction and lifecycle. Automated measurement and enforcement remain
+  // owner-gated. Mutations are operator-and-above per the shared workspace
+  // route policy.
+  if (path === "/api/reliability-objectives" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as ReliabilityObjectiveStatus | null;
+    try {
+      return json(await listReliabilityObjectives(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The reliability objective register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/reliability-objectives" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid reliability objective is required." }, 400);
+    try {
+      const objective = await createReliabilityObjective(env, ownerId, actorSubject, {
+        objectiveKey: cleanText(body.objective_key, 61),
+        title: cleanText(body.title, 121),
+        targetMetric: cleanText(body.target_metric, 24) as ReliabilityObjectiveMetric,
+        targetValue: Number(body.target_value),
+        comparison: (cleanText(body.comparison, 10) || "at_least") as ReliabilityObjectiveComparison,
+        unit: cleanText(body.unit, 41)
+      });
+      return json({ objective }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        reliability_objective_key_invalid: "An objective key of 1–60 characters is required.",
+        reliability_objective_title_invalid: "A title of 1–120 characters is required.",
+        reliability_objective_metric_invalid: "Choose a supported target metric.",
+        reliability_objective_value_invalid: "The target value must be a number.",
+        reliability_objective_comparison_invalid: "Choose a supported comparison direction.",
+        reliability_objective_unit_invalid: "The unit must be 40 characters or fewer.",
+        reliability_objective_duplicate: "An objective with this key already exists."
+      };
+      return json({ error: messages[code] ?? "The reliability objective could not be recorded." }, code === "reliability_objective_duplicate" ? 409 : 400);
+    }
+  }
+  const reliabilityObjectiveEventsMatch = path.match(/^\/api\/reliability-objectives\/([\w-]+)\/events$/);
+  if (reliabilityObjectiveEventsMatch && request.method === "GET") {
+    const events = await listReliabilityObjectiveEvents(env, ownerId, reliabilityObjectiveEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const reliabilityObjectiveMatch = path.match(/^\/api\/reliability-objectives\/([\w-]+)$/);
+  if (reliabilityObjectiveMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const objective = await updateReliabilityObjectiveStatus(env, ownerId, actorSubject, reliabilityObjectiveMatch[1]!, {
+        status: cleanText(body.status, 8) as ReliabilityObjectiveStatus
+      });
+      if (!objective) return json({ error: "Reliability objective not found." }, 404);
+      return json({ objective });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        reliability_objective_status_invalid: "Choose a supported objective status.",
+        reliability_objective_update_conflict: "The objective changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The reliability objective could not be updated." }, code === "reliability_objective_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Regression Detection (capability #163): owner-scoped register of
+  // regression alerts raised by operators, with lifecycle and optional
+  // baseline references. Automated detection pipelines remain owner-gated;
+  // nothing here computes or infers regressions automatically. Mutations are
+  // operator-and-above per the shared workspace route policy.
+  if (path === "/api/regression-alerts" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as RegressionAlertStatus | null;
+    try {
+      return json(await listRegressionAlerts(env, ownerId, {
+        status: statusParam,
+        benchmarkKey: url.searchParams.get("benchmark_key"),
+        limit: Number(url.searchParams.get("limit") ?? 50)
+      }));
+    } catch {
+      return json({ error: "The regression alert register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/regression-alerts" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid regression alert is required." }, 400);
+    try {
+      const alert = await createRegressionAlert(env, ownerId, actorSubject, {
+        benchmarkKey: cleanText(body.benchmark_key, 81),
+        alertTitle: cleanText(body.alert_title, 121),
+        observedDelta: body.observed_delta === undefined || body.observed_delta === null || body.observed_delta === "" ? null : Number(body.observed_delta),
+        baselineRef: cleanText(body.baseline_ref, 121),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ alert }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        regression_alert_key_invalid: "A benchmark key of 1–80 characters is required.",
+        regression_alert_title_invalid: "An alert title of 1–120 characters is required.",
+        regression_alert_baseline_invalid: "The baseline reference must be 120 characters or fewer.",
+        regression_alert_notes_invalid: "The notes must be 500 characters or fewer.",
+        regression_alert_delta_invalid: "The observed delta must be a number."
+      };
+      return json({ error: messages[code] ?? "The regression alert could not be recorded." }, 400);
+    }
+  }
+  const regressionAlertEventsMatch = path.match(/^\/api\/regression-alerts\/([\w-]+)\/events$/);
+  if (regressionAlertEventsMatch && request.method === "GET") {
+    const events = await listRegressionAlertEvents(env, ownerId, regressionAlertEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const regressionAlertMatch = path.match(/^\/api\/regression-alerts\/([\w-]+)$/);
+  if (regressionAlertMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const alert = await updateRegressionAlertStatus(env, ownerId, actorSubject, regressionAlertMatch[1]!, {
+        status: cleanText(body.status, 16) as RegressionAlertStatus
+      });
+      if (!alert) return json({ error: "Regression alert not found." }, 404);
+      return json({ alert });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        regression_alert_status_invalid: "Choose a supported alert status.",
+        regression_alert_update_conflict: "The regression alert changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The regression alert could not be updated." }, code === "regression_alert_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Post-Release Verification (capability #164): owner-scoped register of
+  // verification checklist items recorded by operators after a release or
+  // deployment, with lifecycle (pending/passed/failed/skipped). Automated
+  // post-release probes remain owner-gated. Mutations are operator-and-above
+  // per the shared workspace route policy.
+  if (path === "/api/post-release-verifications" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as PostReleaseVerificationStatus | null;
+    try {
+      return json(await listPostReleaseVerifications(env, ownerId, {
+        status: statusParam,
+        releaseRef: url.searchParams.get("release_ref"),
+        limit: Number(url.searchParams.get("limit") ?? 50)
+      }));
+    } catch {
+      return json({ error: "The post-release verification register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/post-release-verifications" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid verification item is required." }, 400);
+    try {
+      const verification = await createPostReleaseVerification(env, ownerId, actorSubject, {
+        releaseRef: cleanText(body.release_ref, 121),
+        checkItem: cleanText(body.check_item, 201),
+        expectedResult: cleanText(body.expected_result, 501),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ verification }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        post_release_ref_invalid: "A release reference of 1–120 characters is required.",
+        post_release_check_invalid: "A check item of 1–200 characters is required.",
+        post_release_expected_invalid: "The expected result must be 500 characters or fewer.",
+        post_release_notes_invalid: "The notes must be 500 characters or fewer."
+      };
+      return json({ error: messages[code] ?? "The verification item could not be recorded." }, 400);
+    }
+  }
+  const postReleaseVerificationEventsMatch = path.match(/^\/api\/post-release-verifications\/([\w-]+)\/events$/);
+  if (postReleaseVerificationEventsMatch && request.method === "GET") {
+    const events = await listPostReleaseVerificationEvents(env, ownerId, postReleaseVerificationEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const postReleaseVerificationMatch = path.match(/^\/api\/post-release-verifications\/([\w-]+)$/);
+  if (postReleaseVerificationMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const verification = await updatePostReleaseVerificationStatus(env, ownerId, actorSubject, postReleaseVerificationMatch[1]!, {
+        status: cleanText(body.status, 8) as PostReleaseVerificationStatus,
+        notes: body.notes === undefined ? "" : cleanText(body.notes, 501)
+      });
+      if (!verification) return json({ error: "Verification item not found." }, 404);
+      return json({ verification });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        post_release_verification_status_invalid: "Choose a supported verification status.",
+        post_release_notes_invalid: "The notes must be 500 characters or fewer.",
+        post_release_verification_update_conflict: "The verification changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The verification could not be updated." }, code === "post_release_verification_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Data Retention Policies (capability #183): owner-scoped register of data
+  // retention policies (domain, window in days, intended action, lifecycle).
+  // Policy register only — automatic enforcement, archival or deletion
+  // execution remains owner-gated; nothing here deletes, archives or purges
+  // anything. Mutations are operator-and-above per the shared workspace route
+  // policy.
+  if (path === "/api/retention-policies" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as DataRetentionStatus | null;
+    try {
+      return json(await listRetentionPolicies(env, ownerId, {
+        status: statusParam,
+        dataDomain: url.searchParams.get("data_domain"),
+        limit: Number(url.searchParams.get("limit") ?? 50)
+      }));
+    } catch {
+      return json({ error: "The retention policy register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/retention-policies" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid retention policy is required." }, 400);
+    try {
+      const policy = await createRetentionPolicy(env, ownerId, actorSubject, {
+        policyKey: cleanText(body.policy_key, 61),
+        dataDomain: cleanText(body.data_domain, 81),
+        retentionDays: Number(body.retention_days),
+        retentionAction: (cleanText(body.retention_action, 20) || "retain") as DataRetentionAction,
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ policy }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        retention_policy_key_invalid: "A policy key of 1–60 characters is required.",
+        retention_policy_domain_invalid: "A data domain of 1–80 characters is required.",
+        retention_policy_days_invalid: "The retention window must be a positive integer number of days.",
+        retention_policy_action_invalid: "Choose a supported retention action.",
+        retention_policy_notes_invalid: "The notes must be 500 characters or fewer.",
+        retention_policy_duplicate: "A policy with this key already exists."
+      };
+      return json({ error: messages[code] ?? "The retention policy could not be recorded." }, code === "retention_policy_duplicate" ? 409 : 400);
+    }
+  }
+  const retentionPolicyEventsMatch = path.match(/^\/api\/retention-policies\/([\w-]+)\/events$/);
+  if (retentionPolicyEventsMatch && request.method === "GET") {
+    const events = await listRetentionPolicyEvents(env, ownerId, retentionPolicyEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const retentionPolicyMatch = path.match(/^\/api\/retention-policies\/([\w-]+)$/);
+  if (retentionPolicyMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const policy = await updateRetentionPolicyStatus(env, ownerId, actorSubject, retentionPolicyMatch[1]!, {
+        status: cleanText(body.status, 8) as DataRetentionStatus
+      });
+      if (!policy) return json({ error: "Retention policy not found." }, 404);
+      return json({ policy });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        retention_policy_status_invalid: "Choose a supported policy status.",
+        retention_policy_update_conflict: "The retention policy changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The retention policy could not be updated." }, code === "retention_policy_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Release Readiness Checklist (capability #188): owner-scoped register of
+  // readiness criteria per release reference. The per-release verdict
+  // (ready/blocked/in_progress) is derived deterministically on read from the
+  // recorded criteria. Deployment execution remains owner-gated; nothing here
+  // deploys or releases anything. Mutations are operator-and-above per the
+  // shared workspace route policy.
+  if (path === "/api/release-readiness" && request.method === "GET") {
+    try {
+      return json(await listReleaseReadiness(env, ownerId, {
+        releaseRef: url.searchParams.get("release_ref"),
+        limit: Number(url.searchParams.get("limit") ?? 100)
+      }));
+    } catch {
+      return json({ error: "The release readiness register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/release-readiness" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid readiness criterion is required." }, 400);
+    try {
+      const criterion = await createReleaseReadinessCriterion(env, ownerId, actorSubject, {
+        releaseRef: cleanText(body.release_ref, 121),
+        criterionKey: cleanText(body.criterion_key, 61),
+        criterionLabel: cleanText(body.criterion_label, 201),
+        category: (cleanText(body.category, 14) || "quality") as ReleaseReadinessCategory,
+        required: !(body.required === "0" || body.required === 0 || body.required === false || body.required === "false"),
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ criterion }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        release_readiness_ref_invalid: "A release reference of 1–120 characters is required.",
+        release_readiness_key_invalid: "A criterion key of 1–60 characters is required.",
+        release_readiness_label_invalid: "The criterion label must be 200 characters or fewer.",
+        release_readiness_category_invalid: "Choose a supported category.",
+        release_readiness_notes_invalid: "The notes must be 500 characters or fewer.",
+        release_readiness_duplicate: "This criterion already exists for the release."
+      };
+      return json({ error: messages[code] ?? "The readiness criterion could not be recorded." }, code === "release_readiness_duplicate" ? 409 : 400);
+    }
+  }
+  const releaseReadinessEventsMatch = path.match(/^\/api\/release-readiness\/([\w-]+)\/events$/);
+  if (releaseReadinessEventsMatch && request.method === "GET") {
+    const events = await listReleaseReadinessEvents(env, ownerId, releaseReadinessEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const releaseReadinessMatch = path.match(/^\/api\/release-readiness\/([\w-]+)$/);
+  if (releaseReadinessMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const criterion = await updateReleaseReadinessCriterionStatus(env, ownerId, actorSubject, releaseReadinessMatch[1]!, {
+        status: cleanText(body.status, 16) as ReleaseReadinessStatus
+      });
+      if (!criterion) return json({ error: "Readiness criterion not found." }, 404);
+      return json({ criterion });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        release_readiness_status_invalid: "Choose a supported criterion status.",
+        release_readiness_update_conflict: "The criterion changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The criterion could not be updated." }, code === "release_readiness_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Deployment History (capability #189): owner-scoped register of release
+  // deployment history entries (release reference, environment, outcome).
+  // Entries are immutable point-in-time history: no update or delete route
+  // exists at any layer. Live deployment execution remains owner-gated;
+  // nothing here deploys anything. Mutations are operator-and-above per the
+  // shared workspace route policy.
+  if (path === "/api/release-deployments" && request.method === "GET") {
+    try {
+      return json(await listReleaseDeploymentHistory(env, ownerId, {
+        releaseRef: url.searchParams.get("release_ref"),
+        environment: url.searchParams.get("environment"),
+        limit: Number(url.searchParams.get("limit") ?? 100)
+      }));
+    } catch {
+      return json({ error: "The deployment history could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/release-deployments" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid deployment history entry is required." }, 400);
+    try {
+      const entry = await recordReleaseDeployment(env, ownerId, actorSubject, {
+        releaseRef: cleanText(body.release_ref, 121),
+        environment: cleanText(body.environment, 41),
+        outcome: cleanText(body.outcome, 12) as DeploymentOutcome,
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ entry }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        deployment_history_ref_invalid: "A release reference of 1–120 characters is required.",
+        deployment_history_environment_invalid: "An environment of 1–40 characters is required.",
+        deployment_history_outcome_invalid: "Choose a supported outcome (success/failed/rolled_back).",
+        deployment_history_notes_invalid: "The notes must be 500 characters or fewer."
+      };
+      return json({ error: messages[code] ?? "The deployment history entry could not be recorded." }, 400);
+    }
+  }
+
+  // Post-Deployment Assessment (capability #195): owner-scoped register of
+  // the operator's judgment about a release deployment (pending_review →
+  // healthy/degraded/incident) with findings and a follow-up flag. Automated
+  // assessment remains owner-gated; nothing here evaluates anything
+  // automatically. Mutations are operator-and-above per the shared workspace
+  // route policy.
+  if (path === "/api/post-deployment-assessments" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as PostDeploymentAssessmentStatus | null;
+    try {
+      return json(await listPostDeploymentAssessments(env, ownerId, {
+        status: statusParam,
+        releaseRef: url.searchParams.get("release_ref"),
+        limit: Number(url.searchParams.get("limit") ?? 50)
+      }));
+    } catch {
+      return json({ error: "The post-deployment assessment register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/post-deployment-assessments" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid assessment is required." }, 400);
+    try {
+      const assessment = await createPostDeploymentAssessment(env, ownerId, actorSubject, {
+        releaseRef: cleanText(body.release_ref, 121),
+        environment: cleanText(body.environment, 41),
+        findings: cleanText(body.findings, 1001),
+        followUpRequired: body.follow_up_required === "1" || body.follow_up_required === 1 || body.follow_up_required === true
+      });
+      return json({ assessment }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        post_deployment_ref_invalid: "A release reference of 1–120 characters is required.",
+        post_deployment_environment_invalid: "An environment of 1–40 characters is required.",
+        post_deployment_findings_invalid: "The findings must be 1000 characters or fewer."
+      };
+      return json({ error: messages[code] ?? "The assessment could not be recorded." }, 400);
+    }
+  }
+  const postDeploymentAssessmentEventsMatch = path.match(/^\/api\/post-deployment-assessments\/([\w-]+)\/events$/);
+  if (postDeploymentAssessmentEventsMatch && request.method === "GET") {
+    const events = await listPostDeploymentAssessmentEvents(env, ownerId, postDeploymentAssessmentEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const postDeploymentAssessmentMatch = path.match(/^\/api\/post-deployment-assessments\/([\w-]+)$/);
+  if (postDeploymentAssessmentMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const assessment = await updatePostDeploymentAssessmentStatus(env, ownerId, actorSubject, postDeploymentAssessmentMatch[1]!, {
+        status: cleanText(body.status, 16) as PostDeploymentAssessmentStatus
+      });
+      if (!assessment) return json({ error: "Assessment not found." }, 404);
+      return json({ assessment });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        post_deployment_assessment_status_invalid: "Choose a supported assessment status.",
+        post_deployment_assessment_update_conflict: "The assessment changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The assessment could not be updated." }, code === "post_deployment_assessment_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Recovery Plan Registry (capability #197): owner-scoped register of
+  // recovery plans for critical resources and functions, with scope, recovery
+  // targets and lifecycle. Automated recovery execution remains owner-gated;
+  // nothing here executes, restores or fails over anything. Mutations are
+  // operator-and-above per the shared workspace route policy.
+  if (path === "/api/recovery-plans" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as RecoveryPlanStatus | null;
+    try {
+      return json(await listRecoveryPlans(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The recovery plan register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/recovery-plans" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid recovery plan is required." }, 400);
+    try {
+      const plan = await createRecoveryPlan(env, ownerId, actorSubject, {
+        planKey: cleanText(body.plan_key, 61),
+        title: cleanText(body.title, 161),
+        scope: cleanText(body.scope, 1001),
+        targetRecoveryTime: cleanText(body.target_recovery_time, 81),
+        targetDataLoss: cleanText(body.target_data_loss, 81)
+      });
+      return json({ plan }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        recovery_plan_key_invalid: "A plan key of 1–60 characters is required.",
+        recovery_plan_title_invalid: "A title of 1–160 characters is required.",
+        recovery_plan_scope_invalid: "The scope must be 1000 characters or fewer.",
+        recovery_plan_rto_invalid: "The recovery time target must be 80 characters or fewer.",
+        recovery_plan_rpo_invalid: "The data loss target must be 80 characters or fewer.",
+        recovery_plan_duplicate: "A plan with this key already exists."
+      };
+      return json({ error: messages[code] ?? "The recovery plan could not be recorded." }, code === "recovery_plan_duplicate" ? 409 : 400);
+    }
+  }
+  const recoveryPlanEventsMatch = path.match(/^\/api\/recovery-plans\/([\w-]+)\/events$/);
+  if (recoveryPlanEventsMatch && request.method === "GET") {
+    const events = await listRecoveryPlanEvents(env, ownerId, recoveryPlanEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const recoveryPlanMatch = path.match(/^\/api\/recovery-plans\/([\w-]+)$/);
+  if (recoveryPlanMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const plan = await updateRecoveryPlanStatus(env, ownerId, actorSubject, recoveryPlanMatch[1]!, {
+        status: cleanText(body.status, 12) as RecoveryPlanStatus
+      });
+      if (!plan) return json({ error: "Recovery plan not found." }, 404);
+      return json({ plan });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        recovery_plan_status_invalid: "Choose a supported plan status.",
+        recovery_plan_update_conflict: "The recovery plan changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The recovery plan could not be updated." }, code === "recovery_plan_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Business Continuity Planning (capability #199): owner-scoped register of
+  // organization-level business continuity plans with coverage period,
+  // objectives and strategy notes. Complements the recovery plan registry.
+  // Automated plan activation or execution remains owner-gated; nothing here
+  // activates or executes anything. Mutations are operator-and-above per the
+  // shared workspace route policy.
+  if (path === "/api/business-continuity-plans" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as BusinessContinuityStatus | null;
+    try {
+      return json(await listBusinessContinuityPlans(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The business continuity plan register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/business-continuity-plans" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid business continuity plan is required." }, 400);
+    try {
+      const plan = await createBusinessContinuityPlan(env, ownerId, actorSubject, {
+        planKey: cleanText(body.plan_key, 61),
+        title: cleanText(body.title, 161),
+        coveragePeriod: cleanText(body.coverage_period, 81),
+        objectives: cleanText(body.objectives, 1001),
+        strategyNotes: cleanText(body.strategy_notes, 2001)
+      });
+      return json({ plan }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        business_continuity_key_invalid: "A plan key of 1–60 characters is required.",
+        business_continuity_title_invalid: "A title of 1–160 characters is required.",
+        business_continuity_coverage_invalid: "The coverage period must be 80 characters or fewer.",
+        business_continuity_objectives_invalid: "The objectives must be 1000 characters or fewer.",
+        business_continuity_strategy_invalid: "The strategy notes must be 2000 characters or fewer.",
+        business_continuity_duplicate: "A plan with this key already exists."
+      };
+      return json({ error: messages[code] ?? "The business continuity plan could not be recorded." }, code === "business_continuity_duplicate" ? 409 : 400);
+    }
+  }
+  const businessContinuityEventsMatch = path.match(/^\/api\/business-continuity-plans\/([\w-]+)\/events$/);
+  if (businessContinuityEventsMatch && request.method === "GET") {
+    const events = await listBusinessContinuityEvents(env, ownerId, businessContinuityEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const businessContinuityMatch = path.match(/^\/api\/business-continuity-plans\/([\w-]+)$/);
+  if (businessContinuityMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const plan = await updateBusinessContinuityStatus(env, ownerId, actorSubject, businessContinuityMatch[1]!, {
+        status: cleanText(body.status, 10) as BusinessContinuityStatus
+      });
+      if (!plan) return json({ error: "Business continuity plan not found." }, 404);
+      return json({ plan });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        business_continuity_status_invalid: "Choose a supported plan status.",
+        business_continuity_update_conflict: "The business continuity plan changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The business continuity plan could not be updated." }, code === "business_continuity_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Critical Resource Prioritization (capability #200): owner-scoped register
+  // ranking critical resources and functions by priority tier (1 = most
+  // critical) with a criticality rationale. Automated re-prioritization
+  // remains owner-gated; nothing reorders, scales or protects anything
+  // automatically. Mutations are operator-and-above per the shared workspace
+  // route policy.
+  if (path === "/api/critical-resource-priorities" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as CriticalResourcePriorityStatus | null;
+    try {
+      return json(await listCriticalResourcePriorities(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The critical resource priority register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/critical-resource-priorities" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid priority entry is required." }, 400);
+    try {
+      const priority = await createCriticalResourcePriority(env, ownerId, actorSubject, {
+        resourceLabel: cleanText(body.resource_label, 121),
+        resourceId: cleanText(body.resource_id, 256) || null,
+        priorityTier: Number(body.priority_tier),
+        criticalityRationale: cleanText(body.criticality_rationale, 501)
+      });
+      return json({ priority }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        critical_resource_label_invalid: "A resource label of 1–120 characters is required.",
+        critical_resource_tier_invalid: "The priority tier must be an integer from 1 (most critical) to 5.",
+        critical_resource_rationale_invalid: "The criticality rationale must be 500 characters or fewer.",
+        critical_resource_resource_not_found: "The referenced resource was not found in your inventory.",
+        critical_resource_duplicate: "An entry with this label already exists."
+      };
+      return json({ error: messages[code] ?? "The priority entry could not be recorded." }, code === "critical_resource_duplicate" ? 409 : 400);
+    }
+  }
+  const criticalResourcePriorityEventsMatch = path.match(/^\/api\/critical-resource-priorities\/([\w-]+)\/events$/);
+  if (criticalResourcePriorityEventsMatch && request.method === "GET") {
+    const events = await listCriticalResourcePriorityEvents(env, ownerId, criticalResourcePriorityEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const criticalResourcePriorityMatch = path.match(/^\/api\/critical-resource-priorities\/([\w-]+)$/);
+  if (criticalResourcePriorityMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const priority = await updateCriticalResourcePriorityStatus(env, ownerId, actorSubject, criticalResourcePriorityMatch[1]!, {
+        status: cleanText(body.status, 8) as CriticalResourcePriorityStatus
+      });
+      if (!priority) return json({ error: "Priority entry not found." }, 404);
+      return json({ priority });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        critical_resource_status_invalid: "Choose a supported priority status.",
+        critical_resource_update_conflict: "The priority entry changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The priority entry could not be updated." }, code === "critical_resource_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Incident Recovery Coordination (capability #201): owner-scoped register of
+  // recovery coordination records for incidents, tracking the coordination
+  // effort through a recovery-specific phase lifecycle (assessment →
+  // stabilization → recovery → validation → closed). Automated coordination,
+  // paging or failover remains owner-gated; nothing here pages, coordinates
+  // externally or fails over anything. Mutations are operator-and-above per
+  // the shared workspace route policy.
+  if (path === "/api/incident-recovery-coordination" && request.method === "GET") {
+    const phaseParam = url.searchParams.get("phase") as IncidentRecoveryPhase | null;
+    try {
+      return json(await listIncidentRecoveryRecords(env, ownerId, {
+        phase: phaseParam,
+        incidentRef: url.searchParams.get("incident_ref"),
+        limit: Number(url.searchParams.get("limit") ?? 50)
+      }));
+    } catch {
+      return json({ error: "The incident recovery coordination register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/incident-recovery-coordination" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid coordination record is required." }, 400);
+    try {
+      const record = await createIncidentRecoveryRecord(env, ownerId, actorSubject, {
+        incidentRef: cleanText(body.incident_ref, 121),
+        coordinationTitle: cleanText(body.coordination_title, 161),
+        assignedTo: cleanText(body.assigned_to, 121),
+        notes: cleanText(body.notes, 1001)
+      });
+      return json({ record }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        incident_recovery_ref_invalid: "An incident reference of 1–120 characters is required.",
+        incident_recovery_title_invalid: "A coordination title of 1–160 characters is required.",
+        incident_recovery_assignee_invalid: "The assignee must be 120 characters or fewer.",
+        incident_recovery_notes_invalid: "The notes must be 1000 characters or fewer."
+      };
+      return json({ error: messages[code] ?? "The coordination record could not be recorded." }, 400);
+    }
+  }
+  const incidentRecoveryEventsMatch = path.match(/^\/api\/incident-recovery-coordination\/([\w-]+)\/events$/);
+  if (incidentRecoveryEventsMatch && request.method === "GET") {
+    const events = await listIncidentRecoveryEvents(env, ownerId, incidentRecoveryEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const incidentRecoveryMatch = path.match(/^\/api\/incident-recovery-coordination\/([\w-]+)$/);
+  if (incidentRecoveryMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid phase update is required." }, 400);
+    try {
+      const record = await updateIncidentRecoveryPhase(env, ownerId, actorSubject, incidentRecoveryMatch[1]!, {
+        phase: cleanText(body.phase, 16) as IncidentRecoveryPhase
+      });
+      if (!record) return json({ error: "Coordination record not found." }, 404);
+      return json({ record });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        incident_recovery_phase_invalid: "Choose a supported recovery phase.",
+        incident_recovery_update_conflict: "The coordination record changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The coordination record could not be updated." }, code === "incident_recovery_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Execution Budget Management (capability #72): owner-scoped register of
+  // execution budgets for agent/orchestration work. Budget register only —
+  // automatic enforcement (blocking or throttling executions that exceed a
+  // budget) remains owner-gated; nothing here measures usage against
+  // budgets, blocks or throttles anything. Mutations are operator-and-above
+  // per the shared workspace route policy.
+  if (path === "/api/execution-budgets" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as ExecutionBudgetStatus | null;
+    try {
+      return json(await listExecutionBudgets(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The execution budget register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/execution-budgets" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid execution budget is required." }, 400);
+    try {
+      const budget = await createExecutionBudget(env, ownerId, actorSubject, {
+        budgetKey: cleanText(body.budget_key, 61),
+        scopeLabel: cleanText(body.scope_label, 121),
+        budgetLimit: Number(body.budget_limit),
+        period: (cleanText(body.period, 10) || "per_run") as ExecutionBudgetPeriod,
+        unit: cleanText(body.unit, 41) || "units"
+      });
+      return json({ budget }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        execution_budget_key_invalid: "A budget key of 1–60 characters is required.",
+        execution_budget_scope_invalid: "The scope label must be 120 characters or fewer.",
+        execution_budget_limit_invalid: "The budget limit must be a positive number.",
+        execution_budget_period_invalid: "Choose a supported period.",
+        execution_budget_unit_invalid: "The unit must be 1–40 characters.",
+        execution_budget_duplicate: "A budget with this key already exists."
+      };
+      return json({ error: messages[code] ?? "The execution budget could not be recorded." }, code === "execution_budget_duplicate" ? 409 : 400);
+    }
+  }
+  const executionBudgetEventsMatch = path.match(/^\/api\/execution-budgets\/([\w-]+)\/events$/);
+  if (executionBudgetEventsMatch && request.method === "GET") {
+    const events = await listExecutionBudgetEvents(env, ownerId, executionBudgetEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const executionBudgetMatch = path.match(/^\/api\/execution-budgets\/([\w-]+)$/);
+  if (executionBudgetMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const budget = await updateExecutionBudgetStatus(env, ownerId, actorSubject, executionBudgetMatch[1]!, {
+        status: cleanText(body.status, 8) as ExecutionBudgetStatus
+      });
+      if (!budget) return json({ error: "Execution budget not found." }, 404);
+      return json({ budget });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        execution_budget_status_invalid: "Choose a supported budget status.",
+        execution_budget_update_conflict: "The execution budget changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The execution budget could not be updated." }, code === "execution_budget_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Customizable Dashboard (capability #205): owner-scoped register of
+  // dashboard widgets configuring the operator's dashboard layout (key,
+  // source module, position, visibility lifecycle). Layout configuration
+  // only — module data renders through the existing canonical views, so no
+  // duplicate records are created. Automated layout changes remain
+  // owner-gated. Mutations are operator-and-above per the shared workspace
+  // route policy.
+  if (path === "/api/dashboard-widgets" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as DashboardWidgetStatus | null;
+    try {
+      return json(await listDashboardWidgets(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The dashboard widget register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/dashboard-widgets" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid dashboard widget is required." }, 400);
+    try {
+      const widget = await createDashboardWidget(env, ownerId, actorSubject, {
+        widgetKey: cleanText(body.widget_key, 61),
+        widgetTitle: cleanText(body.widget_title, 121),
+        sourceModule: cleanText(body.source_module, 81),
+        position: body.position === undefined ? undefined : Number(body.position),
+        configJson: cleanText(body.config_json, 2001)
+      });
+      return json({ widget }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        dashboard_widget_key_invalid: "A widget key of 1–60 characters is required.",
+        dashboard_widget_title_invalid: "A widget title of 1–120 characters is required.",
+        dashboard_widget_source_invalid: "A source module of 1–80 characters is required.",
+        dashboard_widget_position_invalid: "The position must be a non-negative integer.",
+        dashboard_widget_config_invalid: "The widget configuration must be valid JSON of 2000 characters or fewer.",
+        dashboard_widget_duplicate: "A widget with this key already exists."
+      };
+      return json({ error: messages[code] ?? "The dashboard widget could not be recorded." }, code === "dashboard_widget_duplicate" ? 409 : 400);
+    }
+  }
+  const dashboardWidgetEventsMatch = path.match(/^\/api\/dashboard-widgets\/([\w-]+)\/events$/);
+  if (dashboardWidgetEventsMatch && request.method === "GET") {
+    const events = await listDashboardWidgetEvents(env, ownerId, dashboardWidgetEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const dashboardWidgetMatch = path.match(/^\/api\/dashboard-widgets\/([\w-]+)$/);
+  if (dashboardWidgetMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const widget = await updateDashboardWidgetStatus(env, ownerId, actorSubject, dashboardWidgetMatch[1]!, {
+        status: cleanText(body.status, 8) as DashboardWidgetStatus
+      });
+      if (!widget) return json({ error: "Dashboard widget not found." }, 404);
+      return json({ widget });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        dashboard_widget_status_invalid: "Choose a supported widget status.",
+        dashboard_widget_update_conflict: "The dashboard widget changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The dashboard widget could not be updated." }, code === "dashboard_widget_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Contextual Help and Documentation (capability #213): owner-scoped register
+  // of operator-authored help and documentation entries scoped to a view,
+  // with draft/published/archived lifecycle. Nothing here generates, infers
+  // or auto-populates help content; automated content generation remains
+  // owner-gated. Mutations are operator-and-above per the shared workspace
+  // route policy.
+  if (path === "/api/contextual-help" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as ContextualHelpStatus | null;
+    try {
+      return json(await listContextualHelpEntries(env, ownerId, {
+        status: statusParam,
+        viewScope: url.searchParams.get("view_scope"),
+        limit: Number(url.searchParams.get("limit") ?? 50)
+      }));
+    } catch {
+      return json({ error: "The contextual help register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/contextual-help" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid help entry is required." }, 400);
+    try {
+      const entry = await createContextualHelpEntry(env, ownerId, actorSubject, {
+        entryKey: cleanText(body.entry_key, 61),
+        viewScope: cleanText(body.view_scope, 41),
+        title: cleanText(body.title, 161),
+        body: cleanText(body.body, 4001)
+      });
+      return json({ entry }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        contextual_help_key_invalid: "An entry key of 1–60 characters is required.",
+        contextual_help_scope_invalid: "A view scope of 1–40 characters is required.",
+        contextual_help_title_invalid: "A title of 1–160 characters is required.",
+        contextual_help_body_invalid: "The body must be 4000 characters or fewer.",
+        contextual_help_duplicate: "An entry with this key already exists."
+      };
+      return json({ error: messages[code] ?? "The help entry could not be recorded." }, code === "contextual_help_duplicate" ? 409 : 400);
+    }
+  }
+  const contextualHelpEventsMatch = path.match(/^\/api\/contextual-help\/([\w-]+)\/events$/);
+  if (contextualHelpEventsMatch && request.method === "GET") {
+    const events = await listContextualHelpEvents(env, ownerId, contextualHelpEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const contextualHelpMatch = path.match(/^\/api\/contextual-help\/([\w-]+)$/);
+  if (contextualHelpMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const entry = await updateContextualHelpStatus(env, ownerId, actorSubject, contextualHelpMatch[1]!, {
+        status: cleanText(body.status, 10) as ContextualHelpStatus
+      });
+      if (!entry) return json({ error: "Help entry not found." }, 404);
+      return json({ entry });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        contextual_help_status_invalid: "Choose a supported entry status.",
+        contextual_help_update_conflict: "The help entry changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The help entry could not be updated." }, code === "contextual_help_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Webhook Management (capability #219): owner-scoped register of webhook
+  // endpoint configurations (https targets only, event types, lifecycle).
+  // Register only — actual delivery, signing or re-attempt execution remains
+  // owner-gated; nothing here sends HTTP requests, probes targets or
+  // delivers anything, and target URLs are never fetched. Mutations are
+  // operator-and-above per the shared workspace route policy.
+  if (path === "/api/webhook-endpoints" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as WebhookEndpointStatus | null;
+    try {
+      return json(await listWebhookEndpoints(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The webhook endpoint register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/webhook-endpoints" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid webhook endpoint is required." }, 400);
+    try {
+      const endpoint = await createWebhookEndpoint(env, ownerId, actorSubject, {
+        webhookKey: cleanText(body.webhook_key, 61),
+        webhookName: cleanText(body.webhook_name, 121),
+        targetUrl: cleanText(body.target_url, 501),
+        eventTypes: cleanText(body.event_types, 1001)
+      });
+      return json({ endpoint }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        webhook_key_invalid: "A webhook key of 1–60 characters is required.",
+        webhook_name_invalid: "A webhook name of 1–120 characters is required.",
+        webhook_url_invalid: "A target URL of 1–500 characters is required.",
+        webhook_url_not_https: "Webhook target URLs must use https.",
+        webhook_events_invalid: "The event types must be 1000 characters or fewer.",
+        webhook_duplicate: "An endpoint with this key already exists."
+      };
+      return json({ error: messages[code] ?? "The webhook endpoint could not be recorded." }, code === "webhook_duplicate" ? 409 : 400);
+    }
+  }
+  const webhookEndpointEventsMatch = path.match(/^\/api\/webhook-endpoints\/([\w-]+)\/events$/);
+  if (webhookEndpointEventsMatch && request.method === "GET") {
+    const events = await listWebhookEndpointEvents(env, ownerId, webhookEndpointEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const webhookEndpointMatch = path.match(/^\/api\/webhook-endpoints\/([\w-]+)$/);
+  if (webhookEndpointMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const endpoint = await updateWebhookEndpointStatus(env, ownerId, actorSubject, webhookEndpointMatch[1]!, {
+        status: cleanText(body.status, 10) as WebhookEndpointStatus
+      });
+      if (!endpoint) return json({ error: "Webhook endpoint not found." }, 404);
+      return json({ endpoint });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        webhook_status_invalid: "Choose a supported endpoint status.",
+        webhook_update_conflict: "The webhook endpoint changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The webhook endpoint could not be updated." }, code === "webhook_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Platform Version Management (capability #223): owner-scoped register of
+  // platform component versions with status lifecycle (current/previous/
+  // deprecated). Recording a new current version demotes the prior current
+  // in the same batch — register bookkeeping only. Automated upgrades,
+  // rollouts or deployments remain owner-gated; nothing here upgrades,
+  // deploys or executes anything. Mutations are operator-and-above per the
+  // shared workspace route policy.
+  if (path === "/api/platform-versions" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as PlatformVersionStatus | null;
+    try {
+      return json(await listPlatformVersions(env, ownerId, {
+        status: statusParam,
+        componentKey: url.searchParams.get("component_key"),
+        limit: Number(url.searchParams.get("limit") ?? 50)
+      }));
+    } catch {
+      return json({ error: "The platform version register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/platform-versions" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid platform version record is required." }, 400);
+    try {
+      const record = await createPlatformVersionRecord(env, ownerId, actorSubject, {
+        componentKey: cleanText(body.component_key, 61),
+        versionRef: cleanText(body.version_ref, 81),
+        status: (cleanText(body.status, 10) || "current") as PlatformVersionStatus,
+        notes: cleanText(body.notes, 501)
+      });
+      return json({ record }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        platform_version_component_invalid: "A component key of 1–60 characters is required.",
+        platform_version_ref_invalid: "A version reference of 1–80 characters is required.",
+        platform_version_status_invalid: "Choose a supported version status.",
+        platform_version_notes_invalid: "The notes must be 500 characters or fewer."
+      };
+      return json({ error: messages[code] ?? "The platform version record could not be recorded." }, 400);
+    }
+  }
+  const platformVersionEventsMatch = path.match(/^\/api\/platform-versions\/([\w-]+)\/events$/);
+  if (platformVersionEventsMatch && request.method === "GET") {
+    const events = await listPlatformVersionEvents(env, ownerId, platformVersionEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const platformVersionMatch = path.match(/^\/api\/platform-versions\/([\w-]+)$/);
+  if (platformVersionMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const record = await updatePlatformVersionStatus(env, ownerId, actorSubject, platformVersionMatch[1]!, {
+        status: cleanText(body.status, 10) as PlatformVersionStatus
+      });
+      if (!record) return json({ error: "Platform version record not found." }, 404);
+      return json({ record });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        platform_version_status_invalid: "Choose a supported version status.",
+        platform_version_update_conflict: "The platform version changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The platform version could not be updated." }, code === "platform_version_update_conflict" ? 409 : 400);
     }
   }
 

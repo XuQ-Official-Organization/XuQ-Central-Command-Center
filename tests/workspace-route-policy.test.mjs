@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile, unlink } from "node:fs/promises";
 import ts from "typescript";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 
 let instance = 0;
 const load = async () => {
@@ -9,7 +11,18 @@ const load = async () => {
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
   }).outputText;
-  return import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64") + "#" + (++instance));
+  
+  // Write to temporary file instead of using data URL
+  const tempFile = join(tmpdir(), `workspace-route-policy-test-${++instance}.mjs`);
+  await writeFile(tempFile, compiled, 'utf8');
+  
+  try {
+    const module = await import(tempFile);
+    return module;
+  } finally {
+    // Clean up the temporary file
+    unlink(tempFile).catch(() => {});
+  }
 };
 
 const routeCases = [
@@ -126,6 +139,75 @@ const routeCases = [
   ["POST", "/api/shortcuts", "operator"],
   ["PATCH", "/api/shortcuts/shortcut-1", "operator"],
   ["DELETE", "/api/shortcuts/shortcut-1", "operator"],
+  ["POST", "/api/tech-debt", "operator"],
+  ["PATCH", "/api/tech-debt/debt-1", "operator"],
+  ["POST", "/api/infrastructure/dependencies", "operator"],
+  ["DELETE", "/api/infrastructure/dependencies/dep-1", "operator"],
+  ["POST", "/api/infrastructure/baselines", "operator"],
+  ["POST", "/api/infrastructure/deployments", "operator"],
+  ["PATCH", "/api/infrastructure/deployments/dep-1", "operator"],
+  ["POST", "/api/infrastructure/health", "operator"],
+  ["POST", "/api/infrastructure/environments", "operator"],
+  ["PATCH", "/api/infrastructure/environments/env-1", "operator"],
+  ["POST", "/api/infrastructure/capacity", "operator"],
+  ["POST", "/api/infrastructure/costs", "operator"],
+  ["POST", "/api/knowledge/gaps", "operator"],
+  ["PATCH", "/api/knowledge/gaps/gap-1", "operator"],
+  ["POST", "/api/recovery-cases", "operator"],
+  ["PATCH", "/api/recovery-cases/case-1", "operator"],
+  ["POST", "/api/provider-usage", "operator"],
+  ["POST", "/api/ai-provider-costs", "operator"],
+  ["POST", "/api/provider-rate-limits", "operator"],
+  ["POST", "/api/provider-credential-events", "operator"],
+  ["POST", "/api/provider-failover-policies", "operator"],
+  ["PATCH", "/api/provider-failover-policies/policy-1", "operator"],
+  ["POST", "/api/model-evaluations", "operator"],
+  ["POST", "/api/integration-recovery-cases", "operator"],
+  ["PATCH", "/api/integration-recovery-cases/case-1", "operator"],
+  ["POST", "/api/integration-versions", "operator"],
+  ["PATCH", "/api/integration-versions/ver-1", "operator"],
+  ["POST", "/api/performance-benchmarks", "operator"],
+  ["POST", "/api/custom-reports", "operator"],
+  ["PATCH", "/api/custom-reports/report-1", "operator"],
+  ["POST", "/api/application-performance", "operator"],
+  ["POST", "/api/infrastructure/watches", "operator"],
+  ["PATCH", "/api/infrastructure/watches/watch-1", "operator"],
+  ["POST", "/api/error-tracking", "operator"],
+  ["PATCH", "/api/error-tracking/err-1", "operator"],
+  ["POST", "/api/error-tracking/err-1/recurrence", "operator"],
+  ["POST", "/api/root-cause-investigations", "operator"],
+  ["PATCH", "/api/root-cause-investigations/case-1", "operator"],
+  ["POST", "/api/reliability-objectives", "operator"],
+  ["PATCH", "/api/reliability-objectives/obj-1", "operator"],
+  ["POST", "/api/regression-alerts", "operator"],
+  ["PATCH", "/api/regression-alerts/alert-1", "operator"],
+  ["POST", "/api/post-release-verifications", "operator"],
+  ["PATCH", "/api/post-release-verifications/ver-1", "operator"],
+  ["POST", "/api/retention-policies", "operator"],
+  ["PATCH", "/api/retention-policies/pol-1", "operator"],
+  ["POST", "/api/release-readiness", "operator"],
+  ["PATCH", "/api/release-readiness/crit-1", "operator"],
+  ["POST", "/api/release-deployments", "operator"],
+  ["POST", "/api/post-deployment-assessments", "operator"],
+  ["PATCH", "/api/post-deployment-assessments/asm-1", "operator"],
+  ["POST", "/api/recovery-plans", "operator"],
+  ["PATCH", "/api/recovery-plans/plan-1", "operator"],
+  ["POST", "/api/business-continuity-plans", "operator"],
+  ["PATCH", "/api/business-continuity-plans/bcp-1", "operator"],
+  ["POST", "/api/critical-resource-priorities", "operator"],
+  ["PATCH", "/api/critical-resource-priorities/crp-1", "operator"],
+  ["POST", "/api/incident-recovery-coordination", "operator"],
+  ["PATCH", "/api/incident-recovery-coordination/irc-1", "operator"],
+  ["POST", "/api/execution-budgets", "operator"],
+  ["PATCH", "/api/execution-budgets/bud-1", "operator"],
+  ["POST", "/api/dashboard-widgets", "operator"],
+  ["PATCH", "/api/dashboard-widgets/wid-1", "operator"],
+  ["POST", "/api/contextual-help", "operator"],
+  ["PATCH", "/api/contextual-help/help-1", "operator"],
+  ["POST", "/api/webhook-endpoints", "operator"],
+  ["PATCH", "/api/webhook-endpoints/wh-1", "operator"],
+  ["POST", "/api/platform-versions", "operator"],
+  ["PATCH", "/api/platform-versions/pv-1", "operator"],
 ];
 
 test("viewers can read but cannot mutate workspace data", async () => {

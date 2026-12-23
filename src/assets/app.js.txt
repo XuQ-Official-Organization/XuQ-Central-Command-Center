@@ -696,6 +696,17 @@ const renderIntegrationRows = (container, rows, emptyMessage, renderRow) => {
 };
 const loadIntegrations = async (append = false) => {
   const notice = $("#integrations-notice");
+  loadInfraDependencies();
+  loadInfraDeployments();
+  loadReleaseReadiness();
+  loadDeploymentHistory();
+  loadPostDeploymentAssessments();
+  loadWebhookEndpoints();
+  loadPlatformVersions();
+  loadInfraHealth();
+  loadInfraEnvironments();
+  loadInfraCapacity();
+  loadInfraCosts();
   try {
     const offset = append ? state.resourceOffset : 0;
     const [providersResult, connectionsResult, resourcesResult, syncResult, auditResult] = await Promise.allSettled([
@@ -1369,6 +1380,7 @@ const loadKnowledgeGraph = async () => {
   }
 };
 const loadKnowledge = async () => {
+  loadKnowledgeGaps();
   const notice = $("#knowledge-notice");
   try {
     const status = $("#knowledge-status-filter").value;
@@ -1469,6 +1481,13 @@ const loadEmergencyOperations = async () => {
   }
 };
 const loadMonitoring = async () => {
+  loadApplicationPerformance();
+  loadInfrastructureWatches();
+  loadErrorTracking();
+  loadRootCauseInvestigations();
+  loadReliabilityObjectives();
+  loadRegressionAlerts();
+  loadPostReleaseVerifications();
   const notice = $("#monitoring-notice");
   try {
     const [result, incidentResult] = await Promise.all([
@@ -1674,6 +1693,10 @@ const renderAnalyticsSnapshots = (snapshots) => {
   }).join("") : '<div class="integration-empty">No historical snapshots yet. Capture the first snapshot to start tracking trends.</div>';
 };
 const loadAnalytics = async () => {
+  loadRiskIndicators();
+  loadBenchmarks();
+  loadResourceUtilization();
+  loadCustomReports();
   const notice = $("#analytics-notice");
   try {
     const [result, history, projectAnalytics, projectList] = await Promise.all([
@@ -1848,6 +1871,7 @@ const renderOrchestrationTaskPicker = () => {
   }).join("");
 };
 const loadCentralAgent = async () => {
+  loadExecutionBudgets();
   const notice = $("#central-agent-notice");
   try {
     const result = await api("/api/central-agent/overview");
@@ -2028,6 +2052,7 @@ const filterMessenger = () => {
   for (const item of $("#conversation-list").children) item.hidden = Boolean(query) && !item.textContent.toLowerCase().includes(query);
 };
 const loadAutomation = async () => {
+  loadRecoveryCases();
   const notice = $("#automation-notice");
   try {
     const result = await api("/api/automations");
@@ -2084,6 +2109,12 @@ const filterAutomation = () => {
   for (const item of $("#automation-workflows").children) item.hidden = Boolean(query) && !item.textContent.toLowerCase().includes(query);
 };
 const loadAIProviders = async () => {
+  loadProviderUsage();
+  loadProviderCosts();
+  loadProviderRateLimits();
+  loadProviderCredentialEvents();
+  loadFailoverPolicies();
+  loadModelEvaluations();
   const notice = $("#ai-providers-notice");
   try {
     const result = await api("/api/ai-providers");
@@ -2151,6 +2182,8 @@ const filterAIProviders = () => {
   }
 };
 const loadMCPRegistry = async () => {
+  loadIntegrationRecovery();
+  loadIntegrationVersions();
   const notice = $("#mcp-notice");
   try {
     const result = await api("/api/mcp");
@@ -2498,6 +2531,13 @@ const loadAccessReviewDetail = async (reviewId) => {
 
 
 const loadAdmin = async () => {
+  loadRetentionPolicies();
+  loadRecoveryPlans();
+  loadBusinessContinuityPlans();
+  loadCriticalResourcePriorities();
+  loadIncidentRecoveryCoordination();
+  loadDashboardWidgets();
+  loadContextualHelp();
   const notice = $("#admin-notice");
   try {
     const result = await api("/api/admin");
@@ -2722,7 +2762,7 @@ const setView = (view) => {
   $("#add-ai-provider").hidden = !aiProviders;
   $("#add-mcp-server").hidden = !mcp;
   if (organization) { loadOrganization(); return; }
-  if (github) { loadGitHubWorkspace(); return; }
+  if (github) { loadGitHubWorkspace(); loadTechDebt(); return; }
   if (integrations) { loadIntegrations(); return; }
   if (approvals) { loadApprovals(); return; }
   if (notifications) { loadNotifications(); return; }
@@ -4292,6 +4332,2323 @@ $("#agent-form").addEventListener("submit", async (event) => {
     event.currentTarget.reset();
     await loadWorkforce();
   } catch (error) { $("#workforce-notice").textContent = error.message; }
+});
+const loadInfraDependencies = async () => {
+  const notice = $("#infra-dependency-notice"); const list = $("#infra-dependency-list");
+  if (!list || !notice) return;
+  try {
+    const data = await api("/api/infrastructure/dependencies");
+    const nodes = Array.isArray(data.nodes) ? data.nodes : [];
+    const edges = Array.isArray(data.edges) ? data.edges : [];
+    for (const attr of ["data-infra-source", "data-infra-target", "data-config-baseline-resource", "data-config-drift-resource", "data-infra-deployment-resource", "data-infra-health-resource", "data-infra-capacity-resource"]) {
+      const select = document.querySelector("[" + attr + "]");
+      if (!select) continue;
+      const previous = select.value;
+      select.innerHTML = '<option value="">' + (nodes.length ? "Select resource…" : "No discovered resources — run provider discovery first") + '</option>'
+        + nodes.map((n) => '<option value="'+escapeHtml(String(n.id))+'">'+escapeHtml(String(n.display_name||n.id))+' ('+escapeHtml(String(n.resource_type||""))+')</option>').join("");
+      if (previous) select.value = previous;
+    }
+    const costSelect = document.querySelector("[data-infra-cost-resource]");
+    if (costSelect && costSelect.options.length && costSelect.options[0].value === "") {
+      costSelect.options[0].textContent = "Account-level (no specific resource)";
+    }
+    if (edges.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No dependency edges recorded yet. Discover resources, then record edges above."; }
+    list.innerHTML = edges.map((edge) => '<article class="integration-row"><div><strong>'+escapeHtml(String(edge.source_name||edge.source_resource_id))+' → '+escapeHtml(String(edge.target_name||edge.target_resource_id))+'</strong><small>'+escapeHtml(String(edge.dependency_type||""))+(edge.note?' · '+escapeHtml(String(edge.note)):'')+'</small></div><div class="provider-discovery-actions"><button class="mini-button" type="button" data-infra-dependency-remove="'+escapeHtml(String(edge.id))+'">Remove</button></div></article>').join("") || '<p class="integration-empty">No dependency edges recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The infrastructure dependency graph could not be loaded.";
+  }
+};
+$("#infra-dependency-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#infra-dependency-notice");
+  button.disabled = true;
+  try {
+    await api("/api/infrastructure/dependencies", { method: "POST", body: JSON.stringify({ source_resource_id: data.source_resource_id, target_resource_id: data.target_resource_id, dependency_type: data.dependency_type, note: data.note }) });
+    form.reset();
+    await loadInfraDependencies();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The dependency edge could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#infra-dependency-list").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-infra-dependency-remove]");
+  if (!button) return;
+  button.disabled = true;
+  const notice = $("#infra-dependency-notice");
+  try {
+    await api("/api/infrastructure/dependencies/"+encodeURIComponent(button.dataset.infraDependencyRemove), { method: "DELETE" });
+    await loadInfraDependencies();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The dependency edge could not be removed.";
+    button.disabled = false;
+  }
+});
+$("#config-baseline-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#config-drift-notice");
+  let config;
+  try { config = JSON.parse(String(data.config || "")); } catch { notice.hidden = false; notice.textContent = "The configuration must be valid JSON."; return; }
+  button.disabled = true;
+  try {
+    await api("/api/infrastructure/baselines", { method: "POST", body: JSON.stringify({ resource_id: data.resource_id, config }) });
+    form.reset();
+    notice.hidden = false;
+    notice.textContent = "Configuration observation recorded.";
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The configuration observation could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#config-drift-check").addEventListener("click", async () => {
+  const select = document.querySelector("[data-config-drift-resource]");
+  const reportBox = $("#config-drift-report");
+  const notice = $("#config-drift-notice");
+  if (!select || !select.value) { notice.hidden = false; notice.textContent = "Choose a resource."; return; }
+  try {
+    const report = await api("/api/infrastructure/baselines/" + encodeURIComponent(select.value) + "/drift");
+    const stateText = {
+      unavailable_evidence: "Unavailable evidence: no configuration observations recorded for this resource.",
+      insufficient_observations: "Insufficient observations: at least two observations are required before drift can be judged. Absence of drift evidence is not proof of no drift.",
+      drift_detected: "Drift detected between the newest configuration observations.",
+      no_drift_detected: "No drift detected between the newest configuration observations."
+    }[report.state] || "Unknown drift state.";
+    notice.hidden = false;
+    notice.textContent = stateText;
+    const rows = [...(report.changed || []).map((item) => ({ kind: "changed", item })),
+      ...(report.added || []).map((item) => ({ kind: "added", item })),
+      ...(report.removed || []).map((item) => ({ kind: "removed", item }))];
+    reportBox.innerHTML = rows.map(({ kind, item }) => '<article class="integration-row"><div><strong>' + escapeHtml(kind) + ': ' + escapeHtml(String(item.key)) + '</strong><small>baseline: ' + escapeHtml(JSON.stringify(item.baseline ?? null)) + ' · current: ' + escapeHtml(JSON.stringify(item.current ?? null)) + '</small></div></article>').join("")
+      || '<p class="integration-empty">No per-key differences to list.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The drift report could not be loaded.";
+  }
+});
+const INFRA_DEPLOYMENT_ACTIONS = {
+  planned: [["in_progress", "Start"], ["failed", "Mark failed"]],
+  in_progress: [["succeeded", "Succeeded"], ["failed", "Failed"], ["rolled_back", "Rolled back"]],
+  succeeded: [["failed", "Mark failed"], ["rolled_back", "Rolled back"]],
+  failed: [["in_progress", "Retry"], ["succeeded", "Succeeded"], ["rolled_back", "Rolled back"]],
+  rolled_back: [["planned", "Reopen"]]
+};
+const loadInfraDeployments = async () => {
+  const notice = $("#infra-deployment-notice"); const list = $("#infra-deployment-list"); const summary = $("#infra-deployment-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/infrastructure/deployments?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.deployments) ? data.deployments : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No deployment records yet. Record the first deployment above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' deployment record' + (counts.total === 1 ? "" : "s") + '</strong><small>planned ' + (counts.by_status.planned || 0) + ' · in progress ' + (counts.by_status.in_progress || 0) + ' · succeeded ' + (counts.by_status.succeeded || 0) + ' · failed ' + (counts.by_status.failed || 0) + ' · rolled back ' + (counts.by_status.rolled_back || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "planned");
+      const actions = (INFRA_DEPLOYMENT_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-infra-deployment-status="' + escapeHtml(next) + '" data-infra-deployment-id="' + id + '">' + escapeHtml(label) + '</button>').join("");
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.resource_name || item.resource_id || "")) + ' · ' + escapeHtml(String(item.version_ref || "")) + '</strong><small>' + escapeHtml(String(item.resource_type || "")) + ' · ' + escapeHtml(status.replaceAll("_", " ")) + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No deployment records yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The deployment register could not be loaded.";
+  }
+};
+$("#infra-deployment-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#infra-deployment-notice");
+  button.disabled = true;
+  try {
+    await api("/api/infrastructure/deployments", { method: "POST", body: JSON.stringify({ resource_id: data.resource_id, version_ref: data.version_ref, notes: data.notes }) });
+    form.reset();
+    notice.hidden = true;
+    await loadInfraDeployments();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The deployment record could not be created.";
+  } finally { button.disabled = false; }
+});
+$("#infra-deployment-list").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-infra-deployment-status]");
+  if (!button) return;
+  button.disabled = true;
+  const notice = $("#infra-deployment-notice");
+  try {
+    await api("/api/infrastructure/deployments/" + encodeURIComponent(button.dataset.infraDeploymentId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.infraDeploymentStatus }) });
+    await loadInfraDeployments();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The deployment record could not be updated.";
+    button.disabled = false;
+  }
+});
+const loadInfraHealth = async () => {
+  const notice = $("#infra-health-notice"); const list = $("#infra-health-list"); const summary = $("#infra-health-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/infrastructure/health");
+    const counts = data.counts || { resources_observed: 0, by_state: {}, total_observations: 0 };
+    const resources = Array.isArray(data.resources) ? data.resources : [];
+    if (resources.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No health observations recorded yet. Record the first observation above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.resources_observed + ' resource' + (counts.resources_observed === 1 ? "" : "s") + ' observed</strong><small>healthy ' + (counts.by_state.healthy || 0) + ' · degraded ' + (counts.by_state.degraded || 0) + ' · down ' + (counts.by_state.down || 0) + ' · attention ' + (counts.by_state.attention || 0) + ' · unknown ' + (counts.by_state.unknown || 0) + ' · ' + counts.total_observations + ' total observations</small></div></article>';
+    list.innerHTML = resources.map((item) => '<article class="integration-row"><div><strong>' + escapeHtml(String(item.display_name || item.resource_id || "")) + '</strong><small>' + escapeHtml(String(item.resource_type || "")) + ' · ' + escapeHtml(String(item.current_state || "unknown")) + ' · ' + escapeHtml(String(item.recorded_at || "")) + '</small></div><div class="provider-discovery-actions"><button class="mini-button" type="button" data-infra-health-history="' + escapeHtml(String(item.resource_id)) + '">History</button></div></article>').join("") || '<p class="integration-empty">No health observations recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The infrastructure health overview could not be loaded.";
+  }
+};
+$("#infra-health-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#infra-health-notice");
+  let details = {};
+  if (String(data.details || "").trim()) {
+    try { details = JSON.parse(String(data.details)); } catch { notice.hidden = false; notice.textContent = "The observation details must be valid JSON."; return; }
+  }
+  button.disabled = true;
+  try {
+    await api("/api/infrastructure/health", { method: "POST", body: JSON.stringify({ resource_id: data.resource_id, state: data.state, details }) });
+    form.reset();
+    notice.hidden = true;
+    await loadInfraHealth();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The health observation could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#infra-health-list").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-infra-health-history]");
+  if (!button) return;
+  const notice = $("#infra-health-notice");
+  const list = $("#infra-health-list");
+  try {
+    const data = await api("/api/infrastructure/health/" + encodeURIComponent(button.dataset.infraHealthHistory));
+    const history = Array.isArray(data.history) ? data.history : [];
+    notice.hidden = false;
+    notice.textContent = history.length ? "Observation history for " + button.dataset.infraHealthHistory + " (" + history.length + "):" : "No observations recorded for this resource.";
+    if (history.length) {
+      list.innerHTML = history.map((item) => '<article class="integration-row"><div><strong>' + escapeHtml(String(item.state || "unknown")) + '</strong><small>' + escapeHtml(String(item.recorded_at || "")) + ' · ' + escapeHtml(String(item.recorded_by || "")) + '</small></div></article>').join("");
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The health history could not be loaded.";
+  }
+});
+const INFRA_ENVIRONMENT_ACTIONS = {
+  active: [["inactive", "Deactivate"], ["archived", "Archive"]],
+  inactive: [["active", "Activate"], ["archived", "Archive"]],
+  archived: [["active", "Restore"]]
+};
+const loadInfraEnvironments = async () => {
+  const notice = $("#infra-environment-notice"); const list = $("#infra-environment-list"); const summary = $("#infra-environment-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/infrastructure/environments?limit=100");
+    const counts = data.counts || { total: 0, by_status: {}, by_type: {} };
+    const items = Array.isArray(data.environments) ? data.environments : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No environments recorded yet. Record the first environment above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' environment' + (counts.total === 1 ? "" : "s") + '</strong><small>active ' + (counts.by_status.active || 0) + ' · inactive ' + (counts.by_status.inactive || 0) + ' · archived ' + (counts.by_status.archived || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "active");
+      const actions = (INFRA_ENVIRONMENT_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-infra-environment-status="' + escapeHtml(next) + '" data-infra-environment-id="' + id + '">' + escapeHtml(label) + '</button>').join("");
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.name || "")) + ' · ' + escapeHtml(String(item.environment_type || "")) + '</strong><small>' + escapeHtml(status) + (item.description ? ' · ' + escapeHtml(String(item.description)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No environments recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The environment registry could not be loaded.";
+  }
+};
+$("#infra-environment-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#infra-environment-notice");
+  button.disabled = true;
+  try {
+    await api("/api/infrastructure/environments", { method: "POST", body: JSON.stringify({ name: data.name, environment_type: data.environment_type, description: data.description }) });
+    form.reset();
+    notice.hidden = true;
+    await loadInfraEnvironments();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The environment could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#infra-environment-list").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-infra-environment-status]");
+  if (!button) return;
+  button.disabled = true;
+  const notice = $("#infra-environment-notice");
+  try {
+    await api("/api/infrastructure/environments/" + encodeURIComponent(button.dataset.infraEnvironmentId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.infraEnvironmentStatus }) });
+    await loadInfraEnvironments();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The environment could not be updated.";
+    button.disabled = false;
+  }
+});
+const loadInfraCapacity = async () => {
+  const notice = $("#infra-capacity-notice"); const list = $("#infra-capacity-list"); const summary = $("#infra-capacity-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/infrastructure/capacity");
+    const counts = data.counts || { metrics_observed: 0, by_state: {}, threshold_exceeded: 0, total_observations: 0 };
+    const items = Array.isArray(data.observations) ? data.observations : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No capacity observations recorded yet. Record the first observation above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.metrics_observed + ' metric' + (counts.metrics_observed === 1 ? "" : "s") + ' observed</strong><small>ok ' + (counts.by_state.ok || 0) + ' · warning ' + (counts.by_state.warning || 0) + ' · critical ' + (counts.by_state.critical || 0) + ' · unknown ' + (counts.by_state.unknown || 0) + ' · ' + counts.threshold_exceeded + ' at/above 90% · ' + counts.total_observations + ' total observations</small></div></article>';
+    list.innerHTML = items.map((item) => '<article class="integration-row"><div><strong>' + escapeHtml(String(item.display_name || item.resource_id || "")) + ' · ' + escapeHtml(String(item.metric_key || "")) + '</strong><small>' + escapeHtml(String(item.state || "unknown")) + ' · ' + escapeHtml(String(item.used_value)) + (item.unit ? ' ' + escapeHtml(String(item.unit)) : '') + (item.total_value !== null && item.total_value !== undefined ? ' / ' + escapeHtml(String(item.total_value)) : ' (unlimited)') + (item.utilization_percent !== null && item.utilization_percent !== undefined ? ' · ' + escapeHtml(String(item.utilization_percent)) + '% used' : '') + (item.above_threshold ? ' · ABOVE THRESHOLD' : '') + ' · ' + escapeHtml(String(item.recorded_at || "")) + '</small></div><div class="provider-discovery-actions"><button class="mini-button" type="button" data-infra-capacity-history="' + escapeHtml(String(item.resource_id)) + '">History</button></div></article>').join("") || '<p class="integration-empty">No capacity observations recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The capacity overview could not be loaded.";
+  }
+};
+$("#infra-capacity-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#infra-capacity-notice");
+  button.disabled = true;
+  try {
+    await api("/api/infrastructure/capacity", { method: "POST", body: JSON.stringify({ resource_id: data.resource_id, metric_key: data.metric_key, used_value: data.used_value, total_value: data.total_value, unit: data.unit, state: data.state }) });
+    form.reset();
+    notice.hidden = true;
+    await loadInfraCapacity();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The capacity observation could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#infra-capacity-list").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-infra-capacity-history]");
+  if (!button) return;
+  const notice = $("#infra-capacity-notice");
+  const list = $("#infra-capacity-list");
+  try {
+    const data = await api("/api/infrastructure/capacity/" + encodeURIComponent(button.dataset.infraCapacityHistory));
+    const history = Array.isArray(data.history) ? data.history : [];
+    notice.hidden = false;
+    notice.textContent = history.length ? "Capacity history for " + button.dataset.infraCapacityHistory + " (" + history.length + "):" : "No observations recorded for this resource.";
+    if (history.length) {
+      list.innerHTML = history.map((item) => '<article class="integration-row"><div><strong>' + escapeHtml(String(item.metric_key || "")) + ' · ' + escapeHtml(String(item.state || "unknown")) + '</strong><small>' + escapeHtml(String(item.used_value)) + (item.total_value !== null && item.total_value !== undefined ? ' / ' + escapeHtml(String(item.total_value)) : '') + (item.utilization_percent !== null && item.utilization_percent !== undefined ? ' · ' + escapeHtml(String(item.utilization_percent)) + '% used' : '') + ' · ' + escapeHtml(String(item.recorded_at || "")) + '</small></div></article>').join("");
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The capacity history could not be loaded.";
+  }
+});
+const loadInfraCosts = async () => {
+  const notice = $("#infra-cost-notice"); const list = $("#infra-cost-list"); const summary = $("#infra-cost-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/infrastructure/costs?limit=100");
+    const totals = data.totals || { record_count: 0, by_currency: [], by_category: [], by_resource: [] };
+    const items = Array.isArray(data.records) ? data.records : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No cost records yet. Record the first cost above."; }
+    const currencyText = totals.by_currency.map((row) => row.total_amount.toFixed(2) + " " + row.currency + " (" + row.record_count + ")").join(" · ") || "none";
+    const categoryText = totals.by_category.slice(0, 5).map((row) => escapeHtml(row.category) + ": " + row.total_amount.toFixed(2)).join(" · ") || "none";
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + totals.record_count + ' record' + (totals.record_count === 1 ? "" : "s") + ' in view</strong><small>totals: ' + escapeHtml(currencyText) + '</small></div></article><article class="integration-row"><div><strong>By category</strong><small>' + categoryText + '</small></div></article>';
+    list.innerHTML = items.map((item) => '<article class="integration-row"><div><strong>' + escapeHtml(String(item.resource_name || "Account-level")) + ' · ' + escapeHtml(String(item.cost_period || "")) + '</strong><small>' + escapeHtml(String(item.amount)) + ' ' + escapeHtml(String(item.currency || "")) + ' · ' + escapeHtml(String(item.category || "other")) + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + ' · ' + escapeHtml(String(item.recorded_at || "")) + '</small></div></article>').join("") || '<p class="integration-empty">No cost records yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The cost register could not be loaded.";
+  }
+};
+$("#infra-cost-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#infra-cost-notice");
+  button.disabled = true;
+  try {
+    await api("/api/infrastructure/costs", { method: "POST", body: JSON.stringify({ resource_id: data.resource_id || null, cost_period: data.cost_period, amount: data.amount, currency: data.currency, category: data.category, notes: data.notes }) });
+    form.reset();
+    notice.hidden = true;
+    await loadInfraCosts();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The cost record could not be recorded.";
+  } finally { button.disabled = false; }
+});
+const KNOWLEDGE_GAP_ACTIONS = {
+  open: [["investigating", "Investigate"], ["resolved", "Resolve"]],
+  investigating: [["open", "Reopen"], ["resolved", "Resolve"]],
+  resolved: [["open", "Reopen"]]
+};
+const loadKnowledgeGaps = async () => {
+  const notice = $("#knowledge-gap-notice"); const list = $("#knowledge-gap-list"); const summary = $("#knowledge-gap-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/knowledge/gaps?limit=50");
+    const counts = data.counts || { total: 0, by_status: {}, by_priority: {}, open_critical: 0 };
+    const items = Array.isArray(data.gaps) ? data.gaps : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No knowledge gaps recorded yet. Record the first gap above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' gap' + (counts.total === 1 ? "" : "s") + '</strong><small>open ' + (counts.by_status.open || 0) + ' · investigating ' + (counts.by_status.investigating || 0) + ' · resolved ' + (counts.by_status.resolved || 0) + (counts.open_critical ? ' · ' + counts.open_critical + ' open critical' : '') + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "open");
+      const actions = (KNOWLEDGE_GAP_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-knowledge-gap-status="' + escapeHtml(next) + '" data-knowledge-gap-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-knowledge-gap-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.topic || "")) + ' · ' + escapeHtml(String(item.priority || "")) + '</strong><small>' + escapeHtml(status.replaceAll("_", " ")) + (item.source_hint ? ' · ' + escapeHtml(String(item.source_hint)) : '') + (item.resolution_notes ? ' · ' + escapeHtml(String(item.resolution_notes)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No knowledge gaps recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The knowledge gap register could not be loaded.";
+  }
+};
+$("#knowledge-gap-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#knowledge-gap-notice");
+  button.disabled = true;
+  try {
+    await api("/api/knowledge/gaps", { method: "POST", body: JSON.stringify({ topic: data.topic, priority: data.priority, source_hint: data.source_hint, description: data.description }) });
+    form.reset();
+    notice.hidden = true;
+    await loadKnowledgeGaps();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The knowledge gap could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#knowledge-gap-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-knowledge-gap-status]");
+  const historyButton = event.target.closest("[data-knowledge-gap-history]");
+  const notice = $("#knowledge-gap-notice");
+  const button = statusButton || historyButton;
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/knowledge/gaps/" + encodeURIComponent(button.dataset.knowledgeGapId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.knowledgeGapStatus }) });
+      await loadKnowledgeGaps();
+    } else {
+      const data = await api("/api/knowledge/gaps/" + encodeURIComponent(button.dataset.knowledgeGapHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Gap history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this gap.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The knowledge gap could not be updated.";
+    button.disabled = false;
+  }
+});
+const RECOVERY_CASE_ACTIONS = {
+  open: [["in_progress", "Start recovery"], ["abandoned", "Abandon"]],
+  in_progress: [["recovered", "Mark recovered"], ["abandoned", "Abandon"]],
+  recovered: [["open", "Reopen"]],
+  abandoned: [["open", "Reopen"]]
+};
+const loadRecoveryCases = async () => {
+  const notice = $("#recovery-case-notice"); const list = $("#recovery-case-list"); const summary = $("#recovery-case-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/recovery-cases?limit=50");
+    const counts = data.counts || { total: 0, by_status: {}, by_failure_class: {}, open_blocked: 0 };
+    const items = Array.isArray(data.cases) ? data.cases : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No recovery cases recorded yet. Record the first case above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' case' + (counts.total === 1 ? "" : "s") + '</strong><small>open ' + (counts.by_status.open || 0) + ' · in progress ' + (counts.by_status.in_progress || 0) + ' · recovered ' + (counts.by_status.recovered || 0) + ' · abandoned ' + (counts.by_status.abandoned || 0) + (counts.open_blocked ? ' · ' + counts.open_blocked + ' open blocked' : '') + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "open");
+      const actions = (RECOVERY_CASE_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-recovery-case-status="' + escapeHtml(next) + '" data-recovery-case-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-recovery-case-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.title || "")) + ' · ' + escapeHtml(String(item.failure_class || "other")) + '</strong><small>' + escapeHtml(status.replaceAll("_", " ")) + (item.recovery_plan ? ' · ' + escapeHtml(String(item.recovery_plan)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No recovery cases recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The recovery case register could not be loaded.";
+  }
+};
+$("#recovery-case-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#recovery-case-notice");
+  button.disabled = true;
+  try {
+    await api("/api/recovery-cases", { method: "POST", body: JSON.stringify({ title: data.title, failure_class: data.failure_class, recovery_plan: data.recovery_plan }) });
+    form.reset();
+    notice.hidden = true;
+    await loadRecoveryCases();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The recovery case could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#recovery-case-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-recovery-case-status]");
+  const historyButton = event.target.closest("[data-recovery-case-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#recovery-case-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/recovery-cases/" + encodeURIComponent(button.dataset.recoveryCaseId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.recoveryCaseStatus }) });
+      await loadRecoveryCases();
+    } else {
+      const data = await api("/api/recovery-cases/" + encodeURIComponent(button.dataset.recoveryCaseHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Case history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this case.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The recovery case could not be updated.";
+    button.disabled = false;
+  }
+});
+const loadProviderUsage = async () => {
+  const notice = $("#provider-usage-notice"); const list = $("#provider-usage-list"); const summary = $("#provider-usage-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/provider-usage?limit=100");
+    const totals = data.totals || { observation_count: 0, by_provider: [], by_metric: [] };
+    const items = Array.isArray(data.observations) ? data.observations : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No usage observations recorded yet. Record the first observation above."; }
+    const providerText = totals.by_provider.map((row) => row.provider_key + ": " + row.total_value + " (" + row.observation_count + ")").join(" · ") || "none";
+    const metricText = totals.by_metric.slice(0, 5).map((row) => escapeHtml(row.metric_key) + ": " + row.total_value + (row.unit ? " " + escapeHtml(row.unit) : "")).join(" · ") || "none";
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + totals.observation_count + ' observation' + (totals.observation_count === 1 ? "" : "s") + ' in view</strong><small>by provider: ' + escapeHtml(providerText) + '</small></div></article><article class="integration-row"><div><strong>By metric</strong><small>' + metricText + '</small></div></article>';
+    list.innerHTML = items.map((item) => '<article class="integration-row"><div><strong>' + escapeHtml(String(item.provider_key || "")) + ' · ' + escapeHtml(String(item.metric_key || "")) + '</strong><small>' + escapeHtml(String(item.value)) + (item.unit ? ' ' + escapeHtml(String(item.unit)) : '') + ' · ' + escapeHtml(String(item.usage_period || "")) + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + ' · ' + escapeHtml(String(item.recorded_at || "")) + '</small></div></article>').join("") || '<p class="integration-empty">No usage observations recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The usage register could not be loaded.";
+  }
+};
+$("#provider-usage-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#provider-usage-notice");
+  button.disabled = true;
+  try {
+    await api("/api/provider-usage", { method: "POST", body: JSON.stringify({ provider_key: data.provider_key, metric_key: data.metric_key, value: data.value, unit: data.unit, usage_period: data.usage_period }) });
+    form.reset();
+    notice.hidden = true;
+    await loadProviderUsage();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The usage observation could not be recorded.";
+  } finally { button.disabled = false; }
+});
+const loadProviderCosts = async () => {
+  const notice = $("#provider-cost-notice"); const list = $("#provider-cost-list"); const summary = $("#provider-cost-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/ai-provider-costs?limit=100");
+    const totals = data.totals || { record_count: 0, by_currency: [], by_provider: [], by_category: [] };
+    const items = Array.isArray(data.records) ? data.records : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No provider cost records yet. Record the first cost above."; }
+    const currencyText = totals.by_currency.map((row) => row.total_amount.toFixed(2) + " " + row.currency + " (" + row.record_count + ")").join(" · ") || "none";
+    const providerText = totals.by_provider.slice(0, 5).map((row) => escapeHtml(row.provider_key) + ": " + row.total_amount.toFixed(2)).join(" · ") || "none";
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + totals.record_count + ' record' + (totals.record_count === 1 ? "" : "s") + ' in view</strong><small>totals: ' + escapeHtml(currencyText) + '</small></div></article><article class="integration-row"><div><strong>By provider</strong><small>' + providerText + '</small></div></article>';
+    list.innerHTML = items.map((item) => '<article class="integration-row"><div><strong>' + escapeHtml(String(item.provider_key || "")) + ' · ' + escapeHtml(String(item.cost_period || "")) + '</strong><small>' + escapeHtml(String(item.amount)) + ' ' + escapeHtml(String(item.currency || "")) + ' · ' + escapeHtml(String(item.category || "other")) + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + ' · ' + escapeHtml(String(item.recorded_at || "")) + '</small></div></article>').join("") || '<p class="integration-empty">No provider cost records yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The provider cost register could not be loaded.";
+  }
+};
+$("#provider-cost-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#provider-cost-notice");
+  button.disabled = true;
+  try {
+    await api("/api/ai-provider-costs", { method: "POST", body: JSON.stringify({ provider_key: data.provider_key, cost_period: data.cost_period, amount: data.amount, currency: data.currency, category: data.category }) });
+    form.reset();
+    notice.hidden = true;
+    await loadProviderCosts();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The cost record could not be recorded.";
+  } finally { button.disabled = false; }
+});
+const loadProviderRateLimits = async () => {
+  const notice = $("#provider-rate-limit-notice"); const list = $("#provider-rate-limit-list"); const summary = $("#provider-rate-limit-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/provider-rate-limits?limit=100");
+    const totals = data.totals || { observation_count: 0, by_provider: [] };
+    const items = Array.isArray(data.observations) ? data.observations : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No rate limit observations recorded yet. Record the first observation above."; }
+    const providerText = totals.by_provider.map((row) => row.provider_key + " (" + row.observation_count + ")").join(" · ") || "none";
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + totals.observation_count + ' observation' + (totals.observation_count === 1 ? "" : "s") + ' in view</strong><small>by provider: ' + escapeHtml(providerText) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const peak = Number(item.observed_peak ?? 0);
+      const limitValue = Number(item.limit_value ?? 0);
+      const pct = limitValue > 0 ? Math.round((peak / limitValue) * 1000) / 10 : null;
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.provider_key || "")) + ' · ' + escapeHtml(String(item.limit_key || "")) + '</strong><small>limit ' + escapeHtml(String(item.limit_value)) + (item.unit ? ' ' + escapeHtml(String(item.unit)) : '') + ' · peak ' + escapeHtml(String(item.observed_peak)) + (pct !== null ? ' (' + escapeHtml(String(pct)) + '% of limit)' : '') + ' · ' + escapeHtml(String(item.rate_limit_period || "")) + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + '</small></div></article>';
+    }).join("") || '<p class="integration-empty">No rate limit observations recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The rate limit register could not be loaded.";
+  }
+};
+$("#provider-rate-limit-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#provider-rate-limit-notice");
+  button.disabled = true;
+  try {
+    await api("/api/provider-rate-limits", { method: "POST", body: JSON.stringify({ provider_key: data.provider_key, limit_key: data.limit_key, limit_value: data.limit_value, observed_peak: data.observed_peak, unit: data.unit, rate_limit_period: data.rate_limit_period }) });
+    form.reset();
+    notice.hidden = true;
+    await loadProviderRateLimits();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The rate limit observation could not be recorded.";
+  } finally { button.disabled = false; }
+});
+const loadProviderCredentialEvents = async () => {
+  const notice = $("#provider-credential-event-notice"); const list = $("#provider-credential-event-list"); const summary = $("#provider-credential-event-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/provider-credential-events?limit=100");
+    const totals = data.totals || { event_count: 0, by_provider: [], by_event_type: [], latest_by_provider: [] };
+    const items = Array.isArray(data.events) ? data.events : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No credential events recorded yet. Record the first event above."; }
+    const typeText = totals.by_event_type.map((row) => row.event_type + " (" + row.event_count + ")").join(" · ") || "none";
+    const latestText = totals.latest_by_provider.map((row) => escapeHtml(row.provider_key) + ": " + escapeHtml(row.event_type) + (row.expiry_date ? " (expires " + escapeHtml(row.expiry_date) + ")" : "")).join(" · ") || "none";
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + totals.event_count + ' event' + (totals.event_count === 1 ? "" : "s") + ' in view</strong><small>by type: ' + escapeHtml(typeText) + '</small></div></article><article class="integration-row"><div><strong>Latest per provider</strong><small>' + latestText + '</small></div></article>';
+    list.innerHTML = items.map((item) => '<article class="integration-row"><div><strong>' + escapeHtml(String(item.provider_key || "")) + ' · ' + escapeHtml(String(item.event_type || "")) + '</strong><small>' + (item.expiry_date ? 'expires ' + escapeHtml(String(item.expiry_date)) + ' · ' : '') + escapeHtml(String(item.recorded_at || "")) + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + '</small></div></article>').join("") || '<p class="integration-empty">No credential events recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The credential governance register could not be loaded.";
+  }
+};
+$("#provider-credential-event-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#provider-credential-event-notice");
+  button.disabled = true;
+  try {
+    await api("/api/provider-credential-events", { method: "POST", body: JSON.stringify({ provider_key: data.provider_key, event_type: data.event_type, expiry_date: data.expiry_date, notes: data.notes }) });
+    form.reset();
+    notice.hidden = true;
+    await loadProviderCredentialEvents();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The credential event could not be recorded.";
+  } finally { button.disabled = false; }
+});
+const FAILOVER_POLICY_ACTIONS = {
+  draft: [["active", "Activate"], ["disabled", "Disable"]],
+  active: [["disabled", "Disable"]],
+  disabled: [["active", "Reactivate"], ["draft", "Reset to draft"]]
+};
+const loadFailoverPolicies = async () => {
+  const notice = $("#failover-policy-notice"); const list = $("#failover-policy-list"); const summary = $("#failover-policy-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/provider-failover-policies?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.policies) ? data.policies : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No failover policies recorded yet. Record the first policy above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' polic' + (counts.total === 1 ? "y" : "ies") + '</strong><small>active ' + (counts.by_status.active || 0) + ' · draft ' + (counts.by_status.draft || 0) + ' · disabled ' + (counts.by_status.disabled || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "draft");
+      let fallbacks = [];
+      try { fallbacks = JSON.parse(String(item.fallback_providers_json || "[]")); } catch { fallbacks = []; }
+      const actions = (FAILOVER_POLICY_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-failover-policy-status="' + escapeHtml(next) + '" data-failover-policy-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-failover-policy-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.name || "")) + ' · ' + escapeHtml(String(item.primary_provider_key || "")) + '</strong><small>' + escapeHtml(status) + ' · fallbacks: ' + escapeHtml(fallbacks.join(", ") || "none") + ' · trigger: ' + escapeHtml(String(item.trigger_class || "any")) + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No failover policies recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The failover policy register could not be loaded.";
+  }
+};
+$("#failover-policy-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#failover-policy-notice");
+  button.disabled = true;
+  try {
+    await api("/api/provider-failover-policies", { method: "POST", body: JSON.stringify({ name: data.name, primary_provider_key: data.primary_provider_key, fallback_providers: data.fallback_providers, trigger_class: data.trigger_class }) });
+    form.reset();
+    notice.hidden = true;
+    await loadFailoverPolicies();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The failover policy could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#failover-policy-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-failover-policy-status]");
+  const historyButton = event.target.closest("[data-failover-policy-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#failover-policy-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/provider-failover-policies/" + encodeURIComponent(button.dataset.failoverPolicyId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.failoverPolicyStatus }) });
+      await loadFailoverPolicies();
+    } else {
+      const data = await api("/api/provider-failover-policies/" + encodeURIComponent(button.dataset.failoverPolicyHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Policy history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this policy.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The failover policy could not be updated.";
+    button.disabled = false;
+  }
+});
+const loadModelEvaluations = async () => {
+  const notice = $("#model-evaluation-notice"); const list = $("#model-evaluation-list"); const summary = $("#model-evaluation-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/model-evaluations?limit=100");
+    const totals = data.totals || { record_count: 0, by_model: [] };
+    const items = Array.isArray(data.records) ? data.records : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No model evaluations recorded yet. Record the first evaluation above."; }
+    const modelText = totals.by_model.map((row) => escapeHtml(row.provider_key + "/" + row.model_key) + ": " + escapeHtml(row.latest_verdict) + (row.average_score !== null && row.average_score !== undefined ? " (avg " + escapeHtml(String(row.average_score)) + ", " + row.record_count + ")" : " (" + row.record_count + ")")).join(" · ") || "none";
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + totals.record_count + ' record' + (totals.record_count === 1 ? "" : "s") + ' in view</strong><small>by model: ' + modelText + '</small></div></article>';
+    list.innerHTML = items.map((item) => '<article class="integration-row"><div><strong>' + escapeHtml(String(item.provider_key || "")) + ' / ' + escapeHtml(String(item.model_key || "")) + ' · ' + escapeHtml(String(item.dimension || "other")) + '</strong><small>' + (item.score !== null && item.score !== undefined ? 'score ' + escapeHtml(String(item.score)) + ' · ' : '') + escapeHtml(String(item.verdict || "unknown")) + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + ' · ' + escapeHtml(String(item.recorded_at || "")) + '</small></div></article>').join("") || '<p class="integration-empty">No model evaluations recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The model evaluation register could not be loaded.";
+  }
+};
+$("#model-evaluation-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#model-evaluation-notice");
+  button.disabled = true;
+  try {
+    await api("/api/model-evaluations", { method: "POST", body: JSON.stringify({ provider_key: data.provider_key, model_key: data.model_key, dimension: data.dimension, score: data.score, verdict: data.verdict }) });
+    form.reset();
+    notice.hidden = true;
+    await loadModelEvaluations();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The model evaluation could not be recorded.";
+  } finally { button.disabled = false; }
+});
+const INTEGRATION_RECOVERY_ACTIONS = {
+  open: [["in_progress", "Start recovery"], ["abandoned", "Abandon"]],
+  in_progress: [["recovered", "Mark recovered"], ["abandoned", "Abandon"]],
+  recovered: [["open", "Reopen"]],
+  abandoned: [["open", "Reopen"]]
+};
+const loadIntegrationRecovery = async () => {
+  const notice = $("#integration-recovery-notice"); const list = $("#integration-recovery-list"); const summary = $("#integration-recovery-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/integration-recovery-cases?limit=50");
+    const counts = data.counts || { total: 0, by_status: {}, by_failure_class: {}, open_unavailable: 0 };
+    const items = Array.isArray(data.cases) ? data.cases : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No recovery cases recorded yet. Record the first case above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' case' + (counts.total === 1 ? "" : "s") + '</strong><small>open ' + (counts.by_status.open || 0) + ' · in progress ' + (counts.by_status.in_progress || 0) + ' · recovered ' + (counts.by_status.recovered || 0) + ' · abandoned ' + (counts.by_status.abandoned || 0) + (counts.open_unavailable ? ' · ' + counts.open_unavailable + ' open unavailable' : '') + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "open");
+      const actions = (INTEGRATION_RECOVERY_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-integration-recovery-status="' + escapeHtml(next) + '" data-integration-recovery-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-integration-recovery-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.title || "")) + ' · ' + escapeHtml(String(item.failure_class || "other")) + '</strong><small>' + escapeHtml(status.replaceAll("_", " ")) + (item.recovery_plan ? ' · ' + escapeHtml(String(item.recovery_plan)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No recovery cases recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The integration recovery register could not be loaded.";
+  }
+};
+$("#integration-recovery-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#integration-recovery-notice");
+  button.disabled = true;
+  try {
+    await api("/api/integration-recovery-cases", { method: "POST", body: JSON.stringify({ title: data.title, failure_class: data.failure_class, recovery_plan: data.recovery_plan }) });
+    form.reset();
+    notice.hidden = true;
+    await loadIntegrationRecovery();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The recovery case could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#integration-recovery-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-integration-recovery-status]");
+  const historyButton = event.target.closest("[data-integration-recovery-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#integration-recovery-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/integration-recovery-cases/" + encodeURIComponent(button.dataset.integrationRecoveryId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.integrationRecoveryStatus }) });
+      await loadIntegrationRecovery();
+    } else {
+      const data = await api("/api/integration-recovery-cases/" + encodeURIComponent(button.dataset.integrationRecoveryHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Case history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this case.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The recovery case could not be updated.";
+    button.disabled = false;
+  }
+});
+const INTEGRATION_VERSION_ACTIONS = {
+  current: [["superseded", "Supersede"], ["retired", "Retire"]],
+  superseded: [["retired", "Retire"], ["current", "Restore as current"]],
+  retired: [["superseded", "Un-retire"]]
+};
+const loadIntegrationVersions = async () => {
+  const notice = $("#integration-version-notice"); const list = $("#integration-version-list"); const summary = $("#integration-version-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/integration-versions?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.records) ? data.records : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No version records yet. Record the first version above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' record' + (counts.total === 1 ? "" : "s") + '</strong><small>current ' + (counts.by_status.current || 0) + ' · superseded ' + (counts.by_status.superseded || 0) + ' · retired ' + (counts.by_status.retired || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "current");
+      const actions = (INTEGRATION_VERSION_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-integration-version-status="' + escapeHtml(next) + '" data-integration-version-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-integration-version-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.version_ref || "")) + '</strong><small>' + escapeHtml(status) + (item.change_summary ? ' · ' + escapeHtml(String(item.change_summary)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No version records yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The integration version register could not be loaded.";
+  }
+};
+$("#integration-version-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#integration-version-notice");
+  button.disabled = true;
+  try {
+    await api("/api/integration-versions", { method: "POST", body: JSON.stringify({ version_ref: data.version_ref, change_summary: data.change_summary }) });
+    form.reset();
+    notice.hidden = true;
+    await loadIntegrationVersions();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The version record could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#integration-version-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-integration-version-status]");
+  const historyButton = event.target.closest("[data-integration-version-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#integration-version-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/integration-versions/" + encodeURIComponent(button.dataset.integrationVersionId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.integrationVersionStatus }) });
+      await loadIntegrationVersions();
+    } else {
+      const data = await api("/api/integration-versions/" + encodeURIComponent(button.dataset.integrationVersionHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Version history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this record.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The version record could not be updated.";
+    button.disabled = false;
+  }
+});
+const loadRiskIndicators = async () => {
+  const notice = $("#risk-indicators-notice"); const list = $("#risk-indicators-list"); const summary = $("#risk-indicators-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/analytics/risk-indicators");
+    const indicators = Array.isArray(data.indicators) ? data.indicators : [];
+    const active = Number(data.active_indicator_count || 0);
+    notice.hidden = active === 0;
+    notice.textContent = active ? active + " active risk indicator" + (active === 1 ? "" : "s") + " — review the registers below." : "";
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + active + ' active of ' + indicators.length + ' indicators</strong><small>generated ' + escapeHtml(String(data.generated_at || "")) + '</small></div></article>';
+    list.innerHTML = indicators.map((item) => '<article class="integration-row"><div><strong>' + escapeHtml(String(item.label || item.key || "")) + ' · ' + escapeHtml(String(item.count)) + '</strong><small>' + escapeHtml(String(item.severity || "clear")) + ' · source: ' + escapeHtml(String(item.source || "")) + '</small></div></article>').join("") || '<p class="integration-empty">No risk indicators configured.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The risk indicator overview could not be loaded.";
+  }
+};
+const loadBenchmarks = async () => {
+  const notice = $("#performance-benchmark-notice"); const list = $("#performance-benchmark-list"); const summary = $("#performance-benchmark-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/performance-benchmarks?limit=100");
+    const totals = data.totals || { record_count: 0, improved: 0, regressed: 0, unchanged: 0 };
+    const items = Array.isArray(data.records) ? data.records : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No benchmark records yet. Record the first benchmark above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + totals.record_count + ' record' + (totals.record_count === 1 ? "" : "s") + ' in view</strong><small>improved ' + totals.improved + ' · regressed ' + totals.regressed + ' · unchanged ' + totals.unchanged + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const verdict = String(item.verdict || "unchanged");
+      const arrow = verdict === "improved" ? "▲" : verdict === "regressed" ? "▼" : "•";
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.benchmark_key || "")) + ' ' + arrow + ' ' + escapeHtml(verdict) + '</strong><small>' + escapeHtml(String(item.baseline_value)) + ' → ' + escapeHtml(String(item.observed_value)) + (item.unit ? ' ' + escapeHtml(String(item.unit)) : '') + ' (Δ ' + escapeHtml(String(item.delta)) + ') · ' + escapeHtml(String(item.benchmark_period || "")) + (item.subject_label ? ' · ' + escapeHtml(String(item.subject_label)) : '') + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + '</small></div></article>';
+    }).join("") || '<p class="integration-empty">No benchmark records yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The benchmark register could not be loaded.";
+  }
+};
+$("#performance-benchmark-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#performance-benchmark-notice");
+  button.disabled = true;
+  try {
+    await api("/api/performance-benchmarks", { method: "POST", body: JSON.stringify({ benchmark_key: data.benchmark_key, subject_label: data.subject_label, baseline_value: data.baseline_value, observed_value: data.observed_value, higher_is_better: data.higher_is_better, unit: data.unit, benchmark_period: data.benchmark_period }) });
+    form.reset();
+    notice.hidden = true;
+    await loadBenchmarks();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The benchmark record could not be recorded.";
+  } finally { button.disabled = false; }
+});
+const loadResourceUtilization = async () => {
+  const notice = $("#resource-utilization-notice"); const list = $("#resource-utilization-list"); const summary = $("#resource-utilization-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/analytics/resource-utilization");
+    const resources = data.resources || { total: 0, by_resource_type: [] };
+    const utilization = Array.isArray(data.utilization) ? data.utilization : [];
+    const providerUsage = Array.isArray(data.provider_usage) ? data.provider_usage : [];
+    notice.hidden = true;
+    const typeText = resources.by_resource_type.map((row) => escapeHtml(row.resource_type) + " (" + row.count + ")").join(" · ") || "none";
+    const usageText = providerUsage.map((row) => escapeHtml(row.provider_key) + ": " + escapeHtml(String(row.total_value))).join(" · ") || "none";
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + resources.total + ' inventoried resource' + (resources.total === 1 ? "" : "s") + '</strong><small>by type: ' + typeText + '</small></div></article><article class="integration-row"><div><strong>Provider usage totals</strong><small>' + usageText + '</small></div></article>';
+    list.innerHTML = utilization.map((item) => '<article class="integration-row"><div><strong>' + escapeHtml(String(item.display_name || item.resource_id || "")) + ' · ' + escapeHtml(String(item.metric_key || "")) + '</strong><small>' + escapeHtml(String(item.used_value)) + (item.unit ? ' ' + escapeHtml(String(item.unit)) : '') + (item.total_value !== null && item.total_value !== undefined ? ' / ' + escapeHtml(String(item.total_value)) : ' (unlimited)') + (item.utilization_percent !== null && item.utilization_percent !== undefined ? ' · ' + escapeHtml(String(item.utilization_percent)) + '% used' : '') + (item.above_threshold ? ' · ABOVE THRESHOLD' : '') + ' · ' + escapeHtml(String(item.recorded_at || "")) + '</small></div></article>').join("") || '<p class="integration-empty">No capacity utilization recorded yet. Record capacity observations in Integrations.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The resource utilization overview could not be loaded.";
+  }
+};
+const CUSTOM_REPORT_ACTIONS = {
+  active: [["paused", "Pause"]],
+  paused: [["active", "Activate"]]
+};
+const loadCustomReports = async () => {
+  const notice = $("#custom-report-notice"); const list = $("#custom-report-list"); const summary = $("#custom-report-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/custom-reports?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.definitions) ? data.definitions : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No custom reports defined yet. Define the first report above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' report' + (counts.total === 1 ? "" : "s") + '</strong><small>active ' + (counts.by_status.active || 0) + ' · paused ' + (counts.by_status.paused || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "active");
+      const actions = (CUSTOM_REPORT_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-custom-report-status="' + escapeHtml(next) + '" data-custom-report-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-custom-report-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.name || "")) + ' · ' + escapeHtml(String(item.report_key || "")) + '</strong><small>' + escapeHtml(status) + (item.schedule_hint ? ' · ' + escapeHtml(String(item.schedule_hint)) : '') + (item.description ? ' · ' + escapeHtml(String(item.description)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No custom reports defined yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The custom report register could not be loaded.";
+  }
+};
+$("#custom-report-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#custom-report-notice");
+  button.disabled = true;
+  try {
+    await api("/api/custom-reports", { method: "POST", body: JSON.stringify({ name: data.name, report_key: data.report_key, description: data.description, schedule_hint: data.schedule_hint }) });
+    form.reset();
+    notice.hidden = true;
+    await loadCustomReports();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The custom report could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#custom-report-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-custom-report-status]");
+  const historyButton = event.target.closest("[data-custom-report-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#custom-report-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/custom-reports/" + encodeURIComponent(button.dataset.customReportId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.customReportStatus }) });
+      await loadCustomReports();
+    } else {
+      const data = await api("/api/custom-reports/" + encodeURIComponent(button.dataset.customReportHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Report history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this report.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The custom report could not be updated.";
+    button.disabled = false;
+  }
+});
+const loadApplicationPerformance = async () => {
+  const notice = $("#application-performance-notice"); const list = $("#application-performance-list"); const summary = $("#application-performance-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/application-performance?limit=100");
+    const totals = data.totals || { observation_count: 0, by_service: [] };
+    const items = Array.isArray(data.observations) ? data.observations : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No performance observations recorded yet. Record the first observation above."; }
+    const serviceText = totals.by_service.map((row) => escapeHtml(row.service_name) + ": avg " + (row.average_value !== null && row.average_value !== undefined ? escapeHtml(String(row.average_value)) : "n/a") + " (" + row.observation_count + ")").join(" · ") || "none";
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + totals.observation_count + ' observation' + (totals.observation_count === 1 ? "" : "s") + ' in view</strong><small>by service: ' + serviceText + '</small></div></article>';
+    list.innerHTML = items.map((item) => '<article class="integration-row"><div><strong>' + escapeHtml(String(item.service_name || "")) + (item.endpoint ? ' ' + escapeHtml(String(item.endpoint)) : '') + ' · ' + escapeHtml(String(item.metric || "latency")) + '</strong><small>' + escapeHtml(String(item.value)) + (item.unit ? ' ' + escapeHtml(String(item.unit)) : '') + ' · ' + escapeHtml(String(item.observation_period || "")) + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + ' · ' + escapeHtml(String(item.recorded_at || "")) + '</small></div></article>').join("") || '<p class="integration-empty">No performance observations recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The application performance register could not be loaded.";
+  }
+};
+$("#application-performance-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#application-performance-notice");
+  button.disabled = true;
+  try {
+    await api("/api/application-performance", { method: "POST", body: JSON.stringify({ service_name: data.service_name, endpoint: data.endpoint, metric: data.metric, value: data.value, unit: data.unit, observation_period: data.observation_period }) });
+    form.reset();
+    notice.hidden = true;
+    await loadApplicationPerformance();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The performance observation could not be recorded.";
+  } finally { button.disabled = false; }
+});
+const INFRASTRUCTURE_WATCH_ACTIONS = {
+  active: [["paused", "Pause"]],
+  paused: [["active", "Activate"]]
+};
+const loadInfrastructureWatches = async () => {
+  const notice = $("#infrastructure-watch-notice"); const list = $("#infrastructure-watch-list"); const summary = $("#infrastructure-watch-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/infrastructure/watches?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.entries) ? data.entries : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No infrastructure watches registered yet. Add the first watch above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' watch' + (counts.total === 1 ? "" : "es") + '</strong><small>active ' + (counts.by_status.active || 0) + ' · paused ' + (counts.by_status.paused || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "active");
+      const actions = (INFRASTRUCTURE_WATCH_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-infrastructure-watch-status="' + escapeHtml(next) + '" data-infrastructure-watch-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-infrastructure-watch-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.watch_label || "")) + ' · ' + escapeHtml(String(item.expected_severity || "normal")) + '</strong><small>' + escapeHtml(status) + (item.resource_name ? ' · resource: ' + escapeHtml(String(item.resource_name)) : (item.resource_id ? ' · resource: ' + escapeHtml(String(item.resource_id)) : ' · unlinked')) + (item.watch_reason ? ' · ' + escapeHtml(String(item.watch_reason)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No infrastructure watches registered yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The infrastructure watch register could not be loaded.";
+  }
+};
+$("#infrastructure-watch-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#infrastructure-watch-notice");
+  button.disabled = true;
+  try {
+    await api("/api/infrastructure/watches", { method: "POST", body: JSON.stringify({ watch_label: data.watch_label, resource_id: data.resource_id, expected_severity: data.expected_severity, watch_reason: data.watch_reason }) });
+    form.reset();
+    notice.hidden = true;
+    await loadInfrastructureWatches();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The watch entry could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#infrastructure-watch-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-infrastructure-watch-status]");
+  const historyButton = event.target.closest("[data-infrastructure-watch-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#infrastructure-watch-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/infrastructure/watches/" + encodeURIComponent(button.dataset.infrastructureWatchId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.infrastructureWatchStatus }) });
+      await loadInfrastructureWatches();
+    } else {
+      const data = await api("/api/infrastructure/watches/" + encodeURIComponent(button.dataset.infrastructureWatchHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Watch history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this watch.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The watch entry could not be updated.";
+    button.disabled = false;
+  }
+});
+const ERROR_TRACKING_ACTIONS = {
+  open: [["acknowledged", "Acknowledge"], ["resolved", "Resolve"]],
+  acknowledged: [["open", "Reopen"], ["resolved", "Resolve"]],
+  resolved: [["open", "Reopen"]]
+};
+const loadErrorTracking = async () => {
+  const notice = $("#error-tracking-notice"); const list = $("#error-tracking-list"); const summary = $("#error-tracking-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/error-tracking?limit=50");
+    const counts = data.counts || { total: 0, total_occurrences: 0, by_status: {} };
+    const items = Array.isArray(data.records) ? data.records : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No error records yet. Record the first error above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' record' + (counts.total === 1 ? "" : "s") + ' · ' + counts.total_occurrences + ' occurrence' + (counts.total_occurrences === 1 ? "" : "s") + '</strong><small>open ' + (counts.by_status.open || 0) + ' · acknowledged ' + (counts.by_status.acknowledged || 0) + ' · resolved ' + (counts.by_status.resolved || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "open");
+      const actions = (ERROR_TRACKING_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-error-tracking-status="' + escapeHtml(next) + '" data-error-tracking-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-error-tracking-recurrence="' + id + '">+1 occurrence</button>'
+        + '<button class="mini-button" type="button" data-error-tracking-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.error_type || "")) + ' · ' + escapeHtml(String(item.severity || "medium")) + ' · ×' + escapeHtml(String(item.occurrence_count || 1)) + '</strong><small>' + escapeHtml(status) + ' · ' + escapeHtml(String(item.source || "")) + (item.message ? ' · ' + escapeHtml(String(item.message)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No error records yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The error tracking register could not be loaded.";
+  }
+};
+$("#error-tracking-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#error-tracking-notice");
+  button.disabled = true;
+  try {
+    await api("/api/error-tracking", { method: "POST", body: JSON.stringify({ source: data.source, error_type: data.error_type, severity: data.severity, message: data.message }) });
+    form.reset();
+    notice.hidden = true;
+    await loadErrorTracking();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The error record could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#error-tracking-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-error-tracking-status]");
+  const recurrenceButton = event.target.closest("[data-error-tracking-recurrence]");
+  const historyButton = event.target.closest("[data-error-tracking-history]");
+  const button = statusButton || recurrenceButton || historyButton;
+  const notice = $("#error-tracking-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/error-tracking/" + encodeURIComponent(button.dataset.errorTrackingId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.errorTrackingStatus }) });
+      await loadErrorTracking();
+    } else if (recurrenceButton) {
+      await api("/api/error-tracking/" + encodeURIComponent(button.dataset.errorTrackingRecurrence) + "/recurrence", { method: "POST" });
+      await loadErrorTracking();
+    } else {
+      const data = await api("/api/error-tracking/" + encodeURIComponent(button.dataset.errorTrackingHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Error history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this error.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The error record could not be updated.";
+    button.disabled = false;
+  }
+});
+const ROOT_CAUSE_ACTIONS = {
+  investigating: [["identified", "Mark identified"], ["mitigated", "Mark mitigated"], ["closed", "Close"]],
+  identified: [["investigating", "Reopen"], ["mitigated", "Mark mitigated"], ["closed", "Close"]],
+  mitigated: [["identified", "Revisit"], ["closed", "Close"]],
+  closed: [["investigating", "Reopen"]]
+};
+const loadRootCauseInvestigations = async () => {
+  const notice = $("#root-cause-notice"); const list = $("#root-cause-list"); const summary = $("#root-cause-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/root-cause-investigations?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.cases) ? data.cases : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No investigation cases yet. Open the first investigation above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' case' + (counts.total === 1 ? "" : "s") + '</strong><small>investigating ' + (counts.by_status.investigating || 0) + ' · identified ' + (counts.by_status.identified || 0) + ' · mitigated ' + (counts.by_status.mitigated || 0) + ' · closed ' + (counts.by_status.closed || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.investigation_status || "investigating");
+      const actions = (ROOT_CAUSE_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-root-cause-status="' + escapeHtml(next) + '" data-root-cause-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-root-cause-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.title || "")) + '</strong><small>' + escapeHtml(status) + (item.linked_error_type ? ' · linked: ' + escapeHtml(String(item.linked_error_type)) : (item.error_id ? ' · linked: ' + escapeHtml(String(item.error_id)) : '')) + (item.summary ? ' · ' + escapeHtml(String(item.summary)) : '') + (item.corrective_action ? ' · corrective: ' + escapeHtml(String(item.corrective_action)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No investigation cases yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The investigation register could not be loaded.";
+  }
+};
+$("#root-cause-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#root-cause-notice");
+  button.disabled = true;
+  try {
+    await api("/api/root-cause-investigations", { method: "POST", body: JSON.stringify({ title: data.title, error_id: data.error_id, summary: data.summary }) });
+    form.reset();
+    notice.hidden = true;
+    await loadRootCauseInvestigations();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The investigation case could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#root-cause-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-root-cause-status]");
+  const historyButton = event.target.closest("[data-root-cause-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#root-cause-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/root-cause-investigations/" + encodeURIComponent(button.dataset.rootCauseId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.rootCauseStatus }) });
+      await loadRootCauseInvestigations();
+    } else {
+      const data = await api("/api/root-cause-investigations/" + encodeURIComponent(button.dataset.rootCauseHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Investigation history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this investigation.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The investigation could not be updated.";
+    button.disabled = false;
+  }
+});
+const RELIABILITY_OBJECTIVE_ACTIONS = {
+  active: [["paused", "Pause"], ["retired", "Retire"]],
+  paused: [["active", "Activate"], ["retired", "Retire"]],
+  retired: [["active", "Reactivate"]]
+};
+const loadReliabilityObjectives = async () => {
+  const notice = $("#reliability-objective-notice"); const list = $("#reliability-objective-list"); const summary = $("#reliability-objective-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/reliability-objectives?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.objectives) ? data.objectives : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No reliability objectives registered yet. Register the first objective above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' objective' + (counts.total === 1 ? "" : "s") + '</strong><small>active ' + (counts.by_status.active || 0) + ' · paused ' + (counts.by_status.paused || 0) + ' · retired ' + (counts.by_status.retired || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "active");
+      const actions = (RELIABILITY_OBJECTIVE_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-reliability-objective-status="' + escapeHtml(next) + '" data-reliability-objective-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-reliability-objective-history="' + id + '">History</button>';
+      const comparison = String(item.comparison || "at_least") === "at_least" ? "≥" : String(item.comparison) === "at_most" ? "≤" : "=";
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.title || "")) + ' · ' + escapeHtml(String(item.target_metric || "")) + ' ' + comparison + ' ' + escapeHtml(String(item.target_value)) + (item.unit ? ' ' + escapeHtml(String(item.unit)) : '') + '</strong><small>' + escapeHtml(status) + ' · ' + escapeHtml(String(item.objective_key || "")) + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No reliability objectives registered yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The reliability objective register could not be loaded.";
+  }
+};
+$("#reliability-objective-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#reliability-objective-notice");
+  button.disabled = true;
+  try {
+    await api("/api/reliability-objectives", { method: "POST", body: JSON.stringify({ objective_key: data.objective_key, title: data.title, target_metric: data.target_metric, target_value: data.target_value, comparison: data.comparison, unit: data.unit }) });
+    form.reset();
+    notice.hidden = true;
+    await loadReliabilityObjectives();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The reliability objective could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#reliability-objective-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-reliability-objective-status]");
+  const historyButton = event.target.closest("[data-reliability-objective-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#reliability-objective-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/reliability-objectives/" + encodeURIComponent(button.dataset.reliabilityObjectiveId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.reliabilityObjectiveStatus }) });
+      await loadReliabilityObjectives();
+    } else {
+      const data = await api("/api/reliability-objectives/" + encodeURIComponent(button.dataset.reliabilityObjectiveHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Objective history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this objective.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The reliability objective could not be updated.";
+    button.disabled = false;
+  }
+});
+const REGRESSION_ALERT_ACTIONS = {
+  detected: [["confirmed", "Confirm"], ["false_positive", "False positive"], ["resolved", "Resolve"]],
+  confirmed: [["resolved", "Resolve"], ["detected", "Reopen"]],
+  false_positive: [["detected", "Reopen"]],
+  resolved: [["detected", "Reopen"]]
+};
+const loadRegressionAlerts = async () => {
+  const notice = $("#regression-alert-notice"); const list = $("#regression-alert-list"); const summary = $("#regression-alert-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/regression-alerts?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.alerts) ? data.alerts : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No regression alerts raised yet. Raise the first alert above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' alert' + (counts.total === 1 ? "" : "s") + '</strong><small>detected ' + (counts.by_status.detected || 0) + ' · confirmed ' + (counts.by_status.confirmed || 0) + ' · false positive ' + (counts.by_status.false_positive || 0) + ' · resolved ' + (counts.by_status.resolved || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.alert_status || "detected");
+      const actions = (REGRESSION_ALERT_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-regression-alert-status="' + escapeHtml(next) + '" data-regression-alert-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-regression-alert-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.alert_title || "")) + ' · ' + escapeHtml(String(item.benchmark_key || "")) + '</strong><small>' + escapeHtml(status) + (item.observed_delta !== null && item.observed_delta !== undefined ? ' · Δ ' + escapeHtml(String(item.observed_delta)) : '') + (item.baseline_ref ? ' · baseline: ' + escapeHtml(String(item.baseline_ref)) : '') + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No regression alerts raised yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The regression alert register could not be loaded.";
+  }
+};
+$("#regression-alert-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#regression-alert-notice");
+  button.disabled = true;
+  try {
+    await api("/api/regression-alerts", { method: "POST", body: JSON.stringify({ benchmark_key: data.benchmark_key, alert_title: data.alert_title, observed_delta: data.observed_delta, baseline_ref: data.baseline_ref, notes: data.notes }) });
+    form.reset();
+    notice.hidden = true;
+    await loadRegressionAlerts();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The regression alert could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#regression-alert-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-regression-alert-status]");
+  const historyButton = event.target.closest("[data-regression-alert-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#regression-alert-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/regression-alerts/" + encodeURIComponent(button.dataset.regressionAlertId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.regressionAlertStatus }) });
+      await loadRegressionAlerts();
+    } else {
+      const data = await api("/api/regression-alerts/" + encodeURIComponent(button.dataset.regressionAlertHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Alert history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this alert.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The regression alert could not be updated.";
+    button.disabled = false;
+  }
+});
+const POST_RELEASE_ACTIONS = {
+  pending: [["passed", "Pass"], ["failed", "Fail"], ["skipped", "Skip"]],
+  passed: [["pending", "Reopen"], ["failed", "Fail"]],
+  failed: [["pending", "Reopen"], ["passed", "Pass"]],
+  skipped: [["pending", "Reopen"]]
+};
+const loadPostReleaseVerifications = async () => {
+  const notice = $("#post-release-verification-notice"); const list = $("#post-release-verification-list"); const summary = $("#post-release-verification-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/post-release-verifications?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.verifications) ? data.verifications : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No verification checks recorded yet. Add the first check above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' check' + (counts.total === 1 ? "" : "s") + '</strong><small>pending ' + (counts.by_status.pending || 0) + ' · passed ' + (counts.by_status.passed || 0) + ' · failed ' + (counts.by_status.failed || 0) + ' · skipped ' + (counts.by_status.skipped || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.verification_status || "pending");
+      const actions = (POST_RELEASE_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-post-release-status="' + escapeHtml(next) + '" data-post-release-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-post-release-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.check_item || "")) + '</strong><small>' + escapeHtml(status) + ' · ' + escapeHtml(String(item.release_ref || "")) + (item.expected_result ? ' · expected: ' + escapeHtml(String(item.expected_result)) : '') + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No verification checks recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The post-release verification register could not be loaded.";
+  }
+};
+$("#post-release-verification-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#post-release-verification-notice");
+  button.disabled = true;
+  try {
+    await api("/api/post-release-verifications", { method: "POST", body: JSON.stringify({ release_ref: data.release_ref, check_item: data.check_item, expected_result: data.expected_result }) });
+    form.reset();
+    notice.hidden = true;
+    await loadPostReleaseVerifications();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The verification item could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#post-release-verification-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-post-release-status]");
+  const historyButton = event.target.closest("[data-post-release-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#post-release-verification-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/post-release-verifications/" + encodeURIComponent(button.dataset.postReleaseId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.postReleaseStatus }) });
+      await loadPostReleaseVerifications();
+    } else {
+      const data = await api("/api/post-release-verifications/" + encodeURIComponent(button.dataset.postReleaseHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Verification history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this check.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The verification could not be updated.";
+    button.disabled = false;
+  }
+});
+const RETENTION_POLICY_ACTIONS = {
+  active: [["paused", "Pause"], ["retired", "Retire"]],
+  paused: [["active", "Activate"], ["retired", "Retire"]],
+  retired: [["active", "Reactivate"]]
+};
+const loadRetentionPolicies = async () => {
+  const notice = $("#retention-policy-notice"); const list = $("#retention-policy-list"); const summary = $("#retention-policy-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/retention-policies?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.policies) ? data.policies : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No retention policies registered yet. Register the first policy above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' polic' + (counts.total === 1 ? "y" : "ies") + '</strong><small>active ' + (counts.by_status.active || 0) + ' · paused ' + (counts.by_status.paused || 0) + ' · retired ' + (counts.by_status.retired || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "active");
+      const actions = (RETENTION_POLICY_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-retention-policy-status="' + escapeHtml(next) + '" data-retention-policy-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-retention-policy-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.policy_key || "")) + ' · ' + escapeHtml(String(item.data_domain || "")) + ' · ' + escapeHtml(String(item.retention_days)) + ' days · ' + escapeHtml(String(item.retention_action || "retain")) + '</strong><small>' + escapeHtml(status) + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No retention policies registered yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The retention policy register could not be loaded.";
+  }
+};
+$("#retention-policy-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#retention-policy-notice");
+  button.disabled = true;
+  try {
+    await api("/api/retention-policies", { method: "POST", body: JSON.stringify({ policy_key: data.policy_key, data_domain: data.data_domain, retention_days: data.retention_days, retention_action: data.retention_action, notes: data.notes }) });
+    form.reset();
+    notice.hidden = true;
+    await loadRetentionPolicies();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The retention policy could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#retention-policy-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-retention-policy-status]");
+  const historyButton = event.target.closest("[data-retention-policy-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#retention-policy-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/retention-policies/" + encodeURIComponent(button.dataset.retentionPolicyId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.retentionPolicyStatus }) });
+      await loadRetentionPolicies();
+    } else {
+      const data = await api("/api/retention-policies/" + encodeURIComponent(button.dataset.retentionPolicyHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Policy history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this policy.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The retention policy could not be updated.";
+    button.disabled = false;
+  }
+});
+const RELEASE_READINESS_ACTIONS = {
+  pending: [["met", "Mark met"], ["unmet", "Mark unmet"], ["not_applicable", "Not applicable"]],
+  met: [["unmet", "Mark unmet"], ["pending", "Reopen"]],
+  unmet: [["met", "Mark met"], ["pending", "Reopen"]],
+  not_applicable: [["pending", "Reopen"]]
+};
+const loadReleaseReadiness = async () => {
+  const notice = $("#release-readiness-notice"); const list = $("#release-readiness-list"); const summary = $("#release-readiness-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/release-readiness?limit=100");
+    const criteria = Array.isArray(data.criteria) ? data.criteria : [];
+    const readiness = Array.isArray(data.readiness) ? data.readiness : [];
+    if (criteria.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No readiness criteria recorded yet. Add the first criterion above."; }
+    const verdictText = readiness.map((row) => escapeHtml(row.release_ref) + ": " + escapeHtml(row.verdict) + " (" + row.required_met + "/" + row.required_total + " required met)").join(" · ") || "none";
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + criteria.length + ' criterion' + (criteria.length === 1 ? "" : "s") + ' · ' + readiness.length + ' release' + (readiness.length === 1 ? "" : "s") + '</strong><small>' + verdictText + '</small></div></article>';
+    list.innerHTML = criteria.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.criterion_status || "pending");
+      const actions = (RELEASE_READINESS_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-release-readiness-status="' + escapeHtml(next) + '" data-release-readiness-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-release-readiness-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.criterion_label || item.criterion_key || "")) + ' · ' + escapeHtml(String(item.category || "quality")) + (Number(item.required) === 1 ? ' · required' : ' · optional') + '</strong><small>' + escapeHtml(status) + ' · ' + escapeHtml(String(item.release_ref || "")) + ' · ' + escapeHtml(String(item.criterion_key || "")) + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No readiness criteria recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The release readiness register could not be loaded.";
+  }
+};
+$("#release-readiness-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#release-readiness-notice");
+  button.disabled = true;
+  try {
+    await api("/api/release-readiness", { method: "POST", body: JSON.stringify({ release_ref: data.release_ref, criterion_key: data.criterion_key, criterion_label: data.criterion_label, category: data.category, required: data.required, notes: data.notes }) });
+    form.reset();
+    notice.hidden = true;
+    await loadReleaseReadiness();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The readiness criterion could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#release-readiness-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-release-readiness-status]");
+  const historyButton = event.target.closest("[data-release-readiness-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#release-readiness-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/release-readiness/" + encodeURIComponent(button.dataset.releaseReadinessId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.releaseReadinessStatus }) });
+      await loadReleaseReadiness();
+    } else {
+      const data = await api("/api/release-readiness/" + encodeURIComponent(button.dataset.releaseReadinessHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Criterion history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this criterion.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The criterion could not be updated.";
+    button.disabled = false;
+  }
+});
+const loadDeploymentHistory = async () => {
+  const notice = $("#deployment-history-notice"); const list = $("#deployment-history-list"); const summary = $("#deployment-history-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/release-deployments?limit=100");
+    const entries = Array.isArray(data.entries) ? data.entries : [];
+    const latest = Array.isArray(data.latest_by_release) ? data.latest_by_release : [];
+    if (entries.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No deployment history recorded yet. Record the first entry above."; }
+    const latestText = latest.map((row) => escapeHtml(row.release_ref) + " @ " + escapeHtml(row.environment) + ": " + escapeHtml(row.outcome)).join(" · ") || "none";
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + entries.length + ' entr' + (entries.length === 1 ? "y" : "ies") + ' · latest per release</strong><small>' + latestText + '</small></div></article>';
+    list.innerHTML = entries.map((item) => '<article class="integration-row"><div><strong>' + escapeHtml(String(item.release_ref || "")) + ' @ ' + escapeHtml(String(item.environment || "")) + ' · ' + escapeHtml(String(item.outcome || "")) + '</strong><small>' + escapeHtml(String(item.recorded_at || "")) + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + ' · by ' + escapeHtml(String(item.recorded_by || "")) + '</small></div></article>').join("") || '<p class="integration-empty">No deployment history recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The deployment history could not be loaded.";
+  }
+};
+$("#deployment-history-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#deployment-history-notice");
+  button.disabled = true;
+  try {
+    await api("/api/release-deployments", { method: "POST", body: JSON.stringify({ release_ref: data.release_ref, environment: data.environment, outcome: data.outcome, notes: data.notes }) });
+    form.reset();
+    notice.hidden = true;
+    await loadDeploymentHistory();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The deployment history entry could not be recorded.";
+  } finally { button.disabled = false; }
+});
+const POST_DEPLOYMENT_ACTIONS = {
+  pending_review: [["healthy", "Mark healthy"], ["degraded", "Mark degraded"], ["incident", "Mark incident"]],
+  healthy: [["degraded", "Mark degraded"], ["incident", "Mark incident"], ["pending_review", "Reopen review"]],
+  degraded: [["healthy", "Mark healthy"], ["incident", "Mark incident"], ["pending_review", "Reopen review"]],
+  incident: [["healthy", "Mark healthy"], ["degraded", "Mark degraded"], ["pending_review", "Reopen review"]]
+};
+const loadPostDeploymentAssessments = async () => {
+  const notice = $("#post-deployment-assessment-notice"); const list = $("#post-deployment-assessment-list"); const summary = $("#post-deployment-assessment-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/post-deployment-assessments?limit=50");
+    const counts = data.counts || { total: 0, by_status: {}, follow_up_required: 0 };
+    const items = Array.isArray(data.assessments) ? data.assessments : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No post-deployment assessments recorded yet. Record the first assessment above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' assessment' + (counts.total === 1 ? "" : "s") + ' · ' + (counts.follow_up_required || 0) + ' needing follow-up</strong><small>pending ' + (counts.by_status.pending_review || 0) + ' · healthy ' + (counts.by_status.healthy || 0) + ' · degraded ' + (counts.by_status.degraded || 0) + ' · incident ' + (counts.by_status.incident || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.assessment_status || "pending_review");
+      const actions = (POST_DEPLOYMENT_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-post-deployment-status="' + escapeHtml(next) + '" data-post-deployment-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-post-deployment-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.release_ref || "")) + ' @ ' + escapeHtml(String(item.environment || "")) + (Number(item.follow_up_required) === 1 ? ' · FOLLOW-UP' : '') + '</strong><small>' + escapeHtml(status) + (item.findings ? ' · ' + escapeHtml(String(item.findings)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No post-deployment assessments recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The post-deployment assessment register could not be loaded.";
+  }
+};
+$("#post-deployment-assessment-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#post-deployment-assessment-notice");
+  button.disabled = true;
+  try {
+    await api("/api/post-deployment-assessments", { method: "POST", body: JSON.stringify({ release_ref: data.release_ref, environment: data.environment, findings: data.findings, follow_up_required: data.follow_up_required }) });
+    form.reset();
+    notice.hidden = true;
+    await loadPostDeploymentAssessments();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The assessment could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#post-deployment-assessment-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-post-deployment-status]");
+  const historyButton = event.target.closest("[data-post-deployment-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#post-deployment-assessment-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/post-deployment-assessments/" + encodeURIComponent(button.dataset.postDeploymentId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.postDeploymentStatus }) });
+      await loadPostDeploymentAssessments();
+    } else {
+      const data = await api("/api/post-deployment-assessments/" + encodeURIComponent(button.dataset.postDeploymentHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Assessment history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this assessment.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The assessment could not be updated.";
+    button.disabled = false;
+  }
+});
+const RECOVERY_PLAN_ACTIONS = {
+  draft: [["active", "Activate"], ["retired", "Retire"]],
+  active: [["superseded", "Supersede"], ["retired", "Retire"]],
+  superseded: [["active", "Reactivate"], ["retired", "Retire"]],
+  retired: [["draft", "Reopen as draft"]]
+};
+const loadRecoveryPlans = async () => {
+  const notice = $("#recovery-plan-notice"); const list = $("#recovery-plan-list"); const summary = $("#recovery-plan-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/recovery-plans?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.plans) ? data.plans : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No recovery plans registered yet. Register the first plan above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' plan' + (counts.total === 1 ? "" : "s") + '</strong><small>draft ' + (counts.by_status.draft || 0) + ' · active ' + (counts.by_status.active || 0) + ' · superseded ' + (counts.by_status.superseded || 0) + ' · retired ' + (counts.by_status.retired || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "draft");
+      const actions = (RECOVERY_PLAN_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-recovery-plan-status="' + escapeHtml(next) + '" data-recovery-plan-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-recovery-plan-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.title || "")) + '</strong><small>' + escapeHtml(status) + ' · ' + escapeHtml(String(item.plan_key || "")) + (item.target_recovery_time ? ' · RTO: ' + escapeHtml(String(item.target_recovery_time)) : '') + (item.target_data_loss ? ' · RPO: ' + escapeHtml(String(item.target_data_loss)) : '') + (item.scope ? ' · ' + escapeHtml(String(item.scope)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No recovery plans registered yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The recovery plan register could not be loaded.";
+  }
+};
+$("#recovery-plan-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#recovery-plan-notice");
+  button.disabled = true;
+  try {
+    await api("/api/recovery-plans", { method: "POST", body: JSON.stringify({ plan_key: data.plan_key, title: data.title, scope: data.scope, target_recovery_time: data.target_recovery_time, target_data_loss: data.target_data_loss }) });
+    form.reset();
+    notice.hidden = true;
+    await loadRecoveryPlans();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The recovery plan could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#recovery-plan-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-recovery-plan-status]");
+  const historyButton = event.target.closest("[data-recovery-plan-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#recovery-plan-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/recovery-plans/" + encodeURIComponent(button.dataset.recoveryPlanId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.recoveryPlanStatus }) });
+      await loadRecoveryPlans();
+    } else {
+      const data = await api("/api/recovery-plans/" + encodeURIComponent(button.dataset.recoveryPlanHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Plan history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this plan.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The recovery plan could not be updated.";
+    button.disabled = false;
+  }
+});
+const BUSINESS_CONTINUITY_ACTIONS = {
+  draft: [["approved", "Approve"], ["retired", "Retire"]],
+  approved: [["retired", "Retire"]],
+  retired: [["draft", "Reopen as draft"]]
+};
+const loadBusinessContinuityPlans = async () => {
+  const notice = $("#business-continuity-notice"); const list = $("#business-continuity-list"); const summary = $("#business-continuity-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/business-continuity-plans?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.plans) ? data.plans : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No business continuity plans registered yet. Register the first plan above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' plan' + (counts.total === 1 ? "" : "s") + '</strong><small>draft ' + (counts.by_status.draft || 0) + ' · approved ' + (counts.by_status.approved || 0) + ' · retired ' + (counts.by_status.retired || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "draft");
+      const actions = (BUSINESS_CONTINUITY_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-business-continuity-status="' + escapeHtml(next) + '" data-business-continuity-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-business-continuity-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.title || "")) + '</strong><small>' + escapeHtml(status) + ' · ' + escapeHtml(String(item.plan_key || "")) + (item.coverage_period ? ' · ' + escapeHtml(String(item.coverage_period)) : '') + (item.objectives ? ' · ' + escapeHtml(String(item.objectives)) : '') + (item.strategy_notes ? ' · ' + escapeHtml(String(item.strategy_notes)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No business continuity plans registered yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The business continuity plan register could not be loaded.";
+  }
+};
+$("#business-continuity-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#business-continuity-notice");
+  button.disabled = true;
+  try {
+    await api("/api/business-continuity-plans", { method: "POST", body: JSON.stringify({ plan_key: data.plan_key, title: data.title, coverage_period: data.coverage_period, objectives: data.objectives, strategy_notes: data.strategy_notes }) });
+    form.reset();
+    notice.hidden = true;
+    await loadBusinessContinuityPlans();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The business continuity plan could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#business-continuity-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-business-continuity-status]");
+  const historyButton = event.target.closest("[data-business-continuity-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#business-continuity-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/business-continuity-plans/" + encodeURIComponent(button.dataset.businessContinuityId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.businessContinuityStatus }) });
+      await loadBusinessContinuityPlans();
+    } else {
+      const data = await api("/api/business-continuity-plans/" + encodeURIComponent(button.dataset.businessContinuityHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Plan history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this plan.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The business continuity plan could not be updated.";
+    button.disabled = false;
+  }
+});
+const CRITICAL_RESOURCE_ACTIONS = {
+  draft: [["active", "Activate"], ["retired", "Retire"]],
+  active: [["retired", "Retire"]],
+  retired: [["draft", "Reopen as draft"]]
+};
+const loadCriticalResourcePriorities = async () => {
+  const notice = $("#critical-resource-priority-notice"); const list = $("#critical-resource-priority-list"); const summary = $("#critical-resource-priority-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/critical-resource-priorities?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.priorities) ? data.priorities : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No critical resource priorities registered yet. Add the first priority above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' priorit' + (counts.total === 1 ? "y" : "ies") + '</strong><small>draft ' + (counts.by_status.draft || 0) + ' · active ' + (counts.by_status.active || 0) + ' · retired ' + (counts.by_status.retired || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "draft");
+      const actions = (CRITICAL_RESOURCE_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-critical-resource-status="' + escapeHtml(next) + '" data-critical-resource-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-critical-resource-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>Tier ' + escapeHtml(String(item.priority_tier || "")) + ' · ' + escapeHtml(String(item.resource_label || "")) + '</strong><small>' + escapeHtml(status) + (item.resource_name ? ' · resource: ' + escapeHtml(String(item.resource_name)) : (item.resource_id ? ' · resource: ' + escapeHtml(String(item.resource_id)) : ' · unlinked')) + (item.criticality_rationale ? ' · ' + escapeHtml(String(item.criticality_rationale)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No critical resource priorities registered yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The critical resource priority register could not be loaded.";
+  }
+};
+$("#critical-resource-priority-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#critical-resource-priority-notice");
+  button.disabled = true;
+  try {
+    await api("/api/critical-resource-priorities", { method: "POST", body: JSON.stringify({ resource_label: data.resource_label, resource_id: data.resource_id, priority_tier: data.priority_tier, criticality_rationale: data.criticality_rationale }) });
+    form.reset();
+    notice.hidden = true;
+    await loadCriticalResourcePriorities();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The priority entry could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#critical-resource-priority-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-critical-resource-status]");
+  const historyButton = event.target.closest("[data-critical-resource-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#critical-resource-priority-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/critical-resource-priorities/" + encodeURIComponent(button.dataset.criticalResourceId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.criticalResourceStatus }) });
+      await loadCriticalResourcePriorities();
+    } else {
+      const data = await api("/api/critical-resource-priorities/" + encodeURIComponent(button.dataset.criticalResourceHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Priority history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this priority.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The priority entry could not be updated.";
+    button.disabled = false;
+  }
+});
+const INCIDENT_RECOVERY_ACTIONS = {
+  assessment: [["stabilization", "Stabilize"], ["recovery", "Recover"], ["closed", "Close"]],
+  stabilization: [["assessment", "Back to assessment"], ["recovery", "Recover"], ["closed", "Close"]],
+  recovery: [["validation", "Validate"], ["stabilization", "Back to stabilization"], ["closed", "Close"]],
+  validation: [["recovery", "Back to recovery"], ["closed", "Close"]],
+  closed: [["assessment", "Reopen"]]
+};
+const loadIncidentRecoveryCoordination = async () => {
+  const notice = $("#incident-recovery-notice"); const list = $("#incident-recovery-list"); const summary = $("#incident-recovery-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/incident-recovery-coordination?limit=50");
+    const counts = data.counts || { total: 0, by_phase: {} };
+    const items = Array.isArray(data.records) ? data.records : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No recovery coordination records yet. Open the first coordination above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' record' + (counts.total === 1 ? "" : "s") + '</strong><small>assessment ' + (counts.by_phase.assessment || 0) + ' · stabilization ' + (counts.by_phase.stabilization || 0) + ' · recovery ' + (counts.by_phase.recovery || 0) + ' · validation ' + (counts.by_phase.validation || 0) + ' · closed ' + (counts.by_phase.closed || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const phase = String(item.recovery_phase || "assessment");
+      const actions = (INCIDENT_RECOVERY_ACTIONS[phase] || []).map(([next, label]) => '<button class="mini-button" type="button" data-incident-recovery-phase="' + escapeHtml(next) + '" data-incident-recovery-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-incident-recovery-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.coordination_title || "")) + ' · ' + escapeHtml(String(item.incident_ref || "")) + '</strong><small>' + escapeHtml(phase) + (item.assigned_to ? ' · assigned: ' + escapeHtml(String(item.assigned_to)) : '') + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No recovery coordination records yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The incident recovery coordination register could not be loaded.";
+  }
+};
+$("#incident-recovery-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#incident-recovery-notice");
+  button.disabled = true;
+  try {
+    await api("/api/incident-recovery-coordination", { method: "POST", body: JSON.stringify({ incident_ref: data.incident_ref, coordination_title: data.coordination_title, assigned_to: data.assigned_to, notes: data.notes }) });
+    form.reset();
+    notice.hidden = true;
+    await loadIncidentRecoveryCoordination();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The coordination record could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#incident-recovery-list").addEventListener("click", async (event) => {
+  const phaseButton = event.target.closest("[data-incident-recovery-phase]");
+  const historyButton = event.target.closest("[data-incident-recovery-history]");
+  const button = phaseButton || historyButton;
+  const notice = $("#incident-recovery-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (phaseButton) {
+      await api("/api/incident-recovery-coordination/" + encodeURIComponent(button.dataset.incidentRecoveryId), { method: "PATCH", body: JSON.stringify({ phase: button.dataset.incidentRecoveryPhase }) });
+      await loadIncidentRecoveryCoordination();
+    } else {
+      const data = await api("/api/incident-recovery-coordination/" + encodeURIComponent(button.dataset.incidentRecoveryHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Coordination history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this coordination.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The coordination record could not be updated.";
+    button.disabled = false;
+  }
+});
+const EXECUTION_BUDGET_ACTIONS = {
+  active: [["paused", "Pause"], ["retired", "Retire"]],
+  paused: [["active", "Activate"], ["retired", "Retire"]],
+  retired: [["active", "Reactivate"]]
+};
+const loadExecutionBudgets = async () => {
+  const notice = $("#execution-budget-notice"); const list = $("#execution-budget-list"); const summary = $("#execution-budget-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/execution-budgets?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.budgets) ? data.budgets : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No execution budgets registered yet. Register the first budget above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' budget' + (counts.total === 1 ? "" : "s") + '</strong><small>active ' + (counts.by_status.active || 0) + ' · paused ' + (counts.by_status.paused || 0) + ' · retired ' + (counts.by_status.retired || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "active");
+      const actions = (EXECUTION_BUDGET_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-execution-budget-status="' + escapeHtml(next) + '" data-execution-budget-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-execution-budget-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.budget_key || "")) + ' · ' + escapeHtml(String(item.budget_limit)) + ' ' + escapeHtml(String(item.unit || "units")) + ' / ' + escapeHtml(String(item.period || "per_run").replace("per_", "")) + '</strong><small>' + escapeHtml(status) + (item.scope_label ? ' · ' + escapeHtml(String(item.scope_label)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No execution budgets registered yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The execution budget register could not be loaded.";
+  }
+};
+$("#execution-budget-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#execution-budget-notice");
+  button.disabled = true;
+  try {
+    await api("/api/execution-budgets", { method: "POST", body: JSON.stringify({ budget_key: data.budget_key, scope_label: data.scope_label, budget_limit: data.budget_limit, period: data.period, unit: data.unit }) });
+    form.reset();
+    notice.hidden = true;
+    await loadExecutionBudgets();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The execution budget could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#execution-budget-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-execution-budget-status]");
+  const historyButton = event.target.closest("[data-execution-budget-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#execution-budget-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/execution-budgets/" + encodeURIComponent(button.dataset.executionBudgetId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.executionBudgetStatus }) });
+      await loadExecutionBudgets();
+    } else {
+      const data = await api("/api/execution-budgets/" + encodeURIComponent(button.dataset.executionBudgetHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Budget history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this budget.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The execution budget could not be updated.";
+    button.disabled = false;
+  }
+});
+const DASHBOARD_WIDGET_ACTIONS = {
+  active: [["hidden", "Hide"]],
+  hidden: [["active", "Show"]]
+};
+const loadDashboardWidgets = async () => {
+  const notice = $("#dashboard-widget-notice"); const list = $("#dashboard-widget-list"); const summary = $("#dashboard-widget-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/dashboard-widgets?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.widgets) ? data.widgets : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No dashboard widgets configured yet. Add the first widget above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' widget' + (counts.total === 1 ? "" : "s") + '</strong><small>visible ' + (counts.by_status.active || 0) + ' · hidden ' + (counts.by_status.hidden || 0) + ' · layout ordered by position</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "active");
+      const actions = (DASHBOARD_WIDGET_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-dashboard-widget-status="' + escapeHtml(next) + '" data-dashboard-widget-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-dashboard-widget-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>#' + escapeHtml(String(item.position ?? 0)) + ' · ' + escapeHtml(String(item.widget_title || "")) + '</strong><small>' + escapeHtml(status) + ' · ' + escapeHtml(String(item.widget_key || "")) + ' · source: ' + escapeHtml(String(item.source_module || "")) + (item.config_json && item.config_json !== '{}' ? ' · ' + escapeHtml(String(item.config_json)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No dashboard widgets configured yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The dashboard widget register could not be loaded.";
+  }
+};
+$("#dashboard-widget-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#dashboard-widget-notice");
+  button.disabled = true;
+  try {
+    await api("/api/dashboard-widgets", { method: "POST", body: JSON.stringify({ widget_key: data.widget_key, widget_title: data.widget_title, source_module: data.source_module, position: data.position, config_json: data.config_json }) });
+    form.reset();
+    notice.hidden = true;
+    await loadDashboardWidgets();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The dashboard widget could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#dashboard-widget-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-dashboard-widget-status]");
+  const historyButton = event.target.closest("[data-dashboard-widget-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#dashboard-widget-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/dashboard-widgets/" + encodeURIComponent(button.dataset.dashboardWidgetId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.dashboardWidgetStatus }) });
+      await loadDashboardWidgets();
+    } else {
+      const data = await api("/api/dashboard-widgets/" + encodeURIComponent(button.dataset.dashboardWidgetHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Widget history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this widget.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The dashboard widget could not be updated.";
+    button.disabled = false;
+  }
+});
+const CONTEXTUAL_HELP_ACTIONS = {
+  draft: [["published", "Publish"], ["archived", "Archive"]],
+  published: [["archived", "Archive"], ["draft", "Unpublish"]],
+  archived: [["draft", "Reopen as draft"]]
+};
+const loadContextualHelp = async () => {
+  const notice = $("#contextual-help-notice"); const list = $("#contextual-help-list"); const summary = $("#contextual-help-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/contextual-help?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.entries) ? data.entries : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No help entries written yet. Write the first entry above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' entr' + (counts.total === 1 ? "y" : "ies") + '</strong><small>draft ' + (counts.by_status.draft || 0) + ' · published ' + (counts.by_status.published || 0) + ' · archived ' + (counts.by_status.archived || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "draft");
+      const actions = (CONTEXTUAL_HELP_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-contextual-help-status="' + escapeHtml(next) + '" data-contextual-help-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-contextual-help-history="' + id + '">History</button>';
+      const bodyPreview = String(item.body || "");
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.title || "")) + '</strong><small>' + escapeHtml(status) + ' · scope: ' + escapeHtml(String(item.view_scope || "")) + ' · ' + escapeHtml(String(item.entry_key || "")) + (bodyPreview ? ' · ' + escapeHtml(bodyPreview.slice(0, 160)) + (bodyPreview.length > 160 ? "…" : "") : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No help entries written yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The contextual help register could not be loaded.";
+  }
+};
+$("#contextual-help-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#contextual-help-notice");
+  button.disabled = true;
+  try {
+    await api("/api/contextual-help", { method: "POST", body: JSON.stringify({ entry_key: data.entry_key, view_scope: data.view_scope, title: data.title, body: data.body }) });
+    form.reset();
+    notice.hidden = true;
+    await loadContextualHelp();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The help entry could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#contextual-help-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-contextual-help-status]");
+  const historyButton = event.target.closest("[data-contextual-help-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#contextual-help-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/contextual-help/" + encodeURIComponent(button.dataset.contextualHelpId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.contextualHelpStatus }) });
+      await loadContextualHelp();
+    } else {
+      const data = await api("/api/contextual-help/" + encodeURIComponent(button.dataset.contextualHelpHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Entry history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this entry.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The help entry could not be updated.";
+    button.disabled = false;
+  }
+});
+const WEBHOOK_ENDPOINT_ACTIONS = {
+  active: [["paused", "Pause"], ["disabled", "Disable"]],
+  paused: [["active", "Activate"], ["disabled", "Disable"]],
+  disabled: [["active", "Activate"]]
+};
+const loadWebhookEndpoints = async () => {
+  const notice = $("#webhook-endpoint-notice"); const list = $("#webhook-endpoint-list"); const summary = $("#webhook-endpoint-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/webhook-endpoints?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.endpoints) ? data.endpoints : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No webhook endpoints registered yet. Register the first endpoint above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' endpoint' + (counts.total === 1 ? "" : "s") + '</strong><small>active ' + (counts.by_status.active || 0) + ' · paused ' + (counts.by_status.paused || 0) + ' · disabled ' + (counts.by_status.disabled || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "active");
+      const actions = (WEBHOOK_ENDPOINT_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-webhook-endpoint-status="' + escapeHtml(next) + '" data-webhook-endpoint-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-webhook-endpoint-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.webhook_name || "")) + '</strong><small>' + escapeHtml(status) + ' · ' + escapeHtml(String(item.webhook_key || "")) + ' → ' + escapeHtml(String(item.target_url || "")) + (item.event_types ? ' · events: ' + escapeHtml(String(item.event_types)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No webhook endpoints registered yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The webhook endpoint register could not be loaded.";
+  }
+};
+$("#webhook-endpoint-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#webhook-endpoint-notice");
+  button.disabled = true;
+  try {
+    await api("/api/webhook-endpoints", { method: "POST", body: JSON.stringify({ webhook_key: data.webhook_key, webhook_name: data.webhook_name, target_url: data.target_url, event_types: data.event_types }) });
+    form.reset();
+    notice.hidden = true;
+    await loadWebhookEndpoints();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The webhook endpoint could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#webhook-endpoint-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-webhook-endpoint-status]");
+  const historyButton = event.target.closest("[data-webhook-endpoint-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#webhook-endpoint-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/webhook-endpoints/" + encodeURIComponent(button.dataset.webhookEndpointId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.webhookEndpointStatus }) });
+      await loadWebhookEndpoints();
+    } else {
+      const data = await api("/api/webhook-endpoints/" + encodeURIComponent(button.dataset.webhookEndpointHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Endpoint history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this endpoint.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The webhook endpoint could not be updated.";
+    button.disabled = false;
+  }
+});
+const PLATFORM_VERSION_ACTIONS = {
+  current: [["previous", "Mark previous"], ["deprecated", "Deprecate"]],
+  previous: [["current", "Promote to current"], ["deprecated", "Deprecate"]],
+  deprecated: [["previous", "Reinstate"]]
+};
+const loadPlatformVersions = async () => {
+  const notice = $("#platform-version-notice"); const list = $("#platform-version-list"); const summary = $("#platform-version-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/platform-versions?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.records) ? data.records : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No platform versions recorded yet. Record the first version above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' record' + (counts.total === 1 ? "" : "s") + '</strong><small>current ' + (counts.by_status.current || 0) + ' · previous ' + (counts.by_status.previous || 0) + ' · deprecated ' + (counts.by_status.deprecated || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "current");
+      const actions = (PLATFORM_VERSION_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-platform-version-status="' + escapeHtml(next) + '" data-platform-version-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-platform-version-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.component_key || "")) + ' · ' + escapeHtml(String(item.version_ref || "")) + '</strong><small>' + escapeHtml(status) + (item.notes ? ' · ' + escapeHtml(String(item.notes)) : '') + ' · recorded ' + escapeHtml(String(item.recorded_at || "")) + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No platform versions recorded yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The platform version register could not be loaded.";
+  }
+};
+$("#platform-version-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#platform-version-notice");
+  button.disabled = true;
+  try {
+    await api("/api/platform-versions", { method: "POST", body: JSON.stringify({ component_key: data.component_key, version_ref: data.version_ref, status: data.status, notes: data.notes }) });
+    form.reset();
+    notice.hidden = true;
+    await loadPlatformVersions();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The platform version record could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#platform-version-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-platform-version-status]");
+  const historyButton = event.target.closest("[data-platform-version-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#platform-version-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/platform-versions/" + encodeURIComponent(button.dataset.platformVersionId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.platformVersionStatus }) });
+      await loadPlatformVersions();
+    } else {
+      const data = await api("/api/platform-versions/" + encodeURIComponent(button.dataset.platformVersionHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Version history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this version.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The platform version could not be updated.";
+    button.disabled = false;
+  }
+});
+const loadTechDebt = async () => {
+  const notice = $("#tech-debt-notice"); const list = $("#tech-debt-list"); const summary = $("#tech-debt-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/tech-debt?limit=50");
+    const counts = data.counts || { total: 0, by_status: {}, by_severity: {}, open_critical: 0 };
+    const items = Array.isArray(data.items) ? data.items : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No technical debt items recorded yet. Record the first item above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>'+counts.total+' debt item'+(counts.total===1?"":"s")+'</strong><small>open '+(counts.by_status.open||0)+' · accepted '+(counts.by_status.accepted||0)+' · mitigated '+(counts.by_status.mitigated||0)+' · resolved '+(counts.by_status.resolved||0)+'</small></div></article>'
+      + (counts.open_critical ? '<article class="integration-row"><div><strong>'+counts.open_critical+' open critical</strong><small>Triage required</small></div></article>' : '');
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "open");
+      const reopen = '<button class="mini-button" type="button" data-tech-debt-status="open" data-tech-debt-id="'+id+'">Reopen</button>';
+      const actions = status === "open"
+        ? '<button class="mini-button" type="button" data-tech-debt-status="accepted" data-tech-debt-id="'+id+'">Accept</button><button class="mini-button" type="button" data-tech-debt-status="mitigated" data-tech-debt-id="'+id+'">Mitigate</button><button class="mini-button" type="button" data-tech-debt-status="resolved" data-tech-debt-id="'+id+'">Resolve</button>'
+        : reopen;
+      return '<article class="integration-row"><div><strong>'+escapeHtml(String(item.title||""))+'</strong><small>'+escapeHtml(String(item.area||"general"))+' · '+escapeHtml(String(item.severity||""))+' · '+escapeHtml(status)+(item.source_ref?' · '+escapeHtml(String(item.source_ref)):'')+'</small></div><div class="provider-discovery-actions">'+actions+'</div></article>';
+    }).join("") || '<p class="integration-empty">No debt items match the current register.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The technical debt register could not be loaded.";
+  }
+};
+$("#tech-debt-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#tech-debt-notice");
+  button.disabled = true;
+  try {
+    await api("/api/tech-debt", { method: "POST", body: JSON.stringify({ title: data.title, area: data.area, severity: data.severity, description: data.description, source_ref: data.source_ref }) });
+    form.reset();
+    notice.hidden = true;
+    await loadTechDebt();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The technical debt item could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#tech-debt-list").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-tech-debt-status]");
+  if (!button) return;
+  button.disabled = true;
+  const notice = $("#tech-debt-notice");
+  try {
+    await api("/api/tech-debt/"+encodeURIComponent(button.dataset.techDebtId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.techDebtStatus }) });
+    await loadTechDebt();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The debt item could not be updated.";
+    button.disabled = false;
+  }
 });
 const governanceForm = (id) => $("#"+id).addEventListener("submit", async (event) => {
   event.preventDefault();

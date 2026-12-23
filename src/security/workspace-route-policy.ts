@@ -5,6 +5,17 @@ export interface WorkspaceRouteDecision {
   reason: "allowed" | "read_only_role" | "administrator_required" | "owner_required";
 }
 
+const ROLE_HIERARCHY: Record<string, number> = {
+  viewer: 1,
+  operator: 2,
+  administrator: 3,
+  owner: 4,
+};
+
+const roleValue = (role: string): number => {
+  return ROLE_HIERARCHY[role] || 0;
+}
+
 const isReadMethod = (method: string): boolean =>
   ["GET", "HEAD", "OPTIONS"].includes(method.toUpperCase());
 
@@ -32,6 +43,7 @@ const isOwnerOnlyOperation = (method: string, path: string): boolean => {
   if (/^\/api\/agent-versions\/[^/]+\/restore$/.test(path) && !isReadMethod(verb)) return true;
   if (/^\/api\/agent-permissions\/[^/]+$/.test(path) && !isReadMethod(verb)) return true;
   if (/^\/api\/agent-recovery-cases\/[^/]+$/.test(path) && !isReadMethod(verb)) return true;
+  if (/^\/api\/notifications\/[^/]+\/archive$/.test(path) && verb !== "GET") return true;
   return false;
 };
 
@@ -66,6 +78,75 @@ const isAdministratorOperation = (method: string, path: string): boolean => {
 
 const OPERATOR_MUTATIONS: ReadonlyArray<readonly [string, RegExp]> = [
   ["POST", /^\/api\/tasks$/],
+  ["POST", /^\/api\/tech-debt$/],
+  ["PATCH", /^\/api\/tech-debt\/[\w-]+$/],
+  ["POST", /^\/api\/infrastructure\/dependencies$/],
+  ["DELETE", /^\/api\/infrastructure\/dependencies\/[\w-]+$/],
+  ["POST", /^\/api\/infrastructure\/baselines$/],
+  ["POST", /^\/api\/infrastructure\/deployments$/],
+  ["PATCH", /^\/api\/infrastructure\/deployments\/[\w-]+$/],
+  ["POST", /^\/api\/infrastructure\/health$/],
+  ["POST", /^\/api\/infrastructure\/environments$/],
+  ["PATCH", /^\/api\/infrastructure\/environments\/[\w-]+$/],
+  ["POST", /^\/api\/infrastructure\/capacity$/],
+  ["POST", /^\/api\/infrastructure\/costs$/],
+  ["POST", /^\/api\/knowledge\/gaps$/],
+  ["PATCH", /^\/api\/knowledge\/gaps\/[\w-]+$/],
+  ["POST", /^\/api\/recovery-cases$/],
+  ["PATCH", /^\/api\/recovery-cases\/[\w-]+$/],
+  ["POST", /^\/api\/provider-usage$/],
+  ["POST", /^\/api\/ai-provider-costs$/],
+  ["POST", /^\/api\/provider-rate-limits$/],
+  ["POST", /^\/api\/provider-credential-events$/],
+  ["POST", /^\/api\/provider-failover-policies$/],
+  ["PATCH", /^\/api\/provider-failover-policies\/[\w-]+$/],
+  ["POST", /^\/api\/model-evaluations$/],
+  ["POST", /^\/api\/integration-recovery-cases$/],
+  ["PATCH", /^\/api\/integration-recovery-cases\/[\w-]+$/],
+  ["POST", /^\/api\/integration-versions$/],
+  ["PATCH", /^\/api\/integration-versions\/[\w-]+$/],
+  ["POST", /^\/api\/performance-benchmarks$/],
+  ["POST", /^\/api\/custom-reports$/],
+  ["PATCH", /^\/api\/custom-reports\/[\w-]+$/],
+  ["POST", /^\/api\/application-performance$/],
+  ["POST", /^\/api\/infrastructure\/watches$/],
+  ["PATCH", /^\/api\/infrastructure\/watches\/[\w-]+$/],
+  ["POST", /^\/api\/error-tracking$/],
+  ["PATCH", /^\/api\/error-tracking\/[\w-]+$/],
+  ["POST", /^\/api\/error-tracking\/[\w-]+\/recurrence$/],
+  ["POST", /^\/api\/root-cause-investigations$/],
+  ["PATCH", /^\/api\/root-cause-investigations\/[\w-]+$/],
+  ["POST", /^\/api\/reliability-objectives$/],
+  ["PATCH", /^\/api\/reliability-objectives\/[\w-]+$/],
+  ["POST", /^\/api\/regression-alerts$/],
+  ["PATCH", /^\/api\/regression-alerts\/[\w-]+$/],
+  ["POST", /^\/api\/post-release-verifications$/],
+  ["PATCH", /^\/api\/post-release-verifications\/[\w-]+$/],
+  ["POST", /^\/api\/retention-policies$/],
+  ["PATCH", /^\/api\/retention-policies\/[\w-]+$/],
+  ["POST", /^\/api\/release-readiness$/],
+  ["PATCH", /^\/api\/release-readiness\/[\w-]+$/],
+  ["POST", /^\/api\/release-deployments$/],
+  ["POST", /^\/api\/post-deployment-assessments$/],
+  ["PATCH", /^\/api\/post-deployment-assessments\/[\w-]+$/],
+  ["POST", /^\/api\/recovery-plans$/],
+  ["PATCH", /^\/api\/recovery-plans\/[\w-]+$/],
+  ["POST", /^\/api\/business-continuity-plans$/],
+  ["PATCH", /^\/api\/business-continuity-plans\/[\w-]+$/],
+  ["POST", /^\/api\/critical-resource-priorities$/],
+  ["PATCH", /^\/api\/critical-resource-priorities\/[\w-]+$/],
+  ["POST", /^\/api\/incident-recovery-coordination$/],
+  ["PATCH", /^\/api\/incident-recovery-coordination\/[\w-]+$/],
+  ["POST", /^\/api\/execution-budgets$/],
+  ["PATCH", /^\/api\/execution-budgets\/[\w-]+$/],
+  ["POST", /^\/api\/dashboard-widgets$/],
+  ["PATCH", /^\/api\/dashboard-widgets\/[\w-]+$/],
+  ["POST", /^\/api\/contextual-help$/],
+  ["PATCH", /^\/api\/contextual-help\/[\w-]+$/],
+  ["POST", /^\/api\/webhook-endpoints$/],
+  ["PATCH", /^\/api\/webhook-endpoints\/[\w-]+$/],
+  ["POST", /^\/api\/platform-versions$/],
+  ["PATCH", /^\/api\/platform-versions\/[\w-]+$/],
   ["POST", /^\/api\/task-templates$/],
   ["DELETE", /^\/api\/task-templates\/[\w-]+$/],
   ["POST", /^\/api\/task-templates\/[\w-]+\/tasks$/],
@@ -128,20 +209,47 @@ export function authorizeWorkspaceRoute(
   role: WorkspaceRole
 ): WorkspaceRouteDecision {
   if (method.toUpperCase() === "OPTIONS") return { allowed: true, reason: "allowed" };
-  if (role === "owner") return { allowed: true, reason: "allowed" };
+
+  const roleLvl = roleValue(role);
 
   if (isOwnerOnlyOperation(method, path)) {
-    return { allowed: false, reason: "owner_required" };
+    return { allowed: roleLvl >= ROLE_HIERARCHY['owner'], reason: "owner_required" };
   }
 
   if (isAdministratorOperation(method, path)) {
-    return role === "administrator"
+    return roleLvl >= ROLE_HIERARCHY['administrator']
       ? { allowed: true, reason: "allowed" }
       : { allowed: false, reason: "administrator_required" };
   }
 
-  if (isReadMethod(method) || isViewerAllowedOperation(method, path)) return { allowed: true, reason: "allowed" };
-  if (role === "viewer") return { allowed: false, reason: "read_only_role" };
-  if (isOperatorAllowedOperation(method, path)) return { allowed: true, reason: "allowed" };
+  // Read methods (GET, HEAD, OPTIONS) are allowed for all roles including viewers
+  if (isReadMethod(method)) {
+    return { allowed: true, reason: "allowed" };
+  }
+  
+  // Viewer allowed operations (specific POST endpoints) are allowed for viewers and higher
+  if (isViewerAllowedOperation(method, path)) {
+    if (roleLvl >= ROLE_HIERARCHY['viewer']) {
+      return { allowed: true, reason: "allowed" };
+    }
+    return { allowed: false, reason: "read_only_role" };
+  }
+  
+  // For mutation operations (non-read), check operator permissions
+  if (isOperatorAllowedOperation(method, path)) {
+    if (roleLvl >= ROLE_HIERARCHY['operator']) {
+      return { allowed: true, reason: "allowed" };
+    }
+    return { allowed: false, reason: "read_only_role" };
+  }
+  
+  // If we reach here, it's an unclassified mutation route: fail closed for every
+  // non-owner role. Owners retain full access to classified and unclassified routes.
+  if (roleLvl >= ROLE_HIERARCHY['owner']) {
+    return { allowed: true, reason: "allowed" };
+  }
+  if (role === "viewer") {
+    return { allowed: false, reason: "read_only_role" };
+  }
   return { allowed: false, reason: "owner_required" };
 }
