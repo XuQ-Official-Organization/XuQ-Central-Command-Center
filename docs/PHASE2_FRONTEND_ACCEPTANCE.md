@@ -34,7 +34,7 @@ Candidate files:
 - `src/assets/app.js.txt`
 - `tests/frontend-aurora-theme.test.mjs`
 
-PR #188 is a draft and must remain unmerged pending exact-head CI and review.
+PR #188 remains a draft and unmerged. Exact-head CI and security/build workflows passed on `e898445499710858b9cbf72403f623d981b627c6`.
 
 ## 3. Acceptance matrix
 
@@ -60,7 +60,11 @@ PR #188 is a draft and must remain unmerged pending exact-head CI and review.
 - [ ] Verify light and dark contrast on real module data, charts, tables, forms, dialogs, and empty/error states.
 - [ ] Check mobile safe-area spacing, horizontal overflow, dense tables, dialog viewport fit, and minimum touch targets.
 - [ ] Inspect dynamically rendered controls and module-specific loading, empty, unauthorized, partial, and failure states.
-- [ ] Run exact-head tests, typecheck, browser syntax, dependency audit, secret scan, and no-deployment Worker build for the candidate.
+- [x] Exact-head CI passed: 916/916 tests, 0 failures, and typecheck passed.
+- [x] Browser JavaScript syntax and whitespace validation passed.
+- [x] Repository security, full-history secret scan, and dependency audit passed.
+- [x] Cloudflare Worker build and artifact upload passed without deployment.
+- [ ] Complete authenticated browser and Android runtime acceptance before considering the theme fix or Phase 2 complete.
 - [ ] Update the authoritative frontend audit and implementation checklist with evidence from each completed module.
 
 ## 5. Safety and completion rule
