@@ -950,3 +950,13 @@ Matrix row #127 was already **Partial** (provider credential lifecycle APIs with
 - **Tests**: `tests/recovery-plan-registry.test.mjs` (6 tests); suite **866/866** node+bun, typecheck clean, citation audit 224/224.
 - **Runtime**: create 201 → duplicate key 409 → PATCH active 200 → invalid status 400; events `created` + `status_changed` in order.
 - **Matrix**: row #197 filled; counts synced to **216 Partial / 8 Unverified**.
+
+### #199 Business Continuity Planning — COMPLETE vertical slice (2026-12-23)
+
+- **Migration 0076**: owner-scoped `business_continuity_plans` (plan_key unique per owner, coverage/objectives/strategy bounds, status CHECK draft/approved/retired, identity-immutable trigger) + append-only `business_continuity_plan_events`; full 76-migration chain validated.
+- **Service**: validated creation with duplicate rejection, owner-scoped register with status counts, CAS lifecycle transitions with idempotent same-status no-ops, bounded event history. Complements the recovery plan register (#197); automated plan activation or execution remains owner-gated.
+- **Routes**: `GET/POST /api/business-continuity-plans`, `PATCH /:id`, `GET /:id/events`; mutations operator-and-above per route policy.
+- **UI**: Business continuity plans block in the Administration section (plan form + register + lifecycle actions + history view), escaped rendering, bundle parity, browser syntax checked.
+- **Tests**: `tests/business-continuity.test.mjs` (6 tests); suite **872/872** node+bun, typecheck clean, citation audit 224/224.
+- **Runtime**: create 201 → duplicate key 409 → PATCH approved 200 → invalid status 400; events `created` + `status_changed` in order.
+- **Matrix**: row #199 filled; counts synced to **217 Partial / 7 Unverified**.

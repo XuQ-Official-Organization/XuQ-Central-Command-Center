@@ -108,6 +108,8 @@ import { createPostDeploymentAssessment, listPostDeploymentAssessments, listPost
 import type { PostDeploymentAssessmentStatus } from "./operations/post-deployment-assessment-service";
 import { createRecoveryPlan, listRecoveryPlans, listRecoveryPlanEvents, updateRecoveryPlanStatus } from "./operations/recovery-plan-service";
 import type { RecoveryPlanStatus } from "./operations/recovery-plan-service";
+import { createBusinessContinuityPlan, listBusinessContinuityPlans, listBusinessContinuityEvents, updateBusinessContinuityStatus } from "./operations/business-continuity-service";
+import type { BusinessContinuityStatus } from "./operations/business-continuity-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -4544,6 +4546,70 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         recovery_plan_update_conflict: "The recovery plan changed in another request. Refresh and try again."
       };
       return json({ error: messages[code] ?? "The recovery plan could not be updated." }, code === "recovery_plan_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Business Continuity Planning (capability #199): owner-scoped register of
+  // organization-level business continuity plans with coverage period,
+  // objectives and strategy notes. Complements the recovery plan registry.
+  // Automated plan activation or execution remains owner-gated; nothing here
+  // activates or executes anything. Mutations are operator-and-above per the
+  // shared workspace route policy.
+  if (path === "/api/business-continuity-plans" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as BusinessContinuityStatus | null;
+    try {
+      return json(await listBusinessContinuityPlans(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The business continuity plan register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/business-continuity-plans" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid business continuity plan is required." }, 400);
+    try {
+      const plan = await createBusinessContinuityPlan(env, ownerId, actorSubject, {
+        planKey: cleanText(body.plan_key, 61),
+        title: cleanText(body.title, 161),
+        coveragePeriod: cleanText(body.coverage_period, 81),
+        objectives: cleanText(body.objectives, 1001),
+        strategyNotes: cleanText(body.strategy_notes, 2001)
+      });
+      return json({ plan }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        business_continuity_key_invalid: "A plan key of 1–60 characters is required.",
+        business_continuity_title_invalid: "A title of 1–160 characters is required.",
+        business_continuity_coverage_invalid: "The coverage period must be 80 characters or fewer.",
+        business_continuity_objectives_invalid: "The objectives must be 1000 characters or fewer.",
+        business_continuity_strategy_invalid: "The strategy notes must be 2000 characters or fewer.",
+        business_continuity_duplicate: "A plan with this key already exists."
+      };
+      return json({ error: messages[code] ?? "The business continuity plan could not be recorded." }, code === "business_continuity_duplicate" ? 409 : 400);
+    }
+  }
+  const businessContinuityEventsMatch = path.match(/^\/api\/business-continuity-plans\/([\w-]+)\/events$/);
+  if (businessContinuityEventsMatch && request.method === "GET") {
+    const events = await listBusinessContinuityEvents(env, ownerId, businessContinuityEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const businessContinuityMatch = path.match(/^\/api\/business-continuity-plans\/([\w-]+)$/);
+  if (businessContinuityMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const plan = await updateBusinessContinuityStatus(env, ownerId, actorSubject, businessContinuityMatch[1]!, {
+        status: cleanText(body.status, 10) as BusinessContinuityStatus
+      });
+      if (!plan) return json({ error: "Business continuity plan not found." }, 404);
+      return json({ plan });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        business_continuity_status_invalid: "Choose a supported plan status.",
+        business_continuity_update_conflict: "The business continuity plan changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The business continuity plan could not be updated." }, code === "business_continuity_update_conflict" ? 409 : 400);
     }
   }
 

@@ -1530,6 +1530,21 @@
           <div id="recovery-plan-summary" class="integration-summary"></div>
           <div id="recovery-plan-list" class="integration-list"></div>
         </section>
+        <section class="integration-block" aria-labelledby="business-continuity-title">
+          <div class="integration-block-heading"><div><h3 id="business-continuity-title">Business continuity plans</h3><p>Register organization-level business continuity plans with coverage period, objectives and strategy notes, tracked through lifecycle (draft/approved/retired). Complements the recovery plan register. Automated plan activation or execution remains owner-gated; nothing here activates or executes anything.</p></div></div>
+          <form id="business-continuity-form" class="agent-governance-form">
+            <h4>Register plan</h4>
+            <label>Plan key<input name="plan_key" maxlength="60" required placeholder="e.g. continuity_2027"></label>
+            <label>Title<input name="title" maxlength="160" required placeholder="e.g. 2027 business continuity plan"></label>
+            <label>Coverage period<input name="coverage_period" maxlength="80" placeholder="e.g. Jan–Dec 2027"></label>
+            <label>Objectives<input name="objectives" maxlength="1000" placeholder="Continuity objectives"></label>
+            <label>Strategy notes<input name="strategy_notes" maxlength="2000" placeholder="Strategy context"></label>
+            <button class="secondary-button" type="submit">Register plan</button>
+          </form>
+          <p id="business-continuity-notice" class="integration-empty" role="status" aria-live="polite"></p>
+          <div id="business-continuity-summary" class="integration-summary"></div>
+          <div id="business-continuity-list" class="integration-list"></div>
+        </section>
       </section>
 </main>
   </div>

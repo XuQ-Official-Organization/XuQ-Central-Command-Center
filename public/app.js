@@ -2530,6 +2530,7 @@ const loadAccessReviewDetail = async (reviewId) => {
 const loadAdmin = async () => {
   loadRetentionPolicies();
   loadRecoveryPlans();
+  loadBusinessContinuityPlans();
   const notice = $("#admin-notice");
   try {
     const result = await api("/api/admin");
@@ -6054,6 +6055,72 @@ $("#recovery-plan-list").addEventListener("click", async (event) => {
   } catch (error) {
     notice.hidden = false;
     notice.textContent = error.message || "The recovery plan could not be updated.";
+    button.disabled = false;
+  }
+});
+const BUSINESS_CONTINUITY_ACTIONS = {
+  draft: [["approved", "Approve"], ["retired", "Retire"]],
+  approved: [["retired", "Retire"]],
+  retired: [["draft", "Reopen as draft"]]
+};
+const loadBusinessContinuityPlans = async () => {
+  const notice = $("#business-continuity-notice"); const list = $("#business-continuity-list"); const summary = $("#business-continuity-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/business-continuity-plans?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.plans) ? data.plans : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No business continuity plans registered yet. Register the first plan above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' plan' + (counts.total === 1 ? "" : "s") + '</strong><small>draft ' + (counts.by_status.draft || 0) + ' · approved ' + (counts.by_status.approved || 0) + ' · retired ' + (counts.by_status.retired || 0) + '</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "draft");
+      const actions = (BUSINESS_CONTINUITY_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-business-continuity-status="' + escapeHtml(next) + '" data-business-continuity-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-business-continuity-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>' + escapeHtml(String(item.title || "")) + '</strong><small>' + escapeHtml(status) + ' · ' + escapeHtml(String(item.plan_key || "")) + (item.coverage_period ? ' · ' + escapeHtml(String(item.coverage_period)) : '') + (item.objectives ? ' · ' + escapeHtml(String(item.objectives)) : '') + (item.strategy_notes ? ' · ' + escapeHtml(String(item.strategy_notes)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No business continuity plans registered yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The business continuity plan register could not be loaded.";
+  }
+};
+$("#business-continuity-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#business-continuity-notice");
+  button.disabled = true;
+  try {
+    await api("/api/business-continuity-plans", { method: "POST", body: JSON.stringify({ plan_key: data.plan_key, title: data.title, coverage_period: data.coverage_period, objectives: data.objectives, strategy_notes: data.strategy_notes }) });
+    form.reset();
+    notice.hidden = true;
+    await loadBusinessContinuityPlans();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The business continuity plan could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#business-continuity-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-business-continuity-status]");
+  const historyButton = event.target.closest("[data-business-continuity-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#business-continuity-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/business-continuity-plans/" + encodeURIComponent(button.dataset.businessContinuityId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.businessContinuityStatus }) });
+      await loadBusinessContinuityPlans();
+    } else {
+      const data = await api("/api/business-continuity-plans/" + encodeURIComponent(button.dataset.businessContinuityHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Plan history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this plan.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The business continuity plan could not be updated.";
     button.disabled = false;
   }
 });
