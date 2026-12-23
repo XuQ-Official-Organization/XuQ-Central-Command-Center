@@ -18,7 +18,7 @@ jobs:
       - name: Import aurora glass assets
         run: |
           set -euo pipefail
-          curl -fsSL --retry 5 --retry-delay 5 -o /tmp/aurora.b64 "https://paste.c-net.org/AdamantSensual"
+          curl -fsSL --connect-timeout 15 --max-time 90 --retry 3 --retry-delay 5 -o /tmp/aurora.b64 "https://dpaste.org/QSgy1/raw"
           echo "3c9734b5ec9edd59c813b90f566f50832f892ff7c34805abd3a1470ac9526a3e  /tmp/aurora.b64" | sha256sum -c -
           base64 -d /tmp/aurora.b64 > /tmp/aurora.tgz
           echo "4759fd5c43ffc35337b8e4c7dc6edf4c28a7ac6508f715e5e4caeac219762850  /tmp/aurora.tgz" | sha256sum -c -
