@@ -49,6 +49,7 @@
     github: "#github-section",
     integrations: "#integrations-section",
     approvals: "#approvals-section",
+    notifications: "#notifications-section",
     tasks: "#task-section",
     workforce: "#workforce-section",
     orchestrator: "#orchestrator-section",
