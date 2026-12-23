@@ -991,3 +991,13 @@ Matrix row #127 was already **Partial** (provider credential lifecycle APIs with
 - **Tests**: `tests/execution-budget.test.mjs` (6 tests); suite **890/890** node+bun, typecheck clean, citation audit 224/224.
 - **Runtime**: create 201 → duplicate key 409 → zero limit 400 → PATCH paused 200; events `created` + `status_changed` in order.
 - **Matrix**: row #72 filled; counts synced to **220 Partial / 4 Unverified** (#205, #213, #219, #223).
+
+### #205 Customizable Dashboard — COMPLETE vertical slice (2026-12-23)
+
+- **Migration 0080**: owner-scoped `dashboard_widgets` (widget_key unique per owner, source module bounds, position floor, config JSON bounds, status CHECK active/hidden, identity-immutable trigger) + append-only `dashboard_widget_events`; full 80-migration chain validated.
+- **Service**: validated creation (key/title/source/position bounds, config JSON validated before storage, duplicate rejection), position-ordered owner-scoped register with status counts, CAS visibility transitions with idempotent same-status no-ops, bounded event history. Layout configuration only — module data renders through existing canonical views (no duplication, asserted in tests); automated layout changes remain owner-gated.
+- **Routes**: `GET/POST /api/dashboard-widgets`, `PATCH /:id`, `GET /:id/events`; mutations operator-and-above per route policy.
+- **UI**: Dashboard widgets block in the Administration section (widget form + position-ordered register with show/hide actions + history view), escaped rendering, bundle parity, browser syntax checked.
+- **Tests**: `tests/customizable-dashboard.test.mjs` (6 tests); suite **896/896** node+bun, typecheck clean, citation audit 224/224. One test-side bind-index correction (literal status placeholder shifts config_json to index 6) caught and fixed before commit.
+- **Runtime**: create 201 → duplicate key 409 → invalid config JSON 400 → PATCH hidden 200; events `created` + `status_changed` in order; config `{"limit": 10}` preserved.
+- **Matrix**: row #205 filled; counts synced to **221 Partial / 3 Unverified** (#213, #219, #223).

@@ -116,6 +116,8 @@ import { createIncidentRecoveryRecord, listIncidentRecoveryRecords, listIncident
 import type { IncidentRecoveryPhase } from "./operations/incident-recovery-service";
 import { createExecutionBudget, listExecutionBudgets, listExecutionBudgetEvents, updateExecutionBudgetStatus } from "./operations/execution-budget-service";
 import type { ExecutionBudgetStatus, ExecutionBudgetPeriod } from "./operations/execution-budget-service";
+import { createDashboardWidget, listDashboardWidgets, listDashboardWidgetEvents, updateDashboardWidgetStatus } from "./operations/dashboard-widget-service";
+import type { DashboardWidgetStatus } from "./operations/dashboard-widget-service";
 import { createApprovalNotifications, createAnnouncementNotifications, createAutomationNotifications, createMonitoringIncidentNotifications, createMonitoringIncidentStatusNotifications, createSecurityEventNotifications, createTaskNotifications, listInAppNotifications, markAllInAppNotificationsRead, markInAppNotificationRead } from "./operations/notification-service";
 import { archiveAnnouncement, createAnnouncement, listAnnouncementEvents, listAnnouncements, publishAnnouncement, updateAnnouncement } from "./operations/announcement-service";
 import type { AdminDateFormat, AdminDensity, AdminLandingView, AdminTheme } from "./operations/admin-service";
@@ -4808,6 +4810,71 @@ export async function handleApi(request: Request, env: Env, ownerId: string, aut
         execution_budget_update_conflict: "The execution budget changed in another request. Refresh and try again."
       };
       return json({ error: messages[code] ?? "The execution budget could not be updated." }, code === "execution_budget_update_conflict" ? 409 : 400);
+    }
+  }
+
+  // Customizable Dashboard (capability #205): owner-scoped register of
+  // dashboard widgets configuring the operator's dashboard layout (key,
+  // source module, position, visibility lifecycle). Layout configuration
+  // only — module data renders through the existing canonical views, so no
+  // duplicate records are created. Automated layout changes remain
+  // owner-gated. Mutations are operator-and-above per the shared workspace
+  // route policy.
+  if (path === "/api/dashboard-widgets" && request.method === "GET") {
+    const statusParam = url.searchParams.get("status") as DashboardWidgetStatus | null;
+    try {
+      return json(await listDashboardWidgets(env, ownerId, { status: statusParam, limit: Number(url.searchParams.get("limit") ?? 50) }));
+    } catch {
+      return json({ error: "The dashboard widget register could not be loaded." }, 500);
+    }
+  }
+  if (path === "/api/dashboard-widgets" && request.method === "POST") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid dashboard widget is required." }, 400);
+    try {
+      const widget = await createDashboardWidget(env, ownerId, actorSubject, {
+        widgetKey: cleanText(body.widget_key, 61),
+        widgetTitle: cleanText(body.widget_title, 121),
+        sourceModule: cleanText(body.source_module, 81),
+        position: body.position === undefined ? undefined : Number(body.position),
+        configJson: cleanText(body.config_json, 2001)
+      });
+      return json({ widget }, 201);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        dashboard_widget_key_invalid: "A widget key of 1–60 characters is required.",
+        dashboard_widget_title_invalid: "A widget title of 1–120 characters is required.",
+        dashboard_widget_source_invalid: "A source module of 1–80 characters is required.",
+        dashboard_widget_position_invalid: "The position must be a non-negative integer.",
+        dashboard_widget_config_invalid: "The widget configuration must be valid JSON of 2000 characters or fewer.",
+        dashboard_widget_duplicate: "A widget with this key already exists."
+      };
+      return json({ error: messages[code] ?? "The dashboard widget could not be recorded." }, code === "dashboard_widget_duplicate" ? 409 : 400);
+    }
+  }
+  const dashboardWidgetEventsMatch = path.match(/^\/api\/dashboard-widgets\/([\w-]+)\/events$/);
+  if (dashboardWidgetEventsMatch && request.method === "GET") {
+    const events = await listDashboardWidgetEvents(env, ownerId, dashboardWidgetEventsMatch[1]!, Number(url.searchParams.get("limit") ?? 50));
+    return json({ events });
+  }
+  const dashboardWidgetMatch = path.match(/^\/api\/dashboard-widgets\/([\w-]+)$/);
+  if (dashboardWidgetMatch && request.method === "PATCH") {
+    const body = await readSmallJson(request);
+    if (!body) return json({ error: "A valid status update is required." }, 400);
+    try {
+      const widget = await updateDashboardWidgetStatus(env, ownerId, actorSubject, dashboardWidgetMatch[1]!, {
+        status: cleanText(body.status, 8) as DashboardWidgetStatus
+      });
+      if (!widget) return json({ error: "Dashboard widget not found." }, 404);
+      return json({ widget });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const messages: Record<string, string> = {
+        dashboard_widget_status_invalid: "Choose a supported widget status.",
+        dashboard_widget_update_conflict: "The dashboard widget changed in another request. Refresh and try again."
+      };
+      return json({ error: messages[code] ?? "The dashboard widget could not be updated." }, code === "dashboard_widget_update_conflict" ? 409 : 400);
     }
   }
 

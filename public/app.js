@@ -2534,6 +2534,7 @@ const loadAdmin = async () => {
   loadBusinessContinuityPlans();
   loadCriticalResourcePriorities();
   loadIncidentRecoveryCoordination();
+  loadDashboardWidgets();
   const notice = $("#admin-notice");
   try {
     const result = await api("/api/admin");
@@ -6324,6 +6325,71 @@ $("#execution-budget-list").addEventListener("click", async (event) => {
   } catch (error) {
     notice.hidden = false;
     notice.textContent = error.message || "The execution budget could not be updated.";
+    button.disabled = false;
+  }
+});
+const DASHBOARD_WIDGET_ACTIONS = {
+  active: [["hidden", "Hide"]],
+  hidden: [["active", "Show"]]
+};
+const loadDashboardWidgets = async () => {
+  const notice = $("#dashboard-widget-notice"); const list = $("#dashboard-widget-list"); const summary = $("#dashboard-widget-summary");
+  if (!list || !summary || !notice) return;
+  try {
+    const data = await api("/api/dashboard-widgets?limit=50");
+    const counts = data.counts || { total: 0, by_status: {} };
+    const items = Array.isArray(data.widgets) ? data.widgets : [];
+    if (items.length) { notice.hidden = true; } else { notice.hidden = false; notice.textContent = "No dashboard widgets configured yet. Add the first widget above."; }
+    summary.innerHTML = '<article class="integration-row"><div><strong>' + counts.total + ' widget' + (counts.total === 1 ? "" : "s") + '</strong><small>visible ' + (counts.by_status.active || 0) + ' · hidden ' + (counts.by_status.hidden || 0) + ' · layout ordered by position</small></div></article>';
+    list.innerHTML = items.map((item) => {
+      const id = escapeHtml(String(item.id || ""));
+      const status = String(item.status || "active");
+      const actions = (DASHBOARD_WIDGET_ACTIONS[status] || []).map(([next, label]) => '<button class="mini-button" type="button" data-dashboard-widget-status="' + escapeHtml(next) + '" data-dashboard-widget-id="' + id + '">' + escapeHtml(label) + '</button>').join("")
+        + '<button class="mini-button" type="button" data-dashboard-widget-history="' + id + '">History</button>';
+      return '<article class="integration-row"><div><strong>#' + escapeHtml(String(item.position ?? 0)) + ' · ' + escapeHtml(String(item.widget_title || "")) + '</strong><small>' + escapeHtml(status) + ' · ' + escapeHtml(String(item.widget_key || "")) + ' · source: ' + escapeHtml(String(item.source_module || "")) + (item.config_json && item.config_json !== '{}' ? ' · ' + escapeHtml(String(item.config_json)) : '') + '</small></div><div class="provider-discovery-actions">' + actions + '</div></article>';
+    }).join("") || '<p class="integration-empty">No dashboard widgets configured yet.</p>';
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The dashboard widget register could not be loaded.";
+  }
+};
+$("#dashboard-widget-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('button[type="submit"]');
+  const notice = $("#dashboard-widget-notice");
+  button.disabled = true;
+  try {
+    await api("/api/dashboard-widgets", { method: "POST", body: JSON.stringify({ widget_key: data.widget_key, widget_title: data.widget_title, source_module: data.source_module, position: data.position, config_json: data.config_json }) });
+    form.reset();
+    notice.hidden = true;
+    await loadDashboardWidgets();
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The dashboard widget could not be recorded.";
+  } finally { button.disabled = false; }
+});
+$("#dashboard-widget-list").addEventListener("click", async (event) => {
+  const statusButton = event.target.closest("[data-dashboard-widget-status]");
+  const historyButton = event.target.closest("[data-dashboard-widget-history]");
+  const button = statusButton || historyButton;
+  const notice = $("#dashboard-widget-notice");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    if (statusButton) {
+      await api("/api/dashboard-widgets/" + encodeURIComponent(button.dataset.dashboardWidgetId), { method: "PATCH", body: JSON.stringify({ status: button.dataset.dashboardWidgetStatus }) });
+      await loadDashboardWidgets();
+    } else {
+      const data = await api("/api/dashboard-widgets/" + encodeURIComponent(button.dataset.dashboardWidgetHistory) + "/events");
+      const events = Array.isArray(data.events) ? data.events : [];
+      notice.hidden = false;
+      notice.textContent = events.length ? "Widget history (" + events.length + "): " + events.map((e) => e.event_type).join(", ") : "No history recorded for this widget.";
+    }
+  } catch (error) {
+    notice.hidden = false;
+    notice.textContent = error.message || "The dashboard widget could not be updated.";
     button.disabled = false;
   }
 });
