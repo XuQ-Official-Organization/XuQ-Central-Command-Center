@@ -3446,8 +3446,9 @@ $("#theme-toggle").addEventListener("click", () => {
   localStorage.setItem("xuq-central-command-center-theme", document.body.classList.contains("light")?"light":"dark");
   syncThemeColor();
 });
-syncThemeColor();
 if (readMigratedPreference("theme") === "light") document.body.classList.add("light");
+// Keep browser chrome in sync with the persisted theme before first paint.
+syncThemeColor();
 const now = new Date();
 $("#year").textContent = now.getFullYear();
 $("#today-label").textContent = new Intl.DateTimeFormat(undefined,{weekday:"short",month:"short",day:"numeric"}).format(now).toUpperCase();
