@@ -948,3 +948,46 @@ PR #57, PR #58, and PR #59 remain code-review artifacts. None has been merged or
 - [x] Production D1 foreign-key check previously returned no violations; full `PRAGMA integrity_check` remains unverified because Cloudflare returned `SQLITE_AUTH`.
 - [ ] Do not apply migrations, update Worker settings/secrets, merge PRs, or deploy until the separate release gates and action-specific owner approvals are complete.
 - [ ] Production Worker must be rebuilt from the reviewed main SHA after approved merges, then authenticated Android/desktop acceptance and post-deployment verification must pass.
+
+
+---
+
+# Current verified continuation — 2026-12-24 (Phase 2 frontend and Worker observability)
+
+This dated section supersedes older repository/PR snapshots above for the items it explicitly verifies. It does not claim full release readiness.
+
+## Repository source of truth
+- Repository: `XuQ-Official-Organization/XuQ-Central-Command-Center`; default branch: `main`.
+- Verified `main` HEAD: `afa59f9fe9de563cc924143824c94cc1050a9b0e`.
+- The current open-PR inventory includes #189 (keyboard skip navigation), #190 (Notifications navigation recovery), #188 (Aurora theme-color initialization), and #186 (Worker observability query-string redaction).
+- PRs #188, #189 and #190 are based directly on the verified main HEAD. Each is open, Draft, and unmerged. Their latest inspected heads each have successful exact-head CI, Repository Security and Production build-artifact workflows.
+- PR #186 is open and Draft, but its base is stale/divergent relative to current main: comparison against current main is 3 commits ahead / 5 behind, with a merge base older than main. Its two-file change is limited to `wrangler.toml` and `tests/worker-observability-config.test.mjs`; do not merge it as-is. Rebase/recreate the minimal change on current main and rerun all three workflows before review.
+
+## Exact-head candidate evidence
+- PR #188 head `46e8c800bc4b7b136c29944ef8f9bcca67865c74`: CI, Repository Security and Production build artifact all passed.
+- PR #189 head `281d91758e80f6a954a99f8a470188e5cc52aa20`: CI, Repository Security and Production build artifact all passed.
+- PR #190 head `bb4d1d5abdce837ab70d41d674c6a96a419bb6f9`: CI, Repository Security and Production build artifact all passed.
+- These are candidate branch results, not merged-main or deployed-production evidence. Static accessibility assertions do not replace browser, physical Android, keyboard, screen-reader or authenticated module acceptance.
+
+## Cloudflare read-only architecture observation
+- Read-only Worker architecture inspection completed 2026-12-24.
+- Worker: `xuq-central-command-center`; observed deployment ID `3687d790-5cd7-4ec5-b574-26666cc9ec8f`, created 2026-12-23.
+- Observed active version: `b7c4ac38-4739-49ca-91a3-65fbe1d7fd59`, 100% traffic.
+- Worker logs are enabled; traces are disabled. The deployed Worker is connected to D1 resource `xuq-central-command-center-db` and has the scheduled trigger `17 0 * * *`.
+- This observation does not establish source commit equivalence, live D1 migration compatibility, application E2E acceptance, or a production release. No Worker settings, D1 records, secrets or deployment were changed.
+
+## Agent Lee coordination
+- Exact-name Relay roster lookup for `Agent Lee` returned zero matching agents, not truncated. No infrastructure handoff is claimed. Agent Lee must be reachable/identified in the intended workspace before attributing work to that agent.
+
+## Active release gates
+- [ ] Rebase the query-string-redaction change from PR #186 onto current main; retain logs while enabling query-string redaction; rerun CI/security/build.
+- [ ] Perform authenticated browser acceptance for all 23 workspace views, navigation recovery, theme restoration, skip navigation, dialog focus behavior, loading/error/empty/unauthorized states.
+- [ ] Perform physical Android/narrow viewport, keyboard, screen-reader, contrast, text scaling and reduced-motion acceptance.
+- [ ] Reverify the live D1 migration ledger read-only and reconcile all migrations against current main before any migration proposal.
+- [ ] Complete full sequential migration-chain testing and live D1 compatibility review; focused SQLite tests are not a substitute.
+- [ ] Reconcile shared identity/RBAC and the divergent platform-consolidation work without merging stale branches.
+- [ ] Complete module-by-module backend, database, integrations, security, E2E and operational recovery acceptance for all 20 planned modules and the 224-capability baseline plus approved additions.
+- [ ] Obtain explicit approval before staging writes, production database/settings/secrets changes, merges, deployment, paid AI activation or external MCP execution.
+
+## Change-control
+This update is documentation-only on a branch from the verified current main. No PR was merged; no staging/production write, migration, Worker setting/secret change, deployment, paid AI activation or external MCP execution was performed.
