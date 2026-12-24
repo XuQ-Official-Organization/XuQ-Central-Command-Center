@@ -28,7 +28,6 @@ const load = async () => {
 const routeCases = [
   // Owner-only identity, integration credentials, control-plane and destructive restore actions.
   ["POST", "/api/organization/bootstrap", "owner"],
-  ["POST", "/api/organization/legacy-data-migration/apply", "owner"],
   ["POST", "/api/import/restore", "owner"],
   ["POST", "/api/import", "owner"],
   ["POST", "/api/import/preview", "viewer"],

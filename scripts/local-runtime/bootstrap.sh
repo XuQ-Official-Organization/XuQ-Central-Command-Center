@@ -61,8 +61,4 @@ EOF
 
 bash scripts/local-runtime/touch.sh
 
-# Apply the shared-workspace migration through the authenticated API.
-FP=$(curl -sf -m 10 -H "Cookie: xuq_cloudflare_session=$OWNER_SID" "$BASE/api/organization/legacy-data-migration/preview" | python3 -c "import json,sys; print(json.load(sys.stdin)['fingerprint'])")
-RESULT=$(curl -s -m 15 -X POST -H "Cookie: xuq_cloudflare_session=$OWNER_SID" -H "Content-Type: application/json" -H "Origin: $BASE" --data-raw "{\"fingerprint\":\"$FP\",\"confirmation\":\"CONSOLIDATE_SHARED_WORKSPACE_DATA\"}" "$BASE/api/organization/legacy-data-migration/apply")
-echo "$RESULT" | python3 -c "import json,sys; d=json.load(sys.stdin); print('migration applied:', d.get('applied'), '| status:', d.get('preview',{}).get('status'), '| canonicalRows:', d.get('preview',{}).get('canonicalRows'))"
 bash scripts/local-runtime/smoke.sh

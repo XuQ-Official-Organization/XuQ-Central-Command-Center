@@ -42,28 +42,25 @@ test("workspace bootstrap exposes fatal browser errors and has a visible startup
   assert.match(app, /event\?\.type === "error" && target !== window/);
   assert.match(app, /window\.addEventListener\("unhandledrejection", \(event\) => report\(event, event\.reason\)\)/);
   assert.match(app, /Workspace startup is taking longer than expected/);
-  assert.match(app, /const startupController = new AbortController\(\)/);
-  assert.match(app, /signal: startupController\.signal/);
-  assert.match(app, /The sign-in check timed out after 12 seconds/);
   assert.match(app, /Workspace API request timed out after 15 seconds/);
   assert.match(app, /reason\?\.message \|\| event\?\.message/);
   assert.match(app, /safePath\(event\?\.filename \|\| target\?\.src/);
-  assert.match(app, /setFrontendRuntimeStatus\("Workspace access verified/);
-  assert.match(app, /The workspace returned an unreadable status response/);
+  assert.match(app, /setFrontendRuntimeStatus\("Checking your sign-in and loading workspace data/);
+  assert.doesNotMatch(app, /legacy-data-migration/);
 });
 
-test("workspace bootstrap distinguishes signed-out, restricted, and authenticated responses", () => {
+test("workspace bootstrap loads data directly and reflects sign-in state from API responses", () => {
   assert.match(app, /if \(response\.status === 401\)[\s\S]*?setWorkspaceAuthState\("signed-out"\)/);
-  assert.match(app, /if \(response\.status === 403\)[\s\S]*?setWorkspaceAuthState\("restricted"\)/);
-  assert.match(app, /if \(response\.ok && preview && typeof preview\.status === "string"\) setWorkspaceAuthState\("authenticated"\)/);
+  assert.match(app, /setWorkspaceAuthState\("authenticated"\);[\s\S]*?await loadOperations\(\)/);
   assert.match(app, /if \(response\.redirected\)/);
-  assert.match(app, /credentials: "same-origin",[\s\S]*?cache: "no-store"/);
+  assert.match(app, /credentials: "same-origin",[\s\S]*?cache: options\.cache \|\| "no-store"/);
+  assert.doesNotMatch(app, /showSharedWorkspaceMigrationGate/);
 });
 
-test("workspace migration gate preserves sign-in controls and suppresses unrelated top-bar actions", () => {
-  assert.match(app, /:not\(\.topbar\):not\(#frontend-runtime-status\)/);
-  assert.match(app, /topbar\.dataset\.workspaceGated = "true"/);
-  assert.match(app, /topbar\.querySelectorAll\("\.topbar-actions > button:not\(#theme-toggle\)"\)/);
+test("shared-workspace migration gate is removed from the frontend", () => {
+  assert.doesNotMatch(app, /workspace-migration-gate/);
+  assert.doesNotMatch(app, /Prepare the shared XûQ workspace/);
+  assert.doesNotMatch(styles, /workspace-migration/);
 });
 
 test("project loading failure shows the actual error and a retry action instead of a generic Cloudflare-only hint", () => {
@@ -82,7 +79,7 @@ test("canonical and published frontend assets remain byte-for-byte synchronized"
 
 test("frontend UI recovery does not add backend, database, or production deployment changes", () => {
   assert.match(html, /XûQ Central Command Center/);
-  assert.match(app, /\/api\/organization\/legacy-data-migration\/preview/);
+  assert.doesNotMatch(app, /legacy-data-migration/);
   const bootstrapStart = app.indexOf("const initializeWorkspace =");
   const bootstrapEnd = app.indexOf("\ninitializeWorkspace();", bootstrapStart);
   assert.ok(bootstrapStart >= 0 && bootstrapEnd > bootstrapStart);
