@@ -2534,7 +2534,7 @@ async function deleteProjectWithApproval(env, input) {
     resources: Number(resources?.total ?? 0),
     dependencies: Number(dependencies?.total ?? 0)
   };
-  if (Object.values(relationshipCounts).some((count2) => count2 > 0)) {
+  if (Object.values(relationshipCounts).some((count) => count > 0)) {
     throw new Error("project_delete_relationship_conflict");
   }
   const nowIso = new Date(input.now ?? Date.now()).toISOString();
@@ -6150,14 +6150,14 @@ async function getAutomationPerformanceAnalytics(env, ownerId, requestedWindowDa
   const byRisk = /* @__PURE__ */ new Map();
   let stepTotal = 0, plannedSteps = 0, blockedSteps = 0, cancelledSteps = 0;
   for (const row of stepRows.results) {
-    const count2 = Number(row.count) || 0;
-    stepTotal += count2;
-    if (row.status === "planned") plannedSteps += count2;
-    if (row.status === "blocked") blockedSteps += count2;
-    if (row.status === "cancelled") cancelledSteps += count2;
+    const count = Number(row.count) || 0;
+    stepTotal += count;
+    if (row.status === "planned") plannedSteps += count;
+    if (row.status === "blocked") blockedSteps += count;
+    if (row.status === "cancelled") cancelledSteps += count;
     const risk = byRisk.get(row.risk_level) ?? { risk_level: row.risk_level, count: 0, blocked: 0 };
-    risk.count += count2;
-    if (row.status === "blocked") risk.blocked += count2;
+    risk.count += count;
+    if (row.status === "blocked") risk.blocked += count;
     byRisk.set(row.risk_level, risk);
   }
   const runs = {
@@ -6169,7 +6169,7 @@ async function getAutomationPerformanceAnalytics(env, ownerId, requestedWindowDa
   return {
     window_days: windowDays,
     workflows: {
-      total: Object.values(workflowCounts).reduce((sum, count2) => sum + count2, 0),
+      total: Object.values(workflowCounts).reduce((sum, count) => sum + count, 0),
       ...workflowCounts
     },
     runs,
@@ -7205,11 +7205,11 @@ async function listTechDebtOverview(env, ownerId, filters = {}) {
   let total = 0;
   let openCritical = 0;
   for (const row of totals.results) {
-    const count2 = Number(row.count ?? 0);
-    total += count2;
-    if (TECH_DEBT_STATUSES.has(row.status)) byStatus[row.status] += count2;
-    if (TECH_DEBT_SEVERITIES.has(row.severity)) bySeverity[row.severity] += count2;
-    if (row.severity === "critical" && row.status === "open") openCritical += count2;
+    const count = Number(row.count ?? 0);
+    total += count;
+    if (TECH_DEBT_STATUSES.has(row.status)) byStatus[row.status] += count;
+    if (TECH_DEBT_SEVERITIES.has(row.severity)) bySeverity[row.severity] += count;
+    if (row.severity === "critical" && row.status === "open") openCritical += count;
   }
   return {
     items: items.results,
@@ -7494,10 +7494,10 @@ async function listInfrastructureDeployments(env, ownerId, filters = {}) {
   const byStatus = emptyStatusCounts2();
   let total = 0;
   for (const row of totals.results) {
-    const count2 = Number(row.count ?? 0);
-    total += count2;
+    const count = Number(row.count ?? 0);
+    total += count;
     if (INFRASTRUCTURE_DEPLOYMENT_STATUSES.has(row.status)) {
-      byStatus[row.status] += count2;
+      byStatus[row.status] += count;
     }
   }
   return { deployments: deployments.results, counts: { total, by_status: byStatus } };
@@ -7637,10 +7637,10 @@ async function listInfrastructureEnvironments(env, ownerId, filters = {}) {
   const byType = {};
   let total = 0;
   for (const row of totals.results) {
-    const count2 = Number(row.count ?? 0);
-    total += count2;
-    if (ENVIRONMENT_STATUSES.has(row.status)) byStatus[row.status] += count2;
-    byType[row.environment_type] = (byType[row.environment_type] ?? 0) + count2;
+    const count = Number(row.count ?? 0);
+    total += count;
+    if (ENVIRONMENT_STATUSES.has(row.status)) byStatus[row.status] += count;
+    byType[row.environment_type] = (byType[row.environment_type] ?? 0) + count;
   }
   return { environments: environments.results, counts: { total, by_status: byStatus, by_type: byType } };
 }
@@ -7882,11 +7882,11 @@ async function listKnowledgeGaps(env, ownerId, filters = {}) {
   let total = 0;
   let openCritical = 0;
   for (const row of totals.results) {
-    const count2 = Number(row.count ?? 0);
-    total += count2;
-    if (KNOWLEDGE_GAP_STATUSES.has(row.status)) byStatus[row.status] += count2;
-    if (KNOWLEDGE_GAP_PRIORITIES.has(row.priority)) byPriority[row.priority] += count2;
-    if (row.priority === "critical" && row.status === "open") openCritical += count2;
+    const count = Number(row.count ?? 0);
+    total += count;
+    if (KNOWLEDGE_GAP_STATUSES.has(row.status)) byStatus[row.status] += count;
+    if (KNOWLEDGE_GAP_PRIORITIES.has(row.priority)) byPriority[row.priority] += count;
+    if (row.priority === "critical" && row.status === "open") openCritical += count;
   }
   return { gaps: gaps.results, counts: { total, by_status: byStatus, by_priority: byPriority, open_critical: openCritical } };
 }
@@ -7977,11 +7977,11 @@ async function listRecoveryCases(env, ownerId, filters = {}) {
   let total = 0;
   let openBlocked = 0;
   for (const row of totals.results) {
-    const count2 = Number(row.count ?? 0);
-    total += count2;
-    if (RECOVERY_CASE_STATUSES.has(row.status)) byStatus[row.status] += count2;
-    byFailureClass[row.failure_class] = (byFailureClass[row.failure_class] ?? 0) + count2;
-    if (row.status === "open" && row.failure_class === "blocked") openBlocked += count2;
+    const count = Number(row.count ?? 0);
+    total += count;
+    if (RECOVERY_CASE_STATUSES.has(row.status)) byStatus[row.status] += count;
+    byFailureClass[row.failure_class] = (byFailureClass[row.failure_class] ?? 0) + count;
+    if (row.status === "open" && row.failure_class === "blocked") openBlocked += count;
   }
   return { cases: cases.results, counts: { total, by_status: byStatus, by_failure_class: byFailureClass, open_blocked: openBlocked } };
 }
@@ -8354,9 +8354,9 @@ async function listFailoverPolicies(env, ownerId, filters = {}) {
   const byStatus = emptyStatusCounts6();
   let total = 0;
   for (const row of totals.results) {
-    const count2 = Number(row.count ?? 0);
-    total += count2;
-    if (FAILOVER_POLICY_STATUSES.has(row.status)) byStatus[row.status] += count2;
+    const count = Number(row.count ?? 0);
+    total += count;
+    if (FAILOVER_POLICY_STATUSES.has(row.status)) byStatus[row.status] += count;
   }
   return { policies: policies.results, counts: { total, by_status: byStatus } };
 }
@@ -8527,11 +8527,11 @@ async function listIntegrationRecoveryCases(env, ownerId, filters = {}) {
   let total = 0;
   let openUnavailable = 0;
   for (const row of totals.results) {
-    const count2 = Number(row.count ?? 0);
-    total += count2;
-    if (INTEGRATION_RECOVERY_STATUSES.has(row.status)) byStatus[row.status] += count2;
-    byFailureClass[row.failure_class] = (byFailureClass[row.failure_class] ?? 0) + count2;
-    if (row.status === "open" && row.failure_class === "unavailable") openUnavailable += count2;
+    const count = Number(row.count ?? 0);
+    total += count;
+    if (INTEGRATION_RECOVERY_STATUSES.has(row.status)) byStatus[row.status] += count;
+    byFailureClass[row.failure_class] = (byFailureClass[row.failure_class] ?? 0) + count;
+    if (row.status === "open" && row.failure_class === "unavailable") openUnavailable += count;
   }
   return { cases: cases.results, counts: { total, by_status: byStatus, by_failure_class: byFailureClass, open_unavailable: openUnavailable } };
 }
@@ -8618,9 +8618,9 @@ async function listIntegrationVersionRecords(env, ownerId, filters = {}) {
   const byStatus = emptyStatusCounts8();
   let total = 0;
   for (const row of totals.results) {
-    const count2 = Number(row.count ?? 0);
-    total += count2;
-    if (INTEGRATION_VERSION_STATUSES.has(row.status)) byStatus[row.status] += count2;
+    const count = Number(row.count ?? 0);
+    total += count;
+    if (INTEGRATION_VERSION_STATUSES.has(row.status)) byStatus[row.status] += count;
   }
   return { records: records.results, counts: { total, by_status: byStatus } };
 }
@@ -8656,9 +8656,9 @@ async function listIntegrationVersionEvents(env, ownerId, recordId, limit = 50) 
 __name(listIntegrationVersionEvents, "listIntegrationVersionEvents");
 
 // src/operations/risk-indicator-service.ts
-var severityFor = /* @__PURE__ */ __name((count2, criticalAt, elevatedAt) => {
-  if (count2 >= criticalAt) return "critical";
-  if (count2 >= elevatedAt) return "elevated";
+var severityFor = /* @__PURE__ */ __name((count, criticalAt, elevatedAt) => {
+  if (count >= criticalAt) return "critical";
+  if (count >= elevatedAt) return "elevated";
   return "clear";
 }, "severityFor");
 async function getRiskIndicators(env, ownerId) {
@@ -8854,9 +8854,9 @@ async function listCustomReportDefinitions(env, ownerId, filters = {}) {
   const byStatus = emptyStatusCounts9();
   let total = 0;
   for (const row of totals.results) {
-    const count2 = Number(row.count ?? 0);
-    total += count2;
-    if (CUSTOM_REPORT_STATUSES.has(row.status)) byStatus[row.status] += count2;
+    const count = Number(row.count ?? 0);
+    total += count;
+    if (CUSTOM_REPORT_STATUSES.has(row.status)) byStatus[row.status] += count;
   }
   return { definitions: definitions.results, counts: { total, by_status: byStatus } };
 }
@@ -8997,9 +8997,9 @@ async function listInfrastructureWatches(env, ownerId, filters = {}) {
   const byStatus = emptyStatusCounts10();
   let total = 0;
   for (const row of totals.results) {
-    const count2 = Number(row.count ?? 0);
-    total += count2;
-    if (INFRASTRUCTURE_WATCH_STATUSES.has(row.status)) byStatus[row.status] += count2;
+    const count = Number(row.count ?? 0);
+    total += count;
+    if (INFRASTRUCTURE_WATCH_STATUSES.has(row.status)) byStatus[row.status] += count;
   }
   return { entries: entries.results, counts: { total, by_status: byStatus } };
 }
@@ -9086,11 +9086,11 @@ async function listErrorRecords(env, ownerId, filters = {}) {
   let total = 0;
   let totalOccurrences = 0;
   for (const row of totals.results) {
-    const count2 = Number(row.count ?? 0);
+    const count = Number(row.count ?? 0);
     const occurrences = Number(row.occurrences ?? 0);
-    total += count2;
+    total += count;
     totalOccurrences += occurrences;
-    if (ERROR_TRACKING_STATUSES.has(row.status)) byStatus[row.status] += count2;
+    if (ERROR_TRACKING_STATUSES.has(row.status)) byStatus[row.status] += count;
   }
   return { records: records.results, counts: { total, total_occurrences: totalOccurrences, by_status: byStatus } };
 }
@@ -9185,9 +9185,9 @@ async function listRootCauseCases(env, ownerId, filters = {}) {
   const byStatus = emptyStatusCounts12();
   let total = 0;
   for (const row of totals.results) {
-    const count2 = Number(row.count ?? 0);
-    total += count2;
-    if (ROOT_CAUSE_STATUSES.has(row.investigation_status)) byStatus[row.investigation_status] += count2;
+    const count = Number(row.count ?? 0);
+    total += count;
+    if (ROOT_CAUSE_STATUSES.has(row.investigation_status)) byStatus[row.investigation_status] += count;
   }
   return { cases: cases.results, counts: { total, by_status: byStatus } };
 }
@@ -9270,9 +9270,9 @@ async function listReliabilityObjectives(env, ownerId, filters = {}) {
   const byStatus = emptyStatusCounts13();
   let total = 0;
   for (const row of totals.results) {
-    const count2 = Number(row.count ?? 0);
-    total += count2;
-    if (RELIABILITY_OBJECTIVE_STATUSES.has(row.status)) byStatus[row.status] += count2;
+    const count = Number(row.count ?? 0);
+    total += count;
+    if (RELIABILITY_OBJECTIVE_STATUSES.has(row.status)) byStatus[row.status] += count;
   }
   return { objectives: objectives.results, counts: { total, by_status: byStatus } };
 }
@@ -9359,9 +9359,9 @@ async function listRegressionAlerts(env, ownerId, filters = {}) {
   const byStatus = emptyStatusCounts14();
   let total = 0;
   for (const row of totals.results) {
-    const count2 = Number(row.count ?? 0);
-    total += count2;
-    if (REGRESSION_ALERT_STATUSES.has(row.alert_status)) byStatus[row.alert_status] += count2;
+    const count = Number(row.count ?? 0);
+    total += count;
+    if (REGRESSION_ALERT_STATUSES.has(row.alert_status)) byStatus[row.alert_status] += count;
   }
   return { alerts: alerts.results, counts: { total, by_status: byStatus } };
 }
@@ -9442,9 +9442,9 @@ async function listPostReleaseVerifications(env, ownerId, filters = {}) {
   const byStatus = emptyStatusCounts15();
   let total = 0;
   for (const row of totals.results) {
-    const count2 = Number(row.count ?? 0);
-    total += count2;
-    if (POST_RELEASE_VERIFICATION_STATUSES.has(row.verification_status)) byStatus[row.verification_status] += count2;
+    const count = Number(row.count ?? 0);
+    total += count;
+    if (POST_RELEASE_VERIFICATION_STATUSES.has(row.verification_status)) byStatus[row.verification_status] += count;
   }
   return { verifications: verifications.results, counts: { total, by_status: byStatus } };
 }
@@ -9532,9 +9532,9 @@ async function listRetentionPolicies(env, ownerId, filters = {}) {
   const byStatus = emptyStatusCounts16();
   let total = 0;
   for (const row of totals.results) {
-    const count2 = Number(row.count ?? 0);
-    total += count2;
-    if (DATA_RETENTION_STATUSES.has(row.status)) byStatus[row.status] += count2;
+    const count = Number(row.count ?? 0);
+    total += count;
+    if (DATA_RETENTION_STATUSES.has(row.status)) byStatus[row.status] += count;
   }
   return { policies: policies.results, counts: { total, by_status: byStatus } };
 }
@@ -9769,11 +9769,11 @@ async function listPostDeploymentAssessments(env, ownerId, filters = {}) {
   let total = 0;
   let followUpRequired = 0;
   for (const row of totals.results) {
-    const count2 = Number(row.count ?? 0);
+    const count = Number(row.count ?? 0);
     const followUps = Number(row.follow_ups ?? 0);
-    total += count2;
+    total += count;
     followUpRequired += followUps;
-    if (POST_DEPLOYMENT_ASSESSMENT_STATUSES.has(row.assessment_status)) byStatus[row.assessment_status] += count2;
+    if (POST_DEPLOYMENT_ASSESSMENT_STATUSES.has(row.assessment_status)) byStatus[row.assessment_status] += count;
   }
   return { assessments: assessments.results, counts: { total, by_status: byStatus, follow_up_required: followUpRequired } };
 }
@@ -9854,9 +9854,9 @@ async function listRecoveryPlans(env, ownerId, filters = {}) {
   const byStatus = emptyStatusCounts18();
   let total = 0;
   for (const row of totals.results) {
-    const count2 = Number(row.count ?? 0);
-    total += count2;
-    if (RECOVERY_PLAN_STATUSES.has(row.status)) byStatus[row.status] += count2;
+    const count = Number(row.count ?? 0);
+    total += count;
+    if (RECOVERY_PLAN_STATUSES.has(row.status)) byStatus[row.status] += count;
   }
   return { plans: plans.results, counts: { total, by_status: byStatus } };
 }
@@ -9937,9 +9937,9 @@ async function listBusinessContinuityPlans(env, ownerId, filters = {}) {
   const byStatus = emptyStatusCounts19();
   let total = 0;
   for (const row of totals.results) {
-    const count2 = Number(row.count ?? 0);
-    total += count2;
-    if (BUSINESS_CONTINUITY_STATUSES.has(row.status)) byStatus[row.status] += count2;
+    const count = Number(row.count ?? 0);
+    total += count;
+    if (BUSINESS_CONTINUITY_STATUSES.has(row.status)) byStatus[row.status] += count;
   }
   return { plans: plans.results, counts: { total, by_status: byStatus } };
 }
@@ -10021,9 +10021,9 @@ async function listCriticalResourcePriorities(env, ownerId, filters = {}) {
   const byStatus = emptyStatusCounts20();
   let total = 0;
   for (const row of totals.results) {
-    const count2 = Number(row.count ?? 0);
-    total += count2;
-    if (CRITICAL_RESOURCE_PRIORITY_STATUSES.has(row.status)) byStatus[row.status] += count2;
+    const count = Number(row.count ?? 0);
+    total += count;
+    if (CRITICAL_RESOURCE_PRIORITY_STATUSES.has(row.status)) byStatus[row.status] += count;
   }
   return { priorities: priorities.results, counts: { total, by_status: byStatus } };
 }
@@ -10104,9 +10104,9 @@ async function listIncidentRecoveryRecords(env, ownerId, filters = {}) {
   const byPhase = emptyPhaseCounts();
   let total = 0;
   for (const row of totals.results) {
-    const count2 = Number(row.count ?? 0);
-    total += count2;
-    if (INCIDENT_RECOVERY_PHASES.has(row.recovery_phase)) byPhase[row.recovery_phase] += count2;
+    const count = Number(row.count ?? 0);
+    total += count;
+    if (INCIDENT_RECOVERY_PHASES.has(row.recovery_phase)) byPhase[row.recovery_phase] += count;
   }
   return { records: records.results, counts: { total, by_phase: byPhase } };
 }
@@ -10188,9 +10188,9 @@ async function listExecutionBudgets(env, ownerId, filters = {}) {
   const byStatus = emptyStatusCounts21();
   let total = 0;
   for (const row of totals.results) {
-    const count2 = Number(row.count ?? 0);
-    total += count2;
-    if (EXECUTION_BUDGET_STATUSES.has(row.status)) byStatus[row.status] += count2;
+    const count = Number(row.count ?? 0);
+    total += count;
+    if (EXECUTION_BUDGET_STATUSES.has(row.status)) byStatus[row.status] += count;
   }
   return { budgets: budgets.results, counts: { total, by_status: byStatus } };
 }
@@ -10280,9 +10280,9 @@ async function listDashboardWidgets(env, ownerId, filters = {}) {
   const byStatus = emptyStatusCounts22();
   let total = 0;
   for (const row of totals.results) {
-    const count2 = Number(row.count ?? 0);
-    total += count2;
-    if (DASHBOARD_WIDGET_STATUSES.has(row.status)) byStatus[row.status] += count2;
+    const count = Number(row.count ?? 0);
+    total += count;
+    if (DASHBOARD_WIDGET_STATUSES.has(row.status)) byStatus[row.status] += count;
   }
   return { widgets: widgets.results, counts: { total, by_status: byStatus } };
 }
@@ -10365,9 +10365,9 @@ async function listContextualHelpEntries(env, ownerId, filters = {}) {
   const byStatus = emptyStatusCounts23();
   let total = 0;
   for (const row of totals.results) {
-    const count2 = Number(row.count ?? 0);
-    total += count2;
-    if (CONTEXTUAL_HELP_STATUSES.has(row.status)) byStatus[row.status] += count2;
+    const count = Number(row.count ?? 0);
+    total += count;
+    if (CONTEXTUAL_HELP_STATUSES.has(row.status)) byStatus[row.status] += count;
   }
   return { entries: entries.results, counts: { total, by_status: byStatus } };
 }
@@ -10447,9 +10447,9 @@ async function listWebhookEndpoints(env, ownerId, filters = {}) {
   const byStatus = emptyStatusCounts24();
   let total = 0;
   for (const row of totals.results) {
-    const count2 = Number(row.count ?? 0);
-    total += count2;
-    if (WEBHOOK_ENDPOINT_STATUSES.has(row.status)) byStatus[row.status] += count2;
+    const count = Number(row.count ?? 0);
+    total += count;
+    if (WEBHOOK_ENDPOINT_STATUSES.has(row.status)) byStatus[row.status] += count;
   }
   return { endpoints: endpoints.results, counts: { total, by_status: byStatus } };
 }
@@ -10533,9 +10533,9 @@ async function listPlatformVersions(env, ownerId, filters = {}) {
   const byStatus = emptyStatusCounts25();
   let total = 0;
   for (const row of totals.results) {
-    const count2 = Number(row.count ?? 0);
-    total += count2;
-    if (PLATFORM_VERSION_STATUSES.has(row.status)) byStatus[row.status] += count2;
+    const count = Number(row.count ?? 0);
+    total += count;
+    if (PLATFORM_VERSION_STATUSES.has(row.status)) byStatus[row.status] += count;
   }
   return { records: records.results, counts: { total, by_status: byStatus } };
 }
@@ -10609,7 +10609,7 @@ async function createApprovalNotifications(env, input) {
   });
   if (!statements.length) return 0;
   const results = await env.DB.batch(statements);
-  return results.reduce((count2, result, index) => index % 2 === 0 ? count2 + Number(result.meta?.changes ?? 0) : count2, 0);
+  return results.reduce((count, result, index) => index % 2 === 0 ? count + Number(result.meta?.changes ?? 0) : count, 0);
 }
 __name(createApprovalNotifications, "createApprovalNotifications");
 async function listInAppNotifications(env, ownerId, recipientSubject) {
@@ -10689,7 +10689,7 @@ async function createMonitoringIncidentNotifications(env, input) {
   );
   if (!statements.length) return 0;
   const results = await env.DB.batch(statements);
-  return results.reduce((count2, result, index) => index % 2 === 0 ? count2 + Number(result.meta?.changes ?? 0) : count2, 0);
+  return results.reduce((count, result, index) => index % 2 === 0 ? count + Number(result.meta?.changes ?? 0) : count, 0);
 }
 __name(createMonitoringIncidentNotifications, "createMonitoringIncidentNotifications");
 async function createAnnouncementNotifications(env, input) {
@@ -10723,7 +10723,7 @@ async function createAnnouncementNotifications(env, input) {
   });
   if (!statements.length) return 0;
   const results = await env.DB.batch(statements);
-  return results.reduce((count2, result, index) => index % 2 === 0 ? count2 + Number(result.meta?.changes ?? 0) : count2, 0);
+  return results.reduce((count, result, index) => index % 2 === 0 ? count + Number(result.meta?.changes ?? 0) : count, 0);
 }
 __name(createAnnouncementNotifications, "createAnnouncementNotifications");
 async function createTaskNotifications(env, input) {
@@ -10763,7 +10763,7 @@ async function createTaskNotifications(env, input) {
   });
   if (!statements.length) return 0;
   const results = await env.DB.batch(statements);
-  return results.reduce((count2, result, index) => index % 2 === 0 ? count2 + Number(result.meta?.changes ?? 0) : count2, 0);
+  return results.reduce((count, result, index) => index % 2 === 0 ? count + Number(result.meta?.changes ?? 0) : count, 0);
 }
 __name(createTaskNotifications, "createTaskNotifications");
 async function createAutomationNotifications(env, input) {
@@ -10804,7 +10804,7 @@ async function createAutomationNotifications(env, input) {
   });
   if (!statements.length) return 0;
   const results = await env.DB.batch(statements);
-  return results.reduce((count2, result, index) => index % 2 === 0 ? count2 + Number(result.meta?.changes ?? 0) : count2, 0);
+  return results.reduce((count, result, index) => index % 2 === 0 ? count + Number(result.meta?.changes ?? 0) : count, 0);
 }
 __name(createAutomationNotifications, "createAutomationNotifications");
 async function createSecurityEventNotifications(env, input) {
@@ -10845,7 +10845,7 @@ async function createSecurityEventNotifications(env, input) {
   });
   if (!statements.length) return 0;
   const results = await env.DB.batch(statements);
-  return results.reduce((count2, result, index) => index % 2 === 0 ? count2 + Number(result.meta?.changes ?? 0) : count2, 0);
+  return results.reduce((count, result, index) => index % 2 === 0 ? count + Number(result.meta?.changes ?? 0) : count, 0);
 }
 __name(createSecurityEventNotifications, "createSecurityEventNotifications");
 async function createMonitoringIncidentStatusNotifications(env, input) {
@@ -10884,7 +10884,7 @@ async function createMonitoringIncidentStatusNotifications(env, input) {
   });
   if (!statements.length) return 0;
   const results = await env.DB.batch(statements);
-  return results.reduce((count2, result, index) => index % 2 === 0 ? count2 + Number(result.meta?.changes ?? 0) : count2, 0);
+  return results.reduce((count, result, index) => index % 2 === 0 ? count + Number(result.meta?.changes ?? 0) : count, 0);
 }
 __name(createMonitoringIncidentStatusNotifications, "createMonitoringIncidentStatusNotifications");
 
@@ -10994,11 +10994,11 @@ async function enforceApiRateLimit(env, ownerId, path, now = Date.now()) {
   const row = await env.DB.prepare(
     "INSERT INTO api_rate_limit_buckets (owner_id, route_key, window_start, request_count) VALUES (?, ?, ?, 1) ON CONFLICT(owner_id, route_key, window_start) DO UPDATE SET request_count = request_count + 1, updated_at = CURRENT_TIMESTAMP RETURNING request_count"
   ).bind(ownerId, policy.routeKey, windowStart).first();
-  const count2 = Number(row?.request_count ?? policy.limit + 1);
+  const count = Number(row?.request_count ?? policy.limit + 1);
   return {
-    allowed: count2 <= policy.limit,
+    allowed: count <= policy.limit,
     limit: policy.limit,
-    remaining: Math.max(0, policy.limit - count2),
+    remaining: Math.max(0, policy.limit - count),
     retryAfterSeconds: Math.max(1, 60 - Math.floor(now / 1e3 % 60)),
     routeKey: policy.routeKey
   };
@@ -11377,7 +11377,7 @@ async function createBackupV2RestorePreview(value, targetSchemaVersion = 23) {
   const datasets = value.datasets;
   const datasetCounts = {};
   for (const [name, rows] of Object.entries(datasets)) datasetCounts[name] = rows.length;
-  const estimatedBatchStatements = 2 + Object.values(datasetCounts).reduce((total, count2) => total + Math.ceil(count2 / BACKUP_V2_RESTORE_INSERT_CHUNK_SIZE), 0);
+  const estimatedBatchStatements = 2 + Object.values(datasetCounts).reduce((total, count) => total + Math.ceil(count / BACKUP_V2_RESTORE_INSERT_CHUNK_SIZE), 0);
   const idDatasets = ["projects", "shortcuts", "tasks", "agent_profiles", "knowledge_documents", "task_templates"];
   const newIdsRequired = {};
   for (const name of idDatasets) newIdsRequired[name] = (datasets[name] ?? []).length;
@@ -11424,9 +11424,9 @@ var readRows = /* @__PURE__ */ __name(async (env, sql, ownerId) => {
   const result = await env.DB.prepare(sql).bind(ownerId).all();
   return result.results;
 }, "readRows");
-var excludedEntry = /* @__PURE__ */ __name((category, count2, reason) => ({
+var excludedEntry = /* @__PURE__ */ __name((category, count, reason) => ({
   category,
-  reason: count2 > 0 ? `Excluded ${count2} record(s): ${reason}` : reason
+  reason: count > 0 ? `Excluded ${count} record(s): ${reason}` : reason
 }), "excludedEntry");
 async function buildBackupV2Envelope(env, ownerId) {
   const [
@@ -11824,439 +11824,6 @@ async function restoreBackupV2(env, ownerId, actorId, idempotencyKey, approvalId
 }
 __name(restoreBackupV2, "restoreBackupV2");
 
-// src/operations/shared-workspace-migration-service.ts
-var WORKSPACE_ID3 = "xuq-central-command-center";
-var LEGACY_PARTITIONS = [
-  { id: "7752c0c5-b541-5312-8390-12f1fbeec116", label: "legacy-project-partition-2026-12-02" },
-  { id: "cefa0d78-f9f8-55a4-a036-a011064e4502", label: "primary-workspace-partition-2026-12-06" }
-];
-var EXPECTED_PARTITION_A = {};
-var EXPECTED_PARTITION_B = {
-  admin_account_profiles: 1,
-  admin_memberships: 1,
-  admin_notification_preferences: 1,
-  admin_preferences: 1,
-  ai_provider_policy: 1,
-  central_agent_profiles: 1,
-  mcp_policy: 1
-};
-var EXPECTED_CANONICAL_BASELINE = {
-  admin_account_profiles: 1,
-  admin_memberships: 1,
-  admin_notification_preferences: 1,
-  admin_preferences: 1,
-  ai_provider_policy: 1,
-  central_agent_profiles: 1,
-  mcp_policy: 1
-};
-var OWNER_SCOPED_TABLES = [
-  "action_approval_events",
-  "action_approvals",
-  "admin_account_profiles",
-  "admin_audit_events",
-  "admin_memberships",
-  "admin_notification_preferences",
-  "admin_preferences",
-  "agent_assignments",
-  "agent_events",
-  "agent_permission_grants",
-  "agent_profiles",
-  "agent_recovery_cases",
-  "agent_trust_assessments",
-  "agent_versions",
-  "ai_model_profiles",
-  "ai_office_events",
-  "ai_office_handoffs",
-  "ai_office_memberships",
-  "ai_office_resources",
-  "ai_offices",
-  "ai_provider_connections",
-  "ai_provider_credentials",
-  "ai_provider_events",
-  "ai_provider_policy",
-  "ai_routing_profiles",
-  "analytics_snapshots",
-  "audit_events",
-  "automation_events",
-  "automation_run_steps",
-  "automation_runs",
-  "automation_triggers",
-  "automation_versions",
-  "automation_workflows",
-  "backup_restore_receipts",
-  "central_agent_events",
-  "central_agent_intakes",
-  "central_agent_profiles",
-  "conversation_events",
-  "conversation_participants",
-  "conversations",
-  "github_installation_states",
-  "knowledge_documents",
-  "knowledge_events",
-  "knowledge_search_index_documents",
-  "knowledge_search_tokens",
-  "knowledge_versions",
-  "mcp_events",
-  "mcp_policy",
-  "mcp_server_credentials",
-  "mcp_servers",
-  "mcp_tools",
-  "messages",
-  "monitoring_incident_events",
-  "monitoring_incidents",
-  "orchestration_events",
-  "orchestration_plan_steps",
-  "orchestration_plans",
-  "project_dependencies",
-  "projects",
-  "provider_connections",
-  "provider_credentials",
-  "provider_sync_state",
-  "resource_inventory",
-  "task_comments",
-  "task_dependencies",
-  "task_events",
-  "task_run_events",
-  "task_runs",
-  "task_templates",
-  "tasks"
-];
-var count = /* @__PURE__ */ __name((value) => Number(value ?? 0), "count");
-var fingerprint = /* @__PURE__ */ __name(async (value) => {
-  const bytes = new TextEncoder().encode(JSON.stringify(value));
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-  return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
-}, "fingerprint");
-var buildMigrationGuardStatements = /* @__PURE__ */ __name((env, before, actorSubject) => {
-  const globalGuard = env.DB.prepare(`
-    WITH expected_projects AS (
-      SELECT
-        json_extract(value, '$.id') AS id,
-        json_extract(value, '$.name') AS name,
-        json_extract(value, '$.kind') AS kind,
-        json_extract(value, '$.parent_id') AS parent_id,
-        json_extract(value, '$.status') AS status,
-        CAST(json_extract(value, '$.sort_order') AS INTEGER) AS sort_order,
-        json_extract(value, '$.owner_id') AS owner_id
-      FROM json_each(?)
-    )
-    INSERT INTO organization_legacy_owner_partitions
-      (legacy_owner_id, organization_id, source_label, row_counts_json)
-    SELECT ?, ?, CASE WHEN (
-      (SELECT COUNT(*) FROM organization_legacy_owner_partitions WHERE organization_id = ?) = 0
-      AND EXISTS (SELECT 1 FROM organizations WHERE id = ? AND status = 'active')
-      AND EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id = ? AND subject_id = ? AND role = 'owner' AND status = 'active')
-      AND NOT EXISTS (
-        SELECT id, name, kind, parent_id, status, sort_order, owner_id
-        FROM projects WHERE owner_id IN ('${LEGACY_PARTITIONS[0].id}', '${LEGACY_PARTITIONS[1].id}')
-        EXCEPT
-        SELECT id, name, kind, parent_id, status, sort_order, owner_id FROM expected_projects
-      )
-      AND NOT EXISTS (
-        SELECT id, name, kind, parent_id, status, sort_order, owner_id FROM expected_projects
-        EXCEPT
-        SELECT id, name, kind, parent_id, status, sort_order, owner_id
-        FROM projects WHERE owner_id IN ('${LEGACY_PARTITIONS[0].id}', '${LEGACY_PARTITIONS[1].id}')
-      )
-      AND (SELECT COUNT(*) FROM shortcuts) = 0
-      AND (SELECT COUNT(*) FROM resource_inventory) = 0
-      AND NOT EXISTS (SELECT 1 FROM api_rate_limit_buckets WHERE owner_id IN ('${LEGACY_PARTITIONS[0].id}', '${LEGACY_PARTITIONS[1].id}'))
-      AND NOT EXISTS (SELECT 1 FROM api_rate_limit_buckets WHERE owner_id <> '${WORKSPACE_ID3}')
-    ) THEN ? ELSE NULL END, ?
-  `).bind(
-    JSON.stringify(before.projects),
-    LEGACY_PARTITIONS[0].id,
-    WORKSPACE_ID3,
-    WORKSPACE_ID3,
-    WORKSPACE_ID3,
-    WORKSPACE_ID3,
-    actorSubject,
-    LEGACY_PARTITIONS[0].label,
-    JSON.stringify(Object.fromEntries(before.tableCounts.map((item) => [item.table, item.partitionARows])))
-  );
-  const countGuards = [];
-  for (let offset = 0; offset < before.tableCounts.length; offset += 10) {
-    const chunk = before.tableCounts.slice(offset, offset + 10);
-    const mismatches = chunk.map((item) => {
-      const expected = /* @__PURE__ */ __name((value) => Number.isSafeInteger(value) && value >= 0 ? String(value) : "NULL", "expected");
-      return [
-        `(SELECT COUNT(*) FROM ${item.table} WHERE owner_id = '${LEGACY_PARTITIONS[0].id}') <> ${expected(item.partitionARows)}`,
-        `(SELECT COUNT(*) FROM ${item.table} WHERE owner_id = '${LEGACY_PARTITIONS[1].id}') <> ${expected(item.partitionBRows)}`,
-        `(SELECT COUNT(*) FROM ${item.table} WHERE owner_id = '${WORKSPACE_ID3}') <> ${expected(item.canonicalRows)}`,
-        `(SELECT COUNT(*) FROM ${item.table} WHERE owner_id NOT IN ('${LEGACY_PARTITIONS[0].id}', '${LEGACY_PARTITIONS[1].id}', '${WORKSPACE_ID3}')) <> ${expected(item.unexpectedRows)}`
-      ].join(" OR ");
-    }).join(" OR ");
-    countGuards.push(env.DB.prepare(`
-      INSERT INTO organization_legacy_owner_partitions
-        (legacy_owner_id, organization_id, source_label, row_counts_json)
-      SELECT legacy_owner_id, organization_id, source_label, row_counts_json
-      FROM organization_legacy_owner_partitions
-      WHERE legacy_owner_id = ? AND (${mismatches})
-    `).bind(LEGACY_PARTITIONS[0].id));
-  }
-  return [globalGuard, ...countGuards];
-}, "buildMigrationGuardStatements");
-async function getSharedWorkspaceMigrationPreview(env) {
-  try {
-    const countStatements = OWNER_SCOPED_TABLES.map((table) => env.DB.prepare(
-      `SELECT
-        SUM(CASE WHEN owner_id IN (?, ?) THEN 1 ELSE 0 END) AS legacy_rows,
-        SUM(CASE WHEN owner_id = ? THEN 1 ELSE 0 END) AS partition_a_rows,
-        SUM(CASE WHEN owner_id = ? THEN 1 ELSE 0 END) AS partition_b_rows,
-        SUM(CASE WHEN owner_id = ? THEN 1 ELSE 0 END) AS canonical_rows,
-        SUM(CASE WHEN owner_id NOT IN (?, ?, ?) THEN 1 ELSE 0 END) AS unexpected_rows
-       FROM ${table}`
-    ).bind(
-      LEGACY_PARTITIONS[0].id,
-      LEGACY_PARTITIONS[1].id,
-      LEGACY_PARTITIONS[0].id,
-      LEGACY_PARTITIONS[1].id,
-      WORKSPACE_ID3,
-      LEGACY_PARTITIONS[0].id,
-      LEGACY_PARTITIONS[1].id,
-      WORKSPACE_ID3
-    ));
-    const statements = [
-      ...countStatements,
-      env.DB.prepare(
-        "SELECT id, name, kind, parent_id, status, sort_order, owner_id FROM projects WHERE owner_id IN (?, ?, ?) ORDER BY owner_id, sort_order, name"
-      ).bind(LEGACY_PARTITIONS[0].id, LEGACY_PARTITIONS[1].id, WORKSPACE_ID3),
-      env.DB.prepare(
-        "SELECT name, COUNT(*) AS count FROM projects WHERE owner_id IN (?, ?, ?) GROUP BY name HAVING COUNT(*) > 1 ORDER BY name"
-      ).bind(LEGACY_PARTITIONS[0].id, LEGACY_PARTITIONS[1].id, WORKSPACE_ID3),
-      env.DB.prepare("SELECT COUNT(*) AS count FROM shortcuts"),
-      env.DB.prepare(
-        "SELECT COUNT(*) AS count FROM organization_legacy_owner_partitions WHERE organization_id = ?"
-      ).bind(WORKSPACE_ID3),
-      env.DB.prepare(
-        "SELECT legacy_owner_id, row_counts_json, migrated_at FROM organization_legacy_owner_partitions WHERE organization_id = ? ORDER BY source_label"
-      ).bind(WORKSPACE_ID3),
-      env.DB.prepare(
-        "SELECT COUNT(DISTINCT audit.target_id) AS count FROM admin_audit_events audit WHERE audit.owner_id = ? AND audit.event_type = 'project.deleted' AND audit.target_type = 'project' AND audit.created_at >= (SELECT MAX(migrated_at) FROM organization_legacy_owner_partitions WHERE organization_id = ?) AND NOT EXISTS (SELECT 1 FROM projects current WHERE current.id = audit.target_id AND current.owner_id = audit.owner_id)"
-      ).bind(WORKSPACE_ID3, WORKSPACE_ID3),
-      env.DB.prepare("SELECT id, status FROM organizations WHERE id = ? LIMIT 1").bind(WORKSPACE_ID3)
-    ];
-    const results = await env.DB.batch(statements);
-    const tableCounts = OWNER_SCOPED_TABLES.map((table, index) => {
-      const row = results[index]?.results?.[0];
-      return {
-        table,
-        legacyRows: count(row?.legacy_rows),
-        partitionARows: count(row?.partition_a_rows),
-        partitionBRows: count(row?.partition_b_rows),
-        canonicalRows: count(row?.canonical_rows),
-        unexpectedRows: count(row?.unexpected_rows)
-      };
-    });
-    const projects = results[OWNER_SCOPED_TABLES.length]?.results ?? [];
-    const duplicateNameGroups = results[OWNER_SCOPED_TABLES.length + 1]?.results ?? [];
-    const shortcutRow = results[OWNER_SCOPED_TABLES.length + 2]?.results?.[0];
-    const markerRow = results[OWNER_SCOPED_TABLES.length + 3]?.results?.[0];
-    const shortcutCount = count(shortcutRow?.count);
-    const completedPartitions = count(markerRow?.count);
-    const partitionMetadata = results[OWNER_SCOPED_TABLES.length + 4]?.results ?? [];
-    const parsedProjectBaselines = partitionMetadata.map((marker) => {
-      try {
-        const rowCounts = JSON.parse(marker.row_counts_json ?? "{}");
-        const projects2 = rowCounts.projects;
-        return Number.isSafeInteger(projects2) && Number(projects2) >= 0 ? Number(projects2) : null;
-      } catch {
-        return null;
-      }
-    });
-    const expectedPartitionIds = new Set(LEGACY_PARTITIONS.map((partition) => partition.id));
-    const actualPartitionIds = new Set(partitionMetadata.map((marker) => marker.legacy_owner_id));
-    const historicalProjectBaselineValid = partitionMetadata.length === LEGACY_PARTITIONS.length && actualPartitionIds.size === LEGACY_PARTITIONS.length && [...expectedPartitionIds].every((id) => actualPartitionIds.has(id)) && parsedProjectBaselines.every((value) => value !== null);
-    const historicalProjectBaselineCount = parsedProjectBaselines.reduce(
-      (total, value) => total + (value ?? 0),
-      0
-    );
-    const deletionAuditRow = results[OWNER_SCOPED_TABLES.length + 5]?.results?.[0];
-    const projectDeletionAuditCount = count(deletionAuditRow?.count);
-    const organization = results[OWNER_SCOPED_TABLES.length + 6]?.results?.[0];
-    const rateLimitOwnership = await env.DB.prepare(
-      "SELECT SUM(CASE WHEN owner_id IN (?, ?) THEN 1 ELSE 0 END) AS legacy_rows, SUM(CASE WHEN owner_id <> ? THEN 1 ELSE 0 END) AS unexpected_rows FROM api_rate_limit_buckets"
-    ).bind(LEGACY_PARTITIONS[0].id, LEGACY_PARTITIONS[1].id, WORKSPACE_ID3).first();
-    const rateLimitLegacyRows = count(rateLimitOwnership?.legacy_rows);
-    const rateLimitUnexpectedRows = count(rateLimitOwnership?.unexpected_rows);
-    const legacyRows = tableCounts.reduce((sum, item) => sum + item.legacyRows, 0);
-    const canonicalRows = tableCounts.reduce((sum, item) => sum + item.canonicalRows, 0);
-    const unexpectedRows = tableCounts.reduce((sum, item) => sum + item.unexpectedRows, 0);
-    const projectTable = tableCounts.find((item) => item.table === "projects");
-    const projectCount = (projectTable?.legacyRows ?? 0) + (projectTable?.canonicalRows ?? 0);
-    const controlPlaneRows = Object.keys(EXPECTED_CANONICAL_BASELINE).filter((table) => table !== "projects").reduce((sum, table) => {
-      const item = tableCounts.find((candidate) => candidate.table === table);
-      return sum + (item?.legacyRows ?? 0) + (item?.canonicalRows ?? 0);
-    }, 0);
-    const resourceInventoryRows = tableCounts.find((item) => item.table === "resource_inventory")?.legacyRows ?? 0;
-    const notes = [];
-    if (!organization || organization.status !== "active") notes.push("The canonical organization workspace is not active.");
-    if (completedPartitions === 2) notes.push("Both legacy owner partitions have already been consolidated.");
-    if (completedPartitions !== 0 && completedPartitions !== 2) notes.push("A partial migration marker exists; automatic migration is blocked.");
-    if (canonicalRows > 0 && completedPartitions === 0) notes.push("The canonical workspace already contains owner-scoped records; review is required before consolidation.");
-    if (unexpectedRows > 0) notes.push("Additional owner partitions exist beyond the two audited sources.");
-    if (completedPartitions !== 2 && (controlPlaneRows !== 7 || projects.length !== projectCount || projects.some((project) => project.status !== "active"))) {
-      notes.push("Production control-plane records or source project inventory failed integrity checks; refresh the migration review before proceeding.");
-    }
-    if (rateLimitLegacyRows > 0 || rateLimitUnexpectedRows > 0) {
-      notes.push("API rate-limit buckets contain non-canonical owner rows and require a refreshed review.");
-    }
-    if (shortcutCount !== 0 || resourceInventoryRows !== 0) {
-      notes.push("Shortcut or resource inventory rows are present and require a refreshed migration review.");
-    }
-    const unaccountedProjectDeletions = Math.max(0, historicalProjectBaselineCount - projectCount - projectDeletionAuditCount);
-    if (completedPartitions === 2 && !historicalProjectBaselineValid) {
-      notes.push("Historical project baseline metadata is incomplete or invalid; migration completion cannot be verified.");
-    }
-    if (completedPartitions === 2 && unaccountedProjectDeletions > 0) {
-      notes.push(`The consolidated project inventory is below its recorded baseline by ${unaccountedProjectDeletions} project(s) without matching project-deletion audit evidence.`);
-    }
-    const canonicalBaselinePreserved = tableCounts.every(
-      (item) => item.canonicalRows >= (EXPECTED_CANONICAL_BASELINE[item.table] ?? 0)
-    );
-    const migrationComplete = Boolean(
-      completedPartitions === 2 && historicalProjectBaselineValid && legacyRows === 0 && canonicalRows >= controlPlaneRows && unexpectedRows === 0 && canonicalBaselinePreserved && controlPlaneRows === 7 && projects.length === projectCount && unaccountedProjectDeletions === 0
-    );
-    if (completedPartitions === 2 && !migrationComplete) {
-      if (projects.length !== projectCount) {
-        notes.push("Project inventory count does not match its owner-scoped project rows.");
-      }
-      if (controlPlaneRows !== 7) {
-        notes.push(`The consolidated workspace must preserve 7 control-plane records; ${controlPlaneRows} are currently present.`);
-      }
-      if (legacyRows !== 0) notes.push(`${legacyRows} owner-scoped records remain in legacy partitions.`);
-      if (unexpectedRows !== 0) notes.push(`${unexpectedRows} owner-scoped records belong to unexpected owner partitions.`);
-      const mismatchedTables = tableCounts.filter((item) => item.canonicalRows < (EXPECTED_CANONICAL_BASELINE[item.table] ?? 0)).map((item) => `${item.table}: expected at least ${EXPECTED_CANONICAL_BASELINE[item.table]}, found ${item.canonicalRows}`);
-      if (mismatchedTables.length) notes.push(`Canonical baseline table counts do not verify: ${mismatchedTables.join("; ")}.`);
-      if (projects.some((project) => project.status !== "active")) {
-        notes.push("One or more preserved project records are not active.");
-      }
-      notes.push("Application access remains locked until every preserved record and owner-partition check verifies.");
-    }
-    const safeToApply = Boolean(
-      organization?.id === WORKSPACE_ID3 && organization.status === "active" && completedPartitions === 0 && legacyRows === projectCount + controlPlaneRows && canonicalRows === 0 && unexpectedRows === 0 && projects.length === projectCount && tableCounts.every((item) => item.table === "projects" || item.partitionARows === (EXPECTED_PARTITION_A[item.table] ?? 0) && item.partitionBRows === (EXPECTED_PARTITION_B[item.table] ?? 0)) && projects.every((project) => project.status === "active") && controlPlaneRows === 7 && shortcutCount === 0 && resourceInventoryRows === 0 && rateLimitLegacyRows === 0 && rateLimitUnexpectedRows === 0
-    );
-    const status = migrationComplete ? "complete" : safeToApply ? "ready" : "blocked";
-    const fingerprintValue = {
-      workspaceId: WORKSPACE_ID3,
-      tableCounts,
-      projects,
-      duplicateNameGroups,
-      historicalProjectBaselineCount,
-      historicalProjectBaselineValid,
-      projectDeletionAuditCount,
-      shortcutCount,
-      completedPartitions,
-      rateLimitLegacyRows,
-      rateLimitUnexpectedRows
-    };
-    return {
-      status,
-      workspaceId: WORKSPACE_ID3,
-      fingerprint: await fingerprint(fingerprintValue),
-      safeToApply,
-      projectCount,
-      historicalProjectBaselineCount,
-      historicalProjectBaselineValid,
-      projectDeletionAuditCount,
-      duplicateNameGroups,
-      controlPlaneRows,
-      legacyRows,
-      canonicalRows,
-      unexpectedRows,
-      shortcutCount,
-      resourceInventoryRows,
-      tableCounts,
-      projects,
-      notes
-    };
-  } catch {
-    return {
-      status: "schema_pending",
-      workspaceId: WORKSPACE_ID3,
-      fingerprint: null,
-      safeToApply: false,
-      projectCount: 0,
-      historicalProjectBaselineCount: 0,
-      historicalProjectBaselineValid: false,
-      projectDeletionAuditCount: 0,
-      duplicateNameGroups: [],
-      controlPlaneRows: 0,
-      legacyRows: 0,
-      canonicalRows: 0,
-      unexpectedRows: 0,
-      shortcutCount: 0,
-      resourceInventoryRows: 0,
-      tableCounts: [],
-      projects: [],
-      notes: ["Required organization or migration tables are not available."]
-    };
-  }
-}
-__name(getSharedWorkspaceMigrationPreview, "getSharedWorkspaceMigrationPreview");
-async function applySharedWorkspaceMigration(env, actorSubject, submittedFingerprint, confirmation) {
-  if (!actorSubject || confirmation !== "CONSOLIDATE_SHARED_WORKSPACE_DATA") {
-    return {
-      applied: false,
-      preview: await getSharedWorkspaceMigrationPreview(env),
-      error: "explicit_confirmation_required"
-    };
-  }
-  const before = await getSharedWorkspaceMigrationPreview(env);
-  if (!before.safeToApply || !before.fingerprint || before.fingerprint !== submittedFingerprint) {
-    return { applied: false, preview: before, error: "migration_preview_changed_or_not_safe" };
-  }
-  const statements = [
-    ...buildMigrationGuardStatements(env, before, actorSubject),
-    ...LEGACY_PARTITIONS.slice(1).map((partition) => env.DB.prepare(
-      "INSERT INTO organization_legacy_owner_partitions (legacy_owner_id, organization_id, source_label, row_counts_json) VALUES (?, ?, ?, ?)"
-    ).bind(
-      partition.id,
-      WORKSPACE_ID3,
-      partition.label,
-      JSON.stringify(Object.fromEntries(before.tableCounts.map((item) => [item.table, item.partitionBRows])))
-    )),
-    // admin_memberships protects owner_id as immutable identity. Suspend only
-    // that trigger inside this atomic batch, restore its exact definition before
-    // commit, and let any failure roll the trigger change and data writes back.
-    env.DB.prepare("DROP TRIGGER IF EXISTS admin_memberships_owner_identity_immutable"),
-    ...OWNER_SCOPED_TABLES.map((table) => env.DB.prepare(
-      `UPDATE ${table} SET owner_id = ? WHERE owner_id IN (?, ?)`
-    ).bind(WORKSPACE_ID3, LEGACY_PARTITIONS[0].id, LEGACY_PARTITIONS[1].id)),
-    env.DB.prepare(`
-      CREATE TRIGGER IF NOT EXISTS admin_memberships_owner_identity_immutable
-      BEFORE UPDATE OF owner_id, subject_id, created_by ON admin_memberships
-      WHEN NEW.owner_id <> OLD.owner_id OR NEW.subject_id <> OLD.subject_id OR NEW.created_by <> OLD.created_by
-      BEGIN
-        SELECT RAISE(ABORT, 'administrative membership identity is immutable');
-      END
-    `),
-    env.DB.prepare(
-      "INSERT INTO organization_audit_events (id, organization_id, actor_subject, event_type, details_json) VALUES (?, ?, ?, 'organization.legacy_owner_partitions.consolidated', ?)"
-    ).bind(
-      crypto.randomUUID(),
-      WORKSPACE_ID3,
-      actorSubject,
-      JSON.stringify({ projectCount: before.projectCount, controlPlaneRows: before.controlPlaneRows, duplicateNameGroups: before.duplicateNameGroups.length })
-    )
-  ];
-  try {
-    await env.DB.batch(statements);
-  } catch {
-    return {
-      applied: false,
-      preview: await getSharedWorkspaceMigrationPreview(env),
-      error: "migration_transaction_failed_no_rows_were_committed"
-    };
-  }
-  const after = await getSharedWorkspaceMigrationPreview(env);
-  if (after.status !== "complete" || after.legacyRows !== 0 || after.canonicalRows !== before.projectCount + before.controlPlaneRows) {
-    return { applied: true, preview: after, error: "post_migration_verification_failed_review_required" };
-  }
-  return { applied: true, preview: after };
-}
-__name(applySharedWorkspaceMigration, "applySharedWorkspaceMigration");
-
 // src/api.ts
 var json = /* @__PURE__ */ __name((data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } }), "json");
 var cleanText = /* @__PURE__ */ __name((value, max) => typeof value === "string" ? value.trim().slice(0, max) : "", "cleanText");
@@ -12411,28 +11978,6 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
     if (result.status === "not_authorized") return json({ error: "This authenticated identity is not authorized to initialize the X\xFBQ workspace." }, 403);
     return json({ error: "Workspace initialization is unavailable. No successful initialization was confirmed." }, 503);
   }
-  if (request4.method === "GET" && path === "/api/organization/legacy-data-migration/preview") {
-    return json({ ...await getSharedWorkspaceMigrationPreview(env), canApply: actorRole === "owner" });
-  }
-  if (request4.method === "POST" && path === "/api/organization/legacy-data-migration/apply") {
-    const body = await readSmallJson(request4, 4096);
-    if (!body) return json({ error: "A valid migration confirmation is required." }, 400);
-    const result = await applySharedWorkspaceMigration(
-      env,
-      actorSubject,
-      cleanText(body.fingerprint, 64),
-      cleanText(body.confirmation, 80)
-    );
-    return json(result, result.applied ? 200 : 409);
-  }
-  const migrationState = await getSharedWorkspaceMigrationPreview(env);
-  if (migrationState.status !== "complete") {
-    return json({
-      error: "The shared workspace data consolidation must be reviewed and completed before application modules are enabled.",
-      code: "shared_workspace_migration_required",
-      migration: migrationState
-    }, 409);
-  }
   if (request4.method === "POST" && path === "/api/import/restore") {
     if (env.BACKUP_V2_RESTORE_ENABLED !== "true") {
       return json({ error: "Backup v2 restore execution is disabled by the workspace owner.", code: "backup_restore_disabled" }, 404);
@@ -12475,18 +12020,18 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
     }
   }
   if (request4.method === "GET" && path === "/api/import/restore/status") {
-    const fingerprint2 = url.searchParams.get("source_sha256") ?? "";
-    if (!/^[a-f0-9]{64}$/.test(fingerprint2)) {
+    const fingerprint = url.searchParams.get("source_sha256") ?? "";
+    if (!/^[a-f0-9]{64}$/.test(fingerprint)) {
       return json({ error: "A valid backup fingerprint is required.", code: "backup_fingerprint_invalid" }, 400);
     }
     if (!await backupRestoreSchemaReady(env)) {
       return json({ available: false, restored: false });
     }
     try {
-      const idempotencyKey = "backup-v2-" + fingerprint2;
+      const idempotencyKey = "backup-v2-" + fingerprint;
       const receipt = await env.DB.prepare(
         "SELECT result_json, created_at FROM backup_restore_receipts WHERE owner_id = ? AND idempotency_key = ? AND source_sha256 = ?"
-      ).bind(ownerId, idempotencyKey, fingerprint2).first();
+      ).bind(ownerId, idempotencyKey, fingerprint).first();
       if (!receipt) return json({ available: true, restored: false });
       const result = JSON.parse(receipt.result_json);
       return json({
@@ -17259,7 +16804,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
       }
     }
     const where = filters.join(" AND ");
-    const [items, count2] = await Promise.all([
+    const [items, count] = await Promise.all([
       env.DB.prepare(
         "SELECT r.id, r.workspace_id, p.name AS workspace_name, r.connection_id, r.provider_key, r.resource_type, r.external_resource_id, r.display_name, r.description, r.canonical_url, r.environment, r.lifecycle, r.status, r.capabilities_json, r.metadata_json, r.last_synced_at, r.updated_at FROM resource_inventory r LEFT JOIN projects p ON p.id = r.workspace_id AND p.owner_id = r.owner_id WHERE " + where + " ORDER BY r.updated_at DESC, r.id LIMIT ? OFFSET ?"
       ).bind(...values, limit, offset).all(),
@@ -17293,7 +16838,7 @@ async function handleApi(request4, env, ownerId, authenticatedEmail, authenticat
         }
       })()
     }));
-    return json({ resources, total: count2?.total ?? 0, limit, offset, next_offset: offset + resources.length < (count2?.total ?? 0) ? offset + resources.length : null });
+    return json({ resources, total: count?.total ?? 0, limit, offset, next_offset: offset + resources.length < (count?.total ?? 0) ? offset + resources.length : null });
   }
   if (request4.method === "GET" && path === "/api/provider-sync-state") {
     const result = await env.DB.prepare(
@@ -17886,7 +17431,6 @@ var isOwnerOnlyOperation = /* @__PURE__ */ __name((method, path) => {
   if (path === "/api/github/installations/start" || path === "/api/github/installations/callback") return true;
   if (path === "/api/organization/bootstrap") return true;
   if (/^\/api\/admin\/access-reviews\/[\w-]+\/complete$/.test(path)) return true;
-  if (path === "/api/organization/legacy-data-migration/apply") return true;
   if (path === "/api/import" && verb !== "GET") return true;
   if (path.startsWith("/api/import/restore")) return true;
   if (/^\/api\/approvals\/[^/]+\/decision$/.test(path)) return true;
@@ -18092,8 +17636,8 @@ __name(authorizeWorkspaceRoute, "authorizeWorkspaceRoute");
 import indexHtml from "./c5a245cacd0e0ed05834eae1a6b36cd357eeb5d0-index.html";
 import invitationHtml from "./7f62181a95133290350618ac47755da131ae01b7-invitation.html";
 import invitationJs from "./b37b0b70559efaf6a4ba7b869258d40bf379736c-invitation.js.txt";
-import appJs from "./a80bac2ac15b0956c230dd237fff84adb277c8a2-app.js.txt";
-import stylesCss from "./48792bc7ab445e71f272a8d7fd460d7798829273-styles.css.txt";
+import appJs from "./bc40abd0158fed3bd6919fcfbbfdc8773eae3a06-app.js.txt";
+import stylesCss from "./6db5e0209c3e0d487fcc6bdbfd57ea50f8a8b680-styles.css.txt";
 import serviceWorker from "./329f05688b0504943f63baa16a24a5ad6fd93a2c-sw.js.txt";
 var securityHeaders = {
   "X-Content-Type-Options": "nosniff",

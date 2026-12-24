@@ -7354,114 +7354,10 @@ $("#command-center").addEventListener("click", (event) => {
   if (target) setView(target.dataset.commandView);
 });
 $("#refresh-command-center").addEventListener("click", () => loadCommandOverview());
-const showSharedWorkspaceMigrationGate = (preview, message = "") => {
-  const main = document.querySelector(".main-content");
-  if (!main) return;
-  main.querySelectorAll(":scope > :not(.workspace-migration-gate):not(.topbar):not(#frontend-runtime-status)").forEach((node) => { node.hidden = true; });
-  const topbar = main.querySelector(".topbar");
-  if (topbar) {
-    topbar.dataset.workspaceGated = "true";
-    topbar.querySelector(".global-search-wrap")?.setAttribute("hidden", "");
-    topbar.querySelectorAll(".topbar-actions > button:not(#theme-toggle)").forEach((button) => { button.hidden = true; });
-  }
-  let gate = main.querySelector(".workspace-migration-gate");
-  if (!gate) {
-    gate = document.createElement("section");
-    gate.className = "workspace-migration-gate";
-    main.prepend(gate);
-  }
-  gate.replaceChildren();
-  const card = document.createElement("div");
-  card.className = "workspace-migration-card";
-  const kicker = document.createElement("span");
-  kicker.className = "section-kicker";
-  kicker.textContent = "SHARED WORKSPACE SETUP";
-  const title = document.createElement("h1");
-  title.textContent = "Prepare the shared XûQ workspace";
-  const intro = document.createElement("p");
-  intro.textContent = message || "The existing project records must be consolidated into the single shared workspace before the application modules are enabled.";
-  card.append(kicker, title, intro);
-
-  if (preview) {
-    const summary = document.createElement("div");
-    summary.className = "workspace-migration-summary";
-    summary.textContent = preview.status === "ready"
-      ? preview.projectCount + " project records · " + preview.controlPlaneRows + " control-plane records · " + preview.duplicateNameGroups.length + " duplicate-name groups. No records will be deleted or deduplicated."
-      : "Migration status: " + preview.status + ".";
-    card.append(summary);
-
-    if (Array.isArray(preview.projects) && preview.projects.length) {
-      const projectHeading = document.createElement("h2");
-      projectHeading.textContent = "Project records to preserve";
-      const projectList = document.createElement("ul");
-      projectList.className = "workspace-migration-list";
-      preview.projects.forEach((project) => {
-        const item = document.createElement("li");
-        item.textContent = project.name + " — " + (project.kind || "project") + (project.parent_id ? " (hierarchical)" : "");
-        projectList.append(item);
-      });
-      card.append(projectHeading, projectList);
-    }
-
-    if (Array.isArray(preview.notes) && preview.notes.length) {
-      const notes = document.createElement("ul");
-      notes.className = "workspace-migration-notes";
-      preview.notes.forEach((note) => {
-        const item = document.createElement("li");
-        item.textContent = note;
-        notes.append(item);
-      });
-      card.append(notes);
-    }
-  }
-
-  const actions = document.createElement("div");
-  actions.className = "workspace-migration-actions";
-  const button = document.createElement("button");
-  button.className = "primary-button";
-  button.type = "button";
-  button.textContent = "Consolidate existing workspace data";
-  button.disabled = !preview || preview.status !== "ready" || !preview.safeToApply || preview.canApply !== true;
-  const signInHint = document.createElement("p");
-  signInHint.className = "workspace-migration-hint";
-  signInHint.textContent = preview?.canApply === true
-    ? "Only a verified workspace Owner can approve this one-time data move. Cloudflare members receive their assigned role after signing in."
-    : "A workspace Owner must approve this one-time data move. Other authorized members can view the report but cannot apply it.";
-  button.addEventListener("click", async () => {
-    if (!preview?.fingerprint || !window.confirm("Move all 17 existing project records and 7 control-plane records into the shared XûQ workspace? All records will be preserved, including the 8 same-name project pairs. Nothing will be deleted or deduplicated.")) return;
-    button.disabled = true;
-    button.textContent = "Consolidating…";
-    try {
-      const response = await fetch("/api/organization/legacy-data-migration/apply", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Accept": "application/json" },
-        body: JSON.stringify({
-          fingerprint: preview.fingerprint,
-          confirmation: "CONSOLIDATE_SHARED_WORKSPACE_DATA"
-        })
-      });
-      const result = await response.json();
-      if (!response.ok || !result.applied || result.preview?.status !== "complete") {
-        throw new Error(result.error || result.migration?.notes?.join(" ") || "The migration could not be verified.");
-      }
-      window.location.reload();
-    } catch (error) {
-      button.disabled = false;
-      button.textContent = "Consolidate existing workspace data";
-      signInHint.textContent = error.message || "The migration did not complete. No successful result was confirmed.";
-    }
-  });
-  actions.append(button);
-  card.append(actions, signInHint);
-  gate.append(card);
-};
-
 const initializeWorkspace = async () => {
   setWorkspaceAuthState("checking");
-  setFrontendRuntimeStatus("Checking your sign-in and workspace status…", "pending");
+  setFrontendRuntimeStatus("Checking your sign-in and loading workspace data\u2026", "pending");
   let initializationFinished = false;
-  const startupController = new AbortController();
-  const startupTimeout = window.setTimeout(() => startupController.abort(), 12000);
   const watchdog = window.setTimeout(() => {
     if (!initializationFinished) {
       setFrontendRuntimeStatus("Workspace startup is taking longer than expected. Check your connection, then reload this page. If it repeats, report that the startup check did not finish.", "warning");
@@ -7470,65 +7366,21 @@ const initializeWorkspace = async () => {
   const finishInitialization = () => {
     initializationFinished = true;
     window.clearTimeout(watchdog);
-    window.clearTimeout(startupTimeout);
   };
   try {
-    const response = await fetch("/api/organization/legacy-data-migration/preview", {
-      credentials: "same-origin",
-      headers: { "Accept": "application/json" },
-      cache: "no-store",
-      signal: startupController.signal
-    });
-    if (response.redirected) {
-      setWorkspaceAuthState("signed-out");
-      showSharedWorkspaceMigrationGate(null, "The workspace request was redirected to a sign-in page. Complete Cloudflare Access or GitHub sign-in, then reload this page.");
-      finishInitialization();
-      setFrontendRuntimeStatus("The workspace redirected this request to authentication instead of returning its status.", "warning");
-      return;
-    }
-    if (response.status === 401) {
-      setWorkspaceAuthState("signed-out");
-      showSharedWorkspaceMigrationGate(null, "Your browser is not presenting an active workspace session. Use one of the sign-in options above, then reload the workspace.");
-      finishInitialization();
-      setFrontendRuntimeStatus("Sign-in is required before workspace modules can load.", "warning");
-      return;
-    }
-    if (response.status === 403) {
-      setWorkspaceAuthState("restricted");
-      showSharedWorkspaceMigrationGate(null, "Your identity reached the workspace, but this account is not authorized to complete the required Owner review. Ask an authorized XûQ Organization Owner to review access.");
-      finishInitialization();
-      setFrontendRuntimeStatus("The signed-in account does not have permission to open the workspace.", "warning");
-      return;
-    }
-    const preview = await response.json().catch(() => null);
-    if (response.ok && preview && typeof preview.status === "string") setWorkspaceAuthState("authenticated");
-    else setWorkspaceAuthState("unknown");
-    if (!response.ok || !preview || typeof preview.status !== "string" || preview.status !== "complete") {
-      showSharedWorkspaceMigrationGate(preview, !preview
-        ? "The workspace returned an unreadable status response. Reload the page and retry; no data changes were made."
-        : preview.status === "schema_pending"
-          ? "The required identity and migration schema has not been applied yet. No project data has been changed."
-          : "The existing workspace data is not yet in its verified shared state. Review the report below; no data was changed by this check.");
-      finishInitialization();
-      setFrontendRuntimeStatus("Workspace access is waiting on the existing shared-workspace readiness check. No migration was started.", "warning");
-      return;
-    }
-    setFrontendRuntimeStatus("Workspace access verified. Loading portfolio and command-center data…", "pending");
     const loaded = await load();
     if (!loaded) {
       finishInitialization();
-      setFrontendRuntimeStatus("Your sign-in was accepted, but the project data request failed. Read the workspace error below and retry after the service is available.", "error");
+      setFrontendRuntimeStatus("Workspace data could not be loaded. Check the sign-in status above, then retry from the workspace error.", "error");
       return;
     }
+    setWorkspaceAuthState("authenticated");
     await loadOperations();
     setFrontendRuntimeStatus("");
     finishInitialization();
   } catch (error) {
     setWorkspaceAuthState("unknown");
-    const timeoutMessage = "The sign-in check timed out after 12 seconds. The authentication or workspace status service did not respond.";
-    const failureMessage = error?.name === "AbortError" ? timeoutMessage : (error?.message || "Unexpected browser or network error");
-    showSharedWorkspaceMigrationGate(null, "Workspace startup could not be verified: " + failureMessage + ". The application modules remain locked.");
-    setFrontendRuntimeStatus(error?.name === "AbortError" ? timeoutMessage : "Workspace startup failed before module data could load. Reload the page; if it repeats, share the visible error with the maintainer.", "error");
+    setFrontendRuntimeStatus("Workspace startup failed before module data could load. Reload the page; if it repeats, share the visible error with the maintainer.", "error");
     finishInitialization();
   }
 };
