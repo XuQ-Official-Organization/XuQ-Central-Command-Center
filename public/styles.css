@@ -1251,56 +1251,6 @@ input::placeholder,textarea::placeholder{color:#71819b}
 }
 
 
-.workspace-migration-gate {
-  min-height: calc(100vh - 48px);
-  display: grid;
-  place-items: center;
-  padding: 32px 20px;
-}
-.workspace-migration-card {
-  width: min(820px, 100%);
-  padding: clamp(22px, 4vw, 40px);
-  border: 1px solid var(--border, rgba(255,255,255,.14));
-  border-radius: 18px;
-  background: var(--panel, rgba(15,20,30,.96));
-  box-shadow: 0 24px 80px rgba(0,0,0,.24);
-}
-.workspace-migration-card h1 {
-  margin: 10px 0 12px;
-  font-size: clamp(26px, 4vw, 38px);
-}
-.workspace-migration-card p {
-  color: var(--muted, #9aa4b2);
-  line-height: 1.65;
-}
-.workspace-migration-summary {
-  margin: 20px 0;
-  padding: 16px;
-  border: 1px solid var(--border, rgba(255,255,255,.14));
-  border-radius: 12px;
-  line-height: 1.6;
-}
-.workspace-migration-list,
-.workspace-migration-notes {
-  max-height: 260px;
-  overflow: auto;
-  padding-left: 22px;
-  color: var(--muted, #9aa4b2);
-  line-height: 1.7;
-}
-.workspace-migration-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 24px;
-}
-.workspace-migration-hint {
-  font-size: 12px;
-}
-.workspace-migration-gate[hidden] {
-  display: none;
-}
-
 .agent-governance-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px;margin:16px 0}
 .agent-governance-form{display:grid;gap:10px;padding:16px;border:1px solid var(--border,#d9dee7);border-radius:12px;background:var(--surface,#fff)}
 .agent-governance-form h4,.agent-governance-results h4{margin:0 0 4px}
@@ -1519,7 +1469,7 @@ body{background:#05070f;color:var(--text);-webkit-font-smoothing:antialiased}
 .point-three{background:#5eead4;box-shadow:0 0 16px #5eead4}
 
 /* Glass surfaces shared across every module */
-.metric-card,.project-card,.command-center,.command-panel,.command-quick-actions button,.command-action,.command-clear,.command-unavailable,.analytics-chart-card,.operations-panel,.portfolio-breakdown,.breakdown-group,.integration-summary-card,.integration-list,.integration-table-wrap,.provider-card,.task-card,.task-summary,.task-template-section,.task-template-card,.agent-card,.knowledge-card,.orchestration-card,.analytics-group,.analytics-snapshot,.monitoring-status,.monitoring-issue,.monitoring-incident,.ai-office-card,.automation-workflow-card,.mcp-server-card,.mcp-tool-card,.ai-provider-catalog-card,.ai-provider-connection-card,.ai-model-profile-card,.ai-routing-profile-card,.conversation-item,.messenger-inbox,.messenger-thread,.shortcut,.admin-card,.admin-role-card,.admin-member-row,.security-control-card,.security-boundary-note,.project-analytics-row,.project-impact-row,.ai-routing-preview,.mcp-tool-preview,.agent-governance-form,.workspace-migration-card,.agent-message,.messenger-message,.ai-office-member,.ai-office-resource,.ai-office-event,.automation-step,.automation-run,.automation-version-row,.ai-office-detail-content>*,.task-comment,.central-agent-context-grid article,.monitoring-incident-events,.global-search-results,dialog,.mobile-more-dialog{background:var(--glass-bg)!important;border:1px solid var(--glass-border)!important;box-shadow:var(--glass-shadow);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur)}
+.metric-card,.project-card,.command-center,.command-panel,.command-quick-actions button,.command-action,.command-clear,.command-unavailable,.analytics-chart-card,.operations-panel,.portfolio-breakdown,.breakdown-group,.integration-summary-card,.integration-list,.integration-table-wrap,.provider-card,.task-card,.task-summary,.task-template-section,.task-template-card,.agent-card,.knowledge-card,.orchestration-card,.analytics-group,.analytics-snapshot,.monitoring-status,.monitoring-issue,.monitoring-incident,.ai-office-card,.automation-workflow-card,.mcp-server-card,.mcp-tool-card,.ai-provider-catalog-card,.ai-provider-connection-card,.ai-model-profile-card,.ai-routing-profile-card,.conversation-item,.messenger-inbox,.messenger-thread,.shortcut,.admin-card,.admin-role-card,.admin-member-row,.security-control-card,.security-boundary-note,.project-analytics-row,.project-impact-row,.ai-routing-preview,.mcp-tool-preview,.agent-governance-form,.agent-message,.messenger-message,.ai-office-member,.ai-office-resource,.ai-office-event,.automation-step,.automation-run,.automation-version-row,.ai-office-detail-content>*,.task-comment,.central-agent-context-grid article,.monitoring-incident-events,.global-search-results,dialog,.mobile-more-dialog{background:var(--glass-bg)!important;border:1px solid var(--glass-border)!important;box-shadow:var(--glass-shadow);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur)}
 .metric-card,.project-card,.command-panel,.analytics-chart-card,.provider-card,.task-card,.agent-card,.knowledge-card,.orchestration-card,.ai-office-card,.automation-workflow-card,.mcp-server-card,.ai-provider-catalog-card,.ai-provider-connection-card,.integration-summary-card,.project-analytics-row,.project-impact-row{position:relative;border-radius:20px!important;overflow:hidden}
 .metric-card:before,.project-card:before,.command-panel:before,.analytics-chart-card:before,.provider-card:before,.task-card:before,.agent-card:before,.knowledge-card:before,.orchestration-card:before,.ai-office-card:before,.automation-workflow-card:before,.mcp-server-card:before,.ai-provider-catalog-card:before,.integration-summary-card:before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:var(--grad-aurora);opacity:0;transition:opacity .3s ease;pointer-events:none;z-index:2;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude}
 .metric-card:hover:before,.project-card:hover:before,.command-panel:hover:before,.analytics-chart-card:hover:before,.provider-card:hover:before,.task-card:hover:before,.agent-card:hover:before,.knowledge-card:hover:before,.orchestration-card:hover:before,.ai-office-card:hover:before,.automation-workflow-card:hover:before,.mcp-server-card:hover:before,.ai-provider-catalog-card:hover:before,.integration-summary-card:hover:before{opacity:.75}
@@ -1728,7 +1678,7 @@ body.light .hero-core{background:linear-gradient(140deg,rgba(255,255,255,.7),rgb
 body.light .hero-core svg{fill:#3b3fa8;filter:drop-shadow(0 0 10px rgba(96,165,250,.5))}
 body.light .overview-heading h2,body.light .operations-heading h2,body.light .section-toolbar h2,body.light .integrations-heading h2,body.light .command-center-heading h2,body.light .analytics-chart-heading h3,body.light .command-panel-heading h3{color:#111a33}
 body.light .section-toolbar p,body.light .integrations-heading p,body.light .command-center-heading p,body.light .overview-heading p{color:#4f5f85}
-body.light .metric-card,body.light .project-card,body.light .command-center,body.light .command-panel,body.light .command-quick-actions button,body.light .command-action,body.light .command-clear,body.light .command-unavailable,body.light .analytics-chart-card,body.light .operations-panel,body.light .portfolio-breakdown,body.light .breakdown-group,body.light .integration-summary-card,body.light .integration-list,body.light .integration-table-wrap,body.light .provider-card,body.light .task-card,body.light .task-summary,body.light .task-template-section,body.light .task-template-card,body.light .agent-card,body.light .knowledge-card,body.light .orchestration-card,body.light .analytics-group,body.light .analytics-snapshot,body.light .monitoring-status,body.light .monitoring-issue,body.light .monitoring-incident,body.light .ai-office-card,body.light .automation-workflow-card,body.light .mcp-server-card,body.light .mcp-tool-card,body.light .ai-provider-catalog-card,body.light .ai-provider-connection-card,body.light .ai-model-profile-card,body.light .ai-routing-profile-card,body.light .conversation-item,body.light .messenger-inbox,body.light .messenger-thread,body.light .shortcut,body.light .admin-card,body.light .admin-role-card,body.light .admin-member-row,body.light .security-control-card,body.light .security-boundary-note,body.light .project-analytics-row,body.light .project-impact-row,body.light .ai-routing-preview,body.light .mcp-tool-preview,body.light .agent-governance-form,body.light .workspace-migration-card,body.light .messenger-message,body.light .ai-office-member,body.light .ai-office-resource,body.light .ai-office-event,body.light .automation-step,body.light .automation-run,body.light .automation-version-row,body.light .task-comment,body.light .central-agent-context-grid article,body.light .monitoring-incident-events,body.light .global-search-results,body.light dialog,body.light .mobile-more-dialog{background:var(--glass-bg)!important;border-color:var(--glass-border)!important;box-shadow:var(--glass-shadow);color:#111a33}
+body.light .metric-card,body.light .project-card,body.light .command-center,body.light .command-panel,body.light .command-quick-actions button,body.light .command-action,body.light .command-clear,body.light .command-unavailable,body.light .analytics-chart-card,body.light .operations-panel,body.light .portfolio-breakdown,body.light .breakdown-group,body.light .integration-summary-card,body.light .integration-list,body.light .integration-table-wrap,body.light .provider-card,body.light .task-card,body.light .task-summary,body.light .task-template-section,body.light .task-template-card,body.light .agent-card,body.light .knowledge-card,body.light .orchestration-card,body.light .analytics-group,body.light .analytics-snapshot,body.light .monitoring-status,body.light .monitoring-issue,body.light .monitoring-incident,body.light .ai-office-card,body.light .automation-workflow-card,body.light .mcp-server-card,body.light .mcp-tool-card,body.light .ai-provider-catalog-card,body.light .ai-provider-connection-card,body.light .ai-model-profile-card,body.light .ai-routing-profile-card,body.light .conversation-item,body.light .messenger-inbox,body.light .messenger-thread,body.light .shortcut,body.light .admin-card,body.light .admin-role-card,body.light .admin-member-row,body.light .security-control-card,body.light .security-boundary-note,body.light .project-analytics-row,body.light .project-impact-row,body.light .ai-routing-preview,body.light .mcp-tool-preview,body.light .agent-governance-form,body.light body.light .messenger-message,body.light .ai-office-member,body.light .ai-office-resource,body.light .ai-office-event,body.light .automation-step,body.light .automation-run,body.light .automation-version-row,body.light .task-comment,body.light .central-agent-context-grid article,body.light .monitoring-incident-events,body.light .global-search-results,body.light dialog,body.light .mobile-more-dialog{background:var(--glass-bg)!important;border-color:var(--glass-border)!important;box-shadow:var(--glass-shadow);color:#111a33}
 body.light .metric-primary{background:linear-gradient(145deg,rgba(204,251,241,.85),rgba(224,231,255,.7) 52%,rgba(243,232,255,.8))!important;border-color:rgba(125,211,252,.7)!important}
 body.light .metric-label,body.light .metric-foot,body.light .project-info p,body.light .operation-status small,body.light .breakdown-values,body.light .chart-label,body.light .chart-axis-label,body.light .field-help,body.light .dialog-intro,body.light .command-freshness,body.light .command-panel-index,body.light .integration-row small,body.light .provider-card p,body.light .task-card p,body.light .agent-card p,body.light .knowledge-card p,body.light .global-search-copy small{color:#46557a}
 body.light .metric-card strong,body.light .project-info h3,body.light .operation-status strong,body.light .breakdown-values strong,body.light .integration-row strong,body.light .provider-card h4,body.light .task-card h3,body.light .agent-card h3,body.light .knowledge-card h3,body.light .chart-value,body.light .chart-donut-total,body.light .chart-empty strong,body.light .dialog-head h2{color:#111a33}
@@ -1921,7 +1871,7 @@ body {
 .task-card,.agent-card,.knowledge-card,.orchestration-card,.analytics-group,.analytics-snapshot,
 .monitoring-status,.monitoring-issue,.monitoring-incident,.ai-office-card,.automation-workflow-card,
 .mcp-server-card,.mcp-tool-card,.conversation-item,.messenger-inbox,.messenger-thread,
-.admin-card,.security-control-card,.workspace-migration-card {
+.admin-card,.security-control-card {
   border-color: var(--glass-border);
   box-shadow: var(--glass-shadow);
 }
@@ -1930,7 +1880,7 @@ body {
 .task-card,.agent-card,.knowledge-card,.orchestration-card,.analytics-group,.analytics-snapshot,
 .monitoring-status,.monitoring-issue,.monitoring-incident,.ai-office-card,.automation-workflow-card,
 .mcp-server-card,.mcp-tool-card,.conversation-item,.messenger-inbox,.messenger-thread,
-.admin-card,.security-control-card,.workspace-migration-card {
+.admin-card,.security-control-card {
   background: linear-gradient(145deg,rgba(20,31,55,.78),rgba(13,22,42,.68));
   border-radius: var(--radius-md);
 }
@@ -2038,7 +1988,7 @@ body.light .analytics-snapshot,body.light .monitoring-status,body.light .monitor
 body.light .monitoring-incident,body.light .ai-office-card,body.light .automation-workflow-card,
 body.light .mcp-server-card,body.light .mcp-tool-card,body.light .conversation-item,
 body.light .messenger-inbox,body.light .messenger-thread,body.light .admin-card,
-body.light .security-control-card,body.light .workspace-migration-card {
+body.light .security-control-card {
   background: linear-gradient(145deg,rgba(255,255,255,.82),rgba(241,245,255,.68));
   border-color: rgba(255,255,255,.9);
   color: #17233d;
@@ -2218,7 +2168,7 @@ body { background-color: var(--bg); }
 .task-card,.agent-card,.knowledge-card,.orchestration-card,.analytics-group,.analytics-snapshot,
 .monitoring-status,.monitoring-issue,.monitoring-incident,.ai-office-card,.automation-workflow-card,
 .mcp-server-card,.mcp-tool-card,.conversation-item,.messenger-inbox,.messenger-thread,
-.admin-card,.security-control-card,.workspace-migration-card {
+.admin-card,.security-control-card {
   border-radius: 17px;
   box-shadow: 0 14px 44px rgba(0,0,0,.13),inset 0 1px rgba(255,255,255,.045);
 }
